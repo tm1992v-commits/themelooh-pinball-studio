@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use Pinball Editor 2D, please cite it as below."
+title: "Pinball Editor 2D: a Godot plugin for 2D pinball tables with Visual Pinball X physics"
+type: software
+authors:
+  - alias: "Themelooh"
+    email: "themeloohgames@gmail.com"
+version: "0.36.1"
+date-released: "2026-11-29"
+license: GPL-3.0-or-later
+repository-code: "https://github.com/tm1992v-commits/pinball-editor-2d"
+keywords:
+  - pinball
+  - godot
+  - godot-plugin
+  - gdextension
+  - visual-pinball
+  - physics-engine
+  - game-development
+  - 2d-games

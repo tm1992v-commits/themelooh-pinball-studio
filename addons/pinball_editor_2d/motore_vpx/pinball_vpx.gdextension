@@ -1,0 +1,19 @@
+; Pinball Editor 2D - native part of the rewritten VPX physics (GPLv3+). Source: motore_cpp/ in the repository.
+; If the library for a platform is missing, the engine uses its GDScript version (same physics, slower).
+; The same release build is used for debug and release (it has no debug-only code).
+[configuration]
+
+entry_symbol = "pinball_vpx_init"
+compatibility_minimum = "4.5"
+reloadable = false
+
+[libraries]
+
+linux.debug.x86_64 = "bin/libpinball_vpx.linux.template_release.x86_64.so"
+linux.release.x86_64 = "bin/libpinball_vpx.linux.template_release.x86_64.so"
+linux.debug.arm64 = "bin/libpinball_vpx.linux.template_release.arm64.so"
+linux.release.arm64 = "bin/libpinball_vpx.linux.template_release.arm64.so"
+windows.debug.x86_64 = "bin/libpinball_vpx.windows.template_release.x86_64.dll"
+windows.release.x86_64 = "bin/libpinball_vpx.windows.template_release.x86_64.dll"
+android.debug.arm64 = "bin/libpinball_vpx.android.template_release.arm64.so"
+android.release.arm64 = "bin/libpinball_vpx.android.template_release.arm64.so"

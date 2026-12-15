@@ -1,0 +1,1564 @@
+[
+{
+"comando": "nuovo",
+"modello": "base",
+"nome": "Neon Lab"
+},
+{
+"comando": "imposta_tavolo",
+"campo": "descrizione",
+"valore": "tavolo d'esempio completo, stile neon: 3 corsie, 3 bumper, due nastri che salgono con le altezze, due file di bersagli abbattibili, spinner, buca, 25 luci con le loro regole (guida al tiro, bersagli abbattuti, barra della missione), bordi al neon, 17 effetti di luce sugli eventi, 4 spettacoli e missioni pronte"
+},
+{
+"comando": "tema",
+"nome": "neon"
+},
+{
+"comando": "imposta_tavolo",
+"campo": "colore_piano",
+"valore": [
+0.02,
+0.03,
+0.07,
+1
+]
+},
+{
+"comando": "imposta_tavolo",
+"campo": "colore_secondario",
+"valore": [
+0.6,
+1,
+0.15,
+1
+]
+},
+{
+"comando": "imposta_tavolo",
+"campo": "colore_primario",
+"valore": [
+1,
+0.5,
+0.05,
+1
+]
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "guida_alta_0",
+"punti": [
+[
+200,
+95
+],
+[
+200,
+165
+]
+],
+"valori": {
+"bordo": "neon",
+"colore_bordo": [
+0.1,
+0.85,
+1
+],
+"intensita_bordo": 1.2
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "guida_alta_1",
+"punti": [
+[
+260,
+95
+],
+[
+260,
+165
+]
+],
+"valori": {
+"bordo": "neon",
+"colore_bordo": [
+0.1,
+0.85,
+1
+],
+"intensita_bordo": 1.2
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "guida_alta_2",
+"punti": [
+[
+320,
+95
+],
+[
+320,
+165
+]
+],
+"valori": {
+"bordo": "neon",
+"colore_bordo": [
+0.1,
+0.85,
+1
+],
+"intensita_bordo": 1.2
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "guida_alta_3",
+"punti": [
+[
+380,
+95
+],
+[
+380,
+165
+]
+],
+"valori": {
+"bordo": "neon",
+"colore_bordo": [
+0.1,
+0.85,
+1
+],
+"intensita_bordo": 1.2
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "sensori",
+"id": "corsia_alta_0",
+"pos": [
+230,
+130
+],
+"valori": {
+"dim": [
+40,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_corsia_0",
+"pos": [
+230,
+190
+],
+"valori": {
+"forma": "rombo",
+"dim": [
+16,
+16
+],
+"colore": [
+0.2,
+1,
+0.6
+],
+"luce_modo": "colpito",
+"luce_rif": "corsia_alta_0"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "sensori",
+"id": "corsia_alta_1",
+"pos": [
+290,
+130
+],
+"valori": {
+"dim": [
+40,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_corsia_1",
+"pos": [
+290,
+190
+],
+"valori": {
+"forma": "rombo",
+"dim": [
+16,
+16
+],
+"colore": [
+0.2,
+1,
+0.6
+],
+"luce_modo": "colpito",
+"luce_rif": "corsia_alta_1"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "sensori",
+"id": "corsia_alta_2",
+"pos": [
+350,
+130
+],
+"valori": {
+"dim": [
+40,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_corsia_2",
+"pos": [
+350,
+190
+],
+"valori": {
+"forma": "rombo",
+"dim": [
+16,
+16
+],
+"colore": [
+0.2,
+1,
+0.6
+],
+"luce_modo": "colpito",
+"luce_rif": "corsia_alta_2"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_0",
+"pos": [
+240,
+300
+],
+"valori": {
+"raggio": 27,
+"bordo": "neon",
+"colore_bordo": [
+0.1,
+0.85,
+1
+],
+"intensita_bordo": 1.8
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_1",
+"pos": [
+340,
+300
+],
+"valori": {
+"raggio": 27,
+"bordo": "neon",
+"colore_bordo": [
+0.1,
+0.85,
+1
+],
+"intensita_bordo": 1.8
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_2",
+"pos": [
+290,
+385
+],
+"valori": {
+"raggio": 27,
+"bordo": "neon",
+"colore_bordo": [
+0.1,
+0.85,
+1
+],
+"intensita_bordo": 1.8
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "stella_bumper",
+"pos": [
+290,
+330
+],
+"valori": {
+"forma": "stella",
+"dim": [
+22,
+22
+],
+"colore": [
+1,
+0.85,
+0.2
+],
+"luce_modo": "missione_in_corso"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "nastri",
+"id": "nastro_sx",
+"punti": [
+[
+195,
+790
+],
+[
+125,
+560
+],
+[
+145,
+330
+],
+[
+215,
+195
+]
+],
+"larghezza": 50,
+"altezze": [
+0,
+40,
+45,
+40
+],
+"valori": {
+"nome": "Nastro sinistro",
+"colore": [
+0.05,
+0.55,
+1
+],
+"frecce": true,
+"bordo": "neon",
+"colore_bordo": [
+0.1,
+0.85,
+1
+],
+"intensita_bordo": 2.0
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "nastri",
+"id": "nastro_dx",
+"punti": [
+[
+445,
+790
+],
+[
+515,
+560
+],
+[
+490,
+345
+],
+[
+410,
+195
+]
+],
+"larghezza": 50,
+"altezze": [
+0,
+40,
+45,
+40
+],
+"valori": {
+"nome": "Nastro destro",
+"colore": [
+1,
+0.5,
+0.05
+],
+"frecce": true,
+"bordo": "neon",
+"colore_bordo": [
+1,
+0.5,
+0.05
+],
+"intensita_bordo": 2.0
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "sx_0",
+"pos": [
+70,
+470
+],
+"valori": {
+"angolo": -1.5708,
+"abbattibile": true,
+"gruppo": "sinistra",
+"dim": [
+26,
+8
+],
+"bordo": "neon",
+"colore_bordo": [
+0.6,
+1,
+0.15
+],
+"intensita_bordo": 1.4
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_sx_0",
+"pos": [
+100,
+470
+],
+"valori": {
+"forma": "tondo",
+"dim": [
+12,
+12
+],
+"colore": [
+1,
+0.85,
+0.2
+],
+"luce_modo": "giu",
+"luce_rif": "sx_0"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "sx_1",
+"pos": [
+70,
+510
+],
+"valori": {
+"angolo": -1.5708,
+"abbattibile": true,
+"gruppo": "sinistra",
+"dim": [
+26,
+8
+],
+"bordo": "neon",
+"colore_bordo": [
+0.6,
+1,
+0.15
+],
+"intensita_bordo": 1.4
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_sx_1",
+"pos": [
+100,
+510
+],
+"valori": {
+"forma": "tondo",
+"dim": [
+12,
+12
+],
+"colore": [
+1,
+0.85,
+0.2
+],
+"luce_modo": "giu",
+"luce_rif": "sx_1"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "sx_2",
+"pos": [
+70,
+550
+],
+"valori": {
+"angolo": -1.5708,
+"abbattibile": true,
+"gruppo": "sinistra",
+"dim": [
+26,
+8
+],
+"bordo": "neon",
+"colore_bordo": [
+0.6,
+1,
+0.15
+],
+"intensita_bordo": 1.4
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_sx_2",
+"pos": [
+100,
+550
+],
+"valori": {
+"forma": "tondo",
+"dim": [
+12,
+12
+],
+"colore": [
+1,
+0.85,
+0.2
+],
+"luce_modo": "giu",
+"luce_rif": "sx_2"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "dx_0",
+"pos": [
+560,
+520
+],
+"valori": {
+"angolo": 1.5708,
+"abbattibile": true,
+"gruppo": "destra",
+"dim": [
+26,
+8
+],
+"bordo": "neon",
+"colore_bordo": [
+1,
+0.5,
+0.05
+],
+"intensita_bordo": 1.4
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_dx_0",
+"pos": [
+530,
+520
+],
+"valori": {
+"forma": "tondo",
+"dim": [
+12,
+12
+],
+"colore": [
+0.3,
+0.8,
+1
+],
+"luce_modo": "giu",
+"luce_rif": "dx_0"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "dx_1",
+"pos": [
+560,
+560
+],
+"valori": {
+"angolo": 1.5708,
+"abbattibile": true,
+"gruppo": "destra",
+"dim": [
+26,
+8
+],
+"bordo": "neon",
+"colore_bordo": [
+1,
+0.5,
+0.05
+],
+"intensita_bordo": 1.4
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_dx_1",
+"pos": [
+530,
+560
+],
+"valori": {
+"forma": "tondo",
+"dim": [
+12,
+12
+],
+"colore": [
+0.3,
+0.8,
+1
+],
+"luce_modo": "giu",
+"luce_rif": "dx_1"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "dx_2",
+"pos": [
+560,
+600
+],
+"valori": {
+"angolo": 1.5708,
+"abbattibile": true,
+"gruppo": "destra",
+"dim": [
+26,
+8
+],
+"bordo": "neon",
+"colore_bordo": [
+1,
+0.5,
+0.05
+],
+"intensita_bordo": 1.4
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_dx_2",
+"pos": [
+530,
+600
+],
+"valori": {
+"forma": "tondo",
+"dim": [
+12,
+12
+],
+"colore": [
+0.3,
+0.8,
+1
+],
+"luce_modo": "giu",
+"luce_rif": "dx_2"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "spinner",
+"id": "spinner_sx",
+"pos": [
+160,
+680
+],
+"valori": {
+"angolo": 0.35,
+"larghezza": 40,
+"bordo": "neon",
+"colore_bordo": [
+0.6,
+1,
+0.15
+],
+"intensita_bordo": 1.4
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_spinner",
+"pos": [
+175,
+730
+],
+"valori": {
+"forma": "freccia",
+"dim": [
+18,
+22
+],
+"angolo_luce": -0.35,
+"colore": [
+0.6,
+1,
+0.2
+],
+"luce_modo": "tiro",
+"luce_rif": "spinner_sx"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "buche",
+"id": "buca_laboratorio",
+"pos": [
+460,
+420
+],
+"valori": {
+"uscita_dir": [
+-0.5,
+1
+],
+"uscita_vel": 700,
+"bordo": "neon",
+"colore_bordo": [
+1,
+0.5,
+0.05
+],
+"intensita_bordo": 1.6
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_buca",
+"pos": [
+460,
+470
+],
+"valori": {
+"forma": "esagono",
+"dim": [
+20,
+20
+],
+"colore": [
+1,
+0.35,
+0.1
+],
+"luce_modo": "tiro",
+"luce_rif": "buca_laboratorio"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "freccia_rampa",
+"pos": [
+205,
+745
+],
+"valori": {
+"forma": "freccia",
+"dim": [
+20,
+26
+],
+"angolo_luce": -0.35,
+"colore": [
+1,
+0.5,
+0.1
+],
+"luce_modo": "tiro",
+"luce_rif": "nastro_sx"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "freccia_binario",
+"pos": [
+430,
+745
+],
+"valori": {
+"forma": "freccia",
+"dim": [
+20,
+26
+],
+"angolo_luce": 0.35,
+"colore": [
+0.2,
+0.8,
+1
+],
+"luce_modo": "tiro",
+"luce_rif": "nastro_dx"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "colonna_0",
+"pos": [
+317,
+830
+],
+"valori": {
+"forma": "freccia",
+"dim": [
+18,
+22
+],
+"colore": [
+1,
+0.25,
+0.15
+],
+"luce_modo": "progresso",
+"luce_parte": 1
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "colonna_1",
+"pos": [
+317,
+785
+],
+"valori": {
+"forma": "freccia",
+"dim": [
+18,
+22
+],
+"colore": [
+1,
+0.5,
+0.2
+],
+"luce_modo": "progresso",
+"luce_parte": 2
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "colonna_2",
+"pos": [
+317,
+740
+],
+"valori": {
+"forma": "freccia",
+"dim": [
+18,
+22
+],
+"colore": [
+1,
+0.9,
+0.2
+],
+"luce_modo": "progresso",
+"luce_parte": 3
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "colonna_3",
+"pos": [
+317,
+695
+],
+"valori": {
+"forma": "freccia",
+"dim": [
+18,
+22
+],
+"colore": [
+0.4,
+1,
+0.3
+],
+"luce_modo": "progresso",
+"luce_parte": 4
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "colonna_4",
+"pos": [
+317,
+650
+],
+"valori": {
+"forma": "freccia",
+"dim": [
+18,
+22
+],
+"colore": [
+0.2,
+0.8,
+1
+],
+"luce_modo": "progresso",
+"luce_parte": 5
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "lettera_0",
+"pos": [
+267,
+560
+],
+"valori": {
+"forma": "rettangolo",
+"dim": [
+30,
+16
+],
+"colore": [
+0.2,
+1,
+0.6
+],
+"luce_modo": "multiball"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "lettera_1",
+"pos": [
+317,
+560
+],
+"valori": {
+"forma": "rettangolo",
+"dim": [
+30,
+16
+],
+"colore": [
+0.2,
+1,
+0.6
+],
+"luce_modo": "multiball"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "lettera_2",
+"pos": [
+367,
+560
+],
+"valori": {
+"forma": "rettangolo",
+"dim": [
+30,
+16
+],
+"colore": [
+0.2,
+1,
+0.6
+],
+"luce_modo": "multiball"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "ancora_una",
+"pos": [
+317,
+1010
+],
+"valori": {
+"forma": "stella",
+"dim": [
+24,
+24
+],
+"colore": [
+1,
+0.25,
+0.3
+],
+"luce_modo": "extra"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_corridoio_0",
+"pos": [
+120,
+880
+],
+"valori": {
+"forma": "triangolo",
+"dim": [
+16,
+16
+],
+"colore": [
+1,
+0.9,
+0.3
+],
+"luce_modo": "salva"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_corridoio_1",
+"pos": [
+514,
+880
+],
+"valori": {
+"forma": "triangolo",
+"dim": [
+16,
+16
+],
+"colore": [
+1,
+0.9,
+0.3
+],
+"luce_modo": "salva"
+}
+},
+{
+"comando": "imposta_tavolo",
+"campo": "luce_da",
+"valore": "lati"
+},
+{
+"comando": "imposta_tavolo",
+"campo": "luce_colore",
+"valore": [
+0.1,
+0.85,
+1,
+1
+]
+},
+{
+"comando": "imposta_tavolo",
+"campo": "luce_intensita",
+"valore": 0.55
+},
+{
+"comando": "spettacolo",
+"nome": "Arcobaleno",
+"azione": "pronto",
+"da": "Arcobaleno"
+},
+{
+"comando": "spettacolo",
+"nome": "Festa",
+"azione": "pronto",
+"da": "Festa"
+},
+{
+"comando": "spettacolo",
+"nome": "Allarme",
+"azione": "pronto",
+"da": "Allarme"
+},
+{
+"comando": "spettacolo",
+"nome": "Respiro",
+"azione": "pronto",
+"da": "Respiro"
+},
+{
+"comando": "luce_evento",
+"evento": "bumper",
+"effetto": "flash",
+"colore": "bianco"
+},
+{
+"comando": "luce_evento",
+"evento": "fionda",
+"effetto": "spazzata",
+"colore": "freddo"
+},
+{
+"comando": "luce_evento",
+"evento": "bersaglio",
+"effetto": "flash",
+"colore": "oro"
+},
+{
+"comando": "luce_evento",
+"evento": "spinner",
+"effetto": "spazzata",
+"colore": "oro"
+},
+{
+"comando": "luce_evento",
+"evento": "rampa_entrata",
+"effetto": "onda",
+"colore": "freddo"
+},
+{
+"comando": "luce_evento",
+"evento": "rampa",
+"effetto": "girandola",
+"colore": "verde"
+},
+{
+"comando": "luce_evento",
+"evento": "buca",
+"effetto": "girandola",
+"colore": "caldo"
+},
+{
+"comando": "luce_evento",
+"evento": "sensore",
+"effetto": "onda",
+"colore": "verde"
+},
+{
+"comando": "luce_evento",
+"evento": "lancio",
+"effetto": "spazzata",
+"colore": "freddo"
+},
+{
+"comando": "luce_evento",
+"evento": "missione_inizio",
+"effetto": "spazzata",
+"colore": "freddo"
+},
+{
+"comando": "luce_evento",
+"evento": "missione_passo",
+"effetto": "onda",
+"colore": "verde"
+},
+{
+"comando": "luce_evento",
+"evento": "missione_completa",
+"effetto": "girandola",
+"colore": "oro"
+},
+{
+"comando": "luce_evento",
+"evento": "missione_fallita",
+"effetto": "strobo",
+"colore": "rosso"
+},
+{
+"comando": "luce_evento",
+"evento": "multiball",
+"effetto": "strobo",
+"colore": "oro"
+},
+{
+"comando": "luce_evento",
+"evento": "pallina_extra",
+"effetto": "onda",
+"colore": "verde"
+},
+{
+"comando": "luce_evento",
+"evento": "salva_pallina",
+"effetto": "onda",
+"colore": "freddo"
+},
+{
+"comando": "luce_evento",
+"evento": "tilt",
+"effetto": "strobo",
+"colore": "rosso"
+},
+{
+"comando": "imposta",
+"id": "sponda",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "sponda",
+"campo": "colore_bordo",
+"valore": [
+0.1,
+0.85,
+1,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "sponda",
+"campo": "intensita_bordo",
+"valore": 1.4
+},
+{
+"comando": "imposta",
+"id": "corsia_lancio",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "corsia_lancio",
+"campo": "colore_bordo",
+"valore": [
+0.1,
+0.85,
+1,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "corsia_lancio",
+"campo": "intensita_bordo",
+"valore": 1.0
+},
+{
+"comando": "imposta",
+"id": "fondo_lancio",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "fondo_lancio",
+"campo": "colore_bordo",
+"valore": [
+0.1,
+0.85,
+1,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "fondo_lancio",
+"campo": "intensita_bordo",
+"valore": 1.0
+},
+{
+"comando": "imposta",
+"id": "grembiule_sx",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "grembiule_sx",
+"campo": "colore_bordo",
+"valore": [
+0.6,
+1,
+0.15,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "grembiule_sx",
+"campo": "intensita_bordo",
+"valore": 1.4
+},
+{
+"comando": "imposta",
+"id": "grembiule_dx",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "grembiule_dx",
+"campo": "colore_bordo",
+"valore": [
+0.6,
+1,
+0.15,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "grembiule_dx",
+"campo": "intensita_bordo",
+"valore": 1.4
+},
+{
+"comando": "imposta",
+"id": "guida_27",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "guida_27",
+"campo": "colore_bordo",
+"valore": [
+0.1,
+0.85,
+1,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "guida_27",
+"campo": "intensita_bordo",
+"valore": 1.2
+},
+{
+"comando": "imposta",
+"id": "guida_28",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "guida_28",
+"campo": "colore_bordo",
+"valore": [
+0.1,
+0.85,
+1,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "guida_28",
+"campo": "intensita_bordo",
+"valore": 1.2
+},
+{
+"comando": "imposta",
+"id": "guida_colonna",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "guida_colonna",
+"campo": "colore_bordo",
+"valore": [
+0.1,
+0.85,
+1,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "guida_colonna",
+"campo": "intensita_bordo",
+"valore": 1.0
+},
+{
+"comando": "imposta",
+"id": "riempimento_dx",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "riempimento_dx",
+"campo": "colore_bordo",
+"valore": [
+0.1,
+0.85,
+1,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "riempimento_dx",
+"campo": "intensita_bordo",
+"valore": 1.0
+},
+{
+"comando": "imposta",
+"id": "fionda_sx",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "fionda_sx",
+"campo": "colore_bordo",
+"valore": [
+1,
+0.5,
+0.05,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "fionda_sx",
+"campo": "intensita_bordo",
+"valore": 1.8
+},
+{
+"comando": "imposta",
+"id": "fionda_dx",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "fionda_dx",
+"campo": "colore_bordo",
+"valore": [
+1,
+0.5,
+0.05,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "fionda_dx",
+"campo": "intensita_bordo",
+"valore": 1.8
+},
+{
+"comando": "imposta",
+"id": "sx",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "sx",
+"campo": "colore_bordo",
+"valore": [
+0.6,
+1,
+0.15,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "sx",
+"campo": "intensita_bordo",
+"valore": 1.5
+},
+{
+"comando": "imposta",
+"id": "dx",
+"campo": "bordo",
+"valore": "neon"
+},
+{
+"comando": "imposta",
+"id": "dx",
+"campo": "colore_bordo",
+"valore": [
+0.6,
+1,
+0.15,
+1
+]
+},
+{
+"comando": "imposta",
+"id": "dx",
+"campo": "intensita_bordo",
+"valore": 1.5
+},
+{
+"comando": "missioni_pacchetto"
+},
+{
+"comando": "musica",
+"ruolo": "main",
+"file": "res://addons/pinball_editor_2d/audio/music/neon_lab_gioco.ogg"
+},
+{
+"comando": "musica",
+"ruolo": "attract",
+"file": "res://addons/pinball_editor_2d/audio/music/neon_lab_gioco.ogg"
+},
+{
+"comando": "attesa",
+"spettacolo": "Respiro",
+"pausa": 0.5,
+"scritta": "NEON LAB"
+}
+]

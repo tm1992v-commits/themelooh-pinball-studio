@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pinball Editor 2D - MotoreVPX (see motore_vpx.h). Our own code, GPL-3.0-or-later.
+#include "motore_vpx.h"
+#include "mondo_vpx.h"
+
+#include <godot_cpp/core/class_db.hpp>
+
+#include <algorithm>
+#include <vector>
+
+using namespace godot;
+
+namespace {
+
+// material: [elasticity, falloff, friction, scatter (radians), threshold, events (0/1), enabled (0/1)]
+mondo_vpx::Materiale mat_da(const PackedFloat32Array &a)
+{
+	mondo_vpx::Materiale m;
+	const int n = a.size();
+	if (n > 0) m.elasticita = a[0];
+	if (n > 1) m.calo = a[1];
+	if (n > 2) m.attrito = a[2];
+	if (n > 3) m.dispersione = a[3];
+	if (n > 4) m.soglia = a[4];
+	if (n > 5) m.eventi = a[5] > 0.5f;
+	if (n > 6) m.attivo = a[6] > 0.5f;
+	return m;
+}
+
+} // namespace
+
+MotoreVPX::MotoreVPX() {}
+
+MotoreVPX::~MotoreVPX()
+{
+	if (mondo)
+		mondo_vpx::distruggi(mondo);
+}
+
+void MotoreVPX::evento(void *utente, int parte, int dispid, int palla, float valore)
+{
+	MotoreVPX *self = (MotoreVPX *)utente;
+	if (self->chiamata.is_valid())
+		self->chiamata.call(parte, dispid, palla, valore);
+}
+
+void MotoreVPX::inizia(bool p109)
+{
+	if (mondo)
+		mondo_vpx::distruggi(mondo);
+	mondo = mondo_vpx::crea(p109);
+	mondo_vpx::imposta_evento(mondo, &MotoreVPX::evento, this);
+	girati = 0;
+}
+
+void MotoreVPX::imposta_eventi(const Callable &c) { chiamata = c; }
+
+void MotoreVPX::imposta_tavolo(Vector3 g, double difficolta, double dura, bool piano_implicito)
+{
+	const float gv[3] = {(float)g.x, (float)g.y, (float)g.z};
+	mondo_vpx::imposta_tavolo(mondo, gv, (float)difficolta, (float)dura, piano_implicito);
+}
+
+void MotoreVPX::imposta_seme(int64_t seme) { mondo_vpx::imposta_seme((uint64_t)seme); }
+
+void MotoreVPX::piano(Vector3 n, double d, PackedFloat32Array mat)
+{
+	const float nv[3] = {(float)n.x, (float)n.y, (float)n.z};
+	mondo_vpx::piano(mondo, nv, (float)d, mat_da(mat));
+}
+
+void MotoreVPX::vetro(Vector3 n, double d, PackedFloat32Array mat)
+{
+	const float nv[3] = {(float)n.x, (float)n.y, (float)n.z};
+	mondo_vpx::vetro(mondo, nv, (float)d, mat_da(mat));
+}
+
+void MotoreVPX::limite_velocita(double massimo, int ogni_ms) { mondo_vpx::limite_velocita(mondo, (float)massimo, ogni_ms); }
+int MotoreVPX::parte(int genere) { return mondo_vpx::parte(mondo, genere); }
+void MotoreVPX::dati_bumper(int p, double forza, double soglia, bool ev) { mondo_vpx::dati_bumper(mondo, p, (float)forza, (float)soglia, ev); }
+void MotoreVPX::dati_fionda(int p, double soglia) { mondo_vpx::dati_fionda(mondo, p, (float)soglia); }
+
+int MotoreVPX::linea(int p, int tipo, Vector2 v1, Vector2 v2, double zl, double zh, bool end_tol, PackedFloat32Array mat)
+{
+	const float a[2] = {(float)v1.x, (float)v1.y}, b[2] = {(float)v2.x, (float)v2.y};
+	return mondo_vpx::linea(mondo, p, tipo, a, b, (float)zl, (float)zh, end_tol, mat_da(mat));
+}
+
+int MotoreVPX::fionda(int p, Vector2 v1, Vector2 v2, double zl, double zh, double forza, PackedFloat32Array mat)
+{
+	const float a[2] = {(float)v1.x, (float)v1.y}, b[2] = {(float)v2.x, (float)v2.y};
+	return mondo_vpx::fionda(mondo, p, a, b, (float)zl, (float)zh, (float)forza, mat_da(mat));
+}
+
+int MotoreVPX::cerchio(int p, int tipo, Vector2 c, double r, double zl, double zh, PackedFloat32Array mat)
+{
+	const float cv[2] = {(float)c.x, (float)c.y};
+	return mondo_vpx::cerchio(mondo, p, tipo, cv, (float)r, (float)zl, (float)zh, mat_da(mat));
+}
+
+int MotoreVPX::bumper(int p, Vector2 c, double r, double zl, double zh, PackedFloat32Array mat)
+{
+	const float cv[2] = {(float)c.x, (float)c.y};
+	return mondo_vpx::bumper(mondo, p, cv, (float)r, (float)zl, (float)zh, mat_da(mat));
+}
+
+int MotoreVPX::linea_z(int p, int tipo, Vector2 xy, double zl, double zh, PackedFloat32Array mat)
+{
+	const float v[2] = {(float)xy.x, (float)xy.y};
+	return mondo_vpx::linea_z(mondo, p, tipo, v, (float)zl, (float)zh, mat_da(mat));
+}
+
+int MotoreVPX::punto(int p, int tipo, Vector3 q, PackedFloat32Array mat)
+{
+	const float v[3] = {(float)q.x, (float)q.y, (float)q.z};
+	return mondo_vpx::punto(mondo, p, tipo, v, mat_da(mat));
+}
+
+int MotoreVPX::linea_3d(int p, int tipo, Vector3 a, Vector3 b, PackedFloat32Array mat)
+{
+	const float av[3] = {(float)a.x, (float)a.y, (float)a.z}, bv[3] = {(float)b.x, (float)b.y, (float)b.z};
+	return mondo_vpx::linea_3d(mondo, p, tipo, av, bv, mat_da(mat));
+}
+
+int MotoreVPX::triangolo(int p, int tipo, Vector3 a, Vector3 b, Vector3 c, Vector3 atteso, PackedFloat32Array mat)
+{
+	const float av[3] = {(float)a.x, (float)a.y, (float)a.z}, bv[3] = {(float)b.x, (float)b.y, (float)b.z};
+	const float cv[3] = {(float)c.x, (float)c.y, (float)c.z}, nv[3] = {(float)atteso.x, (float)atteso.y, (float)atteso.z};
+	bool g = false;
+	const int r = mondo_vpx::triangolo(mondo, p, tipo, av, bv, cv, nv, mat_da(mat), g);
+	if (g)
+		girati++;
+	return r;
+}
+
+int MotoreVPX::poligono(int p, int tipo, PackedVector3Array pts, Vector3 atteso, PackedFloat32Array mat)
+{
+	std::vector<float> xyz;
+	xyz.reserve(pts.size() * 3);
+	for (int i = 0; i < pts.size(); i++) {
+		xyz.push_back((float)pts[i].x);
+		xyz.push_back((float)pts[i].y);
+		xyz.push_back((float)pts[i].z);
+	}
+	const float nv[3] = {(float)atteso.x, (float)atteso.y, (float)atteso.z};
+	bool g = false;
+	const int r = mondo_vpx::poligono(mondo, p, tipo, xyz.data(), (int)pts.size(), nv, mat_da(mat), g);
+	if (g)
+		girati++;
+	return r;
+}
+
+int MotoreVPX::sensore_linea(int p, Vector2 v1, Vector2 v2, double zl, double zh, PackedFloat32Array mat)
+{
+	const float a[2] = {(float)v1.x, (float)v1.y}, b[2] = {(float)v2.x, (float)v2.y};
+	return mondo_vpx::sensore_linea(mondo, p, a, b, (float)zl, (float)zh, mat_da(mat));
+}
+
+int MotoreVPX::sensore_cerchio(int p, Vector2 c, double r, double zl, double zh, PackedFloat32Array mat)
+{
+	const float cv[2] = {(float)c.x, (float)c.y};
+	return mondo_vpx::sensore_cerchio(mondo, p, cv, (float)r, (float)zl, (float)zh, mat_da(mat));
+}
+
+// dati: [cx, cy, base radius, end radius, length, start angle, end angle (radians), mass, strength, return, coil
+// ramp up, torque damping, damping angle (degrees), elasticity, falloff, friction, scatter (degrees), zlow, zhigh]
+int MotoreVPX::paletta(int p, PackedFloat32Array a, bool attiva)
+{
+	if (a.size() < 19)
+		return -1;
+	mondo_vpx::Paletta d;
+	d.centro[0] = a[0]; d.centro[1] = a[1];
+	d.raggio_base = a[2]; d.raggio_punta = a[3]; d.lunghezza = a[4];
+	d.angolo_inizio = a[5]; d.angolo_fine = a[6];
+	d.massa = a[7]; d.forza = a[8]; d.ritorno = a[9]; d.salita = a[10]; d.smorzamento = a[11]; d.angolo_smorzamento = a[12];
+	d.elasticita = a[13]; d.calo = a[14]; d.attrito = a[15]; d.dispersione = a[16];
+	d.zlow = a[17]; d.zhigh = a[18];
+	return mondo_vpx::paletta(mondo, p, d, attiva);
+}
+
+void MotoreVPX::premi(int i, bool su) { mondo_vpx::premi(mondo, i, su); }
+
+PackedFloat32Array MotoreVPX::stato_paletta(int i) const
+{
+	const mondo_vpx::StatoPaletta s = mondo_vpx::leggi_paletta(mondo, i);
+	PackedFloat32Array r;
+	r.resize(5);
+	r.set(0, s.angolo);
+	r.set(1, s.velocita);
+	r.set(2, s.momento);
+	r.set(3, s.premuta ? 1.f : 0.f);
+	r.set(4, s.attiva ? 1.f : 0.f);
+	return r;
+}
+
+void MotoreVPX::scrivi_paletta(int i, double a, double v, double mo) { mondo_vpx::scrivi_paletta(mondo, i, (float)a, (float)v, (float)mo); }
+
+// dati: [cx, cy, length, height, rotation, angle min, angle max (degrees), damping, elasticity, surface height, visible]
+int MotoreVPX::spinner(int p, PackedFloat32Array a, PackedFloat32Array mat)
+{
+	if (a.size() < 11)
+		return -1;
+	mondo_vpx::DatiSpinner d{{a[0], a[1]}, a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10] > 0.5f};
+	return mondo_vpx::spinner(mondo, p, d, mat_da(mat));
+}
+
+// dati: [cx, cy, length, height, rotation, angle min, angle max (radians), damping, gravity factor, surface height,
+// two way, collidable, gate type]
+int MotoreVPX::cancello(int p, PackedFloat32Array a, int muro, PackedFloat32Array mat)
+{
+	if (a.size() < 13)
+		return -1;
+	mondo_vpx::DatiCancello d{{a[0], a[1]}, a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10] > 0.5f, a[11] > 0.5f, (int)a[12]};
+	return mondo_vpx::cancello(mondo, p, d, muro, mat_da(mat));
+}
+
+// dati: [x, y, x2, surface height, frame top, frame bottom, scatter velocity, park position, fire speed, mech strength,
+// momentum transfer, auto plunger, mech plunger, pull speed]
+int MotoreVPX::molla(int p, PackedFloat32Array a, PackedFloat32Array mat)
+{
+	if (a.size() < 14)
+		return -1;
+	mondo_vpx::DatiMolla d{a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11] > 0.5f, a[12] > 0.5f, a[13]};
+	return mondo_vpx::molla(mondo, p, d, mat_da(mat));
+}
+
+PackedFloat32Array MotoreVPX::stato_mobile(int i) const
+{
+	float o[8];
+	const int n = mondo_vpx::stato_mobile(mondo, i, o, 8);
+	PackedFloat32Array r;
+	r.resize(n);
+	for (int k = 0; k < n; k++)
+		r.set(k, o[k]);
+	return r;
+}
+
+void MotoreVPX::scrivi_mobile(int i, PackedFloat32Array v)
+{
+	std::vector<float> a(v.size());
+	for (int k = 0; k < v.size(); k++)
+		a[k] = v[k];
+	mondo_vpx::scrivi_mobile(mondo, i, a.data(), (int)a.size());
+}
+
+void MotoreVPX::apri_cancello(int i, bool v) { mondo_vpx::apri_cancello(mondo, i, v); }
+void MotoreVPX::tira_molla(int i) { mondo_vpx::tira_molla(mondo, i); }
+void MotoreVPX::lascia_molla(int i) { mondo_vpx::lascia_molla(mondo, i); }
+
+// dati: [cx, cy, radius (reduced by VPX), zlow, zhigh, hit accuracy, scatter (degrees), fall through, legacy, enabled]
+int MotoreVPX::buca(int p, PackedFloat32Array a, PackedFloat32Array mat)
+{
+	if (a.size() < 10)
+		return -1;
+	mondo_vpx::DatiBuca d{{a[0], a[1]}, a[2], a[3], a[4], a[5], a[6], a[7] > 0.5f, a[8] > 0.5f, a[9] > 0.5f};
+	return mondo_vpx::buca(mondo, p, d, mat_da(mat));
+}
+
+int MotoreVPX::buca_crea_palla(int i, double r, double m) { return mondo_vpx::buca_crea_palla(mondo, i, (float)r, (float)m); }
+void MotoreVPX::buca_calcia(int i, double a, double v, double inc, Vector3 s) { mondo_vpx::buca_calcia(mondo, i, (float)a, (float)v, (float)inc, (float)s.x, (float)s.y, (float)s.z); }
+int MotoreVPX::buca_distruggi_palla(int i) { return mondo_vpx::buca_distruggi_palla(mondo, i); }
+
+PackedInt32Array MotoreVPX::buca_stato(int i) const
+{
+	int presa = -1, ultima = -1;
+	mondo_vpx::buca_stato(mondo, i, presa, ultima);
+	PackedInt32Array r;
+	r.push_back(presa);
+	r.push_back(ultima);
+	return r;
+}
+
+// dati: [target type, visible, dropped, drop speed, raise delay (ms), has hit event]
+int MotoreVPX::bersaglio(int p, PackedFloat32Array a)
+{
+	if (a.size() < 6)
+		return -1;
+	mondo_vpx::DatiBersaglio d{(int)a[0], a[1] > 0.5f, a[2] > 0.5f, a[5] > 0.5f, a[3], (int)a[4]};
+	return mondo_vpx::bersaglio(mondo, p, d);
+}
+
+void MotoreVPX::bersaglio_giu(int i, bool v) { mondo_vpx::bersaglio_giu(mondo, i, v); }
+
+PackedFloat32Array MotoreVPX::stato_bersaglio(int i) const
+{
+	float o[6];
+	const int n = mondo_vpx::stato_bersaglio(mondo, i, o, 6);
+	PackedFloat32Array r;
+	r.resize(n);
+	for (int k = 0; k < n; k++)
+		r.set(k, o[k]);
+	return r;
+}
+
+void MotoreVPX::scrivi_bersaglio(int i, PackedFloat32Array v)
+{
+	float a[6] = {0, 0, 0, 0, 0, 0};
+	for (int k = 0; k < 6 && k < v.size(); k++)
+		a[k] = v[k];
+	mondo_vpx::scrivi_bersaglio(mondo, i, a, (int)std::min<int64_t>(v.size(), 6));
+}
+
+void MotoreVPX::prepara() { mondo_vpx::prepara(mondo); }
+
+int MotoreVPX::nuova_palla(Vector3 pos, Vector3 vel, double raggio, double massa)
+{
+	const float p[3] = {(float)pos.x, (float)pos.y, (float)pos.z}, v[3] = {(float)vel.x, (float)vel.y, (float)vel.z};
+	return mondo_vpx::nuova_palla(mondo, p, v, (float)raggio, (float)massa);
+}
+
+void MotoreVPX::togli_palla(int id) { mondo_vpx::togli_palla(mondo, id); }
+
+// [pos x y z, vel x y z, angular momentum x y z, locked (0/1)], empty if the ball is gone
+PackedFloat32Array MotoreVPX::leggi_palla(int id) const
+{
+	PackedFloat32Array r;
+	mondo_vpx::StatoPalla s;
+	if (!mondo_vpx::leggi_palla(mondo, id, s))
+		return r;
+	r.resize(10);
+	for (int k = 0; k < 3; k++) {
+		r.set(k, s.pos[k]);
+		r.set(3 + k, s.vel[k]);
+		r.set(6 + k, s.angmom[k]);
+	}
+	r.set(9, s.presa ? 1.f : 0.f);
+	return r;
+}
+
+void MotoreVPX::scrivi_palla(int id, Vector3 pos, Vector3 vel, Vector3 angmom, bool presa)
+{
+	const float p[3] = {(float)pos.x, (float)pos.y, (float)pos.z}, v[3] = {(float)vel.x, (float)vel.y, (float)vel.z};
+	const float w[3] = {(float)angmom.x, (float)angmom.y, (float)angmom.z};
+	mondo_vpx::scrivi_palla(mondo, id, p, v, w, presa);
+}
+
+void MotoreVPX::solido(int p, bool v) { mondo_vpx::solido(mondo, p, v); }
+void MotoreVPX::avanza_ms(int n) { mondo_vpx::avanza_ms(mondo, n); }
+int MotoreVPX::tempo_ms() const { return (int)mondo_vpx::tempo_ms(mondo); }
+int64_t MotoreVPX::giri() const { return (int64_t)mondo_vpx::giri(mondo); }
+int MotoreVPX::quanti() const { return mondo_vpx::quanti(mondo); }
+
+void MotoreVPX::_bind_methods()
+{
+	ClassDB::bind_method(D_METHOD("inizia", "p109"), &MotoreVPX::inizia);
+	ClassDB::bind_method(D_METHOD("imposta_eventi", "chiamata"), &MotoreVPX::imposta_eventi);
+	ClassDB::bind_method(D_METHOD("imposta_tavolo", "gravita", "difficolta", "dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);
+	ClassDB::bind_method(D_METHOD("imposta_seme", "seme"), &MotoreVPX::imposta_seme);
+	ClassDB::bind_method(D_METHOD("piano", "n", "d", "mat"), &MotoreVPX::piano);
+	ClassDB::bind_method(D_METHOD("vetro", "n", "d", "mat"), &MotoreVPX::vetro);
+	ClassDB::bind_method(D_METHOD("limite_velocita", "massimo", "ogni_ms"), &MotoreVPX::limite_velocita);
+	ClassDB::bind_method(D_METHOD("parte", "genere"), &MotoreVPX::parte);
+	ClassDB::bind_method(D_METHOD("dati_bumper", "p", "forza", "soglia", "evento"), &MotoreVPX::dati_bumper);
+	ClassDB::bind_method(D_METHOD("dati_fionda", "p", "soglia"), &MotoreVPX::dati_fionda);
+	ClassDB::bind_method(D_METHOD("linea", "p", "tipo", "v1", "v2", "zl", "zh", "end_tol", "mat"), &MotoreVPX::linea);
+	ClassDB::bind_method(D_METHOD("fionda", "p", "v1", "v2", "zl", "zh", "forza", "mat"), &MotoreVPX::fionda);
+	ClassDB::bind_method(D_METHOD("cerchio", "p", "tipo", "c", "r", "zl", "zh", "mat"), &MotoreVPX::cerchio);
+	ClassDB::bind_method(D_METHOD("bumper", "p", "c", "r", "zl", "zh", "mat"), &MotoreVPX::bumper);
+	ClassDB::bind_method(D_METHOD("linea_z", "p", "tipo", "xy", "zl", "zh", "mat"), &MotoreVPX::linea_z);
+	ClassDB::bind_method(D_METHOD("punto", "p", "tipo", "q", "mat"), &MotoreVPX::punto);
+	ClassDB::bind_method(D_METHOD("linea_3d", "p", "tipo", "a", "b", "mat"), &MotoreVPX::linea_3d);
+	ClassDB::bind_method(D_METHOD("triangolo", "p", "tipo", "a", "b", "c", "atteso", "mat"), &MotoreVPX::triangolo);
+	ClassDB::bind_method(D_METHOD("poligono", "p", "tipo", "pts", "atteso", "mat"), &MotoreVPX::poligono);
+	ClassDB::bind_method(D_METHOD("sensore_linea", "p", "v1", "v2", "zl", "zh", "mat"), &MotoreVPX::sensore_linea);
+	ClassDB::bind_method(D_METHOD("sensore_cerchio", "p", "c", "r", "zl", "zh", "mat"), &MotoreVPX::sensore_cerchio);
+	ClassDB::bind_method(D_METHOD("paletta", "p", "dati", "attiva"), &MotoreVPX::paletta);
+	ClassDB::bind_method(D_METHOD("premi", "i", "su"), &MotoreVPX::premi);
+	ClassDB::bind_method(D_METHOD("stato_paletta", "i"), &MotoreVPX::stato_paletta);
+	ClassDB::bind_method(D_METHOD("scrivi_paletta", "i", "angolo", "velocita", "momento"), &MotoreVPX::scrivi_paletta);
+	ClassDB::bind_method(D_METHOD("spinner", "p", "dati", "mat"), &MotoreVPX::spinner);
+	ClassDB::bind_method(D_METHOD("cancello", "p", "dati", "muro", "mat"), &MotoreVPX::cancello);
+	ClassDB::bind_method(D_METHOD("molla", "p", "dati", "mat"), &MotoreVPX::molla);
+	ClassDB::bind_method(D_METHOD("stato_mobile", "i"), &MotoreVPX::stato_mobile);
+	ClassDB::bind_method(D_METHOD("scrivi_mobile", "i", "v"), &MotoreVPX::scrivi_mobile);
+	ClassDB::bind_method(D_METHOD("apri_cancello", "i", "v"), &MotoreVPX::apri_cancello);
+	ClassDB::bind_method(D_METHOD("tira_molla", "i"), &MotoreVPX::tira_molla);
+	ClassDB::bind_method(D_METHOD("lascia_molla", "i"), &MotoreVPX::lascia_molla);
+	ClassDB::bind_method(D_METHOD("buca", "p", "dati", "mat"), &MotoreVPX::buca);
+	ClassDB::bind_method(D_METHOD("buca_crea_palla", "i", "raggio", "massa"), &MotoreVPX::buca_crea_palla);
+	ClassDB::bind_method(D_METHOD("buca_calcia", "i", "angolo", "velocita", "inclinazione", "spostamento"), &MotoreVPX::buca_calcia);
+	ClassDB::bind_method(D_METHOD("buca_distruggi_palla", "i"), &MotoreVPX::buca_distruggi_palla);
+	ClassDB::bind_method(D_METHOD("buca_stato", "i"), &MotoreVPX::buca_stato);
+	ClassDB::bind_method(D_METHOD("bersaglio", "p", "dati"), &MotoreVPX::bersaglio);
+	ClassDB::bind_method(D_METHOD("bersaglio_giu", "i", "v"), &MotoreVPX::bersaglio_giu);
+	ClassDB::bind_method(D_METHOD("stato_bersaglio", "i"), &MotoreVPX::stato_bersaglio);
+	ClassDB::bind_method(D_METHOD("scrivi_bersaglio", "i", "v"), &MotoreVPX::scrivi_bersaglio);
+	ClassDB::bind_method(D_METHOD("prepara"), &MotoreVPX::prepara);
+	ClassDB::bind_method(D_METHOD("nuova_palla", "pos", "vel", "raggio", "massa"), &MotoreVPX::nuova_palla);
+	ClassDB::bind_method(D_METHOD("togli_palla", "id"), &MotoreVPX::togli_palla);
+	ClassDB::bind_method(D_METHOD("leggi_palla", "id"), &MotoreVPX::leggi_palla);
+	ClassDB::bind_method(D_METHOD("scrivi_palla", "id", "pos", "vel", "angmom", "presa"), &MotoreVPX::scrivi_palla);
+	ClassDB::bind_method(D_METHOD("solido", "p", "v"), &MotoreVPX::solido);
+	ClassDB::bind_method(D_METHOD("avanza_ms", "n"), &MotoreVPX::avanza_ms);
+	ClassDB::bind_method(D_METHOD("tempo_ms"), &MotoreVPX::tempo_ms);
+	ClassDB::bind_method(D_METHOD("giri"), &MotoreVPX::giri);
+	ClassDB::bind_method(D_METHOD("quanti"), &MotoreVPX::quanti);
+	ClassDB::bind_method(D_METHOD("triangoli_girati"), &MotoreVPX::triangoli_girati);
+}

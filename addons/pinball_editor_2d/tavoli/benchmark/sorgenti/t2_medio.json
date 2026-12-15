@@ -1,0 +1,306 @@
+[
+{
+"comando": "nuovo",
+"modello": "base",
+"nome": "Benchmark 2 Medium"
+},
+{
+"comando": "imposta_tavolo",
+"campo": "descrizione",
+"valore": "benchmark T2: bumpers, targets, spinners, lights"
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_1",
+"pos": [
+293,
+260
+],
+"valori": {
+"raggio": 25
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_2",
+"pos": [
+218,
+340
+],
+"valori": {
+"raggio": 25
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_3",
+"pos": [
+368,
+340
+],
+"valori": {
+"raggio": 25
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "spinner",
+"id": "spinner_1",
+"pos": [
+110,
+640
+],
+"valori": {
+"angolo": 0.5,
+"larghezza": 40
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "spinner",
+"id": "spinner_2",
+"pos": [
+476,
+640
+],
+"valori": {
+"angolo": -0.5,
+"larghezza": 40
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_0",
+"pos": [
+160,
+720
+],
+"valori": {
+"dim": [
+16,
+16
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_1",
+"pos": [
+198,
+720
+],
+"valori": {
+"dim": [
+16,
+16
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_2",
+"pos": [
+236,
+720
+],
+"valori": {
+"dim": [
+16,
+16
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_3",
+"pos": [
+274,
+720
+],
+"valori": {
+"dim": [
+16,
+16
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_4",
+"pos": [
+312,
+720
+],
+"valori": {
+"dim": [
+16,
+16
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_5",
+"pos": [
+350,
+720
+],
+"valori": {
+"dim": [
+16,
+16
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_6",
+"pos": [
+388,
+720
+],
+"valori": {
+"dim": [
+16,
+16
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_7",
+"pos": [
+426,
+720
+],
+"valori": {
+"dim": [
+16,
+16
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "bersaglio_0",
+"pos": [
+142,
+552
+],
+"valori": {
+"angolo": -0.291
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "bersaglio_1",
+"pos": [
+212,
+532
+],
+"valori": {
+"angolo": -0.291
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "bersaglio_2",
+"pos": [
+282,
+510
+],
+"valori": {
+"angolo": -0.291
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "bersaglio_3",
+"pos": [
+352,
+510
+],
+"valori": {
+"angolo": 0.291
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "bersaglio_4",
+"pos": [
+422,
+532
+],
+"valori": {
+"angolo": 0.291
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "bersaglio_5",
+"pos": [
+492,
+552
+],
+"valori": {
+"angolo": 0.291
+}
+}
+]

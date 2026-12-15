@@ -1,0 +1,27 @@
+#!/usr/bin/env python
+# Pinball Editor 2D - native part of the VPX physics (GDExtension). Build:
+#   scons platform=linux target=template_release            (Linux x86_64)
+#   scons platform=windows target=template_release          (Windows x86_64, needs MinGW)
+#   scons platform=android arch=arm64 target=template_release  (Android, needs the Android NDK)
+#   scons platform=linux arch=arm64 target=template_release (Raspberry Pi 4/5 64-bit, on the Pi or with a cross compiler)
+# The library goes to ../addons/pinball_editor_2d/motore_vpx/bin/ (PINBALL_VPX_BIN changes it).
+import os
+# 2026-11-29: godot-cpp 10 (MIT, independent versioning, built for the Godot 4.5 API so the plugin keeps working on
+# Godot 4.5+); the previous godot-cpp 4.5 stays as fallback when godot-cpp-10/ is missing
+if os.path.isdir("godot-cpp-10"):
+    env = SConscript("godot-cpp-10/SConstruct", {"api_version": "4.5"})
+else:
+    env = SConscript("godot-cpp/SConstruct")
+env.Append(CPPPATH=["src/", "vpx_originale/ponte/"])
+sources = Glob("src/*.cpp")
+# 2026-11-29: ORIGINAL VPX physics files (GPLv3+, compiled unchanged) with our own replacement headers
+# (vpx_originale/collegamenti/) instead of VPX's stdafx.h; C++20 like VPX. See vpx_originale/LEGGIMI.md.
+vpx_env = env.Clone()
+vpx_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-w"])
+vpx_env.Prepend(CPPPATH=["vpx_originale/collegamenti", "vpx_originale/vpx", "vpx_originale/ponte", "vpx_originale/terze_parti"])
+for f in ["vpx_originale/ponte/ponte_vpx.cpp", "vpx_originale/ponte/mondo_vpx.cpp", "vpx_originale/vpx/physics/kdtree.cpp", "vpx_originale/vpx/physics/collide.cpp", "vpx_originale/vpx/physics/collideex.cpp", "vpx_originale/vpx/physics/hitball.cpp", "vpx_originale/vpx/physics/hitflipper.cpp", "vpx_originale/vpx/physics/hitplunger.cpp", "vpx_originale/vpx/parts/kicker_fisica.cpp", "vpx_originale/vpx/math/math.cpp", "vpx_originale/ponte/luci_vpx.cpp", "vpx_originale/vpx/utils/bulb.cpp"]:
+    sources.append(vpx_env.SharedObject(f))
+dest = os.environ.get("PINBALL_VPX_BIN", "../addons/pinball_editor_2d/motore_vpx/bin")
+library = env.SharedLibrary("{}/libpinball_vpx{}{}".format(dest, env["suffix"], env["SHLIBSUFFIX"]), source=sources)
+env.NoCache(library)
+Default(library)

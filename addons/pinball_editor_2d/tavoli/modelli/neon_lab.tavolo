@@ -1,0 +1,1351 @@
+{
+"formato": 1,
+"tavolo": {
+"_incroci": [],
+"attesa": {
+"pausa": 0.5,
+"scritta": "NEON LAB",
+"spettacolo": "Respiro"
+},
+"bersagli": [{
+"abbattibile": true,
+"angolo": -1.5708,
+"bordo": "neon",
+"colore_bordo": Color(0.6, 1, 0.15, 1),
+"dim": Vector2(26, 8),
+"gruppo": "sinistra",
+"id": "sx_0",
+"intensita_bordo": 1.4,
+"molla": false,
+"molla_verso": Vector2(317, 300),
+"pos": Vector2(70, 470)
+}, {
+"abbattibile": true,
+"angolo": -1.5708,
+"bordo": "neon",
+"colore_bordo": Color(0.6, 1, 0.15, 1),
+"dim": Vector2(26, 8),
+"gruppo": "sinistra",
+"id": "sx_1",
+"intensita_bordo": 1.4,
+"molla": false,
+"molla_verso": Vector2(317, 300),
+"pos": Vector2(70, 510)
+}, {
+"abbattibile": true,
+"angolo": -1.5708,
+"bordo": "neon",
+"colore_bordo": Color(0.6, 1, 0.15, 1),
+"dim": Vector2(26, 8),
+"gruppo": "sinistra",
+"id": "sx_2",
+"intensita_bordo": 1.4,
+"molla": false,
+"molla_verso": Vector2(317, 300),
+"pos": Vector2(70, 550)
+}, {
+"abbattibile": true,
+"angolo": 1.5708,
+"bordo": "neon",
+"colore_bordo": Color(1, 0.5, 0.05, 1),
+"dim": Vector2(26, 8),
+"gruppo": "destra",
+"id": "dx_0",
+"intensita_bordo": 1.4,
+"molla": false,
+"molla_verso": Vector2(317, 300),
+"pos": Vector2(560, 520)
+}, {
+"abbattibile": true,
+"angolo": 1.5708,
+"bordo": "neon",
+"colore_bordo": Color(1, 0.5, 0.05, 1),
+"dim": Vector2(26, 8),
+"gruppo": "destra",
+"id": "dx_1",
+"intensita_bordo": 1.4,
+"molla": false,
+"molla_verso": Vector2(317, 300),
+"pos": Vector2(560, 560)
+}, {
+"abbattibile": true,
+"angolo": 1.5708,
+"bordo": "neon",
+"colore_bordo": Color(1, 0.5, 0.05, 1),
+"dim": Vector2(26, 8),
+"gruppo": "destra",
+"id": "dx_2",
+"intensita_bordo": 1.4,
+"molla": false,
+"molla_verso": Vector2(317, 300),
+"pos": Vector2(560, 600)
+}],
+"bocca_rampa": 40.0,
+"buche": [{
+"bordo": "neon",
+"colore_bordo": Color(1, 0.5, 0.05, 1),
+"id": "buca_laboratorio",
+"intensita_bordo": 1.6,
+"pos": Vector2(460, 420),
+"raggio": 14.0,
+"tempo": 1.0,
+"tipo": "tiene",
+"uscita": Vector2(317, 300),
+"uscita_dir": Vector2(-0.5, 1),
+"uscita_vel": 700.0
+}],
+"bumper": [{
+"bordo": "neon",
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"id": "bumper_0",
+"intensita_bordo": 1.8,
+"pos": Vector2(240, 300),
+"raggio": 27.0,
+"zona": "bumper"
+}, {
+"bordo": "neon",
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"id": "bumper_1",
+"intensita_bordo": 1.8,
+"pos": Vector2(340, 300),
+"raggio": 27.0,
+"zona": "bumper"
+}, {
+"bordo": "neon",
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"id": "bumper_2",
+"intensita_bordo": 1.8,
+"pos": Vector2(290, 385),
+"raggio": 27.0,
+"zona": "bumper"
+}],
+"campi": [],
+"campo": 586.0,
+"cancello": [Vector2(531.8668, 99.237335), Vector2(562.99194, 68.137024)],
+"captive": [],
+"cartella_grafica": "res://addons/pinball_editor_2d/grafica/_editor/",
+"centro_x": 300.0,
+"colori": {
+"livello": Color(0.25, 0.2, 0.3, 1),
+"palette": Color(0.97, 0.96, 0.94, 1),
+"piano": Color(0.02, 0.03, 0.07, 1),
+"piano_2": Color(0.16, 0.17, 0.2, 1),
+"primario": Color(1, 0.5, 0.05, 1),
+"rampe": {
+"nastro_dx@rampa": Color(1, 0.5, 0.05, 1),
+"nastro_sx@rampa": Color(0.05, 0.55, 1, 1)
+},
+"secondario": Color(0.6, 1, 0.15, 1)
+},
+"descrizione": "tavolo d'esempio completo, stile neon: 3 corsie, 3 bumper, due nastri che salgono con le altezze, due file di bersagli abbattibili, spinner, buca, 25 luci con le loro regole (guida al tiro, bersagli abbattuti, barra della missione), bordi al neon, 17 effetti di luce sugli eventi, 4 spettacoli e missioni pronte",
+"deviatori": [],
+"dimensioni": Vector2(635, 1240),
+"elastici": [],
+"fionde": [{
+"bordo": "neon",
+"colore_bordo": Color(1, 0.5, 0.05, 1),
+"id": "fionda_sx",
+"intensita_bordo": 1.8,
+"punti": [Vector2(151, 905), Vector2(146, 1006), Vector2(203, 1038)]
+}, {
+"bordo": "neon",
+"colore_bordo": Color(1, 0.5, 0.05, 1),
+"id": "fionda_dx",
+"intensita_bordo": 1.8,
+"punti": [Vector2(484, 905), Vector2(490, 1006), Vector2(429, 1038)]
+}],
+"forma": {
+"larghezza": 635.0,
+"r_dx": 230.0,
+"r_sx": 120.0
+},
+"inserti": [{
+"angolo_luce": 0.0,
+"colore": Color(0.2, 1, 0.6, 1),
+"dim": Vector2(16, 16),
+"forma": "rombo",
+"id": "luce_corsia_0",
+"luce_modo": "colpito",
+"luce_rif": "corsia_alta_0",
+"pos": Vector2(230, 190)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.2, 1, 0.6, 1),
+"dim": Vector2(16, 16),
+"forma": "rombo",
+"id": "luce_corsia_1",
+"luce_modo": "colpito",
+"luce_rif": "corsia_alta_1",
+"pos": Vector2(290, 190)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.2, 1, 0.6, 1),
+"dim": Vector2(16, 16),
+"forma": "rombo",
+"id": "luce_corsia_2",
+"luce_modo": "colpito",
+"luce_rif": "corsia_alta_2",
+"pos": Vector2(350, 190)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.85, 0.2, 1),
+"dim": Vector2(22, 22),
+"forma": "stella",
+"id": "stella_bumper",
+"luce_modo": "missione_in_corso",
+"pos": Vector2(290, 330)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.85, 0.2, 1),
+"dim": Vector2(12, 12),
+"forma": "tondo",
+"id": "luce_sx_0",
+"luce_modo": "giu",
+"luce_rif": "sx_0",
+"pos": Vector2(100, 470)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.85, 0.2, 1),
+"dim": Vector2(12, 12),
+"forma": "tondo",
+"id": "luce_sx_1",
+"luce_modo": "giu",
+"luce_rif": "sx_1",
+"pos": Vector2(100, 510)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.85, 0.2, 1),
+"dim": Vector2(12, 12),
+"forma": "tondo",
+"id": "luce_sx_2",
+"luce_modo": "giu",
+"luce_rif": "sx_2",
+"pos": Vector2(100, 550)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.3, 0.8, 1, 1),
+"dim": Vector2(12, 12),
+"forma": "tondo",
+"id": "luce_dx_0",
+"luce_modo": "giu",
+"luce_rif": "dx_0",
+"pos": Vector2(530, 520)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.3, 0.8, 1, 1),
+"dim": Vector2(12, 12),
+"forma": "tondo",
+"id": "luce_dx_1",
+"luce_modo": "giu",
+"luce_rif": "dx_1",
+"pos": Vector2(530, 560)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.3, 0.8, 1, 1),
+"dim": Vector2(12, 12),
+"forma": "tondo",
+"id": "luce_dx_2",
+"luce_modo": "giu",
+"luce_rif": "dx_2",
+"pos": Vector2(530, 600)
+}, {
+"angolo_luce": -0.35,
+"colore": Color(0.6, 1, 0.2, 1),
+"dim": Vector2(18, 22),
+"forma": "freccia",
+"id": "luce_spinner",
+"luce_modo": "tiro",
+"luce_rif": "spinner_sx",
+"pos": Vector2(175, 730)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.35, 0.1, 1),
+"dim": Vector2(20, 20),
+"forma": "esagono",
+"id": "luce_buca",
+"luce_modo": "tiro",
+"luce_rif": "buca_laboratorio",
+"pos": Vector2(460, 470)
+}, {
+"angolo_luce": -0.35,
+"colore": Color(1, 0.5, 0.1, 1),
+"dim": Vector2(20, 26),
+"forma": "freccia",
+"id": "freccia_rampa",
+"luce_modo": "tiro",
+"luce_rif": "nastro_sx",
+"pos": Vector2(205, 745)
+}, {
+"angolo_luce": 0.35,
+"colore": Color(0.2, 0.8, 1, 1),
+"dim": Vector2(20, 26),
+"forma": "freccia",
+"id": "freccia_binario",
+"luce_modo": "tiro",
+"luce_rif": "nastro_dx",
+"pos": Vector2(430, 745)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.25, 0.15, 1),
+"dim": Vector2(18, 22),
+"forma": "freccia",
+"id": "colonna_0",
+"luce_modo": "progresso",
+"luce_parte": 1.0,
+"pos": Vector2(317, 830)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.5, 0.2, 1),
+"dim": Vector2(18, 22),
+"forma": "freccia",
+"id": "colonna_1",
+"luce_modo": "progresso",
+"luce_parte": 2.0,
+"pos": Vector2(317, 785)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.9, 0.2, 1),
+"dim": Vector2(18, 22),
+"forma": "freccia",
+"id": "colonna_2",
+"luce_modo": "progresso",
+"luce_parte": 3.0,
+"pos": Vector2(317, 740)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.4, 1, 0.3, 1),
+"dim": Vector2(18, 22),
+"forma": "freccia",
+"id": "colonna_3",
+"luce_modo": "progresso",
+"luce_parte": 4.0,
+"pos": Vector2(317, 695)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.2, 0.8, 1, 1),
+"dim": Vector2(18, 22),
+"forma": "freccia",
+"id": "colonna_4",
+"luce_modo": "progresso",
+"luce_parte": 5.0,
+"pos": Vector2(317, 650)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.2, 1, 0.6, 1),
+"dim": Vector2(30, 16),
+"forma": "rettangolo",
+"id": "lettera_0",
+"luce_modo": "multiball",
+"pos": Vector2(267, 560)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.2, 1, 0.6, 1),
+"dim": Vector2(30, 16),
+"forma": "rettangolo",
+"id": "lettera_1",
+"luce_modo": "multiball",
+"pos": Vector2(317, 560)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(0.2, 1, 0.6, 1),
+"dim": Vector2(30, 16),
+"forma": "rettangolo",
+"id": "lettera_2",
+"luce_modo": "multiball",
+"pos": Vector2(367, 560)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.25, 0.3, 1),
+"dim": Vector2(24, 24),
+"forma": "stella",
+"id": "ancora_una",
+"luce_modo": "extra",
+"pos": Vector2(317, 1010)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.9, 0.3, 1),
+"dim": Vector2(16, 16),
+"forma": "triangolo",
+"id": "luce_corridoio_0",
+"luce_modo": "salva",
+"pos": Vector2(120, 880)
+}, {
+"angolo_luce": 0.0,
+"colore": Color(1, 0.9, 0.3, 1),
+"dim": Vector2(16, 16),
+"forma": "triangolo",
+"id": "luce_corridoio_1",
+"luce_modo": "salva",
+"pos": Vector2(514, 880)
+}],
+"kickback": [],
+"lancio": {
+"canale": {
+"angolo_uscita": -0.785,
+"centro": Vector2(401, 230),
+"r_dentro": 185.0,
+"r_fuori": 230.0
+},
+"corsia_x": 586.0,
+"pos": Vector2(608.5, 1200)
+},
+"livelli": {},
+"luce_ambiente": {
+"colore": Color(0.1, 0.85, 1, 1),
+"da": "lati",
+"intensita": 0.55
+},
+"luci": "res://addons/pinball_editor_2d/tavoli/base/luci_tavolo.gd",
+"luci_eventi": {
+"bersaglio": {
+"colore": "oro",
+"effetto": "flash"
+},
+"buca": {
+"colore": "caldo",
+"effetto": "girandola"
+},
+"bumper": {
+"colore": "bianco",
+"effetto": "flash"
+},
+"fionda": {
+"colore": "freddo",
+"effetto": "spazzata"
+},
+"lancio": {
+"colore": "freddo",
+"effetto": "spazzata"
+},
+"missione_completa": {
+"colore": "oro",
+"effetto": "girandola"
+},
+"missione_fallita": {
+"colore": "rosso",
+"effetto": "strobo"
+},
+"missione_inizio": {
+"colore": "freddo",
+"effetto": "spazzata"
+},
+"missione_passo": {
+"colore": "verde",
+"effetto": "onda"
+},
+"multiball": {
+"colore": "oro",
+"effetto": "strobo"
+},
+"pallina_extra": {
+"colore": "verde",
+"effetto": "onda"
+},
+"rampa": {
+"colore": "verde",
+"effetto": "girandola"
+},
+"rampa_entrata": {
+"colore": "freddo",
+"effetto": "onda"
+},
+"salva_pallina": {
+"colore": "freddo",
+"effetto": "onda"
+},
+"sensore": {
+"colore": "verde",
+"effetto": "onda"
+},
+"spinner": {
+"colore": "oro",
+"effetto": "spazzata"
+},
+"tilt": {
+"colore": "rosso",
+"effetto": "strobo"
+}
+},
+"menu": {
+"col_a": Color(0.6, 1, 0.2, 1),
+"col_b": Color(1, 0.15, 0.6, 1),
+"col_fondo": Color(0.02, 0.015, 0.04, 0.92),
+"col_pannello": Color(0.027999999, 0.021, 0.055999998, 0.97),
+"font": "sans",
+"font_titolo": "sans"
+},
+"missioni": [{
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "bumper"
+},
+"testo": "colpisci i bumper",
+"volte": 25
+}],
+"id": "missione_1",
+"modello": "bumper",
+"nome": "Pioggia di colpi",
+"nome_en": "Bumper Storm",
+"premio": {
+"punti": 50000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "rampa"
+},
+"testo": "fai le rampe fino in fondo",
+"volte": 3
+}],
+"id": "missione_2",
+"modello": "rampe",
+"nome": "Giro delle rampe",
+"nome_en": "Ramp Tour",
+"premio": {
+"punti": 100000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "sensore"
+},
+"testo": "passa nelle corsie",
+"volte": 6
+}],
+"id": "missione_3",
+"modello": "corsie",
+"nome": "Corsie accese",
+"nome_en": "Lane Lights",
+"premio": {
+"punti": 40000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "fila"
+},
+"testo": "abbatti tutta la fila",
+"volte": 2
+}],
+"id": "missione_4",
+"modello": "fila",
+"nome": "Abbatti la fila",
+"nome_en": "Drop the Bank",
+"premio": {
+"bonus_x": 1,
+"punti": 75000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"modo": "tutti",
+"quando": {
+"tipo": "bersaglio"
+},
+"testo": "colpisci tutti i bersagli"
+}],
+"id": "missione_5",
+"modello": "tutti_bersagli",
+"nome": "Tiro a segno",
+"nome_en": "Sharpshooter",
+"premio": {
+"punti": 80000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "spinner"
+},
+"testo": "fai girare lo spinner",
+"volte": 30
+}],
+"id": "missione_6",
+"modello": "spinner",
+"nome": "Elica",
+"nome_en": "Propeller",
+"premio": {
+"punti": 40000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "buca"
+},
+"testo": "prendi la buca",
+"volte": 2
+}],
+"id": "missione_7",
+"modello": "buca",
+"nome": "Caccia alla buca",
+"nome_en": "Hole Hunt",
+"premio": {
+"punti": 60000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"finestra": 4.0,
+"modo": "combo",
+"quando": {
+"tipo": "rampa"
+},
+"testo": "combo: 3 tiri di fila",
+"volte": 3
+}],
+"id": "missione_8",
+"modello": "combo",
+"nome": "Combo",
+"nome_en": "Combo",
+"premio": {
+"punti": 150000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "bumper"
+},
+"testo": "presto: 15 colpi",
+"volte": 15
+}],
+"id": "missione_9",
+"modello": "a_tempo",
+"nome": "Corsa contro il tempo",
+"nome_en": "Beat the Clock",
+"premio": {
+"punti": 100000
+},
+"ripeti": true,
+"tempo": 30.0
+}, {
+"attiva": true,
+"fasi": [{
+"cala": 10000.0,
+"modo": "hurry_up",
+"premio": {
+"minimo": 50000,
+"punti": 500000
+},
+"quando": {
+"tipo": "buca"
+}
+}],
+"id": "missione_10",
+"modello": "hurry_up",
+"nome": "Hurry-up",
+"nome_en": "Hurry-Up",
+"ripeti": true,
+"tempo": 30.0
+}, {
+"attiva": true,
+"fasi": [{
+"premio": {
+"punti": 250000
+},
+"quando": {
+"tipo": "rampa"
+},
+"testo": "JACKPOT 1/3",
+"volte": 1
+}, {
+"premio": {
+"punti": 500000
+},
+"quando": {
+"tipo": "rampa"
+},
+"testo": "JACKPOT 2/3",
+"volte": 1
+}, {
+"premio": {
+"punti": 750000
+},
+"quando": {
+"tipo": "rampa"
+},
+"testo": "JACKPOT 3/3",
+"volte": 1
+}],
+"id": "missione_11",
+"inizio": {
+"multiball": 1,
+"salva_pallina": 15.0
+},
+"modello": "jackpot",
+"nome": "Multiball jackpot",
+"nome_en": "Multiball Jackpot",
+"premio": {
+"punti": 250000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"durata": 15.0,
+"finestra": 4.0,
+"modo": "stato",
+"quando": {
+"tipo": "bumper"
+},
+"testo": "tieni acceso!"
+}],
+"id": "missione_12",
+"modello": "tieni_vivo",
+"nome": "Tieni acceso",
+"nome_en": "Keep It Lit",
+"premio": {
+"punti": 120000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"energia": {
+"cala": 5.0,
+"luci": 6,
+"ricarica": {
+"tipo": "spinner"
+}
+},
+"fasi": [{
+"quando": {
+"tipo": "rampa"
+},
+"testo": "4 tiri prima che finisca l'energia",
+"volte": 4
+}],
+"id": "missione_13",
+"modello": "energia",
+"nome": "Corsa all'energia",
+"nome_en": "Energy Run",
+"premio": {
+"punti": 200000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"ids": ["sx_0", "sx_1", "sx_2"],
+"modo": "tutti",
+"quando": {
+"tipo": "bersaglio"
+},
+"testo": "accendi tutte le lettere"
+}],
+"id": "missione_14",
+"modello": "parola",
+"nome": "Parola",
+"nome_en": "Word",
+"premio": {
+"bonus_x": 1,
+"punti": 150000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "bumper"
+},
+"testo": "12 bumper in 30 s",
+"volte": 12
+}],
+"id": "missione_15",
+"modello": "battaglie",
+"nome": "Battaglie",
+"nome_en": "Battles",
+"premio": {
+"punti": 250000
+},
+"ripeti": true,
+"tempo": 30.0,
+"varianti": [{
+"fasi": [{
+"quando": {
+"tipo": "bumper"
+},
+"testo": "12 bumper in 30 s",
+"volte": 12
+}],
+"nome": "Pioggia",
+"nome_en": "Storm"
+}, {
+"fasi": [{
+"quando": {
+"tipo": "rampa"
+},
+"testo": "2 rampe in 30 s",
+"volte": 2
+}],
+"nome": "Rampe",
+"nome_en": "Ramps"
+}, {
+"fasi": [{
+"quando": {
+"tipo": "spinner"
+},
+"testo": "20 giri di spinner in 30 s",
+"volte": 20
+}],
+"nome": "Elica",
+"nome_en": "Spin"
+}, {
+"fasi": [{
+"quando": {
+"tipo": "bersaglio"
+},
+"testo": "5 bersagli in 30 s",
+"volte": 5
+}],
+"nome": "Bersagli",
+"nome_en": "Targets"
+}, {
+"fasi": [{
+"quando": {
+"tipo": "sensore"
+},
+"testo": "5 corsie in 30 s",
+"volte": 5
+}],
+"nome": "Corsie",
+"nome_en": "Lanes"
+}, {
+"fasi": [{
+"quando": {
+"tipo": "buca"
+},
+"testo": "una buca in 30 s",
+"volte": 1
+}],
+"nome": "Buca",
+"nome_en": "Hole"
+}]
+}, {
+"attiva": true,
+"fasi": [{
+"premio": {
+"blocca": true
+},
+"quando": {
+"id": "buca_laboratorio",
+"tipo": "buca"
+},
+"testo": "LOCK: tira nella buca",
+"volte": 1
+}, {
+"premio": {
+"blocca": true
+},
+"quando": {
+"id": "buca_laboratorio",
+"tipo": "buca"
+},
+"testo": "LOCK 2: ancora la buca",
+"volte": 1
+}, {
+"premio": {
+"libera": true,
+"punti": 100000
+},
+"quando": {
+"id": "buca_laboratorio",
+"tipo": "buca"
+},
+"testo": "MULTIBALL: libera le palline",
+"volte": 1
+}],
+"id": "missione_16",
+"modello": "lock",
+"nome": "Lock e multiball",
+"nome_en": "Lock & Multiball",
+"premio": {
+"punti": 50000
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "spinner"
+},
+"testo": "accendi il mistero",
+"volte": 10
+}, {
+"premio": {
+"misterioso": true
+},
+"quando": {
+"id": "buca_laboratorio",
+"tipo": "buca"
+},
+"testo": "PREMIO MISTERIOSO: la buca!",
+"volte": 1
+}],
+"id": "missione_17",
+"modello": "mistero",
+"nome": "Premio misterioso",
+"nome_en": "Mystery Award",
+"premio": {},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "spinner"
+},
+"testo": "carica la mitragliatrice",
+"volte": 15
+}],
+"id": "missione_18",
+"modello": "salva_veloce",
+"nome": "Salva-pallina veloce",
+"nome_en": "Quick Ball Save",
+"premio": {
+"messaggio": "MITRAGLIATRICE: 20 s",
+"salva_tutte": 20.0
+},
+"ripeti": true
+}, {
+"attiva": true,
+"fasi": [{
+"quando": {
+"tipo": "qualsiasi"
+},
+"testo": "MODALITÀ FINALE: colpisci tutto",
+"volte": 60
+}],
+"id": "missione_19",
+"inizio": {
+"multiball": 2,
+"punti_x": 2,
+"salva_pallina": 30.0
+},
+"modello": "wizard",
+"nome": "Modalità finale",
+"nome_en": "Wizard Mode",
+"premio": {
+"pallina_extra": true,
+"punti": 5000000
+},
+"priorita": 1,
+"ripeti": true,
+"sblocco": {
+"completate": 6
+},
+"tempo": 60.0
+}],
+"muri": [{
+"altezza": 55.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(0, 1300, 0, 120, 0, 120, 1.0266113, 104.33686, 4.0889053, 88.94171, 9.13446, 74.07799, 16.07695, 60, 24.7976, 46.94863, 35.147186, 35.147186, 46.94863, 24.7976, 60, 16.07695, 74.07799, 9.13446, 88.94171, 4.0889053, 104.33686, 1.0266113, 120, 0, 401, 0, 423.54395, 1.1075134, 445.8708, 4.419388, 467.76547, 9.903717, 489.01718, 17.50772, 509.42126, 27.158096, 528.7811, 38.761993, 546.91046, 52.207596, 563.6345, 67.36545, 578.7924, 84.089554, 592.23804, 102.21884, 603.8419, 121.57875, 613.4923, 141.98282, 621.0963, 163.23453, 626.5806, 185.12923, 629.89246, 207.45605, 631, 230, 631, 1300),
+"curvi": [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false],
+"fionda": [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false],
+"fionde_tratti": [],
+"id": "sponda",
+"intensita_bordo": 1.4,
+"punti": PackedVector2Array(0, 1300, 0, 120, 0, 120, 1.0266113, 104.33686, 4.0889053, 88.94171, 9.13446, 74.07799, 16.07695, 60, 24.7976, 46.94863, 35.147186, 35.147186, 46.94863, 24.7976, 60, 16.07695, 74.07799, 9.13446, 88.94171, 4.0889053, 104.33686, 1.0266113, 120, 0, 401, 0, 423.54395, 1.1075134, 445.8708, 4.419388, 467.76547, 9.903717, 489.01718, 17.50772, 509.42126, 27.158096, 528.7811, 38.761993, 546.91046, 52.207596, 563.6345, 67.36545, 578.7924, 84.089554, 592.23804, 102.21884, 603.8419, 121.57875, 613.4923, 141.98282, 621.0963, 163.23453, 626.5806, 185.12923, 629.89246, 207.45605, 631, 230, 631, 1300),
+"tipo": "legno"
+}, {
+"altezza": 30.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(586, 1300, 586, 230, 586, 230, 585.4303, 215.49242, 583.7247, 201.07417, 580.8936, 186.83409, 576.9546, 172.85988, 571.93176, 159.2376, 565.85626, 146.05115, 558.7654, 133.38173, 550.70276, 121.30741, 541.71814, 109.90253, 531.8668, 99.237335),
+"curvi": [false, false, false, false, false, false, false, false, false, false, false, false, false],
+"fionda": [false, false, false, false, false, false, false, false, false, false, false, false, false],
+"fionde_tratti": [],
+"id": "corsia_lancio",
+"intensita_bordo": 1.0,
+"punti": PackedVector2Array(586, 1300, 586, 230, 586, 230, 585.4303, 215.49242, 583.7247, 201.07417, 580.8936, 186.83409, 576.9546, 172.85988, 571.93176, 159.2376, 565.85626, 146.05115, 558.7654, 133.38173, 550.70276, 121.30741, 541.71814, 109.90253, 531.8668, 99.237335),
+"tipo": "metallo"
+}, {
+"altezza": 10.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(586, 1215, 631, 1215),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"id": "fondo_lancio",
+"intensita_bordo": 1.0,
+"punti": PackedVector2Array(586, 1215, 631, 1215),
+"tipo": "metallo"
+}, {
+"altezza": 20.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.6, 1, 0.15, 1),
+"controllo": PackedVector2Array(0, 1069, 246, 1233, 246, 1300),
+"curvi": [false, false, false],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"id": "grembiule_sx",
+"intensita_bordo": 1.4,
+"punti": PackedVector2Array(0, 1069, 246, 1233, 246, 1300),
+"tipo": "metallo"
+}, {
+"altezza": 20.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.6, 1, 0.15, 1),
+"controllo": PackedVector2Array(586, 1097, 389, 1233, 389, 1300),
+"curvi": [false, false, false],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"id": "grembiule_dx",
+"intensita_bordo": 1.4,
+"punti": PackedVector2Array(586, 1097, 389, 1233, 389, 1300),
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(95, 898, 95, 1066, 206, 1119),
+"curvi": [false, false, false],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"id": "guida_27",
+"intensita_bordo": 1.2,
+"punti": PackedVector2Array(95, 898, 95, 1066, 206, 1119),
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(540, 898, 540, 1066, 428, 1119),
+"curvi": [false, false, false],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"id": "guida_28",
+"intensita_bordo": 1.2,
+"punti": PackedVector2Array(540, 898, 540, 1066, 428, 1119),
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(586, 852, 540, 898),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"id": "guida_colonna",
+"intensita_bordo": 1.0,
+"punti": PackedVector2Array(586, 852, 540, 898),
+"tipo": "metallo"
+}, {
+"altezza": 15.0,
+"bordo": "neon",
+"chiuso": true,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(545, 905, 581, 870, 581, 1090, 545, 1075),
+"curvi": [false, false, false, false],
+"fionda": [false, false, false, false],
+"fionde_tratti": [],
+"id": "riempimento_dx",
+"intensita_bordo": 1.0,
+"punti": PackedVector2Array(545, 905, 581, 870, 581, 1090, 545, 1075, 545, 905),
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(200, 95, 200, 165),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "guida_alta_0",
+"intensita_bordo": 1.2,
+"punti": PackedVector2Array(200, 95, 200, 165),
+"senso_unico": false,
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(260, 95, 260, 165),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "guida_alta_1",
+"intensita_bordo": 1.2,
+"punti": PackedVector2Array(260, 95, 260, 165),
+"senso_unico": false,
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(320, 95, 320, 165),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "guida_alta_2",
+"intensita_bordo": 1.2,
+"punti": PackedVector2Array(320, 95, 320, 165),
+"senso_unico": false,
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"bordo": "neon",
+"chiuso": false,
+"colore_bordo": Color(0.1, 0.85, 1, 1),
+"controllo": PackedVector2Array(380, 95, 380, 165),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "guida_alta_3",
+"intensita_bordo": 1.2,
+"punti": PackedVector2Array(380, 95, 380, 165),
+"senso_unico": false,
+"tipo": "metallo"
+}],
+"musica": {
+"attract": "res://addons/pinball_editor_2d/audio/music/neon_lab_gioco.ogg",
+"main": "res://addons/pinball_editor_2d/audio/music/neon_lab_gioco.ogg"
+},
+"nastri": [{
+"altezza_pareti": 25.0,
+"altezze": [0.0, 40.0, 45.0, 40.0],
+"aspetto": "3d",
+"bordo": "neon",
+"colore": Color(0.05, 0.55, 1, 1),
+"colore_bordo": [0.1, 0.85, 1.0],
+"controllo": PackedVector2Array(195, 790, 125, 560, 145, 330, 215, 195),
+"curvi": [false, false, false, false],
+"frecce": true,
+"id": "nastro_sx",
+"intensita_bordo": 2.0,
+"larghezze": [50.0, 50.0, 50.0, 50.0],
+"materiale": "metallo",
+"nome": "Nastro sinistro",
+"pareti_dx": true,
+"pareti_sx": true,
+"stile": ""
+}, {
+"altezza_pareti": 25.0,
+"altezze": [0.0, 40.0, 45.0, 40.0],
+"aspetto": "3d",
+"bordo": "neon",
+"colore": Color(1, 0.5, 0.05, 1),
+"colore_bordo": [1.0, 0.5, 0.05],
+"controllo": PackedVector2Array(445, 790, 515, 560, 490, 345, 410, 195),
+"curvi": [false, false, false, false],
+"frecce": true,
+"id": "nastro_dx",
+"intensita_bordo": 2.0,
+"larghezze": [50.0, 50.0, 50.0, 50.0],
+"materiale": "metallo",
+"nome": "Nastro destro",
+"pareti_dx": true,
+"pareti_sx": true,
+"stile": ""
+}],
+"nome": "neon_lab",
+"paletta_angoli": Vector2(0.5, -0.5),
+"palette": [{
+"bordo": "neon",
+"colore_bordo": Color(0.6, 1, 0.15, 1),
+"comando": "paletta_sx",
+"id": "sx",
+"intensita_bordo": 1.5,
+"lunghezza": 84.0,
+"perno": Vector2(209, 1130),
+"verso": 1.0
+}, {
+"bordo": "neon",
+"colore_bordo": Color(0.6, 1, 0.15, 1),
+"comando": "paletta_dx",
+"id": "dx",
+"intensita_bordo": 1.5,
+"lunghezza": 84.0,
+"perno": Vector2(425, 1130),
+"verso": -1.0
+}],
+"passaggi": [],
+"porte": [{
+"aperta": true,
+"id": "perno",
+"punti": PackedVector2Array(292, 1186, 342, 1186),
+"tipo": "gomma"
+}],
+"raggio_pallina": 13.5,
+"rampe": [{
+"da_nastro": "nastro_sx",
+"id": "nastro_sx@rampa",
+"mezze": [[0.0, 25.0], [0.038568225429791755, 25.0], [0.07713645085958351, 25.0], [0.11570467628937528, 25.0], [0.15427290171916702, 25.0], [0.1928411271489588, 25.0], [0.23140935257875056, 25.0], [0.26997757800854233, 25.0], [0.30854580343833404, 25.0], [0.3471140288681258, 25.0], [0.3856822542979176, 25.0], [0.4227187033962689, 25.0], [0.4597551524946202, 25.0], [0.4967916015929715, 25.0], [0.5338280506913228, 25.0], [0.5708644997896741, 25.0], [0.6079009488880254, 25.0], [0.6449373979863767, 25.0], [0.6819738470847281, 25.0], [0.7190102961830793, 25.0], [0.7560467452814307, 25.0], [0.7908971980019476, 25.0], [0.82574769355994, 25.0], [0.8605981462804568, 25.0], [0.8954485990009737, 25.0], [0.9302990731402284, 25.0], [0.9651495472794831, 25.0], [1.0, 25.0]],
+"nome": "Nastro sinistro",
+"punti": [Vector3(195, 790, 0), Vector3(188, 767, 4), Vector3(181, 744, 8), Vector3(174, 721, 12), Vector3(167, 698, 16), Vector3(160, 675, 20), Vector3(153, 652, 24), Vector3(146, 629, 28), Vector3(139, 606, 32), Vector3(132, 583, 36), Vector3(125, 560, 40), Vector3(127, 537, 40.5), Vector3(129, 514, 41), Vector3(131, 491, 41.5), Vector3(133, 468, 42), Vector3(135, 445, 42.5), Vector3(137, 422, 43), Vector3(139, 399, 43.5), Vector3(141, 376, 44), Vector3(143, 353, 44.5), Vector3(145, 330, 45), Vector3(155, 310.7143, 44.285713), Vector3(165, 291.42856, 43.57143), Vector3(175, 272.14285, 42.857143), Vector3(185, 252.85715, 42.142857), Vector3(195, 233.57143, 41.42857), Vector3(205, 214.2857, 40.714287), Vector3(215, 195, 40)],
+"solida": true,
+"stile": ""
+}, {
+"da_nastro": "nastro_dx",
+"id": "nastro_dx@rampa",
+"mezze": [[0.0, 25.0], [0.03835217077159654, 25.0], [0.07670434154319308, 25.0], [0.11505651231478962, 25.0], [0.15340868308638617, 25.0], [0.1917608538579827, 25.0], [0.23011302462957925, 25.0], [0.2684651954011758, 25.0], [0.30681736617277233, 25.0], [0.34516953694436886, 25.0], [0.3835217077159654, 25.0], [0.42188702590323246, 25.0], [0.46025224672477366, 25.0], [0.4986175709973986, 25.0], [0.5369827918189398, 25.0], [0.5753481100062069, 25.0], [0.613713379510611, 25.0], [0.652078655100373, 25.0], [0.6904439246047771, 25.0], [0.7288091941091813, 25.0], [0.767550709119754, 25.0], [0.8062922910692633, 25.0], [0.845033806079836, 25.0], [0.8837753880293453, 25.0], [0.922516903039918, 25.0], [0.9612584393492433, 25.0], [1.0, 25.0]],
+"nome": "Nastro destro",
+"punti": [Vector3(445, 790, 0), Vector3(452, 767, 4), Vector3(459, 744, 8), Vector3(466, 721, 12), Vector3(473, 698, 16), Vector3(480, 675, 20), Vector3(487, 652, 24), Vector3(494, 629, 28), Vector3(501, 606, 32), Vector3(508, 583, 36), Vector3(515, 560, 40), Vector3(512.2222, 536.1111, 40.555557), Vector3(509.44446, 512.2222, 41.11111), Vector3(506.66666, 488.3333, 41.666668), Vector3(503.8889, 464.44446, 42.22222), Vector3(501.1111, 440.55554, 42.77778), Vector3(498.33334, 416.66666, 43.333332), Vector3(495.55554, 392.77777, 43.88889), Vector3(492.77777, 368.8889, 44.444443), Vector3(490, 345, 45), Vector3(478.57144, 323.57144, 44.285713), Vector3(467.14285, 302.14285, 43.57143), Vector3(455.7143, 280.7143, 42.857143), Vector3(444.2857, 259.2857, 42.142857), Vector3(432.85715, 237.85715, 41.42857), Vector3(421.4286, 216.42857, 40.714287), Vector3(410, 195, 40)],
+"solida": true,
+"stile": ""
+}],
+"rampe_solide": false,
+"regole": "res://addons/pinball_editor_2d/tavoli/base/regole_tavolo.gd",
+"sensori": [{
+"dim": Vector2(42, 8),
+"dir": Vector2(0, 1),
+"id": "corsia_27",
+"pos": Vector2(120, 960)
+}, {
+"dim": Vector2(42, 8),
+"dir": Vector2(0, 1),
+"id": "corsia_28",
+"pos": Vector2(514, 960)
+}, {
+"dim": Vector2(40, 8),
+"dir": Vector2(0, 1),
+"gruppo": "",
+"id": "corsia_alta_0",
+"pos": Vector2(230, 130)
+}, {
+"dim": Vector2(40, 8),
+"dir": Vector2(0, 1),
+"gruppo": "",
+"id": "corsia_alta_1",
+"pos": Vector2(290, 130)
+}, {
+"dim": Vector2(40, 8),
+"dir": Vector2(0, 1),
+"gruppo": "",
+"id": "corsia_alta_2",
+"pos": Vector2(350, 130)
+}],
+"spettacoli": {
+"Allarme": {
+"passi": [{
+"colore": "rosso",
+"dopo": 0.0,
+"dur": 1.6,
+"effetto": "lampeggio",
+"grande": true
+}, {
+"colore": "rosso",
+"dopo": 0.4,
+"dur": 0.7,
+"effetto": "spazzata",
+"verso": "giu"
+}, {
+"colore": "rosso",
+"dopo": 1.1,
+"dur": 0.7,
+"effetto": "spazzata",
+"verso": "su"
+}]
+},
+"Arcobaleno": {
+"passi": [{
+"colore": "rosso",
+"dopo": 0.0,
+"dur": 0.8,
+"effetto": "spazzata",
+"verso": "su"
+}, {
+"colore": "oro",
+"dopo": 0.3,
+"dur": 0.8,
+"effetto": "spazzata",
+"verso": "su"
+}, {
+"colore": "verde",
+"dopo": 0.6,
+"dur": 0.8,
+"effetto": "spazzata",
+"verso": "su"
+}, {
+"colore": "freddo",
+"dopo": 0.9,
+"dur": 0.8,
+"effetto": "spazzata",
+"verso": "su"
+}, {
+"colore": "viola",
+"dopo": 1.2,
+"dur": 0.8,
+"effetto": "spazzata",
+"verso": "su"
+}]
+},
+"Festa": {
+"passi": [{
+"colore": "bianco",
+"dopo": 0.0,
+"dur": 0.3,
+"effetto": "flash",
+"grande": true
+}, {
+"colore": "oro",
+"dopo": 0.2,
+"dur": 1.4,
+"effetto": "girandola"
+}, {
+"colore": "viola",
+"dopo": 0.9,
+"dur": 0.8,
+"effetto": "strobo"
+}, {
+"colore": "oro",
+"dopo": 1.6,
+"dur": 0.9,
+"effetto": "onda_grande"
+}]
+},
+"Respiro": {
+"passi": [{
+"colore": "freddo",
+"dopo": 0.0,
+"dur": 1.8,
+"effetto": "onda_grande"
+}, {
+"colore": "caldo",
+"dopo": 1.6,
+"dur": 1.8,
+"effetto": "onda_grande"
+}]
+}
+},
+"spinner": [{
+"angolo": 0.35,
+"bordo": "neon",
+"colore_bordo": Color(0.6, 1, 0.15, 1),
+"id": "spinner_sx",
+"intensita_bordo": 1.4,
+"larghezza": 40.0,
+"pos": Vector2(160, 680)
+}],
+"tema": "neon",
+"titolo": "NEON LAB"
+}
+}

@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pinball Editor 2D - MotoreVPX: the whole VPX physics engine in C++ (GDExtension), 2026-11-29, plan «MONDO C++».
+// Godot face of the world in vpx_originale/ponte/mondo_vpx.cpp, where every collider, the ball, the flipper and
+// the kd-tree are the ORIGINAL Visual Pinball X classes (https://github.com/vpinball/vpinball, GPLv3+, compiled
+// unchanged) and the 1 ms cycle follows VPX PhysicsEngine.cpp. Used by FisicaVPX (motore_vpx/fisica_vpx.gd) when
+// EVERY part of the table is supported here; otherwise the GDScript engine runs alone (never half and half).
+// Our own code, GPL-3.0-or-later.
+#pragma once
+
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/variant/callable.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
+#include <godot_cpp/variant/vector2.hpp>
+#include <godot_cpp/variant/vector3.hpp>
+
+namespace mondo_vpx { struct Mondo; }
+
+namespace godot {
+
+class MotoreVPX : public RefCounted {
+	GDCLASS(MotoreVPX, RefCounted)
+
+	mondo_vpx::Mondo *mondo = nullptr;
+	Callable chiamata;           // events: chiamata.call(parte, dispid, palla, valore)
+	int girati = 0;
+
+	static void evento(void *utente, int parte, int dispid, int palla, float valore);
+
+protected:
+	static void _bind_methods();
+
+public:
+	MotoreVPX();
+	~MotoreVPX();
+
+	void inizia(bool p109);
+	void imposta_eventi(const Callable &c);
+	void imposta_tavolo(Vector3 gravita, double difficolta, double dispersione_dura, bool piano_implicito);
+	void imposta_seme(int64_t seme);
+	void piano(Vector3 n, double d, PackedFloat32Array mat);
+	void vetro(Vector3 n, double d, PackedFloat32Array mat);
+	void limite_velocita(double massimo, int ogni_ms);
+	int parte(int genere);
+	void dati_bumper(int p, double forza, double soglia, bool evento);
+	void dati_fionda(int p, double soglia);
+	int linea(int p, int tipo, Vector2 v1, Vector2 v2, double zl, double zh, bool end_tol, PackedFloat32Array mat);
+	int fionda(int p, Vector2 v1, Vector2 v2, double zl, double zh, double forza, PackedFloat32Array mat);
+	int cerchio(int p, int tipo, Vector2 c, double r, double zl, double zh, PackedFloat32Array mat);
+	int bumper(int p, Vector2 c, double r, double zl, double zh, PackedFloat32Array mat);
+	int linea_z(int p, int tipo, Vector2 xy, double zl, double zh, PackedFloat32Array mat);
+	int punto(int p, int tipo, Vector3 q, PackedFloat32Array mat);
+	int linea_3d(int p, int tipo, Vector3 a, Vector3 b, PackedFloat32Array mat);
+	int triangolo(int p, int tipo, Vector3 a, Vector3 b, Vector3 c, Vector3 atteso, PackedFloat32Array mat);
+	int poligono(int p, int tipo, PackedVector3Array pts, Vector3 atteso, PackedFloat32Array mat);
+	int sensore_linea(int p, Vector2 v1, Vector2 v2, double zl, double zh, PackedFloat32Array mat);
+	int sensore_cerchio(int p, Vector2 c, double r, double zl, double zh, PackedFloat32Array mat);
+	int paletta(int p, PackedFloat32Array dati, bool attiva);
+	void premi(int i, bool su);
+	PackedFloat32Array stato_paletta(int i) const;
+	void scrivi_paletta(int i, double angolo, double velocita, double momento);
+	int spinner(int p, PackedFloat32Array dati, PackedFloat32Array mat);
+	int cancello(int p, PackedFloat32Array dati, int muro, PackedFloat32Array mat);
+	int molla(int p, PackedFloat32Array dati, PackedFloat32Array mat);
+	PackedFloat32Array stato_mobile(int i) const;
+	void scrivi_mobile(int i, PackedFloat32Array v);
+	void apri_cancello(int i, bool v);
+	void tira_molla(int i);
+	void lascia_molla(int i);
+	int buca(int p, PackedFloat32Array dati, PackedFloat32Array mat);
+	int buca_crea_palla(int i, double raggio, double massa);
+	void buca_calcia(int i, double angolo, double velocita, double inclinazione, Vector3 spost);
+	int buca_distruggi_palla(int i);
+	PackedInt32Array buca_stato(int i) const;
+	int bersaglio(int p, PackedFloat32Array dati);
+	void bersaglio_giu(int i, bool v);
+	PackedFloat32Array stato_bersaglio(int i) const;
+	void scrivi_bersaglio(int i, PackedFloat32Array v);
+	void prepara();
+	int nuova_palla(Vector3 pos, Vector3 vel, double raggio, double massa);
+	void togli_palla(int id);
+	PackedFloat32Array leggi_palla(int id) const;
+	void scrivi_palla(int id, Vector3 pos, Vector3 vel, Vector3 angmom, bool presa);
+	void solido(int p, bool v);
+	void avanza_ms(int n);
+	int tempo_ms() const;
+	int64_t giri() const;
+	int quanti() const;
+	int triangoli_girati() const { return girati; }
+};
+
+} // namespace godot

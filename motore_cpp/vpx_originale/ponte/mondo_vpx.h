@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pinball Editor 2D - the WORLD of the native VPX engine (2026-11-29, plan «MONDO C++»): balls, flippers, playfield,
+// glass, every part collider and the 1 ms physics cycle, all with the ORIGINAL VPX classes (GPL files in ../vpx/,
+// compiled unchanged). Plain C++ types only (no Godot, no VPX headers here), so the Godot class MotoreVPX
+// (src/motore_vpx.cpp) and the VPX code never see each other's headers. Our own code, GPL-3.0-or-later.
+// The cycle follows the algorithm of VPX src/physics/PhysicsEngine.cpp (GPLv3+): PhysicsSimulateCycle and the
+// per-millisecond part of UpdatePhysics; the container around it is ours.
+#pragma once
+#include <cstdint>
+
+namespace mondo_vpx {
+
+// material of a collider (HitObject fields): elasticity, falloff, friction, scatter (RADIANS), threshold, events
+struct Materiale {
+	float elasticita = 0.3f, calo = 0.f, attrito = 0.3f, dispersione = 0.f, soglia = 0.f;
+	bool eventi = true, attivo = true;
+};
+
+// event fired by the VPX code: part = our part id (-1: none), dispid = DISPID_* of collegamenti_vpx.h
+// (+100 = ball/ball collision), ball = id of the ball doing the collision (-1: none), value = event parameter
+using Evento = void (*)(void *utente, int parte, int dispid, int palla, float valore);
+
+// kind of a part: which VPX part stand-in fires its events (the GPL colliders cast m_obj to it)
+enum Genere { GENERICO = 0, BUMPER = 1, SENSORE = 2, BERSAGLIO = 3, PALETTA = 4, SPINNER = 5, CANCELLO = 6, MURO = 7, MOLLA = 8, BUCA = 9 };
+
+struct Paletta {
+	float centro[2] = {0.f, 0.f};
+	float raggio_base = 21.5f, raggio_punta = 13.f, lunghezza = 130.f;
+	float angolo_inizio = 2.1f, angolo_fine = 1.2f; // radians
+	float massa = 1.f, forza = 2200.f, ritorno = 0.058f, salita = 3.f, smorzamento = 0.75f, angolo_smorzamento = 6.f; // degrees
+	float elasticita = 0.8f, calo = 0.43f, attrito = 0.6f, dispersione = 0.f; // dispersione in DEGREES (as the VPX part)
+	float zlow = 0.f, zhigh = 50.f;
+};
+
+struct StatoPalla {
+	float pos[3], vel[3], angmom[3];
+	float raggio, massa;
+	bool presa; // locked in a kicker
+};
+
+struct StatoPaletta {
+	float angolo, velocita, momento;
+	bool premuta, attiva;
+};
+
+struct Mondo;
+
+Mondo *crea(bool p109);
+void distruggi(Mondo *m);
+void imposta_evento(Mondo *m, Evento e, void *utente);
+// gravity (VPU/VPT²), table difficulty (scatter weighting) and hard scatter (radians, VPX c_hardScatter)
+void imposta_tavolo(Mondo *m, const float gravita[3], float difficolta, float dispersione_dura, bool piano_implicito);
+void imposta_seme(uint64_t seme); // state of the VPX random generator (mwc64x), shared by the whole library
+void piano(Mondo *m, const float normale[3], float d, const Materiale &mat);
+void vetro(Mondo *m, const float normale[3], float d, const Materiale &mat);
+// speed limiter of the table script (ours, ScriptVPX): every `ogni_ms` ms, |vx|,|vy| scaled to at most `massimo`
+void limite_velocita(Mondo *m, float massimo, int ogni_ms);
+
+// part: name used only for debugging; returns its id. Bumper and slingshot data go on the part (as VPX).
+int parte(Mondo *m, int genere);
+void dati_bumper(Mondo *m, int parte, float forza, float soglia, bool evento);
+void dati_fionda(Mondo *m, int parte, float soglia);
+
+// static colliders (tipo = UrtiVPX.Tipo: 0 normal, 4 spinner, 5 gate, 6 hit target, 7 primitive, 8 trigger, 9 kicker).
+// Each returns the collider id, -1 if VPX rejects it (degenerate triangle). `girato`: see ponte_vpx.h.
+int linea(Mondo *m, int parte, int tipo, const float v1[2], const float v2[2], float zl, float zh, bool end_tol, const Materiale &mat);
+int fionda(Mondo *m, int parte, const float v1[2], const float v2[2], float zl, float zh, float forza, const Materiale &mat);
+int cerchio(Mondo *m, int parte, int tipo, const float c[2], float r, float zl, float zh, const Materiale &mat);
+int bumper(Mondo *m, int parte, const float c[2], float r, float zl, float zh, const Materiale &mat);
+int linea_z(Mondo *m, int parte, int tipo, const float xy[2], float zl, float zh, const Materiale &mat);
+int punto(Mondo *m, int parte, int tipo, const float p[3], const Materiale &mat);
+int linea_3d(Mondo *m, int parte, int tipo, const float a[3], const float b[3], const Materiale &mat);
+int triangolo(Mondo *m, int parte, int tipo, const float a[3], const float b[3], const float c[3], const float atteso[3], const Materiale &mat, bool &girato);
+int poligono(Mondo *m, int parte, int tipo, const float *xyz, int n, const float atteso[3], const Materiale &mat, bool &girato);
+int sensore_linea(Mondo *m, int parte, const float v1[2], const float v2[2], float zl, float zh, const Materiale &mat);
+int sensore_cerchio(Mondo *m, int parte, const float c[2], float r, float zl, float zh, const Materiale &mat);
+
+// flippers (original HitFlipper), returns the flipper id
+int paletta(Mondo *m, int parte, const Paletta &d, bool attiva);
+void premi(Mondo *m, int paletta, bool su);
+StatoPaletta leggi_paletta(const Mondo *m, int paletta);
+// sets the flipper angle, angular speed and momentum (bench: flipper back at rest between two shots)
+void scrivi_paletta(Mondo *m, int paletta, float angolo, float velocita, float momento);
+
+// moving parts (original HitSpinner, HitGate, HitPlunger), in the order of the table like the flippers; each returns
+// the id of the moving part. Spinner angles in DEGREES (VPX part), gate angles in RADIANS (VPX part), as VPX stores them.
+struct DatiSpinner { float centro[2], lunghezza, altezza, rotazione, angolo_min, angolo_max, smorzamento, elasticita, base; bool visibile; };
+struct DatiCancello { float centro[2], lunghezza, altezza, rotazione, angolo_min, angolo_max, smorzamento, gravita, base; bool due_vie, solido; int tipo; };
+struct DatiMolla { float x, y, x2, z, cima, fondo, dispersione, riposo, forza_lancio, forza_meccanica, trasferimento; bool automatica, meccanica; float tiro; };
+int spinner(Mondo *m, int parte, const DatiSpinner &d, const Materiale &mat);
+int cancello(Mondo *m, int parte, const DatiCancello &d, int muro_senso_unico, const Materiale &mat); // muro = static collider id or -1
+int molla(Mondo *m, int parte, const DatiMolla &d, const Materiale &mat);
+// state of a moving part, as a list of numbers (see mondo_vpx.cpp: stato_mobile); scrivi_mobile writes it back
+int stato_mobile(const Mondo *m, int mobile, float *out, int max);
+void scrivi_mobile(Mondo *m, int mobile, const float *v, int n);
+// script actions: Gate.Open = v (as VPX Gate::put_Open), Plunger.PullBack / Plunger.Fire (original mover methods)
+void apri_cancello(Mondo *m, int mobile, bool v);
+void tira_molla(Mondo *m, int mobile);
+void lascia_molla(Mondo *m, int mobile);
+
+// kickers (original KickerHitCircle, static collider): radius = the reduced VPX hit radius, zl/zh = hit cylinder
+struct DatiBuca { float centro[2], raggio, zl, zh, precisione, dispersione; bool cade, legacy, attiva; };
+int buca(Mondo *m, int parte, const DatiBuca &d, const Materiale &mat);
+// script: Kicker.CreateBall / KickXYZ / DestroyBall (our rewrite of VPX kicker.cpp and Player::CreateBall, GPLv3+);
+// the ids are ball ids (-1: none)
+int buca_crea_palla(Mondo *m, int buca, float raggio, float massa);
+void buca_calcia(Mondo *m, int buca, float angolo, float velocita, float inclinazione, float x, float y, float z);
+int buca_distruggi_palla(Mondo *m, int buca);
+void buca_stato(const Mondo *m, int buca, int &presa, int &ultima);
+
+// hit and drop targets: state of the part (our rewrite of VPX HitTarget::UpdateAnimation / put_IsDropped, GPLv3+,
+// same as our GDScript bersagli_vpx.gd: animation every physics millisecond). Colliders: the triangles of the part
+// (tipo 6), whose m_obj is this HitTarget, so DoHitTest skips them while the target is down (as VPX).
+struct DatiBersaglio { int tipo; bool visibile, giu, eventi; float velocita; int attesa; };
+int bersaglio(Mondo *m, int parte, const DatiBersaglio &d);
+void bersaglio_giu(Mondo *m, int bersaglio, bool v);   // script: Target.IsDropped = v
+// [dropped, offset, moving, moving down, time stamp, hit event]
+int stato_bersaglio(const Mondo *m, int bersaglio, float *out, int max);
+void scrivi_bersaglio(Mondo *m, int bersaglio, const float *v, int n);
+
+// builds the kd-trees: call once after adding every collider (VPX PhysicsEngine init)
+void prepara(Mondo *m);
+
+// balls (original HitBall)
+int nuova_palla(Mondo *m, const float pos[3], const float vel[3], float raggio, float massa);
+void togli_palla(Mondo *m, int palla);
+bool leggi_palla(const Mondo *m, int palla, StatoPalla &s);
+void scrivi_palla(Mondo *m, int palla, const float pos[3], const float vel[3], const float angmom[3], bool presa);
+
+// script: PART.Collidable = v (every collider of the part, flippers included)
+void solido(Mondo *m, int parte, bool v);
+
+// advances n physics steps of 1 ms
+void avanza_ms(Mondo *m, int n);
+uint32_t tempo_ms(const Mondo *m);
+uint64_t giri(const Mondo *m);      // statistics: loops of the hit cycle
+int quanti(const Mondo *m);         // colliders
+
+} // namespace mondo_vpx

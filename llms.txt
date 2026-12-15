@@ -1,0 +1,32 @@
+# Pinball Editor 2D
+
+> Godot 4 editor plugin (GPL-3.0-or-later) to build, test and play 2D pinball tables, with the physics of Visual Pinball X (VPX) rewritten for Godot in GDScript plus an optional native C++ GDExtension. Made by Themelooh; contributions welcome.
+
+Install: copy `addons/pinball_editor_2d/` into a Godot 4.5+ project (tested on 4.7.2), enable "Pinball Editor 2D" in Project Settings → Plugins, open the "Pinball" tab. This repository is also a ready demo project.
+
+## Start here
+- [README](README.md): what it is, install, versions, what is missing, roadmap, how to contribute
+- [AI instructions](AI_INSTRUCTIONS.md): rules for AI assistants working on this repository
+- [Start here for developers](docs/START_HERE.md): project memory and session protocol
+- [Next session](docs/project/NEXT_SESSION.md): current position and goal
+- [Feature inventory](docs/project/PROJECT_STATE.md): status of every feature and its tests
+- [Agent workflow](docs/project/AGENT_WORKFLOW.md): roles, sub-agents, session routine
+- [Architecture](docs/project/ARCHITECTURE.md) and [development guide](docs/DEVELOPMENT.md)
+- [How the VPX engine was ported](docs/licensing/VPX_ENGINE_PORT.md): source files, licences, bench numbers
+- [Test matrix](docs/testing/TEST_MATRIX.md): every test suite and its command
+- [Contributing](CONTRIBUTING.md), [Changelog](CHANGELOG.md), [Credits](CREDITS.md)
+
+## Code map
+- `addons/pinball_editor_2d/plugin.gd`: EditorPlugin (main screen, Tools menu, autoloads)
+- `addons/pinball_editor_2d/editor/`: table editor (editor-only code)
+- `addons/pinball_editor_2d/motore/`: game runtime (table, ball, rules, missions, audio, controls)
+- `addons/pinball_editor_2d/motore_vpx/`: VPX physics in GDScript and the native library loader
+- `motore_cpp/`: C++ source of the native part (GDExtension, built with SCons and godot-cpp)
+- `tests/`, `tools/`: test suites, benches, plugin install test
+
+## Rules
+- Never add third-party tables, images, music or code without a licence that allows it; record sources in docs/licensing/SOURCE_PROVENANCE.md.
+- Only VPX files marked `// license:GPLv3+` may be translated; other VPX files are never used.
+- Physics changes must be measured against recorded shots, not tuned by guess.
+- Identifiers and comments in the code are in Italian; documentation is in English.
+- `docs/project/history/` is an archive: do not read it unless the maintainer asks.

@@ -1,0 +1,988 @@
+[
+{
+"comando": "nuovo",
+"modello": "base",
+"nome": "Luci"
+},
+{
+"comando": "imposta_tavolo",
+"campo": "descrizione",
+"valore": "luci: il tavolo Classico con 30 luci, i 4 spettacoli pronti, luci che rispondono ai colpi e l'attesa in sala"
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_sx",
+"pos": [
+245,
+300
+],
+"valori": {
+"raggio": 27
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_dx",
+"pos": [
+350,
+300
+],
+"valori": {
+"raggio": 27
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_basso",
+"pos": [
+297,
+385
+],
+"valori": {
+"raggio": 27
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "guida_alta_1",
+"punti": [
+[
+235,
+95
+],
+[
+235,
+165
+]
+]
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "guida_alta_2",
+"punti": [
+[
+297,
+95
+],
+[
+297,
+165
+]
+]
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "guida_alta_3",
+"punti": [
+[
+359,
+95
+],
+[
+359,
+165
+]
+]
+},
+{
+"comando": "aggiungi",
+"tipo": "sensori",
+"id": "corsia_alta_1",
+"pos": [
+266,
+130
+],
+"valori": {
+"dim": [
+40,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "sensori",
+"id": "corsia_alta_2",
+"pos": [
+328,
+130
+],
+"valori": {
+"dim": [
+40,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_corsia_1",
+"pos": [
+266,
+180
+],
+"valori": {
+"dim": [
+14,
+14
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_corsia_2",
+"pos": [
+328,
+180
+],
+"valori": {
+"dim": [
+14,
+14
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "muro_bersagli_sx",
+"punti": [
+[
+70,
+470
+],
+[
+70,
+640
+]
+],
+"valori": {
+"tipo": "metallo"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "sx_1",
+"pos": [
+82,
+510
+],
+"valori": {
+"angolo": -1.5708,
+"abbattibile": true,
+"gruppo": "sinistra",
+"dim": [
+26,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "sx_2",
+"pos": [
+82,
+555
+],
+"valori": {
+"angolo": -1.5708,
+"abbattibile": true,
+"gruppo": "sinistra",
+"dim": [
+26,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "sx_3",
+"pos": [
+82,
+600
+],
+"valori": {
+"angolo": -1.5708,
+"abbattibile": true,
+"gruppo": "sinistra",
+"dim": [
+26,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "muri",
+"id": "muro_bersagli_dx",
+"punti": [
+[
+516,
+470
+],
+[
+516,
+640
+]
+],
+"valori": {
+"tipo": "metallo"
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "dx_1",
+"pos": [
+504,
+510
+],
+"valori": {
+"angolo": 1.5708,
+"abbattibile": true,
+"gruppo": "destra",
+"dim": [
+26,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "dx_2",
+"pos": [
+504,
+555
+],
+"valori": {
+"angolo": 1.5708,
+"abbattibile": true,
+"gruppo": "destra",
+"dim": [
+26,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bersagli",
+"id": "dx_3",
+"pos": [
+504,
+600
+],
+"valori": {
+"angolo": 1.5708,
+"abbattibile": true,
+"gruppo": "destra",
+"dim": [
+26,
+8
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "spinner",
+"id": "spinner_centro",
+"pos": [
+297,
+560
+],
+"valori": {
+"angolo": 0,
+"larghezza": 40
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "buche",
+"id": "buca_alta",
+"pos": [
+130,
+250
+],
+"valori": {
+"uscita_dir": [
+0.45,
+1
+],
+"uscita_vel": 700
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_centro",
+"pos": [
+297,
+700
+],
+"valori": {
+"dim": [
+22,
+22
+],
+"colore": [
+1,
+0.6,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_0",
+"pos": [
+120,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_1",
+"pos": [
+162,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_2",
+"pos": [
+204,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_3",
+"pos": [
+246,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_4",
+"pos": [
+288,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_5",
+"pos": [
+330,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_6",
+"pos": [
+372,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_7",
+"pos": [
+414,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_8",
+"pos": [
+456,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_9",
+"pos": [
+498,
+700
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_10",
+"pos": [
+120,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_11",
+"pos": [
+162,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_12",
+"pos": [
+204,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_13",
+"pos": [
+246,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_14",
+"pos": [
+288,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_15",
+"pos": [
+330,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_16",
+"pos": [
+372,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_17",
+"pos": [
+414,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_18",
+"pos": [
+456,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_19",
+"pos": [
+498,
+734
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_20",
+"pos": [
+120,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_21",
+"pos": [
+162,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_22",
+"pos": [
+204,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_23",
+"pos": [
+246,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_24",
+"pos": [
+288,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_25",
+"pos": [
+330,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_26",
+"pos": [
+372,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_27",
+"pos": [
+414,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_28",
+"pos": [
+456,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_29",
+"pos": [
+498,
+768
+],
+"valori": {
+"dim": [
+14,
+14
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "spettacolo",
+"nome": "Arcobaleno",
+"azione": "pronto",
+"da": "Arcobaleno"
+},
+{
+"comando": "spettacolo",
+"nome": "Festa",
+"azione": "pronto",
+"da": "Festa"
+},
+{
+"comando": "spettacolo",
+"nome": "Allarme",
+"azione": "pronto",
+"da": "Allarme"
+},
+{
+"comando": "spettacolo",
+"nome": "Respiro",
+"azione": "pronto",
+"da": "Respiro"
+},
+{
+"comando": "luce_evento",
+"evento": "bumper",
+"effetto": "flash",
+"colore": "bianco"
+},
+{
+"comando": "luce_evento",
+"evento": "spinner",
+"effetto": "spazzata",
+"colore": "oro"
+},
+{
+"comando": "attesa",
+"spettacolo": "Arcobaleno",
+"pausa": 0.5,
+"scritta": "LIGHT SHOW"
+}
+]

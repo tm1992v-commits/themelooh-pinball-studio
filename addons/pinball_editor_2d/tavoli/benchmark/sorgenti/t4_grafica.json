@@ -1,0 +1,688 @@
+[
+{
+"comando": "nuovo",
+"modello": "base",
+"nome": "Benchmark 4 Graphics"
+},
+{
+"comando": "imposta_tavolo",
+"campo": "descrizione",
+"valore": "benchmark T4: many lights of every size and colour (glass layer not built yet)"
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_1",
+"pos": [
+293,
+260
+],
+"valori": {
+"raggio": 25
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_2",
+"pos": [
+218,
+340
+],
+"valori": {
+"raggio": 25
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_3",
+"pos": [
+368,
+340
+],
+"valori": {
+"raggio": 25
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_0",
+"pos": [
+90,
+420
+],
+"valori": {
+"dim": [
+12,
+12
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_1",
+"pos": [
+148,
+420
+],
+"valori": {
+"dim": [
+18,
+18
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_2",
+"pos": [
+206,
+420
+],
+"valori": {
+"dim": [
+24,
+24
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_3",
+"pos": [
+264,
+420
+],
+"valori": {
+"dim": [
+30,
+30
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_4",
+"pos": [
+322,
+420
+],
+"valori": {
+"dim": [
+12,
+12
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_5",
+"pos": [
+380,
+420
+],
+"valori": {
+"dim": [
+18,
+18
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_6",
+"pos": [
+438,
+420
+],
+"valori": {
+"dim": [
+24,
+24
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_7",
+"pos": [
+496,
+420
+],
+"valori": {
+"dim": [
+30,
+30
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_8",
+"pos": [
+90,
+490
+],
+"valori": {
+"dim": [
+12,
+12
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_9",
+"pos": [
+148,
+490
+],
+"valori": {
+"dim": [
+18,
+18
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_10",
+"pos": [
+206,
+490
+],
+"valori": {
+"dim": [
+24,
+24
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_11",
+"pos": [
+264,
+490
+],
+"valori": {
+"dim": [
+30,
+30
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_12",
+"pos": [
+322,
+490
+],
+"valori": {
+"dim": [
+12,
+12
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_13",
+"pos": [
+380,
+490
+],
+"valori": {
+"dim": [
+18,
+18
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_14",
+"pos": [
+438,
+490
+],
+"valori": {
+"dim": [
+24,
+24
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_15",
+"pos": [
+496,
+490
+],
+"valori": {
+"dim": [
+30,
+30
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_16",
+"pos": [
+90,
+560
+],
+"valori": {
+"dim": [
+12,
+12
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_17",
+"pos": [
+148,
+560
+],
+"valori": {
+"dim": [
+18,
+18
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_18",
+"pos": [
+206,
+560
+],
+"valori": {
+"dim": [
+24,
+24
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_19",
+"pos": [
+264,
+560
+],
+"valori": {
+"dim": [
+30,
+30
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_20",
+"pos": [
+322,
+560
+],
+"valori": {
+"dim": [
+12,
+12
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_21",
+"pos": [
+380,
+560
+],
+"valori": {
+"dim": [
+18,
+18
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_22",
+"pos": [
+438,
+560
+],
+"valori": {
+"dim": [
+24,
+24
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_23",
+"pos": [
+496,
+560
+],
+"valori": {
+"dim": [
+30,
+30
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_24",
+"pos": [
+90,
+630
+],
+"valori": {
+"dim": [
+12,
+12
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_25",
+"pos": [
+148,
+630
+],
+"valori": {
+"dim": [
+18,
+18
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_26",
+"pos": [
+206,
+630
+],
+"valori": {
+"dim": [
+24,
+24
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_27",
+"pos": [
+264,
+630
+],
+"valori": {
+"dim": [
+30,
+30
+],
+"colore": [
+1,
+0.85,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_28",
+"pos": [
+322,
+630
+],
+"valori": {
+"dim": [
+12,
+12
+],
+"colore": [
+0.4,
+1,
+0.4
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_29",
+"pos": [
+380,
+630
+],
+"valori": {
+"dim": [
+18,
+18
+],
+"colore": [
+0.9,
+0.4,
+1
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_30",
+"pos": [
+438,
+630
+],
+"valori": {
+"dim": [
+24,
+24
+],
+"colore": [
+1,
+0.3,
+0.2
+]
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "inserti",
+"id": "luce_31",
+"pos": [
+496,
+630
+],
+"valori": {
+"dim": [
+30,
+30
+],
+"colore": [
+0.3,
+0.8,
+1
+]
+}
+}
+]

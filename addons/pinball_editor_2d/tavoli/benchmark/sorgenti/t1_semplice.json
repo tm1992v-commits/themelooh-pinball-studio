@@ -1,0 +1,48 @@
+[
+{
+"comando": "nuovo",
+"modello": "base",
+"nome": "Benchmark 1 Simple"
+},
+{
+"comando": "imposta_tavolo",
+"campo": "descrizione",
+"valore": "benchmark T1: flippers, three bumpers, one ball"
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_1",
+"pos": [
+293,
+260
+],
+"valori": {
+"raggio": 25
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_2",
+"pos": [
+218,
+340
+],
+"valori": {
+"raggio": 25
+}
+},
+{
+"comando": "aggiungi",
+"tipo": "bumper",
+"id": "bumper_3",
+"pos": [
+368,
+340
+],
+"valori": {
+"raggio": 25
+}
+}
+]

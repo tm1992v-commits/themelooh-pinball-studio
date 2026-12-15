@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/scrivi_manifesto.gd" id="1"]
+
+[node name="ScriviManifesto" type="Node"]
+script = ExtResource("1")

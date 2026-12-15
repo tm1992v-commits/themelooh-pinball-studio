@@ -1,0 +1,1564 @@
+path,category,marker
+apps/android/app/src/main/java/org/libsdl/app/HIDDevice.java,C,
+apps/android/app/src/main/java/org/libsdl/app/HIDDeviceBLESteamController.java,C,
+apps/android/app/src/main/java/org/libsdl/app/HIDDeviceManager.java,C,
+apps/android/app/src/main/java/org/libsdl/app/HIDDeviceUSB.java,C,
+apps/android/app/src/main/java/org/libsdl/app/SDL.java,C,
+apps/android/app/src/main/java/org/libsdl/app/SDLActivity.java,C,
+apps/android/app/src/main/java/org/libsdl/app/SDLAudioManager.java,C,
+apps/android/app/src/main/java/org/libsdl/app/SDLControllerManager.java,C,
+apps/android/app/src/main/java/org/libsdl/app/SDLDummyEdit.java,C,
+apps/android/app/src/main/java/org/libsdl/app/SDLInputConnection.java,C,
+apps/android/app/src/main/java/org/libsdl/app/SDLSensorManager.java,C,
+apps/android/app/src/main/java/org/libsdl/app/SDLSurface.java,C,
+apps/android/app/src/main/java/org/vpinball/app/Enums.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/MainApplication.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/SAFFileSystem.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/Table.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/TableFileOperations.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/TableManager.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/VPinballActivity.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/VPinballManager.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/VPinballModel.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/VPinballPlayerActivity.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/di/Modules.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/jni/VPinballInterop.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/jni/VPinballJNI.java,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/VPinballContent.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/common/AlertButton.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/common/AppMenu.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/common/CircleIconButton.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/common/CodeWebViewDialog.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/common/ProgressOverlay.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/common/RoundedCard.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/EmptyTablesList.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/ImportConfirmDialog.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/ImportTableDropdownMenu.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/LandingBottomBar.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/LandingScreen.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/LandingScreenViewModel.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/NoResultsTableList.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/TableContextMenu.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/TableGridItem.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/TableImageView.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/TableListModeDropdownMenu.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/landing/TablesList.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/loading/LoadingScreen.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/settings/SettingsBottomSheet.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/settings/SettingsScreen.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/settings/SettingsViewModel.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/screens/splash/SplashScreen.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/theme/AmbientBackground.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/theme/Color.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/theme/Theme.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/theme/Type.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/ui/util/koin.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/util/BitmapExt.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/util/ContextExt.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/util/FileUtils.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/util/ModifierExt.kt,C,
+apps/android/app/src/main/java/org/vpinball/app/util/Table.kt,C,
+apps/ios/VPinball/VPinballIOSStartup.m,C,
+apps/ios/VPinball/Frameworks/VPinballFramework.framework/Headers/VPinballFramework.h,C,
+apps/macos/main.mm,C,
+apps/web/sw.js,C,
+lib/bindings/java/jni/VPinballLib_JNI.cpp,A,// license:GPLv3+
+lib/include/vpinball/VPinballLib_C.h,A,// license:GPLv3+
+lib/src/VPXProgress.cpp,A,// license:GPLv3+
+lib/src/VPXProgress.h,A,// license:GPLv3+
+lib/src/VPinballLib.cpp,A,// license:GPLv3+
+lib/src/VPinballLib.h,A,// license:GPLv3+
+lib/src/VPinballLib_C.cpp,A,// license:GPLv3+
+lib/src/VPinballLib_iOS.cpp,A,// license:GPLv3+
+lib/src/VPinballLib_iOS.h,A,// license:GPLv3+
+lib/src/WebServer.cpp,A,// license:GPLv3+
+lib/src/WebServer.h,A,// license:GPLv3+
+lib/src/ZipUtils.cpp,A,// license:GPLv3+
+lib/src/ZipUtils.h,A,// license:GPLv3+
+make/check_standalone_imports.cmake,C,
+platforms/config.sh,C,
+platforms/android-arm64-v8a/external.sh,C,
+platforms/ios-arm64/external.sh,C,
+platforms/ios-simulator-arm64/external.sh,C,
+platforms/linux-aarch64/external.sh,C,
+platforms/linux-x64/external.sh,C,
+platforms/macos-arm64/external.sh,C,
+platforms/macos-x64/external.sh,C,
+platforms/wasm-wasm64/external.sh,C,
+platforms/windows-mingw-x64/external.sh,C,
+platforms/windows-x64/external.sh,C,
+platforms/windows-x86/external.sh,C,
+plugins/alphadmd/alphadmd.cpp,A,// license:GPLv3+
+plugins/alphadmd/usbalphanumeric.h,B,license:BSD-3-Clause
+plugins/altsound/AltSoundPlugin.cpp,A,// license:GPLv3+
+plugins/altsound/common.cpp,C,
+plugins/altsound/common.h,C,
+plugins/b2s/B2SDataModel.cpp,A,// license:GPLv3+
+plugins/b2s/B2SDataModel.h,A,// license:GPLv3+
+plugins/b2s/B2SPlugin.cpp,A,// license:GPLv3+
+plugins/b2s/B2SRenderer.cpp,A,// license:GPLv3+
+plugins/b2s/B2SRenderer.h,A,// license:GPLv3+
+plugins/b2s/B2SServer.cpp,A,// license:GPLv3+
+plugins/b2s/B2SServer.h,A,// license:GPLv3+
+plugins/b2s/base64.h,C,
+plugins/b2s/common.cpp,A,// license:GPLv3+
+plugins/b2s/common.h,A,// license:GPLv3+
+plugins/b2s/DMDOverlay/DMDOverlay.cpp,A,// license:GPLv3+
+plugins/b2s/DMDOverlay/DMDOverlay.h,A,// license:GPLv3+
+plugins/b2s/DMDOverlay/OverlayDisplayOptions.h,A,// license:GPLv3+
+plugins/b2s/seg/Brush.h,C,
+plugins/b2s/seg/Dream7Display.cpp,C,
+plugins/b2s/seg/Dream7Display.h,C,
+plugins/b2s/seg/GraphicsPath.cpp,C,
+plugins/b2s/seg/GraphicsPath.h,C,
+plugins/b2s/seg/LEDBox.cpp,C,
+plugins/b2s/seg/LEDBox.h,C,
+plugins/b2s/seg/Matrix.cpp,C,
+plugins/b2s/seg/Matrix.h,C,
+plugins/b2s/seg/SegDisplay.h,C,
+plugins/b2s/seg/SegGraphics.cpp,C,
+plugins/b2s/seg/SegGraphics.h,C,
+plugins/b2s/seg/SegTypes.h,A,// license:GPLv3+
+plugins/b2s/seg/Segment.cpp,C,
+plugins/b2s/seg/Segment.h,C,
+plugins/b2s/seg/SegmentNumber.cpp,C,
+plugins/b2s/seg/SegmentNumber.h,C,
+plugins/b2s/seg/SegmentStyle.h,C,
+plugins/bam/BAM_Tracker.h,C,
+plugins/bam/bam.cpp,A,// license:GPLv3+
+plugins/dmdutil/DMDUtilPlugin.cpp,A,// license:GPLv3+
+plugins/dof/DOFPlugin.cpp,A,// license:GPLv3+
+plugins/flexdmd/FlexDMD.cpp,C,
+plugins/flexdmd/FlexDMD.h,C,
+plugins/flexdmd/FlexDMDPlugin.cpp,A,// license:GPLv3+
+plugins/flexdmd/SurfaceGraphics.cpp,C,
+plugins/flexdmd/SurfaceGraphics.h,C,
+plugins/flexdmd/UltraDMD.cpp,C,
+plugins/flexdmd/UltraDMD.h,C,
+plugins/flexdmd/common.cpp,A,// license:GPLv3+
+plugins/flexdmd/common.h,A,// license:GPLv3+
+plugins/flexdmd/actors/Actions.h,C,
+plugins/flexdmd/actors/Actor.cpp,C,
+plugins/flexdmd/actors/Actor.h,C,
+plugins/flexdmd/actors/AnimatedActor.cpp,C,
+plugins/flexdmd/actors/AnimatedActor.h,C,
+plugins/flexdmd/actors/FadeOverlay.cpp,C,
+plugins/flexdmd/actors/FadeOverlay.h,C,
+plugins/flexdmd/actors/Frame.cpp,C,
+plugins/flexdmd/actors/Frame.h,C,
+plugins/flexdmd/actors/GIFImage.cpp,C,
+plugins/flexdmd/actors/GIFImage.h,C,
+plugins/flexdmd/actors/Group.cpp,C,
+plugins/flexdmd/actors/Group.h,C,
+plugins/flexdmd/actors/Image.cpp,C,
+plugins/flexdmd/actors/Image.h,C,
+plugins/flexdmd/actors/ImageSequence.cpp,C,
+plugins/flexdmd/actors/ImageSequence.h,C,
+plugins/flexdmd/actors/Label.cpp,C,
+plugins/flexdmd/actors/Label.h,C,
+plugins/flexdmd/actors/Layout.h,C,
+plugins/flexdmd/actors/ScoreBoard.cpp,C,
+plugins/flexdmd/actors/ScoreBoard.h,C,
+plugins/flexdmd/actors/Tween.h,B,MIT license
+plugins/flexdmd/actors/Video.cpp,C,
+plugins/flexdmd/actors/Video.h,C,
+plugins/flexdmd/bmfonts/BitmapFont.cpp,C,
+plugins/flexdmd/bmfonts/BitmapFont.h,C,
+plugins/flexdmd/bmfonts/Character.h,C,
+plugins/flexdmd/bmfonts/Kerning.h,C,
+plugins/flexdmd/bmfonts/Page.h,C,
+plugins/flexdmd/resources/AdditiveFilter.cpp,C,
+plugins/flexdmd/resources/AdditiveFilter.h,C,
+plugins/flexdmd/resources/AssetManager.cpp,C,
+plugins/flexdmd/resources/AssetManager.h,C,
+plugins/flexdmd/resources/AssetSrc.cpp,C,
+plugins/flexdmd/resources/AssetSrc.h,C,
+plugins/flexdmd/resources/Bitmap.cpp,C,
+plugins/flexdmd/resources/Bitmap.h,C,
+plugins/flexdmd/resources/BitmapFilter.cpp,C,
+plugins/flexdmd/resources/BitmapFilter.h,C,
+plugins/flexdmd/resources/DotFilter.cpp,C,
+plugins/flexdmd/resources/DotFilter.h,C,
+plugins/flexdmd/resources/Font.cpp,C,
+plugins/flexdmd/resources/Font.h,C,
+plugins/flexdmd/resources/PadFilter.cpp,C,
+plugins/flexdmd/resources/PadFilter.h,C,
+plugins/flexdmd/resources/RegionFilter.cpp,C,
+plugins/flexdmd/resources/RegionFilter.h,C,
+plugins/flexdmd/resources/ResourceDef.h,C,
+plugins/flexdmd/resources/VPXFile.cpp,C,
+plugins/flexdmd/resources/VPXFile.h,C,
+plugins/flexdmd/scenes/AnimationType.h,C,
+plugins/flexdmd/scenes/BackgroundScene.cpp,C,
+plugins/flexdmd/scenes/BackgroundScene.h,C,
+plugins/flexdmd/scenes/Scene.cpp,C,
+plugins/flexdmd/scenes/Scene.h,C,
+plugins/flexdmd/scenes/ScrollingCreditsScene.cpp,C,
+plugins/flexdmd/scenes/ScrollingCreditsScene.h,C,
+plugins/flexdmd/scenes/Sequence.cpp,C,
+plugins/flexdmd/scenes/Sequence.h,C,
+plugins/flexdmd/scenes/SingleLineScene.cpp,C,
+plugins/flexdmd/scenes/SingleLineScene.h,C,
+plugins/flexdmd/scenes/TwoLineScene.cpp,C,
+plugins/flexdmd/scenes/TwoLineScene.h,C,
+plugins/helloscript/helloscript.cpp,A,// license:GPLv3+
+plugins/helloworld/helloworld.cpp,A,// license:GPLv3+
+plugins/inspector/InspectorPlugin.cpp,A,// license:GPLv3+
+plugins/inspector/WebServer.cpp,A,// license:GPLv3+
+plugins/inspector/WebServer.h,A,// license:GPLv3+
+plugins/inspector/common.cpp,A,// license:GPLv3+
+plugins/inspector/common.h,A,// license:GPLv3+
+plugins/inspector/assets/display-stream.js,C,
+plugins/nixie/Nixie.cpp,A,// license:GPLv3+
+plugins/nixie/Nixie.h,A,// license:GPLv3+
+plugins/nixie/NixieLayoutFile.cpp,A,// license:GPLv3+
+plugins/nixie/NixieLayoutFile.h,A,// license:GPLv3+
+plugins/nixie/NixiePlugin.cpp,A,// license:GPLv3+
+plugins/nixie/common.cpp,A,// license:GPLv3+
+plugins/nixie/common.h,A,// license:GPLv3+
+plugins/pinmame/Controller.cpp,A,// license:GPLv3+
+plugins/pinmame/Controller.h,A,// license:GPLv3+
+plugins/pinmame/ControllerSettings.cpp,A,// license:GPLv3+
+plugins/pinmame/ControllerSettings.h,A,// license:GPLv3+
+plugins/pinmame/Game.cpp,A,// license:GPLv3+
+plugins/pinmame/Game.h,A,// license:GPLv3+
+plugins/pinmame/GameSettings.cpp,A,// license:GPLv3+
+plugins/pinmame/GameSettings.h,A,// license:GPLv3+
+plugins/pinmame/Games.cpp,A,// license:GPLv3+
+plugins/pinmame/Games.h,A,// license:GPLv3+
+plugins/pinmame/PinMAMEPlugin.cpp,A,// license:GPLv3+
+plugins/pinmame/Rom.cpp,A,// license:GPLv3+
+plugins/pinmame/Rom.h,A,// license:GPLv3+
+plugins/pinmame/Roms.cpp,A,// license:GPLv3+
+plugins/pinmame/Roms.h,A,// license:GPLv3+
+plugins/pinmame/Settings.cpp,A,// license:GPLv3+
+plugins/pinmame/Settings.h,A,// license:GPLv3+
+plugins/pinmame/SettingsDefaults.h,A,// license:GPLv3+
+plugins/pinmame/common.cpp,A,// license:GPLv3+
+plugins/pinmame/common.h,A,// license:GPLv3+
+plugins/plugins/B2SPluginEventStream.cpp,A,// license:GPLv3+
+plugins/plugins/B2SPluginEventStream.h,A,// license:GPLv3+
+plugins/plugins/ColorSpace.h,A,// license:GPLv3+
+plugins/plugins/ControllerPlugin.h,A,// license:GPLv3+
+plugins/plugins/LoggingPlugin.h,A,// license:GPLv3+
+plugins/plugins/MediaPlugin.h,A,// license:GPLv3+
+plugins/plugins/MsgPlugin.h,A,// license:GPLv3+
+plugins/plugins/MsgPluginManager.cpp,A,// license:GPLv3+
+plugins/plugins/MsgPluginManager.h,A,// license:GPLv3+
+plugins/plugins/PagedUIPlugin.h,A,// license:GPLv3+
+plugins/plugins/PluginStrings.h,A,// license:GPLv3+
+plugins/plugins/ResURIBuilder.cpp,A,// license:GPLv3+
+plugins/plugins/ResURIBuilder.h,A,// license:GPLv3+
+plugins/plugins/ResURIResolver.cpp,A,// license:GPLv3+
+plugins/plugins/ResURIResolver.h,A,// license:GPLv3+
+plugins/plugins/ScriptablePlugin.h,A,// license:GPLv3+
+plugins/plugins/VPXPlugin.h,A,// license:GPLv3+
+plugins/pup/PUPCustomPos.cpp,A,// license:GPLv3+
+plugins/pup/PUPCustomPos.h,A,// license:GPLv3+
+plugins/pup/PUPFont.cpp,A,// license:GPLv3+
+plugins/pup/PUPFont.h,A,// license:GPLv3+
+plugins/pup/PUPImage.cpp,A,// license:GPLv3+
+plugins/pup/PUPImage.h,A,// license:GPLv3+
+plugins/pup/PUPLabel.cpp,A,// license:GPLv3+
+plugins/pup/PUPLabel.h,A,// license:GPLv3+
+plugins/pup/PUPManager.cpp,A,// license:GPLv3+
+plugins/pup/PUPManager.h,A,// license:GPLv3+
+plugins/pup/PUPMediaManager.cpp,A,// license:GPLv3+
+plugins/pup/PUPMediaManager.h,A,// license:GPLv3+
+plugins/pup/PUPMediaPlayer.cpp,C,
+plugins/pup/PUPMediaPlayer.h,A,// license:GPLv3+
+plugins/pup/PUPPinDisplay.cpp,A,// license:GPLv3+
+plugins/pup/PUPPinDisplay.h,A,// license:GPLv3+
+plugins/pup/PUPPlaylist.cpp,A,// license:GPLv3+
+plugins/pup/PUPPlaylist.h,A,// license:GPLv3+
+plugins/pup/PUPPlugin.cpp,A,// license:GPLv3+
+plugins/pup/PUPScreen.cpp,A,// license:GPLv3+
+plugins/pup/PUPScreen.h,A,// license:GPLv3+
+plugins/pup/PUPSound.cpp,A,// license:GPLv3+
+plugins/pup/PUPSound.h,A,// license:GPLv3+
+plugins/pup/PUPTrigger.cpp,A,// license:GPLv3+
+plugins/pup/PUPTrigger.h,A,// license:GPLv3+
+plugins/pup/common.cpp,A,// license:GPLv3+
+plugins/pup/common.h,A,// license:GPLv3+
+plugins/pup/DMDOverlay/DMDOverlay.cpp,A,// license:GPLv3+
+plugins/pup/DMDOverlay/DMDOverlay.h,A,// license:GPLv3+
+plugins/pup/DMDOverlay/OverlayDisplayOptions.h,A,// license:GPLv3+
+plugins/remote-control/RemoteControl.cpp,A,// license:GPLv3+
+plugins/serum/common.cpp,A,// license:GPLv3+
+plugins/serum/common.h,A,// license:GPLv3+
+plugins/serum/serum.cpp,A,// license:GPLv3+
+plugins/upscaledmd/UpscaleDMD.cpp,A,// license:GPLv3+
+plugins/upscaledmd/vector.h,A,// license:GPLv3+
+plugins/upscaledmd/mmpx/mmpx.h,B,MIT license
+plugins/upscaledmd/scalefx/scalefx.h,C,
+plugins/upscaledmd/super-xbr/super-xbr.h,B,MIT LICENSE
+plugins/upscaledmd/xbrz/config.h,B,License: https
+plugins/upscaledmd/xbrz/xbrz.cpp,B,License: https
+plugins/upscaledmd/xbrz/xbrz.h,B,License: https
+plugins/upscaledmd/xbrz/xbrz_tools.h,B,License: https
+plugins/vni/common.cpp,A,// license:GPLv3+
+plugins/vni/common.h,A,// license:GPLv3+
+plugins/vni/vni.cpp,A,// license:GPLv3+
+plugins/wmp/WMPAudioPlayer.cpp,A,// license:GPLv3+
+plugins/wmp/WMPAudioPlayer.h,A,// license:GPLv3+
+plugins/wmp/WMPControls.cpp,A,// license:GPLv3+
+plugins/wmp/WMPControls.h,A,// license:GPLv3+
+plugins/wmp/WMPCore.cpp,A,// license:GPLv3+
+plugins/wmp/WMPCore.h,A,// license:GPLv3+
+plugins/wmp/WMPPlugin.cpp,A,// license:GPLv3+
+plugins/wmp/WMPSettings.cpp,A,// license:GPLv3+
+plugins/wmp/WMPSettings.h,A,// license:GPLv3+
+plugins/wmp/common.cpp,A,// license:GPLv3+
+plugins/wmp/common.h,A,// license:GPLv3+
+plugins/wmp/miniaudio_private.c,C,
+plugins/wmp/miniaudio_private.h,C,
+src/assets/blankTable.vpz/script.vbs,C,
+src/assets/exampleTable.vpz/script.vbs,C,
+src/assets/lightSeqTable.vpz/script.vbs,C,
+src/assets/strippedTable.vpz/script.vbs,C,
+src/assets/web/app.js,C,
+src/assets/web/monaco-editor.js,C,
+src/assets/web/monaco/monaco.js,C,
+src/audio/AudioPlayer.cpp,A,// license:GPLv3+
+src/audio/AudioPlayer.h,A,// license:GPLv3+
+src/audio/AudioStreamPlayer.cpp,A,// license:GPLv3+
+src/audio/AudioStreamPlayer.h,A,// license:GPLv3+
+src/audio/MixNode.cpp,A,// license:GPLv3+
+src/audio/MixNode.h,A,// license:GPLv3+
+src/audio/OpusDecoder.h,A,// license:GPLv3+
+src/audio/SoundPlayer.cpp,A,// license:GPLv3+
+src/audio/SoundPlayer.h,A,// license:GPLv3+
+src/audio/SpatialAudio.cpp,A,// license:GPLv3+
+src/audio/SpatialAudio.h,A,// license:GPLv3+
+src/core/AppCommands.cpp,A,// license:GPLv3+
+src/core/AppCommands.h,A,// license:GPLv3+
+src/core/DynamicScript.cpp,A,// license:GPLv3+
+src/core/DynamicScript.h,A,// license:GPLv3+
+src/core/FileLocator.cpp,A,// license:GPLv3+
+src/core/FileLocator.h,A,// license:GPLv3+
+src/core/LayeredINIPropertyStore.cpp,A,// license:GPLv3+
+src/core/LayeredINIPropertyStore.h,A,// license:GPLv3+
+src/core/PropertyDef.h,A,// license:GPLv3+
+src/core/PropertyRegistry.h,A,// license:GPLv3+
+src/core/PropertyStore.h,A,// license:GPLv3+
+src/core/SceneLayout.cpp,A,// license:GPLv3+
+src/core/SceneLayout.h,A,// license:GPLv3+
+src/core/ScriptGlobalTable.cpp,A,// license:GPLv3+
+src/core/ScriptGlobalTable.h,A,// license:GPLv3+
+src/core/ScriptInterpreter.cpp,C,
+src/core/ScriptInterpreter.h,C,
+src/core/Scriptable.cpp,C,
+src/core/Scriptable.h,C,
+src/core/Settings.cpp,A,// license:GPLv3+
+src/core/Settings.h,A,// license:GPLv3+
+src/core/SettingsService.cpp,A,// license:GPLv3+
+src/core/SettingsService.h,A,// license:GPLv3+
+src/core/Settings_properties.inl,C,
+src/core/TableAudit.cpp,A,// license:GPLv3+
+src/core/TableAudit.h,A,// license:GPLv3+
+src/core/TableDB.cpp,A,// license:GPLv3+
+src/core/TableDB.h,A,// license:GPLv3+
+src/core/TournamentFile.cpp,A,// license:GPLv3+
+src/core/TournamentFile.h,A,// license:GPLv3+
+src/core/VPApp.cpp,A,// license:GPLv3+
+src/core/VPApp.h,A,// license:GPLv3+
+src/core/VPXPluginAPIImpl.cpp,A,// license:GPLv3+
+src/core/VPXPluginAPIImpl.h,A,// license:GPLv3+
+src/core/VPXPluginPagedUI.cpp,A,// license:GPLv3+
+src/core/VPXPluginPagedUI.h,A,// license:GPLv3+
+src/core/def.cpp,A,// license:GPLv3+
+src/core/def.h,A,// license:GPLv3+
+src/core/dispid.h,A,// license:GPLv3+
+src/core/editablereg.cpp,A,// license:GPLv3+
+src/core/editablereg.h,A,// license:GPLv3+
+src/core/extern.cpp,A,// license:GPLv3+
+src/core/extern.h,A,// license:GPLv3+
+src/core/git_version.h,C,
+src/core/ieditable.cpp,A,// license:GPLv3+
+src/core/ieditable.h,A,// license:GPLv3+
+src/core/main.cpp,A,// license:GPLv3+
+src/core/main.h,A,// license:GPLv3+
+src/core/pinundo.cpp,A,// license:GPLv3+
+src/core/pinundo.h,A,// license:GPLv3+
+src/core/player.cpp,A,// license:GPLv3+
+src/core/player.h,A,// license:GPLv3+
+src/core/resourceid.h,A,// license:GPLv3+
+src/core/stdafx.cpp,A,// license:GPLv3+
+src/core/stdafx.h,A,// license:GPLv3+
+src/core/vpversion.h,C,
+src/core/generated/vpinball_standalone_i.c,C,
+src/core/generated/vpinball_standalone_i.h,C,
+src/core/generated/vpinball_standalone_i_proxy.cpp,C,
+src/input/ButtonMapping.h,A,// license:GPLv3+
+src/input/HIDEnumeration.h,A,// license:GPLv3+
+src/input/InputAction.cpp,A,// license:GPLv3+
+src/input/InputAction.h,A,// license:GPLv3+
+src/input/InputManager.cpp,A,// license:GPLv3+
+src/input/InputManager.h,A,// license:GPLv3+
+src/input/OpenPinDevHandler.cpp,A,// license:GPLv3+
+src/input/OpenPinDevHandler.h,A,// license:GPLv3+
+src/input/PhysicsSensor.cpp,A,// license:GPLv3+
+src/input/PhysicsSensor.h,A,// license:GPLv3+
+src/input/PlungerHandler.cpp,A,// license:GPLv3+
+src/input/PlungerHandler.h,C,
+src/input/PlungerKalmanFilter.h,C,
+src/input/SDLInputHandler.h,A,// license:GPLv3+
+src/input/ScanCodes.h,A,// license:GPLv3+
+src/input/SensorMapping.cpp,A,// license:GPLv3+
+src/input/SensorMapping.h,A,// license:GPLv3+
+src/input/XRInputHandler.h,A,// license:GPLv3+
+src/math/ExponentialMovingAverage.h,C,
+src/math/HighPassFilter.cpp,A,// license:GPLv3+
+src/math/HighPassFilter.h,A,// license:GPLv3+
+src/math/Mesh.cpp,A,// license:GPLv3+
+src/math/Mesh.h,A,// license:GPLv3+
+src/math/MeshGLTF.cpp,A,// license:GPLv3+
+src/math/MeshUtils.h,A,// license:GPLv3+
+src/math/ModelViewProj.h,A,// license:GPLv3+
+src/math/bbox.h,A,// license:GPLv3+
+src/math/bluenoise.h,A,// license:GPLv3+
+src/math/dragpoint.cpp,A,// license:GPLv3+
+src/math/dragpoint.h,A,// license:GPLv3+
+src/math/math.cpp,A,// license:GPLv3+
+src/math/math.h,A,// license:GPLv3+
+src/math/matrix.cpp,A,// license:GPLv3+
+src/math/matrix.h,A,// license:GPLv3+
+src/math/vector.h,A,// license:GPLv3+
+src/media/LibAv.h,A,// license:GPLv3+
+src/media/MediaPlayer.cpp,A,// license:GPLv3+
+src/media/MediaPlayer.h,A,// license:GPLv3+
+src/meshes/ballMesh.h,A,// license:GPLv3+
+src/meshes/bulbLightMesh.h,A,// license:GPLv3+
+src/meshes/bulbSocketMesh.h,A,// license:GPLv3+
+src/meshes/bumperBaseMesh.h,A,// license:GPLv3+
+src/meshes/bumperCapMesh.h,A,// license:GPLv3+
+src/meshes/bumperRingMesh.h,A,// license:GPLv3+
+src/meshes/bumperSocketMesh.h,A,// license:GPLv3+
+src/meshes/dropTargetT2Mesh.h,A,// license:GPLv3+
+src/meshes/dropTargetT3Mesh.h,A,// license:GPLv3+
+src/meshes/dropTargetT4Mesh.h,A,// license:GPLv3+
+src/meshes/flipperBase.h,A,// license:GPLv3+
+src/meshes/gateBracketMesh.h,A,// license:GPLv3+
+src/meshes/gateLongPlateMesh.h,A,// license:GPLv3+
+src/meshes/gatePlateMesh.h,A,// license:GPLv3+
+src/meshes/gateWireMesh.h,A,// license:GPLv3+
+src/meshes/gateWireRectangleMesh.h,A,// license:GPLv3+
+src/meshes/hitTargetFatRectangleMesh.h,A,// license:GPLv3+
+src/meshes/hitTargetFatSquareMesh.h,A,// license:GPLv3+
+src/meshes/hitTargetRectangleMesh.h,A,// license:GPLv3+
+src/meshes/hitTargetRoundMesh.h,A,// license:GPLv3+
+src/meshes/hitTargetT1SlimMesh.h,A,// license:GPLv3+
+src/meshes/hitTargetT2SlimMesh.h,A,// license:GPLv3+
+src/meshes/kickerCupMesh.h,A,// license:GPLv3+
+src/meshes/kickerGottlieb.h,A,// license:GPLv3+
+src/meshes/kickerHitMesh.h,A,// license:GPLv3+
+src/meshes/kickerHoleMesh.h,A,// license:GPLv3+
+src/meshes/kickerSimpleHoleMesh.h,A,// license:GPLv3+
+src/meshes/kickerT1Mesh.h,A,// license:GPLv3+
+src/meshes/kickerWilliams.h,A,// license:GPLv3+
+src/meshes/spinnerBracketMesh.h,A,// license:GPLv3+
+src/meshes/spinnerPlateMesh.h,A,// license:GPLv3+
+src/meshes/triggerButtonMesh.h,A,// license:GPLv3+
+src/meshes/triggerInderMesh.h,A,// license:GPLv3+
+src/meshes/triggerSimpleMesh.h,A,// license:GPLv3+
+src/meshes/triggerStarMesh.h,A,// license:GPLv3+
+src/meshes/triggerWireDMesh.h,A,// license:GPLv3+
+src/parts/Collection.cpp,C,
+src/parts/Collection.h,C,
+src/parts/Material.h,A,// license:GPLv3+
+src/parts/PartGroup.cpp,A,// license:GPLv3+
+src/parts/PartGroup.h,A,// license:GPLv3+
+src/parts/Sound.cpp,A,// license:GPLv3+
+src/parts/Sound.h,A,// license:GPLv3+
+src/parts/ball.cpp,A,// license:GPLv3+
+src/parts/ball.h,A,// license:GPLv3+
+src/parts/bumper.cpp,A,// license:GPLv3+
+src/parts/bumper.h,A,// license:GPLv3+
+src/parts/decal.cpp,A,// license:GPLv3+
+src/parts/decal.h,A,// license:GPLv3+
+src/parts/dispreel.cpp,A,// license:GPLv3+
+src/parts/dispreel.h,A,// license:GPLv3+
+src/parts/flasher.cpp,A,// license:GPLv3+
+src/parts/flasher.h,A,// license:GPLv3+
+src/parts/flipper.cpp,A,// license:GPLv3+
+src/parts/flipper.h,A,// license:GPLv3+
+src/parts/gate.cpp,A,// license:GPLv3+
+src/parts/gate.h,A,// license:GPLv3+
+src/parts/hittarget.cpp,A,// license:GPLv3+
+src/parts/hittarget.h,A,// license:GPLv3+
+src/parts/kicker.cpp,A,// license:GPLv3+
+src/parts/kicker.h,A,// license:GPLv3+
+src/parts/light.cpp,A,// license:GPLv3+
+src/parts/light.h,A,// license:GPLv3+
+src/parts/lightseq.cpp,A,// license:GPLv3+
+src/parts/lightseq.h,A,// license:GPLv3+
+src/parts/pinbinary.cpp,A,// license:GPLv3+
+src/parts/pinbinary.h,A,// license:GPLv3+
+src/parts/pintable.cpp,A,// license:GPLv3+
+src/parts/pintable.h,A,// license:GPLv3+
+src/parts/plunger.cpp,A,// license:GPLv3+
+src/parts/plunger.h,A,// license:GPLv3+
+src/parts/primitive.cpp,A,// license:GPLv3+
+src/parts/primitive.h,A,// license:GPLv3+
+src/parts/ramp.cpp,A,// license:GPLv3+
+src/parts/ramp.h,A,// license:GPLv3+
+src/parts/rubber.cpp,A,// license:GPLv3+
+src/parts/rubber.h,A,// license:GPLv3+
+src/parts/spinner.cpp,A,// license:GPLv3+
+src/parts/spinner.h,A,// license:GPLv3+
+src/parts/surface.cpp,A,// license:GPLv3+
+src/parts/surface.h,A,// license:GPLv3+
+src/parts/textbox.cpp,A,// license:GPLv3+
+src/parts/textbox.h,A,// license:GPLv3+
+src/parts/timer.cpp,A,// license:GPLv3+
+src/parts/timer.h,A,// license:GPLv3+
+src/parts/trigger.cpp,A,// license:GPLv3+
+src/parts/trigger.h,A,// license:GPLv3+
+src/physics/AsyncDynamicQuadTree.cpp,A,// license:GPLv3+
+src/physics/AsyncDynamicQuadTree.h,A,// license:GPLv3+
+src/physics/PhysicsEngine.cpp,A,// license:GPLv3+
+src/physics/PhysicsEngine.h,A,// license:GPLv3+
+src/physics/collide.cpp,A,// license:GPLv3+
+src/physics/collide.h,A,// license:GPLv3+
+src/physics/collideex.cpp,A,// license:GPLv3+
+src/physics/collideex.h,A,// license:GPLv3+
+src/physics/hitable.h,A,// license:GPLv3+
+src/physics/hitball.cpp,A,// license:GPLv3+
+src/physics/hitball.h,A,// license:GPLv3+
+src/physics/hitflipper.cpp,A,// license:GPLv3+
+src/physics/hitflipper.h,A,// license:GPLv3+
+src/physics/hitplunger.cpp,A,// license:GPLv3+
+src/physics/hitplunger.h,A,// license:GPLv3+
+src/physics/hittimer.cpp,A,// license:GPLv3+
+src/physics/hittimer.h,A,// license:GPLv3+
+src/physics/kdtree.cpp,A,// license:GPLv3+
+src/physics/kdtree.h,A,// license:GPLv3+
+src/physics/physconst.h,A,// license:GPLv3+
+src/physics/quadtree.cpp,A,// license:GPLv3+
+src/physics/quadtree.h,A,// license:GPLv3+
+src/physics/cabinet/CabinetNudgeSensor.cpp,A,// license:GPLv3+
+src/physics/cabinet/CabinetNudgeSensor.h,A,// license:GPLv3+
+src/physics/cabinet/CabinetPhysics.cpp,A,// license:GPLv3+
+src/physics/cabinet/CabinetPhysics.h,A,// license:GPLv3+
+src/physics/cabinet/DampedHarmonicOscillator.h,A,// license:GPLv3+
+src/physics/cabinet/GamepadNudge.cpp,A,// license:GPLv3+
+src/physics/cabinet/GamepadNudge.h,A,// license:GPLv3+
+src/physics/cabinet/KeyboardNudge.cpp,A,// license:GPLv3+
+src/physics/cabinet/KeyboardNudge.h,A,// license:GPLv3+
+src/physics/cabinet/MotionGainCalibratorAxis.h,C,
+src/physics/cabinet/MotionKalmanAxis.h,A,// license:GPLv3+
+src/physics/cabinet/NudgeHandler.cpp,A,// license:GPLv3+
+src/physics/cabinet/NudgeHandler.h,C,
+src/physics/cabinet/NudgeIntentHandler.cpp,A,// license:GPLv3+
+src/physics/cabinet/NudgeIntentHandler.h,A,// license:GPLv3+
+src/physics/cabinet/PlumbHandler.cpp,A,// license:GPLv3+
+src/physics/cabinet/PlumbHandler.h,A,// license:GPLv3+
+src/renderer/Anaglyph.cpp,A,// license:GPLv3+
+src/renderer/Anaglyph.h,A,// license:GPLv3+
+src/renderer/AreaTex.h,C,
+src/renderer/DXGIRegistry.h,A,// license:GPLv3+
+src/renderer/IndexBuffer.cpp,A,// license:GPLv3+
+src/renderer/IndexBuffer.h,A,// license:GPLv3+
+src/renderer/MeshBuffer.cpp,A,// license:GPLv3+
+src/renderer/MeshBuffer.h,A,// license:GPLv3+
+src/renderer/RenderCommand.cpp,A,// license:GPLv3+
+src/renderer/RenderCommand.h,A,// license:GPLv3+
+src/renderer/RenderDevice.cpp,A,// license:GPLv3+
+src/renderer/RenderDevice.h,A,// license:GPLv3+
+src/renderer/RenderFrame.cpp,A,// license:GPLv3+
+src/renderer/RenderFrame.h,A,// license:GPLv3+
+src/renderer/RenderPass.cpp,A,// license:GPLv3+
+src/renderer/RenderPass.h,A,// license:GPLv3+
+src/renderer/RenderProbe.cpp,A,// license:GPLv3+
+src/renderer/RenderProbe.h,A,// license:GPLv3+
+src/renderer/RenderState.cpp,A,// license:GPLv3+
+src/renderer/RenderState.h,A,// license:GPLv3+
+src/renderer/RenderTarget.cpp,A,// license:GPLv3+
+src/renderer/RenderTarget.h,A,// license:GPLv3+
+src/renderer/RenderView.cpp,A,// license:GPLv3+
+src/renderer/RenderView.h,A,// license:GPLv3+
+src/renderer/Renderable.h,A,// license:GPLv3+
+src/renderer/Renderer.cpp,A,// license:GPLv3+
+src/renderer/Renderer.h,A,// license:GPLv3+
+src/renderer/Sampler.cpp,A,// license:GPLv3+
+src/renderer/Sampler.h,A,// license:GPLv3+
+src/renderer/SearchTex.h,C,
+src/renderer/Shader.cpp,A,// license:GPLv3+
+src/renderer/Shader.h,A,// license:GPLv3+
+src/renderer/TextRenderer.cpp,A,// license:GPLv3+
+src/renderer/TextRenderer.h,A,// license:GPLv3+
+src/renderer/Texture.cpp,A,// license:GPLv3+
+src/renderer/Texture.h,A,// license:GPLv3+
+src/renderer/TextureCompressor.cpp,A,// license:GPLv3+
+src/renderer/TextureCompressor.h,A,// license:GPLv3+
+src/renderer/TextureManager.cpp,A,// license:GPLv3+
+src/renderer/TextureManager.h,A,// license:GPLv3+
+src/renderer/VRDevice.cpp,A,// license:GPLv3+
+src/renderer/VRDevice.h,A,// license:GPLv3+
+src/renderer/VertexBuffer.cpp,A,// license:GPLv3+
+src/renderer/VertexBuffer.h,A,// license:GPLv3+
+src/renderer/ViewSetup.cpp,A,// license:GPLv3+
+src/renderer/ViewSetup.h,A,// license:GPLv3+
+src/renderer/Window.cpp,A,// license:GPLv3+
+src/renderer/Window.h,A,// license:GPLv3+
+src/renderer/XRD3D11Backend.h,A,// license:GPLv3+
+src/renderer/XRD3D12Backend.h,A,// license:GPLv3+
+src/renderer/XRGraphicBackend.h,A,// license:GPLv3+
+src/renderer/XRMetalBackend.h,A,// license:GPLv3+
+src/renderer/XRVulkanBackend.h,A,// license:GPLv3+
+src/renderer/trace.h,A,// license:GPLv3+
+src/renderer/typedefs3D.h,A,// license:GPLv3+
+src/scripts/6803.vbs,C,
+src/scripts/ALI.vbs,C,
+src/scripts/Atari.vbs,C,
+src/scripts/Atari1.vbs,C,
+src/scripts/Atari1b.vbs,C,
+src/scripts/Atari2.vbs,C,
+src/scripts/B2B.vbs,C,
+src/scripts/B2Bcollision.vbs,C,
+src/scripts/Bally.vbs,C,
+src/scripts/BallyG.vbs,C,
+src/scripts/Class1812.vbs,C,
+src/scripts/FPVPX.vbs,C,
+src/scripts/GamePlan.vbs,C,
+src/scripts/Hankin.vbs,C,
+src/scripts/LTD.vbs,C,
+src/scripts/LTD3.vbs,C,
+src/scripts/LTD4a.vbs,C,
+src/scripts/LTDPecmen.vbs,C,
+src/scripts/PDB.vbs,C,
+src/scripts/Play1.vbs,C,
+src/scripts/Play2.vbs,C,
+src/scripts/Play4.vbs,C,
+src/scripts/UltraDMD_Options.vbs,C,
+src/scripts/VPMKeys.vbs,C,
+src/scripts/WPC.vbs,C,
+src/scripts/alving.vbs,C,
+src/scripts/antar.vbs,C,
+src/scripts/b2s.vbs,C,
+src/scripts/capcom.vbs,C,
+src/scripts/controller.vbs,C,
+src/scripts/core.vbs,C,
+src/scripts/de.vbs,C,
+src/scripts/de2.vbs,C,
+src/scripts/gts1.vbs,C,
+src/scripts/gts3.vbs,C,
+src/scripts/idsa.vbs,C,
+src/scripts/inder.vbs,C,
+src/scripts/inder_atleta.vbs,C,
+src/scripts/inder_centaur.vbs,C,
+src/scripts/inder_skateboard.vbs,C,
+src/scripts/ironballs.vbs,C,
+src/scripts/joctronic.vbs,C,
+src/scripts/juegos.vbs,C,
+src/scripts/juegos2.vbs,C,
+src/scripts/jvh.vbs,C,
+src/scripts/lancelot.vbs,C,
+src/scripts/mac.vbs,C,
+src/scripts/mrgame.vbs,C,
+src/scripts/nuova.vbs,C,
+src/scripts/p2k.vbs,C,
+src/scripts/peyper.vbs,C,
+src/scripts/pinheck.vbs,C,
+src/scripts/playbar.vbs,C,
+src/scripts/s11.vbs,C,
+src/scripts/s4.vbs,C,
+src/scripts/s6.vbs,C,
+src/scripts/s7.vbs,C,
+src/scripts/s8_StillCrazy.vbs,C,
+src/scripts/sam.vbs,C,
+src/scripts/sega.vbs,C,
+src/scripts/sega2.vbs,C,
+src/scripts/sleic.vbs,C,
+src/scripts/solarwars.vbs,C,
+src/scripts/spike1.vbs,C,
+src/scripts/spinball.vbs,C,
+src/scripts/stern.vbs,C,
+src/scripts/sys80.vbs,C,
+src/scripts/taito.vbs,C,
+src/scripts/tecnoplay.vbs,C,
+src/scripts/wpc_ph.vbs,C,
+src/scripts/zac.vbs,C,
+src/scripts/zac1.vbs,C,
+src/scripts/zac2.vbs,C,
+src/scripts/zacproto.vbs,C,
+src/shaders/bgfx/SMAA.hlsl,C,
+src/shaders/bgfx/SMAA.sh,C,
+src/shaders/bgfx/ball_shadows.sh,A,// license:GPLv3+
+src/shaders/bgfx/bgfx_compute.sh,B,License: https
+src/shaders/bgfx/bgfx_shader.sh,B,License: https
+src/shaders/bgfx/common.sh,A,// license:GPLv3+
+src/shaders/bgfx/cs_mipmap.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_ball.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_ball_debug.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_ball_trail.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_basic.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_classic_light.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_decal.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_display.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_dmd.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_flasher.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_imgui.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_light.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_ao.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_ao_display.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_bilateral_cas.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_bloom.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_blur.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_cas.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_copy.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_copy_depth.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_dlaa.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_dlaa_edge.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_faaa.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_fxaa.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_mirror.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_motionblur.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_nfaa.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_passthrough.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_smaa_BlendingWeightCalculation.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_smaa_EdgeDetection.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_smaa_NeighborhoodBlending.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_ssao.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_ssr.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_stereo.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_pp_tonemap.sc,A,// license:GPLv3+
+src/shaders/bgfx/fs_unshaded.sc,A,// license:GPLv3+
+src/shaders/bgfx/material.sh,A,// license:GPLv3+
+src/shaders/bgfx/shaders.cmake,C,
+src/shaders/bgfx/shaders.sh,C,
+src/shaders/bgfx/varying.def.sc,C,
+src/shaders/bgfx/vs_ball.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_ball_raycast.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_ball_trail.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_basic.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_dmd.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_flasher.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_imgui.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_light.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_postprocess.sc,A,// license:GPLv3+
+src/shaders/bgfx/vs_pp_smaa_BlendingWeightCalculation.sc,C,
+src/shaders/bgfx/vs_pp_smaa_EdgeDetection.sc,C,
+src/shaders/bgfx/vs_pp_smaa_NeighborhoodBlending.sc,C,
+src/shaders/bgfx/vs_vr_mask.sc,A,// license:GPLv3+
+src/shaders/hlsl_glsl/BallShader.hlsl,A,// license:GPLv3+
+src/shaders/hlsl_glsl/BallShadows.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/BasicShader.hlsl,A,// license:GPLv3+
+src/shaders/hlsl_glsl/ClassicLightShader.hlsl,A,// license:GPLv3+
+src/shaders/hlsl_glsl/DMDShader.hlsl,A,// license:GPLv3+
+src/shaders/hlsl_glsl/FAAA.fxh,C,
+src/shaders/hlsl_glsl/FBShader.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/FBShader.hlsl,A,// license:GPLv3+
+src/shaders/hlsl_glsl/FXAAStereoAO.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/FXAAStereoAO_GL.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/FlasherShader.hlsl,A,// license:GPLv3+
+src/shaders/hlsl_glsl/Helpers.fxh,B,license:GPLv3+
+src/shaders/hlsl_glsl/LightShader.hlsl,A,// license:GPLv3+
+src/shaders/hlsl_glsl/Material.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/Material_GL.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/SMAA.fxh,C,
+src/shaders/hlsl_glsl/SMAA.hlsl,C,
+src/shaders/hlsl_glsl/SSR.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/SSR_GL.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/Stereo.fxh,A,// license:GPLv3+
+src/shaders/hlsl_glsl/UIShader.hlsl,A,// license:GPLv3+
+src/ui/EditorClipboard.cpp,A,// license:GPLv3+
+src/ui/EditorClipboard.h,A,// license:GPLv3+
+src/ui/LoadProgress.cpp,A,// license:GPLv3+
+src/ui/LoadProgress.h,A,// license:GPLv3+
+src/ui/VPXFileFeedback.h,A,// license:GPLv3+
+src/ui/live/BallControl.cpp,A,// license:GPLv3+
+src/ui/live/BallControl.h,A,// license:GPLv3+
+src/ui/live/DebuggerUI.cpp,A,// license:GPLv3+
+src/ui/live/DebuggerUI.h,A,// license:GPLv3+
+src/ui/live/EditorUI.cpp,A,// license:GPLv3+
+src/ui/live/EditorUI.h,A,// license:GPLv3+
+src/ui/live/FileDialog.cpp,A,// license:GPLv3+
+src/ui/live/FileDialog.h,A,// license:GPLv3+
+src/ui/live/IconsLucide.h,C,
+src/ui/live/ImGuiHelpers.h,C,
+src/ui/live/LiveUI.cpp,A,// license:GPLv3+
+src/ui/live/LiveUI.h,A,// license:GPLv3+
+src/ui/live/LucideFont.h,C,
+src/ui/live/NotificationOverlay.cpp,A,// license:GPLv3+
+src/ui/live/NotificationOverlay.h,A,// license:GPLv3+
+src/ui/live/PerfUI.cpp,A,// license:GPLv3+
+src/ui/live/PerfUI.h,A,// license:GPLv3+
+src/ui/live/PlotData.cpp,A,// license:GPLv3+
+src/ui/live/PlotData.h,A,// license:GPLv3+
+src/ui/live/PlumbOverlay.cpp,A,// license:GPLv3+
+src/ui/live/PlumbOverlay.h,A,// license:GPLv3+
+src/ui/live/editor/AreaLayout.cpp,A,// license:GPLv3+
+src/ui/live/editor/AreaLayout.h,A,// license:GPLv3+
+src/ui/live/editor/AuditDialog.cpp,A,// license:GPLv3+
+src/ui/live/editor/AuditDialog.h,A,// license:GPLv3+
+src/ui/live/editor/BlueprintContextMenu.cpp,A,// license:GPLv3+
+src/ui/live/editor/BlueprintPane.cpp,A,// license:GPLv3+
+src/ui/live/editor/BlueprintPane.h,A,// license:GPLv3+
+src/ui/live/editor/BlueprintRenderContext.cpp,A,// license:GPLv3+
+src/ui/live/editor/BlueprintRenderContext.h,A,// license:GPLv3+
+src/ui/live/editor/EditorAreaView.h,A,// license:GPLv3+
+src/ui/live/editor/EditorChrome.cpp,A,// license:GPLv3+
+src/ui/live/editor/EditorChrome.h,A,// license:GPLv3+
+src/ui/live/editor/EditorTheme.h,C,
+src/ui/live/editor/LiveRenderContext.cpp,A,// license:GPLv3+
+src/ui/live/editor/LiveRenderContext.h,A,// license:GPLv3+
+src/ui/live/editor/OutlinerPanel.cpp,A,// license:GPLv3+
+src/ui/live/editor/OutlinerPanel.h,A,// license:GPLv3+
+src/ui/live/editor/PartLibraryPanel.cpp,A,// license:GPLv3+
+src/ui/live/editor/PartLibraryPanel.h,A,// license:GPLv3+
+src/ui/live/editor/PropertiesPanel.cpp,A,// license:GPLv3+
+src/ui/live/editor/PropertiesPanel.h,A,// license:GPLv3+
+src/ui/live/editor/PropertyPane.cpp,C,
+src/ui/live/editor/PropertyPane.h,C,
+src/ui/live/editor/RendererInspectionModal.cpp,A,// license:GPLv3+
+src/ui/live/editor/RendererInspectionModal.h,A,// license:GPLv3+
+src/ui/live/editor/ResURIPicker.cpp,A,// license:GPLv3+
+src/ui/live/editor/ResURIPicker.h,A,// license:GPLv3+
+src/ui/live/editor/ScriptPanel.cpp,A,// license:GPLv3+
+src/ui/live/editor/ScriptPanel.h,A,// license:GPLv3+
+src/ui/live/editor/Selection.h,A,// license:GPLv3+
+src/ui/live/editor/ViewportPane.cpp,A,// license:GPLv3+
+src/ui/live/editor/ViewportPane.h,A,// license:GPLv3+
+src/ui/live/editor/ViewportSidebar.cpp,A,// license:GPLv3+
+src/ui/live/editor/ViewportSidebar.h,A,// license:GPLv3+
+src/ui/live/editor/ops/ArcMath.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/ArcMath.h,A,// license:GPLv3+
+src/ui/live/editor/ops/ArcOp.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/ArcOp.h,A,// license:GPLv3+
+src/ui/live/editor/ops/BevelMath.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/BevelMath.h,A,// license:GPLv3+
+src/ui/live/editor/ops/BevelOp.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/BevelOp.h,A,// license:GPLv3+
+src/ui/live/editor/ops/CircleMath.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/CircleMath.h,A,// license:GPLv3+
+src/ui/live/editor/ops/CircleWallOp.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/CircleWallOp.h,A,// license:GPLv3+
+src/ui/live/editor/ops/CurveEditOp.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/CurveEditOp.h,A,// license:GPLv3+
+src/ui/live/editor/ops/LayerSpaceChangeOp.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/LayerSpaceChangeOp.h,A,// license:GPLv3+
+src/ui/live/editor/ops/ReferenceImageMath.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/ReferenceImageMath.h,A,// license:GPLv3+
+src/ui/live/editor/ops/ReferenceImageOp.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/ReferenceImageOp.h,A,// license:GPLv3+
+src/ui/live/editor/ops/SetOriginOp.cpp,A,// license:GPLv3+
+src/ui/live/editor/ops/SetOriginOp.h,A,// license:GPLv3+
+src/ui/live/editor/parts/BallUIPart.cpp,C,
+src/ui/live/editor/parts/BallUIPart.h,C,
+src/ui/live/editor/parts/BumperUIPart.cpp,C,
+src/ui/live/editor/parts/BumperUIPart.h,C,
+src/ui/live/editor/parts/DecalUIPart.cpp,C,
+src/ui/live/editor/parts/DecalUIPart.h,C,
+src/ui/live/editor/parts/DispReelUIPart.cpp,C,
+src/ui/live/editor/parts/DispReelUIPart.h,C,
+src/ui/live/editor/parts/EditorUIPart.cpp,C,
+src/ui/live/editor/parts/EditorUIPart.h,C,
+src/ui/live/editor/parts/EditorUIPartRegistry.cpp,C,
+src/ui/live/editor/parts/EditorUIPartRegistry.h,C,
+src/ui/live/editor/parts/FlasherUIPart.cpp,C,
+src/ui/live/editor/parts/FlasherUIPart.h,C,
+src/ui/live/editor/parts/FlipperUIPart.cpp,C,
+src/ui/live/editor/parts/FlipperUIPart.h,C,
+src/ui/live/editor/parts/GateUIPart.cpp,C,
+src/ui/live/editor/parts/GateUIPart.h,C,
+src/ui/live/editor/parts/HitTargetUIPart.cpp,C,
+src/ui/live/editor/parts/HitTargetUIPart.h,C,
+src/ui/live/editor/parts/KickerUIPart.cpp,C,
+src/ui/live/editor/parts/KickerUIPart.h,C,
+src/ui/live/editor/parts/LightSeqUIPart.cpp,C,
+src/ui/live/editor/parts/LightSeqUIPart.h,C,
+src/ui/live/editor/parts/LightUIPart.cpp,C,
+src/ui/live/editor/parts/LightUIPart.h,C,
+src/ui/live/editor/parts/PartGroupUIPart.cpp,C,
+src/ui/live/editor/parts/PartGroupUIPart.h,C,
+src/ui/live/editor/parts/PlungerUIPart.cpp,C,
+src/ui/live/editor/parts/PlungerUIPart.h,C,
+src/ui/live/editor/parts/PrimitiveUIPart.cpp,C,
+src/ui/live/editor/parts/PrimitiveUIPart.h,C,
+src/ui/live/editor/parts/RampUIPart.cpp,C,
+src/ui/live/editor/parts/RampUIPart.h,C,
+src/ui/live/editor/parts/RubberUIPart.cpp,C,
+src/ui/live/editor/parts/RubberUIPart.h,C,
+src/ui/live/editor/parts/SpinnerUIPart.cpp,C,
+src/ui/live/editor/parts/SpinnerUIPart.h,C,
+src/ui/live/editor/parts/SurfaceUIPart.cpp,C,
+src/ui/live/editor/parts/SurfaceUIPart.h,C,
+src/ui/live/editor/parts/TextBoxUIPart.cpp,C,
+src/ui/live/editor/parts/TextBoxUIPart.h,C,
+src/ui/live/editor/parts/TimerUIPart.cpp,C,
+src/ui/live/editor/parts/TimerUIPart.h,C,
+src/ui/live/editor/parts/TriggerUIPart.cpp,C,
+src/ui/live/editor/parts/TriggerUIPart.h,C,
+src/ui/live/editor/script/ScriptAnalysis.cpp,A,// license:GPLv3+
+src/ui/live/editor/script/ScriptAnalysis.h,A,// license:GPLv3+
+src/ui/live/editor/script/ScriptApi.cpp,A,// license:GPLv3+
+src/ui/live/editor/script/ScriptApi.h,A,// license:GPLv3+
+src/ui/live/ingameui/AudioSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/AudioSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/CabinetRender.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/CabinetRender.h,A,// license:GPLv3+
+src/ui/live/ingameui/CabinetSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/CabinetSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/DisplayProfileSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/DisplayProfileSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/DisplaySettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/DisplaySettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/GraphicSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/GraphicSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/HomePage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/HomePage.h,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUI.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUI.h,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIDefaultRenderer.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIDefaultRenderer.h,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIDesktopRenderer.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIDesktopRenderer.h,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIItem.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIItem.h,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIPane.h,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIRenderer.h,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIWidgets.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InGameUIWidgets.h,A,// license:GPLv3+
+src/ui/live/ingameui/InputDevicePage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InputDevicePage.h,A,// license:GPLv3+
+src/ui/live/ingameui/InputProfilePage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InputProfilePage.h,A,// license:GPLv3+
+src/ui/live/ingameui/InputSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/InputSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/LoadingPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/LoadingPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/LoggingSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/LoggingSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/MiscSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/MiscSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/NudgeSensorSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/NudgeSensorSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/NudgeSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/NudgeSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/PluginSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/PluginSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/PlungerSensorSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/PlungerSensorSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/PlungerSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/PlungerSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/PointOfViewSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/PointOfViewSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/SensorSetupPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/SensorSetupPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/StereoSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/StereoSettingsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/SystemInfoPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/SystemInfoPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/TableMiscPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/TableMiscPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/TableOptionsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/TableOptionsPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/TableRulesPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/TableRulesPage.h,A,// license:GPLv3+
+src/ui/live/ingameui/VRSettingsPage.cpp,A,// license:GPLv3+
+src/ui/live/ingameui/VRSettingsPage.h,A,// license:GPLv3+
+src/ui/win/DragPointDialogs.cpp,A,// license:GPLv3+
+src/ui/win/DragPointDialogs.h,A,// license:GPLv3+
+src/ui/win/IWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/IWinUIPart.h,C,
+src/ui/win/PinFontRegistrar.cpp,A,// license:GPLv3+
+src/ui/win/PinFontRegistrar.h,A,// license:GPLv3+
+src/ui/win/PinTableMDI.cpp,A,// license:GPLv3+
+src/ui/win/PinTableMDI.h,A,// license:GPLv3+
+src/ui/win/PinTableWnd.cpp,A,// license:GPLv3+
+src/ui/win/PinTableWnd.h,A,// license:GPLv3+
+src/ui/win/ProgressDialog.cpp,A,// license:GPLv3+
+src/ui/win/ProgressDialog.h,A,// license:GPLv3+
+src/ui/win/ResourceStrings.cpp,A,// license:GPLv3+
+src/ui/win/TextureGDI.cpp,A,// license:GPLv3+
+src/ui/win/TextureGDI.h,A,// license:GPLv3+
+src/ui/win/Win32DialogSink.cpp,A,// license:GPLv3+
+src/ui/win/Win32DialogSink.h,A,// license:GPLv3+
+src/ui/win/WinApp.cpp,A,// license:GPLv3+
+src/ui/win/WinApp.h,A,// license:GPLv3+
+src/ui/win/WinEditor.cpp,A,// license:GPLv3+
+src/ui/win/WinEditor.h,A,// license:GPLv3+
+src/ui/win/WinUIPartRegistry.cpp,A,// license:GPLv3+
+src/ui/win/WinUIPartRegistry.h,C,
+src/ui/win/codeview.cpp,C,
+src/ui/win/codeview.h,C,
+src/ui/win/codeviewedit.cpp,A,// license:GPLv3+
+src/ui/win/codeviewedit.h,A,// license:GPLv3+
+src/ui/win/hitrectsur.cpp,A,// license:GPLv3+
+src/ui/win/hitrectsur.h,A,// license:GPLv3+
+src/ui/win/hitsur.cpp,A,// license:GPLv3+
+src/ui/win/hitsur.h,A,// license:GPLv3+
+src/ui/win/paintsur.cpp,A,// license:GPLv3+
+src/ui/win/paintsur.h,A,// license:GPLv3+
+src/ui/win/resource.h,C,
+src/ui/win/sur.h,A,// license:GPLv3+
+src/ui/win/dialogs/AboutDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/AboutDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/CollectionManagerDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/CollectionManagerDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/DimensionDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/DimensionDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/DrawingOrderDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/DrawingOrderDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/EditorOptionsDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/EditorOptionsDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/ImageDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/ImageDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/LayersListDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/LayersListDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/MaterialDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/MaterialDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/NotesDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/NotesDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/PhysicsOptionsDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/PhysicsOptionsDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/RenderProbeDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/RenderProbeDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/ResURIDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/ResURIDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/ScriptErrorDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/ScriptErrorDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/SearchSelectDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/SearchSelectDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/SoundDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/SoundDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/TableInfoDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/TableInfoDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/ToolbarDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/ToolbarDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/WhereUsedDialog.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/WhereUsedDialog.h,A,// license:GPLv3+
+src/ui/win/dialogs/Win32ProgressBar.cpp,A,// license:GPLv3+
+src/ui/win/dialogs/Win32ProgressBar.h,A,// license:GPLv3+
+src/ui/win/parts/BallWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/BallWinUIPart.h,C,
+src/ui/win/parts/BumperWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/BumperWinUIPart.h,C,
+src/ui/win/parts/DecalWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/DecalWinUIPart.h,C,
+src/ui/win/parts/DispReelWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/DispReelWinUIPart.h,C,
+src/ui/win/parts/DragPointUIPartList.h,A,// license:GPLv3+
+src/ui/win/parts/DragPointWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/DragPointWinUIPart.h,C,
+src/ui/win/parts/FlasherWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/FlasherWinUIPart.h,C,
+src/ui/win/parts/FlipperWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/FlipperWinUIPart.h,C,
+src/ui/win/parts/GateWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/GateWinUIPart.h,C,
+src/ui/win/parts/HitTargetWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/HitTargetWinUIPart.h,C,
+src/ui/win/parts/KickerWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/KickerWinUIPart.h,C,
+src/ui/win/parts/LightCenterWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/LightCenterWinUIPart.h,C,
+src/ui/win/parts/LightSeqWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/LightSeqWinUIPart.h,C,
+src/ui/win/parts/LightWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/LightWinUIPart.h,C,
+src/ui/win/parts/PartGroupWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/PartGroupWinUIPart.h,C,
+src/ui/win/parts/PlungerWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/PlungerWinUIPart.h,C,
+src/ui/win/parts/PrimitiveWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/PrimitiveWinUIPart.h,C,
+src/ui/win/parts/RampWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/RampWinUIPart.h,C,
+src/ui/win/parts/RubberWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/RubberWinUIPart.h,C,
+src/ui/win/parts/SpinnerWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/SpinnerWinUIPart.h,C,
+src/ui/win/parts/SurfaceWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/SurfaceWinUIPart.h,C,
+src/ui/win/parts/TableWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/TableWinUIPart.h,C,
+src/ui/win/parts/TextboxWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/TextboxWinUIPart.h,C,
+src/ui/win/parts/TimerWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/TimerWinUIPart.h,C,
+src/ui/win/parts/TriggerWinUIPart.cpp,A,// license:GPLv3+
+src/ui/win/parts/TriggerWinUIPart.h,C,
+src/ui/win/properties/BackglassCameraProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/BackglassCameraProperty.h,A,// license:GPLv3+
+src/ui/win/properties/BackglassVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/BackglassVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/BallPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/BallPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/BallVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/BallVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/BumperPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/BumperPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/BumperVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/BumperVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/DecalVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/DecalVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/DispreelStateProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/DispreelStateProperty.h,A,// license:GPLv3+
+src/ui/win/properties/DispreelVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/DispreelVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/DragpointVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/DragpointVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/FlasherVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/FlasherVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/FlipperPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/FlipperPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/FlipperVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/FlipperVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/GatePhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/GatePhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/GateVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/GateVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/HitTargetPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/HitTargetPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/HitTargetVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/HitTargetVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/KickerPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/KickerPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/KickerVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/KickerVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/LightStatesProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/LightStatesProperty.h,A,// license:GPLv3+
+src/ui/win/properties/LightVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/LightVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/LightseqStatesProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/LightseqStatesProperty.h,A,// license:GPLv3+
+src/ui/win/properties/PartGroupVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/PartGroupVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/PlungerPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/PlungerPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/PlungerVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/PlungerVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/PrimitivePhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/PrimitivePhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/PrimitivePositionProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/PrimitivePositionProperty.h,A,// license:GPLv3+
+src/ui/win/properties/PrimitiveVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/PrimitiveVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/PropertyDialog.cpp,A,// license:GPLv3+
+src/ui/win/properties/PropertyDialog.h,A,// license:GPLv3+
+src/ui/win/properties/RampPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/RampPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/RampVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/RampVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/RubberPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/RubberPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/RubberVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/RubberVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/SpinnerPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/SpinnerPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/SpinnerVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/SpinnerVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/TableAudioProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/TableAudioProperty.h,A,// license:GPLv3+
+src/ui/win/properties/TableLightsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/TableLightsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/TablePhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/TablePhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/TableVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/TableVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/TextboxVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/TextboxVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/TriggerPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/TriggerPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/TriggerVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/TriggerVisualsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/WallPhysicsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/WallPhysicsProperty.h,A,// license:GPLv3+
+src/ui/win/properties/WallVisualsProperty.cpp,A,// license:GPLv3+
+src/ui/win/properties/WallVisualsProperty.h,A,// license:GPLv3+
+src/utils/BiffReader.cpp,A,// license:GPLv3+
+src/utils/BiffReader.h,A,// license:GPLv3+
+src/utils/BiffWriter.cpp,A,// license:GPLv3+
+src/utils/BiffWriter.h,A,// license:GPLv3+
+src/utils/BlackBox.cpp,C,
+src/utils/BlackBox.h,C,
+src/utils/CrashHandler.cpp,C,
+src/utils/CrashHandler.h,C,
+src/utils/JSONSerializer.cpp,A,// license:GPLv3+
+src/utils/JSONSerializer.h,A,// license:GPLv3+
+src/utils/Logger.cpp,A,// license:GPLv3+
+src/utils/Logger.h,A,// license:GPLv3+
+src/utils/MemoryStatus.cpp,C,
+src/utils/MemoryStatus.h,C,
+src/utils/StackTrace.cpp,C,
+src/utils/StackTrace.h,C,
+src/utils/TableHash.cpp,A,// license:GPLv3+
+src/utils/TableHash.h,A,// license:GPLv3+
+src/utils/bulb.cpp,A,// license:GPLv3+
+src/utils/bulb.h,A,// license:GPLv3+
+src/utils/color.h,A,// license:GPLv3+
+src/utils/denormals.h,A,// license:GPLv3+
+src/utils/eventproxy.h,C,
+src/utils/fileio.cpp,A,// license:GPLv3+
+src/utils/fileio.h,A,// license:GPLv3+
+src/utils/hash.h,C,
+src/utils/lzwreader.cpp,C,
+src/utils/lzwreader.h,C,
+src/utils/md2.cpp,A,// license:GPLv3+
+src/utils/md2.h,A,// license:GPLv3+
+src/utils/objloader.cpp,A,// license:GPLv3+
+src/utils/objloader.h,A,// license:GPLv3+
+src/utils/ushock_output.cpp,C,
+src/utils/ushock_output.h,C,
+src/utils/vector.h,A,// license:GPLv3+
+src/utils/vectorsort.h,A,// license:GPLv3+
+src/utils/wintimer.cpp,A,// license:GPLv3+
+src/utils/wintimer.h,A,// license:GPLv3+
+tests/vpx-test.cpp,A,// license:GPLv3+
+tests/vpx-test.h,A,// license:GPLv3+
+tests/audio/test-audioplayer.cpp,A,// license:GPLv3+
+tests/core/test-def.cpp,A,// license:GPLv3+
+tests/core/test-editablereg.cpp,A,// license:GPLv3+
+tests/core/test-filelocator.cpp,A,// license:GPLv3+
+tests/core/test-layeredinipropertystore.cpp,A,// license:GPLv3+
+tests/core/test-pinundo.cpp,A,// license:GPLv3+
+tests/core/test-propertydef.cpp,A,// license:GPLv3+
+tests/core/test-propertyregistry.cpp,A,// license:GPLv3+
+tests/core/test-settings.cpp,A,// license:GPLv3+
+tests/core/test-tabledb.cpp,A,// license:GPLv3+
+tests/input/test-buttonmapping.cpp,A,// license:GPLv3+
+tests/input/test-inputaction.cpp,A,// license:GPLv3+
+tests/input/test-plunger-kalman.cpp,A,// license:GPLv3+
+tests/input/test-scancodes.cpp,A,// license:GPLv3+
+tests/input/test-sensormapping.cpp,A,// license:GPLv3+
+tests/misc/test-collection.cpp,A,// license:GPLv3+
+tests/misc/test-color.cpp,A,// license:GPLv3+
+tests/misc/test-envmap-precalc.cpp,A,// license:GPLv3+
+tests/misc/test-material.cpp,A,// license:GPLv3+
+tests/misc/test-pinbinary.cpp,A,// license:GPLv3+
+tests/misc/test-pintable.cpp,A,// license:GPLv3+
+tests/misc/test-plugin-arrays.cpp,A,// license:GPLv3+
+tests/misc/test-sound.cpp,A,// license:GPLv3+
+tests/misc/test-table-io.cpp,A,// license:GPLv3+
+tests/misc/test-tbn-shader.cpp,A,// license:GPLv3+
+tests/parts/test-ball.cpp,A,// license:GPLv3+
+tests/parts/test-bumper.cpp,A,// license:GPLv3+
+tests/parts/test-decal.cpp,A,// license:GPLv3+
+tests/parts/test-dispreel.cpp,A,// license:GPLv3+
+tests/parts/test-dragpoint.cpp,A,// license:GPLv3+
+tests/parts/test-flasher.cpp,A,// license:GPLv3+
+tests/parts/test-flipper.cpp,A,// license:GPLv3+
+tests/parts/test-gate.cpp,A,// license:GPLv3+
+tests/parts/test-hittarget.cpp,A,// license:GPLv3+
+tests/parts/test-kicker.cpp,A,// license:GPLv3+
+tests/parts/test-light.cpp,A,// license:GPLv3+
+tests/parts/test-lightseq.cpp,A,// license:GPLv3+
+tests/parts/test-partgroup.cpp,A,// license:GPLv3+
+tests/parts/test-plunger.cpp,A,// license:GPLv3+
+tests/parts/test-primitive.cpp,A,// license:GPLv3+
+tests/parts/test-ramp.cpp,A,// license:GPLv3+
+tests/parts/test-rubber.cpp,A,// license:GPLv3+
+tests/parts/test-spinner.cpp,A,// license:GPLv3+
+tests/parts/test-surface.cpp,A,// license:GPLv3+
+tests/parts/test-textbox.cpp,A,// license:GPLv3+
+tests/parts/test-timer.cpp,A,// license:GPLv3+
+tests/parts/test-trigger.cpp,A,// license:GPLv3+
+tests/physics/physics-harness.cpp,A,// license:GPLv3+
+tests/physics/physics-harness.h,A,// license:GPLv3+
+tests/physics/test-ball-spin.cpp,A,// license:GPLv3+
+tests/physics/test-cabinet.cpp,A,// license:GPLv3+
+tests/physics/test-collide.cpp,A,// license:GPLv3+
+tests/physics/test-gate-physics.cpp,A,// license:GPLv3+
+tests/physics/test-hittimer.cpp,A,// license:GPLv3+
+tests/physics/test-motion-kalman.cpp,A,// license:GPLv3+
+tests/physics/test-physics-defects.cpp,A,// license:GPLv3+
+tests/physics/test-physics-engine.cpp,A,// license:GPLv3+
+tests/physics/test-physics-profile.cpp,A,// license:GPLv3+
+tests/physics/test-quadtree.cpp,A,// license:GPLv3+
+tests/physics/test-spinner-physics.cpp,A,// license:GPLv3+
+tests/plugins/alphadmd/test-alphanumeric.cpp,A,// license:GPLv3+
+tests/plugins/b2s/test-b2s-datamodel.cpp,A,// license:GPLv3+
+tests/plugins/colorization/test-colorization.cpp,A,// license:GPLv3+
+tests/plugins/plugins/test-colorspace.cpp,A,// license:GPLv3+
+tests/plugins/plugins/test-msgpluginmanager.cpp,A,// license:GPLv3+
+tests/plugins/plugins/test-resuribuilder.cpp,A,// license:GPLv3+
+tests/plugins/plugins/test-resuriresolver.cpp,A,// license:GPLv3+
+tests/plugins/upscaledmd/test-upscalers.cpp,A,// license:GPLv3+
+tests/render/test-ball-lights-render.cpp,A,// license:GPLv3+
+tests/render/test-base-render.cpp,A,// license:GPLv3+
+tests/render/test-envmap-render.cpp,A,// license:GPLv3+
+tests/render/test-mirror-render.cpp,A,// license:GPLv3+
+tests/render/test-multiview-render.cpp,A,// license:GPLv3+
+tests/render/test-normalmap-render.cpp,A,// license:GPLv3+
+tests/render/test-renderframe.cpp,A,// license:GPLv3+
+tests/render/test-vr-spaces.cpp,A,// license:GPLv3+
+tests/render/test-window.cpp,A,// license:GPLv3+
+tests/ui/test-arc.cpp,A,// license:GPLv3+
+tests/ui/test-arealayout.cpp,A,// license:GPLv3+
+tests/ui/test-bevel.cpp,A,// license:GPLv3+
+tests/ui/test-referenceimage.cpp,A,// license:GPLv3+
+tests/ui/test-scriptanalysis.cpp,A,// license:GPLv3+
+tests/ui/test-wallcircle.cpp,A,// license:GPLv3+
+third-party/include/Sci_Position.h,E,third-party
+third-party/include/ThreadPool.h,E,third-party
+third-party/include/doctest.h,E,third-party
+third-party/include/forsyth.h,E,third-party
+third-party/include/gpuprofiler.cpp,E,third-party
+third-party/include/gpuprofiler.h,E,third-party
+third-party/include/minid3d9.h,E,third-party
+third-party/include/progmesh.cpp,E,third-party
+third-party/include/progmesh.h,E,third-party
+third-party/include/progmesh_vecmatquat_minimal.h,E,third-party
+third-party/include/scilexer.h,E,third-party
+third-party/include/scintilla.h,E,third-party
+third-party/include/serial.cpp,E,third-party
+third-party/include/serial.h,E,third-party
+third-party/include/sse2neon.h,E,third-party
+third-party/include/stb_image.h,E,third-party
+third-party/include/stl.h,E,third-party
+third-party/include/unordered_dense.h,E,third-party
+third-party/include/xxhash.h,E,third-party
+third-party/include/PresentMon/PresentMonProvider.cpp,E,third-party
+third-party/include/PresentMon/PresentMonProvider.h,E,third-party
+third-party/include/bc6h/basisu_bc6h.cpp,E,third-party
+third-party/include/bc6h/basisu_bc6h.h,E,third-party
+third-party/include/bc7f/basisu_bc7f.cpp,E,third-party
+third-party/include/bc7f/basisu_bc7f.h,E,third-party
+third-party/include/compat/freebsd/alloca.h,E,third-party
+third-party/include/compat/freebsd/dirent.h,E,third-party
+third-party/include/compat/freebsd/malloc.h,E,third-party
+third-party/include/compat/freebsd/signal.h,E,third-party
+third-party/include/compat/ios/malloc.h,E,third-party
+third-party/include/compat/linux/sal.h,E,third-party
+third-party/include/compat/mingw/alloca.h,E,third-party
+third-party/include/compat/mingw/dirent.h,E,third-party
+third-party/include/compat/mingw/sal.h,E,third-party
+third-party/include/compat/mingw/salieri.h,E,third-party
+third-party/include/compat/mingw/specstrings_strict.h,E,third-party
+third-party/include/compat/mingw/specstrings_undef.h,E,third-party
+third-party/include/compat/msvc/alloca.h,E,third-party
+third-party/include/compat/msvc/dirent.h,E,third-party
+third-party/include/compat/msvc/inttypes.h,E,third-party
+third-party/include/compat/msvc/stdbool.h,E,third-party
+third-party/include/compat/msvc/pre1600/stdint.h,E,third-party
+third-party/include/compat/osx/malloc.h,E,third-party
+third-party/include/fonts/DroidSans.h,E,third-party
+third-party/include/fonts/DroidSansBold.h,E,third-party
+third-party/include/fonts/JetBrainsMono.h,E,third-party
+third-party/include/glad/include/KHR/khrplatform.h,E,third-party
+third-party/include/glad/include/glad/gl.h,E,third-party
+third-party/include/glad/include/glad/gles2.h,E,third-party
+third-party/include/glad/src/gl.c,E,third-party
+third-party/include/glad/src/gles2.c,E,third-party
+third-party/include/hid-report-parser/hid_report_parser.cpp,E,third-party
+third-party/include/hid-report-parser/hid_report_parser.h,E,third-party
+third-party/include/imgui/imconfig.h,E,third-party
+third-party/include/imgui/imgui.cpp,E,third-party
+third-party/include/imgui/imgui.h,E,third-party
+third-party/include/imgui/imgui_draw.cpp,E,third-party
+third-party/include/imgui/imgui_impl_sdl3.cpp,E,third-party
+third-party/include/imgui/imgui_impl_sdl3.h,E,third-party
+third-party/include/imgui/imgui_internal.h,E,third-party
+third-party/include/imgui/imgui_stdlib.cpp,E,third-party
+third-party/include/imgui/imgui_stdlib.h,E,third-party
+third-party/include/imgui/imgui_tables.cpp,E,third-party
+third-party/include/imgui/imgui_widgets.cpp,E,third-party
+third-party/include/imgui/imstb_rectpack.h,E,third-party
+third-party/include/imgui/imstb_textedit.h,E,third-party
+third-party/include/imgui/imstb_truetype.h,E,third-party
+third-party/include/imgui_markdown/imgui_markdown.h,E,third-party
+third-party/include/imguizmo/ImGuizmo.cpp,E,third-party
+third-party/include/imguizmo/ImGuizmo.h,E,third-party
+third-party/include/implot/implot.cpp,E,third-party
+third-party/include/implot/implot.h,E,third-party
+third-party/include/implot/implot_internal.h,E,third-party
+third-party/include/implot/implot_items.cpp,E,third-party
+third-party/include/mINI/ini.h,E,third-party
+third-party/include/miniaudio/miniaudio.c,E,third-party
+third-party/include/miniaudio/miniaudio.h,E,third-party
+third-party/include/miniaudio/extras/miniaudio_libopus.h,E,third-party
+third-party/include/miniaudio/extras/miniaudio_libvorbis.h,E,third-party
+third-party/include/miniaudio/extras/stb_vorbis.c,E,third-party
+third-party/include/miniaudio/extras/stb_vorbis_static.c,E,third-party
+third-party/include/miniz/miniz.c,E,third-party
+third-party/include/miniz/miniz.h,E,third-party
+third-party/include/mongoose/mongoose.c,E,third-party
+third-party/include/mongoose/mongoose.h,E,third-party
+third-party/include/nlohmann/json.hpp,E,third-party
+third-party/include/nvapi/NvApiDriverSettings.c,E,third-party
+third-party/include/nvapi/NvApiDriverSettings.h,E,third-party
+third-party/include/nvapi/nvapi.h,E,third-party
+third-party/include/nvapi/nvapi_interface.h,E,third-party
+third-party/include/nvapi/nvapi_lite_common.h,E,third-party
+third-party/include/nvapi/nvapi_lite_d3dext.h,E,third-party
+third-party/include/nvapi/nvapi_lite_salend.h,E,third-party
+third-party/include/nvapi/nvapi_lite_salstart.h,E,third-party
+third-party/include/nvapi/nvapi_lite_sli.h,E,third-party
+third-party/include/nvapi/nvapi_lite_stereo.h,E,third-party
+third-party/include/nvapi/nvapi_lite_surround.h,E,third-party
+third-party/include/plog/Init.h,E,third-party
+third-party/include/plog/Log.h,E,third-party
+third-party/include/plog/Logger.h,E,third-party
+third-party/include/plog/Record.h,E,third-party
+third-party/include/plog/Severity.h,E,third-party
+third-party/include/plog/Util.h,E,third-party
+third-party/include/plog/WinApi.h,E,third-party
+third-party/include/plog/Appenders/AndroidAppender.h,E,third-party
+third-party/include/plog/Appenders/ArduinoAppender.h,E,third-party
+third-party/include/plog/Appenders/ColorConsoleAppender.h,E,third-party
+third-party/include/plog/Appenders/ConsoleAppender.h,E,third-party
+third-party/include/plog/Appenders/DebugOutputAppender.h,E,third-party
+third-party/include/plog/Appenders/DynamicAppender.h,E,third-party
+third-party/include/plog/Appenders/EventLogAppender.h,E,third-party
+third-party/include/plog/Appenders/IAppender.h,E,third-party
+third-party/include/plog/Appenders/RollingFileAppender.h,E,third-party
+third-party/include/plog/Converters/NativeEOLConverter.h,E,third-party
+third-party/include/plog/Converters/UTF8Converter.h,E,third-party
+third-party/include/plog/Formatters/CsvFormatter.h,E,third-party
+third-party/include/plog/Formatters/FuncMessageFormatter.h,E,third-party
+third-party/include/plog/Formatters/MessageOnlyFormatter.h,E,third-party
+third-party/include/plog/Formatters/TxtFormatter.h,E,third-party
+third-party/include/plog/Helpers/AscDump.h,E,third-party
+third-party/include/plog/Helpers/HexDump.h,E,third-party
+third-party/include/plog/Helpers/PrintVar.h,E,third-party
+third-party/include/plog/Initializers/ConsoleInitializer.h,E,third-party
+third-party/include/plog/Initializers/RollingFileInitializer.h,E,third-party
+third-party/include/pole/pole.cpp,E,third-party
+third-party/include/pole/pole.h,E,third-party
+third-party/include/pole/poledump.cpp,E,third-party
+third-party/include/pole/poleview.cpp,E,third-party
+third-party/include/pole/poleview.h,E,third-party
+third-party/include/pole/testbed.cpp,E,third-party
+third-party/include/qoi/qoi.h,E,third-party
+third-party/include/simple-uri-parser/uri_parser.h,E,third-party
+third-party/include/textedit/TextEditor.cpp,E,third-party
+third-party/include/textedit/TextEditor.h,E,third-party
+third-party/include/textedit/TextEditorLanguages.h,E,third-party
+third-party/include/textedit/VbsLex.h,E,third-party
+third-party/include/textedit/languages/TextEditorVbs.h,E,third-party
+third-party/include/tinygltf/tiny_gltf.h,E,third-party
+third-party/include/tinyxml2/tinyxml2.cpp,E,third-party
+third-party/include/tinyxml2/tinyxml2.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_av1std.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_av1std_decode.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_av1std_encode.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_h264std.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_h264std_decode.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_h264std_encode.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_h265std.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_h265std_decode.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_h265std_encode.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_vp9std.h,E,third-party
+third-party/include/vk_video/vulkan_video_codec_vp9std_decode.h,E,third-party
+third-party/include/vk_video/vulkan_video_codecs_common.h,E,third-party
+third-party/include/vulkan/vk_icd.h,E,third-party
+third-party/include/vulkan/vk_layer.h,E,third-party
+third-party/include/vulkan/vk_platform.h,E,third-party
+third-party/include/vulkan/vulkan.h,E,third-party
+third-party/include/vulkan/vulkan.hpp,E,third-party
+third-party/include/vulkan/vulkan_android.h,E,third-party
+third-party/include/vulkan/vulkan_beta.h,E,third-party
+third-party/include/vulkan/vulkan_core.h,E,third-party
+third-party/include/vulkan/vulkan_directfb.h,E,third-party
+third-party/include/vulkan/vulkan_enums.hpp,E,third-party
+third-party/include/vulkan/vulkan_extension_inspection.hpp,E,third-party
+third-party/include/vulkan/vulkan_format_traits.hpp,E,third-party
+third-party/include/vulkan/vulkan_fuchsia.h,E,third-party
+third-party/include/vulkan/vulkan_funcs.hpp,E,third-party
+third-party/include/vulkan/vulkan_ggp.h,E,third-party
+third-party/include/vulkan/vulkan_handles.hpp,E,third-party
+third-party/include/vulkan/vulkan_hash.hpp,E,third-party
+third-party/include/vulkan/vulkan_hpp_macros.hpp,E,third-party
+third-party/include/vulkan/vulkan_ios.h,E,third-party
+third-party/include/vulkan/vulkan_macos.h,E,third-party
+third-party/include/vulkan/vulkan_metal.h,E,third-party
+third-party/include/vulkan/vulkan_ohos.h,E,third-party
+third-party/include/vulkan/vulkan_raii.hpp,E,third-party
+third-party/include/vulkan/vulkan_screen.h,E,third-party
+third-party/include/vulkan/vulkan_shared.hpp,E,third-party
+third-party/include/vulkan/vulkan_static_assertions.hpp,E,third-party
+third-party/include/vulkan/vulkan_structs.hpp,E,third-party
+third-party/include/vulkan/vulkan_to_string.hpp,E,third-party
+third-party/include/vulkan/vulkan_vi.h,E,third-party
+third-party/include/vulkan/vulkan_video.hpp,E,third-party
+third-party/include/vulkan/vulkan_wayland.h,E,third-party
+third-party/include/vulkan/vulkan_win32.h,E,third-party
+third-party/include/vulkan/vulkan_xcb.h,E,third-party
+third-party/include/vulkan/vulkan_xlib.h,E,third-party
+third-party/include/vulkan/vulkan_xlib_xrandr.h,E,third-party
+third-party/include/win32xx/include/default_resource.h,E,third-party
+third-party/include/win32xx/include/wxx_appcore.h,E,third-party
+third-party/include/win32xx/include/wxx_appcore0.h,E,third-party
+third-party/include/win32xx/include/wxx_archive.h,E,third-party
+third-party/include/win32xx/include/wxx_commondlg.h,E,third-party
+third-party/include/win32xx/include/wxx_controls.h,E,third-party
+third-party/include/win32xx/include/wxx_criticalsection.h,E,third-party
+third-party/include/win32xx/include/wxx_cstring.h,E,third-party
+third-party/include/win32xx/include/wxx_ddx.h,E,third-party
+third-party/include/win32xx/include/wxx_dialog.h,E,third-party
+third-party/include/win32xx/include/wxx_dockframe.h,E,third-party
+third-party/include/win32xx/include/wxx_docking.h,E,third-party
+third-party/include/win32xx/include/wxx_exception.h,E,third-party
+third-party/include/win32xx/include/wxx_file.h,E,third-party
+third-party/include/win32xx/include/wxx_filefind.h,E,third-party
+third-party/include/win32xx/include/wxx_folderdialog.h,E,third-party
+third-party/include/win32xx/include/wxx_folderdialogex.h,E,third-party
+third-party/include/win32xx/include/wxx_frame.h,E,third-party
+third-party/include/win32xx/include/wxx_gdi.h,E,third-party
+third-party/include/win32xx/include/wxx_hglobal.h,E,third-party
+third-party/include/win32xx/include/wxx_imagelist.h,E,third-party
+third-party/include/win32xx/include/wxx_listview.h,E,third-party
+third-party/include/win32xx/include/wxx_mdi.h,E,third-party
+third-party/include/win32xx/include/wxx_menu.h,E,third-party
+third-party/include/win32xx/include/wxx_menubar.h,E,third-party
+third-party/include/win32xx/include/wxx_menumetrics.h,E,third-party
+third-party/include/win32xx/include/wxx_messagepump.h,E,third-party
+third-party/include/win32xx/include/wxx_messagepump0.h,E,third-party
+third-party/include/win32xx/include/wxx_metafile.h,E,third-party
+third-party/include/win32xx/include/wxx_mutex.h,E,third-party
+third-party/include/win32xx/include/wxx_preview.h,E,third-party
+third-party/include/win32xx/include/wxx_printdialogex.h,E,third-party
+third-party/include/win32xx/include/wxx_printdialogs.h,E,third-party
+third-party/include/win32xx/include/wxx_propertysheet.h,E,third-party
+third-party/include/win32xx/include/wxx_rebar.h,E,third-party
+third-party/include/win32xx/include/wxx_rect.h,E,third-party
+third-party/include/win32xx/include/wxx_regkey.h,E,third-party
+third-party/include/win32xx/include/wxx_ribbon.h,E,third-party
+third-party/include/win32xx/include/wxx_richedit.h,E,third-party
+third-party/include/win32xx/include/wxx_scrollview.h,E,third-party
+third-party/include/win32xx/include/wxx_setup.h,E,third-party
+third-party/include/win32xx/include/wxx_socket.h,E,third-party
+third-party/include/win32xx/include/wxx_statusbar.h,E,third-party
+third-party/include/win32xx/include/wxx_stdcontrols.h,E,third-party
+third-party/include/win32xx/include/wxx_tab.h,E,third-party
+third-party/include/win32xx/include/wxx_taskdialog.h,E,third-party
+third-party/include/win32xx/include/wxx_textconv.h,E,third-party
+third-party/include/win32xx/include/wxx_themes.h,E,third-party
+third-party/include/win32xx/include/wxx_thread.h,E,third-party
+third-party/include/win32xx/include/wxx_time.h,E,third-party
+third-party/include/win32xx/include/wxx_toolbar.h,E,third-party
+third-party/include/win32xx/include/wxx_treeview.h,E,third-party
+third-party/include/win32xx/include/wxx_webbrowser.h,E,third-party
+third-party/include/win32xx/include/wxx_wincore.h,E,third-party
+third-party/include/win32xx/include/wxx_wincore0.h,E,third-party
+third-party/include/winsdk/ActivScp.h,E,third-party
+third-party/include/winsdk/DxErr.h,E,third-party
+third-party/include/winsdk/activdbg.h,E,third-party
+third-party/include/winsdk/d3dx9.h,E,third-party
+third-party/include/winsdk/d3dx9anim.h,E,third-party
+third-party/include/winsdk/d3dx9core.h,E,third-party
+third-party/include/winsdk/d3dx9effect.h,E,third-party
+third-party/include/winsdk/d3dx9math.h,E,third-party
+third-party/include/winsdk/d3dx9math.inl,E,third-party
+third-party/include/winsdk/d3dx9mesh.h,E,third-party
+third-party/include/winsdk/d3dx9shader.h,E,third-party
+third-party/include/winsdk/d3dx9shape.h,E,third-party
+third-party/include/winsdk/d3dx9tex.h,E,third-party
+third-party/include/winsdk/d3dx9xof.h,E,third-party
+third-party/include/winsdk/legacy_touch.h,E,third-party
+tools/contribs.sh,C,
+tools/monaco.sh,C,
+tools/alphaseg/extract-segs.py,C,
+tools/idl/genproxy.sh,C,
+tools/idl/widlgen.sh,C,
+tools/idl/parser/src/main/java/org/vpinball/Dispatch.java,C,
+tools/idl/parser/src/main/java/org/vpinball/Event.java,C,
+tools/idl/parser/src/main/java/org/vpinball/IDLEnum.java,C,
+tools/idl/parser/src/main/java/org/vpinball/IDLInterface.java,C,
+tools/idl/parser/src/main/java/org/vpinball/IDLParserToCpp.java,C,
+tools/idl/parser/src/main/java/org/vpinball/Method.java,C,
+tools/idl/parser/src/main/java/org/vpinball/Param.java,C,

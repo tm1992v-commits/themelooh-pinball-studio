@@ -1,0 +1,54 @@
+name: Tests
+# Every push to main runs the same 11 test suites of the editor, in parallel. Each suite prints a line
+# "... 0 FALLITI" (0 failed) when everything passes.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: collaudo, scene: test_collaudo.tscn, window: true }
+          - { name: editor, scene: test_editor.tscn }
+          - { name: albero_script, scene: test_script_vpx_albero.tscn }
+          - { name: suoni_regole, scene: test_suoni_regole.tscn }
+          - { name: fisica, scene: test_fisica.tscn }
+          - { name: licenze, scene: test_licenze.tscn }
+          - { name: mattoncini, scene: test_mattoncini.tscn }
+          - { name: motore, scene: test_motore.tscn }
+          - { name: pacchetto, scene: test_pacchetto.tscn }
+          - { name: prova_fionde, scene: test_prova_fionde.tscn }
+          - { name: rilascio, scene: test_rilascio.tscn }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.7.2 and export templates
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP" && sudo mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+          curl -sSL -o "$RUNNER_TEMP/tpl.tpz" https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
+          unzip -q "$RUNNER_TEMP/tpl.tpz" -d "$RUNNER_TEMP" && mv "$RUNNER_TEMP"/templates/* ~/.local/share/godot/export_templates/4.7.2.stable/
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
+      - name: Import
+        run: godot --headless --path . --import || true
+      - name: Run the suite
+        run: |
+          if [ "${{ matrix.window }}" = "true" ]; then
+            timeout 1800 xvfb-run -a godot --path . "res://tests/${{ matrix.scene }}" 2>&1 | tee suite.log
+          else
+            timeout 1800 godot --headless --fixed-fps 60 --path . "res://tests/${{ matrix.scene }}" 2>&1 | tee suite.log
+          fi
+          grep -q " 0 FALLITI" suite.log
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-${{ matrix.name }}
+          path: suite.log

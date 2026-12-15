@@ -1,0 +1,609 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+@tool
+## Tabellone semplice e neutro: punti, pallina, record, messaggi, missioni. (La grafica a tema arriva nella Fase 7.)
+##
+## R12A (09/12/2026): se il tavolo sceglie uno STILE (`desc["tabellone"]["stile"]`, vedi `TabelloneStili`) il tabellone
+## si veste con i dati di quello stile (colori, font, posizioni, cornice) e con le modifiche del tavolo sopra lo stile.
+## Senza `stile` non cambia NIENTE: resta esattamente il tabellone di sempre. Gli effetti delle cifre (punti, segmenti,
+## alone) sono un'immagine preparata solo quando cambia il punteggio: mai disegnata o calcolata a ogni fotogramma.
+##
+## R13A (10/12/2026): le scritte del tabellone si impaginano con UNA regola per tutti gli stili (`TabelloneImpagina`):
+## una riga sotto l'altra con la loro altezza vera più uno spazio minimo, rimpicciolendo il testo piccolo e i messaggi
+## quando la fascia non basta, e con le cifre del punteggio che si stringono per non entrare nella zona dei due
+## pulsanti rotondi in alto a destra. L'impaginazione si rifà solo quando cambia un testo o la misura dello schermo.
+class_name Hud
+extends CanvasLayer
+
+## R12A: cornice dello stile, disegnata una volta sola (quando il controllo entra nell'albero).
+class Cornice extends Control:
+	var colore := Color.WHITE
+	var spessore := 4
+	var interno := 0
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), colore, false, float(spessore))
+		if interno > 0:
+			var dentro := Vector2.ONE * float(spessore)
+			draw_rect(Rect2(dentro, size - dentro * 2.0), Color(colore.r, colore.g, colore.b, 0.6), false, float(interno))
+
+var regole: RegoleBase
+var _punti: Label
+var _info: Label
+var _titolo: Label
+var _sotto: Label
+var _missioni: Label
+var _obiettivo: Label                 # cosa fare adesso (riga sotto le missioni)
+var _msg_fino := 0.0
+var _font_titolo: FontFile
+var _font_testo: FontFile
+var _fps: Label
+var _t := 0.0
+## v0.21: tabellone regolabile dall'editor (desc["tabellone"]["altezza"], px su 720 di larghezza) e sempre
+## CENTRATO sopra il tavolo, anche in una finestra larga del PC. _barra = [nodo, posizione voluta, è_della_barra_alta].
+var _barra: Array = []
+var _alto := 150.0
+var _scritte_in_alto := true
+## R12A: stile del tabellone già sommato alle modifiche del tavolo ({} = tabellone di sempre) e i pezzi in più che
+## lo stile aggiunge: la riga del record (separata dalla riga della pallina), la cornice e l'immagine delle cifre.
+var _stile: Dictionary = {}
+var _record: Label = null
+var _cornice: Cornice = null
+var _punti_img: TextureRect = null
+var _effetto_testo := ""
+var _effetto_corpo := 0
+var _effetti_fatti := 0
+var _velo: ColorRect = null
+## R13A: come lo stile vuole i pezzi (posizione, misura, font, grandezza, contorno) e dove l'impaginazione li ha
+## messi (in px della fascia 720×150). `_impronta_fatta` dice con quali testi è stata fatta l'ultima impaginazione.
+var _autore: Dictionary = {}
+var _pos_impaginate: Dictionary = {}
+var _impronta_fatta := ""
+## R13A: quante volte è stata rifatta davvero l'impaginazione (per le prove: non deve crescere a ogni fotogramma).
+var impaginazioni := 0
+var _corpo_titolo := 40
+var _corpo_sotto := 22
+var _corpo_punti := 54
+
+## Altezza del tabellone scelta nel tavolo (px, schermo largo 720): 100 piccolo, 150 normale, 190 grande.
+static func altezza_di(desc: Dictionary) -> float:
+	var tb = desc.get("tabellone", {})
+	return clampf(float(tb.get("altezza", 150.0)), 90.0, 220.0) if tb is Dictionary else 150.0
+
+## R8A (03/12): quanto scuro è il velo fra l'immagine di sfondo del tabellone e le scritte (0 = nessun velo,
+## 0,9 = quasi nero). Il tavolo può sceglierlo (desc["tabellone"]["velo"]); senza, vale quello di sempre (0,35).
+## Serve a garantire la leggibilità di punti e messaggi su una foto di sfondo: le scritte stanno SOPRA il velo.
+static func velo_di(desc: Dictionary) -> float:
+	var tb = desc.get("tabellone", {})
+	return clampf(float(tb.get("velo", 0.35)), 0.0, 0.9) if tb is Dictionary else 0.35
+
+## v0.21: font del menu e del tabellone scelti nell'editor. Valore: "" = predefinito, "sans", "serif",
+## oppure il nome di un font importato (desc["font_file"][nome] = file TTF/OTF in base64).
+static func font_di(desc: Dictionary, valore: String, predefinito: String) -> Font:
+	return TabelloneStili.fonte(desc, valore, predefinito)
+
+func prepara(r: RegoleBase) -> void:
+	regole = r
+	# R12A: stile del tabellone scelto dal tavolo ({} = tabellone di sempre, nessuna differenza)
+	_stile = TabelloneStili.per_tavolo(regole.tavolo.d)
+	var dm = regole.tavolo.d.get("menu", {})
+	if not dm is Dictionary:
+		dm = {}
+	_font_titolo = Hud.font_di(regole.tavolo.d, str(dm.get("font_titolo", "")), "serif")
+	_font_testo = Hud.font_di(regole.tavolo.d, str(dm.get("font", "")), "sans")
+	_alto = Hud.altezza_di(regole.tavolo.d)
+	var cc: Dictionary = regole.tavolo.d.get("colori", {})
+	var c1: Color = cc.get("primario", Color(0.86, 0.0, 0.1))
+	var c2: Color = cc.get("secondario", Color(0.12, 0.6, 0.92))
+	# R8A (03/12): scelte del tavolo per il tabellone, lette una volta sola
+	var tb0 = regole.tavolo.d.get("tabellone", {})
+	if not tb0 is Dictionary:
+		tb0 = {}
+	var velo_immagine := Hud.velo_di(regole.tavolo.d)
+	# tabellone sottile e trasparente: il tavolo resta a tutto schermo
+	var fondo := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	var gr := Gradient.new()
+	# R8A: colore di sfondo del tabellone di un tavolo VPX senza immagine di backdrop ma con un colore suo
+	# (color_backdrop): si tinge la stessa sfumatura di sempre, la forma del tabellone non cambia.
+	var cs = tb0.get("colore_fondo")
+	# R12A: senza colore scelto dal tavolo, un tabellone con stile usa il colore di sfondo del suo stile
+	var csf: Color = cs if cs is Color else (_stile["colori"]["fondo"] if not _stile.is_empty() else Color(0, 0, 0))
+	gr.set_color(0, Color(csf.r, csf.g, csf.b, 0.78))
+	gr.set_color(1, Color(csf.r, csf.g, csf.b, 0.0))
+	gt.gradient = gr
+	fondo.texture = gt
+	fondo.stretch_mode = TextureRect.STRETCH_SCALE
+	fondo.position = Vector2(0, 0)
+	fondo.size = Vector2(720, 150)
+	var pannello := str(regole.tavolo.d.get("cartella_grafica", "res://addons/pinball_editor_2d/grafica/")) + "pannello.png"
+	var con_pannello := ResourceLoader.exists(pannello) and not Parametri.senza("grafica")
+	if con_pannello:
+		fondo.texture = load(pannello)
+		fondo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE      # 1440x300 disegnato a 720x150
+		fondo.size = Vector2(720, 150)
+	# v0.34 (28/11): immagine propria del tavolo (es. lo schienale .directb2s di VPX): riempie la striscia del tabellone,
+	# si vede la fascia scelta («taglio»); un velo scuro tiene leggibili punti e messaggi. Senza: tabellone predefinito.
+	var velo: ColorRect = null
+	var tex_tb: Texture2D = null
+	if str(tb0.get("immagine", "")) != "" and not con_pannello:
+		tex_tb = PittorePezzi.texture(regole.tavolo.d, str(tb0["immagine"]))
+	if tex_tb:
+		var iw := float(tex_tb.get_width())
+		var ih := float(tex_tb.get_height())
+		var reg := Rect2(0, 0, iw, iw * 150.0 / 720.0)
+		if reg.size.y > ih:
+			reg.size = Vector2(ih * 720.0 / 150.0, ih)
+			reg.position.x = (iw - reg.size.x) * 0.5
+		reg.position.y = (ih - reg.size.y) * clampf(float(tb0.get("taglio", 0.5)), 0.0, 1.0)
+		var at := AtlasTexture.new()
+		at.atlas = tex_tb
+		at.region = reg
+		fondo.texture = at
+		fondo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fondo.size = Vector2(720, 150)
+		# R8A: il velo scuro sta FRA l'immagine e le scritte (che sono aggiunte dopo, quindi sempre sopra) e la sua
+		# densità si sceglie per tavolo: con una foto di sfondo serve più velo che con un colore piatto.
+		velo = ColorRect.new()
+		velo.color = Color(0, 0, 0, velo_immagine)
+		velo.size = Vector2(720, 150)
+	add_child(fondo)
+	_velo = velo
+	if velo:
+		add_child(velo)
+		_barra.append([velo, velo.position, true])
+	if con_pannello:
+		_punti = _label(Vector2(57, 19), Vector2(606, 46), 40, c2, _font_testo)
+		_info = _label(Vector2(57, 62), Vector2(606, 21), 16, Color(0.92, 0.92, 0.95), _font_testo)
+		_missioni = _label(Vector2(57, 82), Vector2(606, 20), 13, Color(0.8, 0.85, 0.95), _font_testo)
+		_obiettivo = _label(Vector2(57, 101), Vector2(606, 22), 15, c2.lightened(0.25), _font_testo)
+	else:
+		_punti = _label(Vector2(0, 4), Vector2(720, 62), 54, c2, _font_testo)
+		_info = _label(Vector2(0, 62), Vector2(720, 26), 20, Color(0.92, 0.92, 0.95), _font_testo)
+		_missioni = _label(Vector2(0, 88), Vector2(720, 24), 16, Color(0.8, 0.85, 0.95), _font_testo)
+		_obiettivo = _label(Vector2(0, 110), Vector2(720, 24), 17, c2.lightened(0.25), _font_testo)
+	_titolo = _label(Vector2(0, 420), Vector2(720, 80), 56, c1, _font_titolo)
+	_sotto = _label(Vector2(0, 500), Vector2(720, 44), 28, c2, _font_testo)
+	for l in [_punti, _info, _missioni, _obiettivo]:
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		l.add_theme_constant_override("outline_size", 6)
+	_punti.add_theme_color_override("font_outline_color", c1.darkened(0.2))
+	_punti.add_theme_constant_override("outline_size", 8)
+	_punti.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	_punti.add_theme_constant_override("shadow_offset_y", 3)
+	for l in [_titolo, _sotto]:
+		l.add_theme_color_override("font_outline_color", Color(1, 1, 1))
+		l.add_theme_constant_override("outline_size", 10)
+	_sotto.add_theme_color_override("font_color", c1.lightened(0.3))
+	_titolo.add_theme_color_override("font_shadow_color", c2)
+	_titolo.add_theme_constant_override("shadow_offset_x", 3)
+	_titolo.add_theme_constant_override("shadow_offset_y", 4)
+	# il tabellone, al posto delle righe piccole, come le scritte di un flipper vero. «centro» = come prima.
+	var tb = regole.tavolo.d.get("tabellone", {})
+	_scritte_in_alto = not (tb is Dictionary and str(tb.get("scritte", "alto")) == "centro")
+	if _scritte_in_alto:
+		_titolo.position = Vector2(0, 60)
+		_titolo.size = Vector2(720, 50)
+		_titolo.set_meta("dim_voluta", Vector2(720, 50))
+		_sotto.position = Vector2(0, 106)
+		_sotto.size = Vector2(720, 30)
+		_sotto.set_meta("dim_voluta", Vector2(720, 30))
+		_sotto.add_theme_font_size_override("font_size", 22)
+		for l in [_titolo, _sotto]:
+			l.add_theme_constant_override("outline_size", 6)
+		_titolo.add_theme_constant_override("shadow_offset_x", 2)
+		_titolo.add_theme_constant_override("shadow_offset_y", 2)
+	# R12A: uno stile scelto dal tavolo veste i pezzi qui sopra (posizioni, colori, font, cornice, effetto delle cifre)
+	if not _stile.is_empty():
+		_applica_stile()
+	# R13A: come lo stile vuole i pezzi (prima che l'impaginazione li sposti)
+	for l in [_punti, _info, _record, _missioni, _obiettivo, _titolo, _sotto]:
+		if l != null:
+			_autore[l] = {"pos": l.position, "dim": Vector2(l.get_meta("dim_voluta", l.size)),
+				"corpo": l.get_theme_font_size("font_size"),
+				"contorno": l.get_theme_constant("outline_size"), "font": l.get_theme_font("font")}
+	_corpo_titolo = _autore[_titolo]["corpo"]
+	_corpo_sotto = _autore[_sotto]["corpo"]
+	_corpo_punti = _autore[_punti]["corpo"]
+	var della_barra: Array = [fondo, _punti, _info, _missioni, _obiettivo]
+	for n in [_cornice, _punti_img, _record]:
+		if n != null:
+			della_barra.append(n)
+	for n in della_barra:
+		_barra.append([n, n.position, true])
+	for n in [_titolo, _sotto]:
+		_barra.append([n, n.position, _scritte_in_alto])
+	get_viewport().size_changed.connect(_sistema)
+	_sistema()
+	_fps = _label(Vector2(8, 1240), Vector2(200, 30), 20, Color(0.6, 1.0, 0.6), _font_testo)
+	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	regole.messaggio.connect(_messaggio)
+	_impronta_fatta = _impronta()
+
+# ================================================================ dove va ogni cosa
+## Tabellone centrato sullo schermo e grande quanto scelto nell'editor (la vista lascia lo stesso spazio libero).
+## R13A: prima si impagina (solo se qualcosa è cambiato), poi si mettono i pezzi al loro posto.
+func _sistema() -> void:
+	_impagina()
+	var largo := get_viewport().get_visible_rect().size.x
+	var k := _alto / 150.0
+	for b in _barra:
+		var n: Control = b[0]
+		var voluta: Vector2 = _pos_impaginate.get(n, b[1])
+		if b[2]:
+			n.scale = Vector2(k, k)
+			n.position = voluta * k + Vector2((largo - 720.0 * k) * 0.5, 0)
+		else:
+			n.position = voluta + Vector2((largo - 720.0) * 0.5, 0)
+
+## R13A: dove comincia la zona dei due pulsanti rotondi (in px della fascia da 720), con le stesse distanze del menu
+## (`MenuComune.riserva_pulsanti`). Se i pulsanti cadono fuori dalla fascia, la fascia è tutta libera (720).
+func _limite_pulsanti(largo: float, k: float) -> float:
+	if k <= 0.0:
+		return 720.0
+	var fuori := (largo - 720.0 * k) * 0.5
+	return clampf((largo - MenuComune.riserva_pulsanti() - fuori) / k, 0.0, 720.0)
+
+## R13A: impagina le scritte del tabellone con la regola generale (`TabelloneImpagina`). Si rifà solo quando cambiano
+## i testi, le visibilità o la misura dello schermo: mai a ogni fotogramma.
+func _impagina() -> void:
+	if _punti == null or _titolo == null:
+		return
+	var largo := get_viewport().get_visible_rect().size.x
+	var k := _alto / 150.0
+	# il tabellone di sempre, in partita (senza una scritta grande), non si tocca: resta identico al pixel
+	var scritta := _scritte_in_alto and (_titolo.text != "" or _sotto.text != "")
+	if _stile.is_empty() and not scritta:
+		_pos_impaginate.clear()
+		for l in _autore:
+			var a: Dictionary = _autore[l]
+			l.add_theme_font_size_override("font_size", int(a["corpo"]))
+			l.size = Vector2(a["dim"])
+		return
+	var sp := 0.0 if _stile.is_empty() else float(_stile["cornice"].get("spessore", 0))
+	var bordo := maxf(TabelloneImpagina.MARGINE, sp + 2.0)
+	var limiti := {
+		"sx": TabelloneImpagina.MARGINE,
+		"dx": minf(720.0 - TabelloneImpagina.MARGINE, _limite_pulsanti(largo, k) - 2.0),
+		"alto": bordo, "basso": 150.0 - bordo,
+	}
+	var righe: Array = []
+	# 1. le cifre del punteggio: il font, oppure il disegno dell'effetto (che sa dire quanto è largo)
+	if _punti_img != null:
+		var testo_p := RegoleBase.formatta(regole.punti)
+		var p_punti: Dictionary = _stile["pezzi"]["punti"]
+		var dim_p := Vector2(p_punti["dim"])
+		var misura_p := func(c: int) -> Dictionary:
+			var d := TabelloneStili.misura_punti(testo_p, _stile, float(c))
+			return {"largo": d.x, "sopra": d.y * 0.5, "sotto": d.y * 0.5}
+		var m0: Dictionary = misura_p.call(int(p_punti["corpo"]))
+		righe.append({"chiave": "punti", "misura": misura_p, "corpo": int(p_punti["corpo"]),
+			"corpo_min": TabelloneImpagina.CORPO_MINIMO, "riducibile": false,
+			"centro_x": Vector2(p_punti["pos"]).x + dim_p.x * 0.5,
+			"y": Vector2(p_punti["pos"]).y + (dim_p.y - float(m0["sopra"]) - float(m0["sotto"])) * 0.5})
+	elif _punti.visible:
+		righe.append(_riga(_punti, false))
+	# 2. le righe piccole (pallina/record, missioni, obiettivo): possono calare se la fascia è piena
+	for l in [_info, _record, _missioni, _obiettivo]:
+		if l == null or not l.visible or l.text == "":
+			continue
+		righe.append(_riga(l, true))
+	# 3. il messaggio grande e la sua riga sotto (solo quando stanno nella fascia alta)
+	if _scritte_in_alto:
+		if _titolo.text != "":
+			righe.append(_riga(_titolo, true, _corpo_titolo, 2))
+		if _sotto.text != "":
+			righe.append(_riga(_sotto, true, _corpo_sotto, 2))
+	var posto := TabelloneImpagina.sistema(righe, limiti)
+	impaginazioni += 1
+	_pos_impaginate.clear()
+	# le cifre dell'effetto sono un'immagine: si sposta l'immagine, non si tocca il testo
+	var e_p: Dictionary = posto.get("punti", {})
+	if not e_p.is_empty():
+		_corpo_punti = int(e_p["corpo"])
+		if _punti_img != null:
+			var dim_p2 := Vector2(_stile["pezzi"]["punti"]["dim"])
+			_pos_impaginate[_punti_img] = Vector2(float(e_p["centro_x"]),
+				float(e_p["inchiostro"].get_center().y)) - dim_p2 * 0.5
+	for l in [_punti, _info, _record, _missioni, _obiettivo, _titolo, _sotto]:
+		if l == null:
+			continue
+		var e: Dictionary = posto.get(str(l.get_instance_id()), {})
+		if not e.is_empty():
+			_metti(l, e)
+	# la riga della pallina e quella del record sono lo stesso posto (una delle due è sempre vuota)
+	if _record != null:
+		if _pos_impaginate.has(_info) and not _pos_impaginate.has(_record):
+			_pos_impaginate[_record] = _pos_impaginate[_info]
+		elif _pos_impaginate.has(_record) and not _pos_impaginate.has(_info):
+			_pos_impaginate[_info] = _pos_impaginate[_record]
+
+## Una riga da impaginare, presa da un'etichetta del tabellone: la sua misura vera (l'inchiostro) e il posto dove
+## lo stile la vuole, cioè l'inchiostro centrato nella scatola che lo stile le dà.
+func _riga(l: Label, riducibile: bool, corpo_voluto := -1, prima := 0) -> Dictionary:
+	var a: Dictionary = _autore.get(l, {})
+	if a.is_empty():
+		return {}
+	var f: Font = a["font"]
+	var contorno := int(a["contorno"])
+	var corpo := int(a["corpo"]) if corpo_voluto <= 0 else int(corpo_voluto)
+	var testo := l.text
+	var misura := func(c: int) -> Dictionary:
+		return TabelloneImpagina.misura_testo(f, testo, c, contorno)
+	var m: Dictionary = misura.call(corpo)
+	var pos := Vector2(a["pos"])
+	var dim := Vector2(a["dim"])
+	# dove lo stile vuole la scritta: la sua scatola, con l'inchiostro centrato dentro
+	return {"chiave": str(l.get_instance_id()), "misura": misura, "corpo": corpo,
+		"corpo_min": maxi(TabelloneImpagina.CORPO_MINIMO, int(corpo * 0.6)), "riducibile": riducibile,
+		"prima": prima if riducibile else 99, "centro_x": pos.x + dim.x * 0.5,
+		"y": pos.y + (dim.y - float(m["sopra"]) - float(m["sotto"])) * 0.5}
+
+## Mette un'etichetta dove l'impaginazione ha deciso. La scatola resta quella dello stile (cresce solo se il font non
+## ci sta dentro) e si sposta per far cadere l'inchiostro nel posto giusto.
+func _metti(l: Label, e: Dictionary) -> void:
+	var a: Dictionary = _autore.get(l, {})
+	if a.is_empty():
+		return
+	var f: Font = a["font"]
+	var contorno := int(a["contorno"])
+	var corpo := int(e["corpo"])
+	l.add_theme_font_size_override("font_size", corpo)
+	var m := TabelloneImpagina.misura_testo(f, l.text, corpo, contorno)
+	var mini := l.get_combined_minimum_size()
+	var dim := Vector2(a["dim"])
+	var scatola := Vector2(maxf(dim.x, mini.x), maxf(dim.y, mini.y))
+	l.size = scatola
+	var linea := f.get_height(corpo)
+	var ofs := floorf((scatola.y - linea) * 0.5)
+	_pos_impaginate[l] = Vector2(float(e["centro_x"]) - scatola.x * 0.5,
+		float(e["inchiostro"].position.y) - (ofs + f.get_ascent(corpo) - float(m["sopra"])))
+
+## R13A (per le prove): i riquadri delle scritte come li vede l'occhio — l'inchiostro delle lettere, contorno
+## compreso, in px della fascia 720×150 — con la chiave di ogni scritta.
+func rettangoli_scritte() -> Dictionary:
+	var fuori := _scostamento()
+	var k := _alto / 150.0
+	var out := {}
+	if _punti_img != null:
+		var d := TabelloneStili.misura_punti(RegoleBase.formatta(regole.punti), _stile, float(_corpo_punti))
+		var dim := Vector2(_stile["pezzi"]["punti"]["dim"])
+		out["punti"] = Rect2((Vector2(_punti_img.position) - Vector2(fuori, 0.0)) / k + (dim - d) * 0.5, d)
+	elif _punti != null and _punti.visible:
+		out["punti"] = _riquadro(_punti, fuori, k)
+	var nomi := {_info: "pallina", _record: "record", _missioni: "missioni", _obiettivo: "obiettivo",
+		_titolo: "titolo", _sotto: "sotto"}
+	for l in nomi:
+		if l == null or not l.visible or l.text == "":
+			continue
+		out[str(nomi[l])] = _riquadro(l, fuori, k)
+	return out
+
+## R13A: dov'è (in px della fascia) la zona dei due pulsanti rotondi.
+func zona_pulsanti() -> float:
+	return _limite_pulsanti(get_viewport().get_visible_rect().size.x, _alto / 150.0)
+
+func _scostamento() -> float:
+	return (get_viewport().get_visible_rect().size.x - 720.0 * (_alto / 150.0)) * 0.5
+
+func _riquadro(l: Label, fuori: float, k: float) -> Rect2:
+	var a: Dictionary = _autore.get(l, {})
+	if a.is_empty():
+		return Rect2()
+	var f: Font = a["font"]
+	var corpo := l.get_theme_font_size("font_size")
+	# le LETTERE, senza il contorno: il contorno è un alone, non una scritta
+	var m := TabelloneImpagina.misura_testo(f, l.text, corpo, 0)
+	var ink := TabelloneImpagina.inchiostro(f, l.text, corpo)
+	var pos_loc := (Vector2(l.position) - Vector2(fuori, 0.0)) / k
+	var ofs := floorf((l.size.y - f.get_height(corpo)) * 0.5)
+	var base := pos_loc.y + ofs + f.get_ascent(corpo)
+	var sopra := maxf(0.0, -ink.position.y)
+	var sotto := maxf(0.0, ink.end.y)
+	return Rect2(Vector2(pos_loc.x + l.size.x * 0.5 - float(m["largo"]) * 0.5, base - sopra),
+		Vector2(float(m["largo"]), sopra + sotto))
+
+## R13A: con quali testi è stata fatta l'ultima impaginazione (per non rifarla a ogni fotogramma).
+func _impronta() -> String:
+	var p := PackedStringArray()
+	for l in [_punti, _info, _record, _missioni, _obiettivo, _titolo, _sotto]:
+		if l == null:
+			p.append("-")
+		else:
+			p.append("%s|%s" % [l.text, str(l.visible)])
+	# il punteggio cambia spesso: con un effetto le cifre sono un'immagine, ma la loro larghezza cambia con le cifre
+	p.append(RegoleBase.formatta(regole.punti) if regole != null else "")
+	p.append(str(_corpo_titolo))
+	p.append(str(_scritte_in_alto))
+	p.append(str(get_viewport().get_visible_rect().size.x))
+	p.append(str(_alto))
+	return "§".join(p)
+
+## R12A: veste il tabellone con lo stile scelto dal tavolo (dati, non codice per stile). Chiamata una volta sola,
+## in `prepara`: posizioni, colori, font e cornice si leggono qui, poi cambia solo il testo.
+func _applica_stile() -> void:
+	var col: Dictionary = _stile["colori"]
+	var pz: Dictionary = _stile["pezzi"]
+	var fnt: Dictionary = _stile["font"]
+	var f_punti := Hud.font_di(regole.tavolo.d, str(fnt.get("punti", "")), "sans")
+	var f_testo := Hud.font_di(regole.tavolo.d, str(fnt.get("testo", "")), "sans")
+	var f_msg := Hud.font_di(regole.tavolo.d, str(fnt.get("messaggi", "")), "serif")
+	if f_testo == null:
+		f_testo = Hud.font_di(regole.tavolo.d, "", "sans")
+	_font_testo = f_testo
+	_font_titolo = f_msg
+	_vesti(_punti, pz["punti"], col["punti"], f_punti if f_punti != null else f_testo, col["fondo"])
+	_vesti(_info, pz["pallina"], col["testo"], f_testo, col["fondo"])
+	_vesti(_missioni, pz["missioni"], col["testo"], f_testo, col["fondo"])
+	_vesti(_obiettivo, pz["obiettivo"], col["testo"], f_testo, col["fondo"])
+	# il record ha una sua riga (nel tabellone di sempre sta nella stessa riga della pallina)
+	_record = _label(Vector2(pz["record"]["pos"]), Vector2(pz["record"]["dim"]), int(pz["record"]["corpo"]),
+		col["testo"], f_testo)
+	_record.text = ""
+	_vesti(_record, pz["record"], col["testo"], f_testo, col["fondo"])
+	if _scritte_in_alto:
+		_vesti(_titolo, pz["messaggi"], col["messaggi"], f_msg, col["fondo"])
+		_vesti(_sotto, pz["sotto"], col["messaggi"].lightened(0.2), f_testo, col["fondo"])
+	else:
+		# scritte in mezzo al tavolo (come prima): posizione di sempre, colori e font dello stile
+		_titolo.add_theme_font_override("font", f_msg)
+		_titolo.add_theme_color_override("font_color", col["messaggi"])
+		_sotto.add_theme_font_override("font", f_testo)
+		_sotto.add_theme_color_override("font_color", col["messaggi"].lightened(0.2))
+		_sotto.add_theme_font_size_override("font_size", maxi(6, int(pz["sotto"]["corpo"])))
+	var sp := int(_stile["cornice"].get("spessore", 0))
+	if sp > 0:
+		_cornice = Cornice.new()
+		_cornice.colore = col["cornice"]
+		_cornice.spessore = sp
+		_cornice.interno = int(_stile["cornice"].get("interno", 0))
+		_cornice.position = Vector2.ZERO
+		_cornice.size = Vector2(720, 150)
+		_cornice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_cornice)
+		move_child(_cornice, 2 if _velo != null else 1)        # sopra lo sfondo e il velo, sotto le scritte
+	if str(_stile["effetto"]) != "nessuno":
+		_corpo_punti = int(pz["punti"]["corpo"])
+		_punti_img = TextureRect.new()
+		_punti_img.position = Vector2(pz["punti"]["pos"])
+		_punti_img.size = Vector2(pz["punti"]["dim"])
+		_punti_img.stretch_mode = TextureRect.STRETCH_SCALE
+		_punti_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_punti_img)
+		_punti.visible = false
+		_aggiorna_effetto(RegoleBase.formatta(regole.punti))
+
+## Posizione, misura, colore, font e contorno di un pezzo del tabellone: tutto dai dati dello stile.
+func _vesti(l: Label, p: Dictionary, col: Color, font: Font, fondo: Color) -> void:
+	l.position = Vector2(p.get("pos", Vector2.ZERO))
+	l.size = Vector2(p.get("dim", Vector2(720, 24)))
+	l.set_meta("dim_voluta", Vector2(p.get("dim", Vector2(720, 24))))
+	if font != null:
+		l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", maxi(6, int(p.get("corpo", 20))))
+	l.add_theme_color_override("font_color", col)
+	# contorno e ombra del colore opposto al fondo, così le cifre si leggono su un tabellone scuro e su uno chiaro
+	var fuori := Color(1, 1, 1, 0.9) if fondo.get_luminance() > 0.5 else Color(0, 0, 0, 0.85)
+	l.add_theme_color_override("font_outline_color", fuori)
+	l.add_theme_constant_override("outline_size", 4)
+	l.add_theme_color_override("font_shadow_color", Color(fuori.r, fuori.g, fuori.b, 0.35))
+	l.add_theme_constant_override("shadow_offset_y", 2)
+
+## R12A: le cifre del punteggio in un'immagine, rifatta SOLO quando cambia il testo (mai a ogni fotogramma).
+## R13A: la grandezza può calare se le cifre non stanno fra il margine sinistro e i pulsanti.
+func _aggiorna_effetto(testo: String) -> void:
+	if _punti_img == null or (testo == _effetto_testo and _corpo_punti == _effetto_corpo):
+		return
+	_effetto_testo = testo
+	_effetto_corpo = _corpo_punti
+	_punti_img.texture = TabelloneStili.immagine_punti(testo, _stile, float(_corpo_punti))
+	_effetti_fatti += 1
+
+func _label(pos: Vector2, dim: Vector2, corpo: int, col: Color, font: Font = null) -> Label:
+	var l := Label.new()
+	if font:
+		l.add_theme_font_override("font", font)
+	l.position = pos
+	l.size = dim
+	l.set_meta("dim_voluta", dim)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", corpo)
+	l.add_theme_color_override("font_color", col)
+	add_child(l)
+	return l
+
+## Il titolo si rimpicciolisce se è lungo, così non esce mai dallo schermo. R13A: la grandezza scelta qui è quella
+## «voluta»; l'impaginazione può ridurla ancora se la fascia non basta (vedi `_impagina`).
+func _imposta_titolo(testo: String) -> void:
+	_titolo.text = testo
+	var corpo := 40 if _scritte_in_alto else 56
+	var limite := 690.0
+	if not _stile.is_empty():
+		corpo = maxi(10, int(_stile["pezzi"]["messaggi"]["corpo"]))
+		limite = float(Vector2(_stile["pezzi"]["messaggi"]["dim"]).x)
+	var f: Font = _font_titolo
+	if f == null:
+		f = _font_testo
+	if f == null:
+		f = ThemeDB.fallback_font
+	while corpo > 26 and f.get_string_size(testo, HORIZONTAL_ALIGNMENT_LEFT, -1, corpo).x + 2 * 12 > limite:
+		corpo -= 2
+	if testo != "":
+		_corpo_titolo = corpo
+
+func _messaggio(titolo: String, sotto: String, durata: float) -> void:
+	_imposta_titolo(titolo)
+	_sotto.text = sotto
+	_msg_fino = _t + durata
+
+func _process(delta: float) -> void:
+	_t += delta
+	_fps.text = ("FPS %d" % Engine.get_frames_per_second()) if bool(Parametri.valore("sistema", "mostra_fps", false)) else ""
+	# R12A: con un effetto, le cifre sono un'immagine rifatta solo quando il punteggio cambia
+	if _punti_img == null:
+		_punti.text = RegoleBase.formatta(regole.punti)
+	else:
+		_aggiorna_effetto(RegoleBase.formatta(regole.punti))
+	if regole.scrive_iniziali():
+		# v0.23: iniziali per la classifica (la lettera scelta è tra parentesi)
+		var lt := ""
+		for i in 3:
+			lt += ("[%s]" % regole.iniziali[i]) if i == regole.iniziali_pos else (" %s " % regole.iniziali[i])
+		_imposta_titolo(Testi.t("CLASSIFICA!"))
+		_sotto.text = lt
+		_info.text = Testi.t("palette = lettera · lancio o START = conferma")
+		_msg_fino = _t
+	elif regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER:
+		var riga_record := Testi.t("RECORD  %s") % RegoleBase.formatta(regole.record)
+		if _record != null:
+			_record.text = riga_record
+			_info.text = ""
+		else:
+			_info.text = riga_record
+		if _t > _msg_fino:
+			if _titolo.text != regole.titolo:
+				_imposta_titolo(regole.titolo)
+			# v0.17: scritta dell'attesa in sala scelta nell'editor, alternata a «premi START»
+			var scritta := str(RegiaDati.attesa(regole.tavolo.d).get("scritta", "")) if regole.tavolo != null else ""
+			if scritta != "" and fmod(_t, 7.0) >= 3.5:
+				_sotto.text = scritta
+			else:
+				_sotto.text = "premi START (Invio)" if fmod(_t, 1.2) < 0.8 else ""
+	else:
+		var info := Testi.t("PALLINA %d / %d      BONUS x%d") % [regole.pallina, regole.palline_max, regole.moltiplicatore]
+		if regole.extra_palline > 0:
+			info += "      EXTRA %d" % regole.extra_palline     # 20/11: palline extra da giocare (TIRA ANCORA)
+		if _info.text != info:
+			_info.text = info
+		if _record != null:
+			_record.text = ""
+		if _t > _msg_fino:
+			_imposta_titolo("")
+			_sotto.text = ""
+	if regole.has_method("riga_missioni"):
+		_missioni.text = regole.riga_missioni()
+	elif "missioni_fatte" in regole:
+		var r = regole
+		var nomi: Array = r.MISSIONI_BREVI if "MISSIONI_BREVI" in r else r.MISSIONI
+		var parti := PackedStringArray()
+		for i in nomi.size():
+			parti.append(("● " if r.missioni_fatte[i] else "○ ") + nomi[i])
+		_missioni.text = "   ".join(parti)
+	_obiettivo.text = regole.obiettivo() if regole.has_method("obiettivo") else ""
+	# mentre c'è una scritta grande, le righe piccole del tabellone lasciano il posto
+	var scritta := _scritte_in_alto and (_titolo.text != "" or _sotto.text != "")
+	if scritta:
+		for l in [_info, _missioni, _obiettivo]:
+			l.visible = false
+	elif _scritte_in_alto:
+		for l in [_info, _missioni, _obiettivo]:
+			l.visible = true
+	if _record != null:
+		_record.visible = _record.text != "" and not scritta
+	# R13A: se è cambiato un testo (o una visibilità) si rifà l'impaginazione, altrimenti niente
+	var imp := _impronta()
+	if imp != _impronta_fatta:
+		_impronta_fatta = imp
+		_sistema()

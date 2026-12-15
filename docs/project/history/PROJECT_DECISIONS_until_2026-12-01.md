@@ -1,0 +1,45 @@
+# Project decisions
+
+Binding decisions. A new session **must not** change them. If one becomes a problem: name it, explain the
+problem, list alternatives and consequences, and ask the owner (Themelooh). Never rewrite an entry: mark it
+SUPERSEDED and add a new one.
+
+Status: **ACTIVE**, **SUPERSEDED**, **PENDING** (waiting for approval).
+Origin: **owner** (decided by the owner) or **tech** (technical choice of the development lead, explained to the
+owner; the owner decides features and approves results, the AI development lead decides the technique).
+
+| ID | Date | Decision | Why / consequences | Origin | Status |
+|---|---|---|---|---|---|
+| D-001 | 2026-11-23 | The project is a **2D pinball editor**, design view from the top | light, runs on weak hardware | owner | ACTIVE |
+| D-002 | 2026-11-23 | Heights are **logical levels** (X, Y, height, level), not a 3D world | ramps and raised playfields without a 3D engine | owner | ACTIVE |
+| D-003 | 2026-11-23 | Ramps and paths can pass **over and under** each other | central feature | owner | ACTIVE |
+| D-004 | 2026-11-25 | A visual crossing **never implies a physical collision**: the designer decides above/below/joined; manual choices win; the checker warns but does not block | crossings system v0.30 | owner | ACTIVE |
+| D-005 | 2026-11-23 | The ball must behave like a **real pinball ball** | physics is a top priority | owner | ACTIVE |
+| D-006 | 2026-11-23 | **One engine**: the editor's PLAY/DEBUG and the exported game run the same physics and drawing code | no two simulations | tech | ACTIVE |
+| D-007 | 2026-11-23 | Godot 4.7.2 app, GDScript, no external libraries | runs on PC, Linux ARM64, Android | tech | ACTIVE |
+| D-008 | 2026-11-23 | Table file = Godot text dictionary (`var_to_str`), not JSON | keeps vectors, colours and integers exact; readable | tech | ACTIVE |
+| D-009 | 2026-11-23 | The engine is **kept**; a physics change needs a measurable test, green tests before and after, and the owner's play test | avoids regressions in the feel of the game | owner | ACTIVE |
+| D-010 | 2026-11-23 | **Raspberry Pi 4** (1 GB) is the minimum reference; hardware is **not available yet**: its limits apply as rules (textures ≤ 2048 px, light renderer), no tests on it until it exists | | owner | ACTIVE |
+| D-011 | 2026-11-26 | A **mid-range Android phone** is the performance test bench; goal 60 FPS in real play; test builds **without ads** | | owner | ACTIVE |
+| D-012 | 2026-11-23 | Graphics are **pre-rendered (baked)**; nothing heavy redrawn every frame | performance | owner | ACTIVE |
+| D-013 | 2026-11-22 | Missions are built with **blocks** (event → condition → action), not with a free script language | safe, no external code execution | owner | ACTIVE |
+| D-014 | 2026-11-23 | Everything the mouse does is a **command**, so an AI can do it too | | owner | ACTIVE |
+| D-015 | 2026-11-23 | Two interface modes: SIMPLE and PRO | | owner | ACTIVE |
+| D-016 | 2026-11-24 | In the game only the cabinet buttons: flippers, plunger, start, menu | | owner | ACTIVE |
+| D-017 | 2026-11-25 | Editor = **GPL-3.0-or-later**; original creative content of a pinball = CC BY-SA 4.0; contributions with DCO sign-off; GitHub texts in English | open source community project | owner | ACTIVE |
+| D-018 | 2026-11-26 | **VPX code may be used**: only files whose first line is `// license:GPLv3+`, translated into GDScript, credited and recorded. Files without that line (old MAME-derived licence) and VPX ready-made tables are **excluded** | see `licensing/LICENSE_AUDIT.md` | owner | ACTIVE |
+| D-019 | 2026-11-26 | **Every development block starts only with the owner's go-ahead** (code is written only after it) | owner keeps control of the order of work | owner | ACTIVE |
+| D-020 | 2026-11-25 | The public GitHub source is updated **only after asking** the owner; releases and packages only with approval | | owner | ACTIVE |
+| D-021 | 2026-11-26 | No paid services, paid APIs, paid cloud, no upload of our code to external services | | owner | ACTIVE |
+| D-022 | 2026-11-23 | Working features are **never removed** without a technical reason and the owner's approval | | owner | ACTIVE |
+| D-023 | 2026-11-26 | Project memory lives **in files** (`docs/`), versioned with the code, in English, understandable without the AI | sessions can stop and resume at any time | owner | ACTIVE |
+| D-024 | 2026-11-26 | Each development block is done on a **separate git branch**, merged only with green tests; a tag marks the state before the block | always a way back | tech | PENDING (applies from the next block) |
+| D-025 | 2026-11-24 | Physics step rate: 240 steps/s today; an older internal rule said 1000. Kept at 240 until measured (task PHY-004) | | tech | PENDING (measurement) |
+| D-026 | 2026-11-24 | The editor runs on PC; game export targets PC, Linux ARM64 (Pi) and Android | | owner | ACTIVE |
+| D-027 | 2026-11-28 | The engine's **default physics follows VPX by measurement** (owner: "make it as similar as possible to VPX"): gravity, measured flipper motion curve with ball load, slingshot and bumper behaviour measured in VPX test shots. Only numbers are taken (VPX as a black box); our engine code stays ours. A table may carry its own measured values (`desc["fisica"]`, per-ramp friction). Updates D-009: owner play test still required | owner prefers VPX feel; licence: no VPX code in games | owner | ACTIVE (owner play test pending) |
+| D-028 | 2026-11-28 | **Licence rule for VPX (owner)**: GPL code (`// license:GPLv3+`) may be studied, reused and **rewritten in GDScript**, keeping licence, copyright and credits; proprietary, closed or unverifiable code is only a **reference** (observe behaviour, measure, take ideas) and never translated, copied or adapted: we write our own implementation. Every component is classified before reuse and its origin, licence and method recorded. In doubt: independent implementation. Answers brief part E: the physics formulas of the GPL physics files may be rewritten (still with a measurable test, D-009) | the editor must stay fully GPL and distributable | owner | ACTIVE |
+| D-029 | 2026-11-28 | **Total export, the same for every table, no temporary fixes (owner)**: every implementation (VPX export and editor import) must work for ALL tables; no table names, positions or per-table cases. The editor is changed wherever it cannot read a data. Data source = VPX's own lossless pack export (`-Convert`) + the bake; nothing is dropped silently: the import coverage report (`editor/copertura_vpx.gd`) lists unknown types/fields, non-default values not used, values read without effect | otherwise "we are not doing anything" | owner | ACTIVE |
+| D-030 | 2026-11-28 | **Bake for phone and Raspberry = flat front view (same as Godot)**, layered and automatic by script; flippers/gates/spinners as single 2D sprites rotated at runtime (full quality); memory budget checked by the bake (Pi 4 1 GB, pages <= 2048); baked lights kept only for testing: the light system is rebuilt in Godot from the original VPX table rules; texture compression = future option | the moving-part atlas of large tables did not fit any device | owner | ACTIVE |
+| D-032 | 2026-11-29 | **Strategy: native Godot pinball engine (owner)**. The product engine is this plugin: VPX code is used only where its licence allows (GPLv3+ files, translated and credited; compatible libraries). Functions that VPX implements in non-GPL files (script bridge, settings, editor panels, analog sensor handlers) are not reimplemented after VPX but designed natively in Godot (GDScript rules, Godot settings and editor, our own input handling). VPX stays a private measuring and baking tool (black box). VPX community tables (VBScript, `core.vbs`) are out of scope. AI-written components are recorded as `AI_REIMPLEMENTATION_UNVERIFIED` provenance, never as clean room. |
+| D-031 | 2026-11-28 | **Godot engine = the VPX physics engine (owner)**: all 23 VPX physics files are GPLv3+, so they are rewritten in GDScript as they are (fixed 1 ms step, 3D ball, VPX hit objects from the bake); no invented laws or fitted numbers; only non-GPL behaviour (script magnets) is ours and measured. Then one-click import: the user opens the table in VPX and sets the view, then in the Godot plugin one click bakes, exports and imports; two SEPARATE imports in the menu: VPX table vs Pinball Editor 2D project | fitted rules broke the feel; owner wants VPX behaviour | owner | ACTIVE |
+| D-033 | 2026-12-01 | **Vision (owner): a complete editor, not a converter for some tables.** Two ways of working: (1) native design — every element and function found in VPX available in the editor, without depending on VPX; (2) VPX import/conversion — maximum compatibility (graphics, physics, mechanics, lights, missions, script behaviour). The pilot table is a test bench: every VPX function found becomes, where possible, a native reusable function of the editor. Table-specific fixes are always kept apart from general editor features. Table scripts are never executed: recognised functions map to our own functions and ready-made blocks. |
