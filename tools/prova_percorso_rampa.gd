@@ -104,7 +104,7 @@ func _ready() -> void:
 	var temp := OS.get_temp_dir().path_join("prova_percorso.tavolo")
 	FileTavolo.salva(_desc, temp)
 	Parametri.argomenti["tavolo_file"] = temp
-	_main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	_main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(_main)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -465,7 +465,7 @@ func _nuovo_tavolo() -> void:
 	if _main != null:
 		_main.queue_free()
 		await get_tree().process_frame
-	_main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	_main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(_main)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -632,7 +632,7 @@ func _modo_flipper() -> void:
 	var temp := OS.get_temp_dir().path_join("prova_tiro.tavolo")
 	FileTavolo.salva(_desc, temp)
 	Parametri.argomenti["tavolo_file"] = temp
-	_main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	_main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(_main)
 	await get_tree().process_frame
 	await get_tree().process_frame

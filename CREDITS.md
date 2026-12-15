@@ -55,5 +55,5 @@ Copyright (C) 2000-2026 Visual Pinball development team and contributors – GPL
 (Android libraries inside Android builds), and the Godot licence and component list (generated at export time).
 
 ## Example table "Neon Lab"
-- Table, lights and missions: built with the editor's own commands (`addons/pinball_editor_2d/tavoli/modelli/sorgenti/neon_lab.json`), original design.
+- Table, lights and missions: built with the editor's own commands (`addons/themelooh_pinball_studio/tavoli/modelli/sorgenti/neon_lab.json`), original design.
 - Music `neon_lab_gioco.ogg`: composed and synthesised by code (`tools/crea_musica_neon_lab.py`), no samples; released as **CC0-1.0** (public domain).

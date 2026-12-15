@@ -21,12 +21,12 @@ LANCIO_LINUX = """#!/bin/bash
 # Pinball Editor 2D – double-click (or run) to start the editor.
 cd "$(dirname "$0")"
 [ -d progetto/.godot ] || ./%(b)s --headless --path progetto --import
-exec ./%(b)s --path progetto res://addons/pinball_editor_2d/editor/editor.tscn "$@"
+exec ./%(b)s --path progetto res://addons/themelooh_pinball_studio/editor/editor.tscn "$@"
 """
 LANCIO_WINDOWS = """@echo off
 rem Pinball Editor 2D - double-click to start the editor.
 if not exist "%%~dp0progetto\\.godot" "%%~dp0%(b)s" --headless --path "%%~dp0progetto" --import
-start "" "%%~dp0%(b)s" --path "%%~dp0progetto" res://addons/pinball_editor_2d/editor/editor.tscn
+start "" "%%~dp0%(b)s" --path "%%~dp0progetto" res://addons/themelooh_pinball_studio/editor/editor.tscn
 """
 LEGGIMI = """Pinball Editor 2D %s – ready-to-use package for %s
 Created by Carmelo Vadalà · Open Source Community Project · source code: folder "progetto"

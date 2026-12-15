@@ -9,7 +9,7 @@ GD="${GODOT:-godot}"
 TMP=$(mktemp -d)
 for f in tavoli/benchmark/sorgenti/*.json; do
   n=$(basename "$f" .json)
-  "$GD" --headless --path . res://addons/pinball_editor_2d/editor/comandi_ai.tscn -- "--progetto=$TMP/$n.pinproj" "--comandi=$(pwd)/$f" | grep RAPPORTO_AI
+  "$GD" --headless --path . res://addons/themelooh_pinball_studio/editor/comandi_ai.tscn -- "--progetto=$TMP/$n.pinproj" "--comandi=$(pwd)/$f" | grep RAPPORTO_AI
   cp "$TMP/$n.pinproj/tavolo.tavolo" "tavoli/benchmark/$n.tavolo"
 done
 rm -rf "$TMP"

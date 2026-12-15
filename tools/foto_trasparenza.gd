@@ -17,7 +17,7 @@ func _ready() -> void:
 		print("FOTO TRASPARENZA: serve --tavolo_file=FILE")
 		get_tree().quit(2)
 		return
-	var main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	var main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().create_timer(2.5).timeout
 	var t: TavoloVPX = main.tavolo

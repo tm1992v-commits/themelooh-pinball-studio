@@ -414,7 +414,7 @@ func _benchmark_e_misure() -> void:
 	var nomi := ["t1_semplice", "t2_medio", "t3_complesso", "t4_grafica", "t5_stress"]
 	var buoni := 0
 	for n in nomi:
-		var d := FileTavolo.leggi("res://addons/pinball_editor_2d/tavoli/benchmark/%s.tavolo" % n)
+		var d := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/%s.tavolo" % n)
 		if d.is_empty():
 			continue
 		await _nuovo(d)
@@ -441,7 +441,7 @@ func _a11_ripetibile() -> void:
 	controlla(p1.distance_to(p2) < 0.01, "A11 the same start gives the same trajectory (difference %.3f mm)" % p1.distance_to(p2))
 	# physics lives only in _physics_process (fixed step): the drawing frame rate cannot change it
 	var nel_disegno: Array = []
-	for f in ["res://addons/pinball_editor_2d/motore/tavolo_fisico.gd", "res://addons/pinball_editor_2d/motore/pallina.gd", "res://addons/pinball_editor_2d/motore/binario.gd"]:
+	for f in ["res://addons/themelooh_pinball_studio/motore/tavolo_fisico.gd", "res://addons/themelooh_pinball_studio/motore/pallina.gd", "res://addons/themelooh_pinball_studio/motore/binario.gd"]:
 		if FileAccess.get_file_as_string(f).contains("func _process("):
 			nel_disegno.append(f)
 	controlla(nel_disegno.is_empty(), "A11 the physics code has no per-frame update, only the fixed step %s" % str(nel_disegno))

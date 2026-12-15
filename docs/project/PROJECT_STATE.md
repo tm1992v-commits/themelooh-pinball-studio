@@ -25,7 +25,7 @@ published: it is third-party content).
 ## Godot plugin
 | Feature | Status | Files | Tests | Limits / next |
 |---|---|---|---|---|
-| Install as an addon, enable/disable in Project Settings → Plugins | TESTED | `addons/pinball_editor_2d/plugin.cfg`, `plugin.gd` | `tools/prova_plugin.sh` (enable, disable, re-enable in a clean project) | – |
+| Install as an addon, enable/disable in Project Settings → Plugins | TESTED | `addons/themelooh_pinball_studio/plugin.cfg`, `plugin.gd` | `tools/prova_plugin.sh` (enable, disable, re-enable in a clean project) | – |
 | "Pinball" main screen inside the Godot editor (full table editor) | IMPLEMENTED | `plugin.gd`, `editor/editor.tscn` | plugin test (screen created and freed) | the editor UI was written as a stand-alone window: some dialogs are large |
 | Autoloads (Parametri, Audio, Comandi) added/removed by the plugin | TESTED | `plugin.gd` | plugin test | – |
 | Project → Tools menu: play the open table, check it, guide | IMPLEMENTED | `plugin.gd` | – | – |

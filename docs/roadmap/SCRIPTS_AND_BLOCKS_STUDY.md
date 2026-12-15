@@ -19,7 +19,7 @@ No test suite was run in this session (no Godot in the study environment).
 ### 1.1 Script reading (PRESENT)
 Table scripts are read as plain text with regular expressions. Nothing is executed.
 
-| File (under `addons/pinball_editor_2d/`) | Called from | Recognises | Becomes |
+| File (under `addons/themelooh_pinball_studio/`) | Called from | Recognises | Becomes |
 |---|---|---|---|
 | `motore_vpx/script_vpx.gd` | `motore/tavolo_vpx.gd` (**at game run time**) | ball speed limiter (`ABS(MAX / ball.VelX)`) called by a `_Timer`; `X.Collidable` / `X.Open` set outside any block in `_Hit` / `_UnHit`; `Name.Kick angle, force` | speed limit, part rules, kick values |
 | `editor/meccaniche_script_vpx.gd` | `editor/importa_cottura.gd` | wall removed by a trigger and restored elsewhere; rotation in a `_Timer`; `New cvpmMagnet`, `InitMagnet`, `MagnetOn` | doors, spinning decorations, magnet fields (`campi`) |

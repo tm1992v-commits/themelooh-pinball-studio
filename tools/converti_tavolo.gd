@@ -11,9 +11,9 @@ func _init() -> void:
 			tav = a.split("=")[1]
 		if a.begins_with("--file="):
 			file = a.substr(7)
-	var d: Dictionary = load("res://addons/pinball_editor_2d/tavoli/%s/layout_%s.gd" % [tav, tav]).descrizione()
+	var d: Dictionary = load("res://addons/themelooh_pinball_studio/tavoli/%s/layout_%s.gd" % [tav, tav]).descrizione()
 	if not d.has("regole"):
-		d["regole"] = "res://addons/pinball_editor_2d/tavoli/%s/regole_%s.gd" % [tav, tav]
+		d["regole"] = "res://addons/themelooh_pinball_studio/tavoli/%s/regole_%s.gd" % [tav, tav]
 	var err := FileTavolo.salva(d, file)
 	var r := FileTavolo.leggi(file)
 	print("CONVERTITO ", file, " errore=", err, " identico=", var_to_str(r) == var_to_str(d))

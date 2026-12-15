@@ -30,7 +30,7 @@ func _init() -> void:
 			tav = a.split("=")[1]
 		if a.begins_with("--file="):
 			file = a.split("=")[1]
-	var d: Dictionary = load("res://addons/pinball_editor_2d/tavoli/%s/layout_%s.gd" % [tav, tav]).descrizione()
+	var d: Dictionary = load("res://addons/themelooh_pinball_studio/tavoli/%s/layout_%s.gd" % [tav, tav]).descrizione()
 	var f := FileAccess.open(file, FileAccess.WRITE)
 	f.store_string(JSON.stringify(_converti(d)))
 	f.close()

@@ -11,7 +11,7 @@ extends Node
 const PUNTI_OMBRA := "disco:278.6:129.9:coperta,alto_sx:79.5:28.9:coperta,anello_alto:173.4:115.6:coperta,torre_IB:274.5:202.3:coperta,anello_dx:382.9:151.7:coperta,rampa_dx_1:484:390.1:coperta,rampa_dx_2:484:606.9:coperta,cilindro:202.3:455.1:coperta,piano_libero:256:520:vede"
 
 func _ready() -> void:
-	var main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	var main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().create_timer(2.5).timeout
 	var t: TavoloFisico = main.tavolo

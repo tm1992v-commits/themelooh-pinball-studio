@@ -12,7 +12,7 @@ OUT="${2:-$HOME/.local/share/pinball-editor-2d/benchmark}"
 mkdir -p "$OUT"
 for f in tavoli/benchmark/*.tavolo; do
   n=$(basename "$f" .tavolo)
-  "$GD" --path . res://addons/pinball_editor_2d/scenes/main.tscn -- "--tavolo_file=res://$f" --finestra "--velocita=$S" "--rapporto=$OUT/$n.txt" > /dev/null 2>&1 || true
+  "$GD" --path . res://addons/themelooh_pinball_studio/scenes/main.tscn -- "--tavolo_file=res://$f" --finestra "--velocita=$S" "--rapporto=$OUT/$n.txt" > /dev/null 2>&1 || true
   if [ -f "$OUT/$n.json" ]; then
     python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sys.argv[2].ljust(14), " | ".join("%s: %d fps, 1%% low %d, p99 %.1f ms, physics %.2f ms, safety %d" % (p["fase"], p["fps_medi"], p["fps_1_low"], p["ms_p99"], p["fisica_ms"], p["sicurezze"]) for p in d["fasi"]), "|", d["giudizio"])' "$OUT/$n.json" "$n"
   else

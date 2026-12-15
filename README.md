@@ -72,8 +72,8 @@ effects on game events, 4 light shows, ready missions and original music compose
 Requirements: **Godot 4.5 or newer** (developed and tested on **Godot 4.7.2**), Compatibility renderer.
 
 1. Download this repository (green **Code** button → *Download ZIP*, or `git clone`).
-2. Copy the folder `addons/pinball_editor_2d/` into your Godot project, so you have
-   `res://addons/pinball_editor_2d/plugin.cfg`.
+2. Copy the folder `addons/themelooh_pinball_studio/` into your Godot project, so you have
+   `res://addons/themelooh_pinball_studio/plugin.cfg`.
 3. Open the project in Godot: **Project → Project Settings → Plugins** → enable **Pinball Editor 2D**.
 4. A **Pinball** tab appears at the top of the editor. Tables are saved in `res://pinball_tavoli/` (change it with
    the project setting `pinball_editor_2d/cartella_tavoli`).
@@ -86,7 +86,7 @@ folder with Godot 4.7, the plugin is already enabled.
 
 ### Stand-alone mode
 The old stand-alone program still works: `./avvia_editor.sh` (Linux) or
-`godot --path . res://addons/pinball_editor_2d/editor/editor.tscn`.
+`godot --path . res://addons/themelooh_pinball_studio/editor/editor.tscn`.
 
 ## First steps
 1. Open the **Pinball** tab: a new table from the *Base* template is ready (flippers, slingshots, drain).
@@ -100,7 +100,7 @@ The full guide is in [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) (English) and [`
 ## Why there are several versions
 | Version | What it is | When it is used |
 |---|---|---|
-| **Godot plugin** (`addons/pinball_editor_2d/`) | the editor inside Godot | normal use: you make your game in your own Godot project |
+| **Godot plugin** (`addons/themelooh_pinball_studio/`) | the editor inside Godot | normal use: you make your game in your own Godot project |
 | **Stand-alone editor** | the same editor as its own window | if you prefer a separate program, or for automatic tests |
 | **VPX engine, native part (C++ GDExtension)** | the hit tests of the static shapes in C++ (`motore_cpp/`) | automatically, when the library for your platform is present: Linux x86_64, Windows x86_64, Android arm64 |
 | **VPX engine, GDScript** | the whole VPX physics in GDScript (`motore_vpx/`) | automatically, where the native library is missing (e.g. Raspberry Pi until it is built there, web) – same physics, slower |
@@ -172,7 +172,7 @@ AI assistants: start from [`AI_INSTRUCTIONS.md`](AI_INSTRUCTIONS.md) and [`llms.
 
 ## Repository layout
 ```
-addons/pinball_editor_2d/   the plugin (copy this folder into your project)
+addons/themelooh_pinball_studio/   the plugin (copy this folder into your project)
   plugin.cfg, plugin.gd     plugin registration: Pinball tab, Tools menu, autoloads
   editor/                   table editor (editor only)
   motore/                   game engine: table, ball, rules, missions, audio, controls (runtime)

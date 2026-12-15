@@ -904,6 +904,6 @@ Rows by effect: GAP 290, baked 249, physics/geometry 99, used 76, measured 9
 | All view setups (DT / FS / FSS) | exported (pack `desktop_view`, `cabinet_view`, `fullsinglescreen_view`); bake: the view used |
 | Physics trace from VPX (ground truth) | yes: measurement mode misura2d.json + side-by-side bench |
 | External dependencies (VPinMAME/ROM, B2S, DOF, core.vbs) | **GAP**: not reported yet (`needs_rom`) |
-| Default value of every field (telemetry) | yes: `addons/pinball_editor_2d/dati/predefiniti_vpx.json` from VPX itself (a maintainer tool (`predefiniti_vpx.py`)) |
+| Default value of every field (telemetry) | yes: `addons/themelooh_pinball_studio/dati/predefiniti_vpx.json` from VPX itself (a maintainer tool (`predefiniti_vpx.py`)) |
 | Import report: non-default values the editor does not use | **GAP** → next step |
 

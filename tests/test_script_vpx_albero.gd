@@ -9,8 +9,8 @@
 ## Uso: godot --headless --path . res://tests/test_script_vpx_albero.tscn
 extends Node
 
-const TK := preload("res://addons/pinball_editor_2d/editor/script_vpx_token.gd")
-const AL := preload("res://addons/pinball_editor_2d/editor/script_vpx_albero.gd")
+const TK := preload("res://addons/themelooh_pinball_studio/editor/script_vpx_token.gd")
+const AL := preload("res://addons/themelooh_pinball_studio/editor/script_vpx_albero.gd")
 
 var ok := 0
 var falliti := 0

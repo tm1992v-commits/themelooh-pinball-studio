@@ -8,7 +8,7 @@ extends Node
 var main: Node
 
 func _ready() -> void:
-	main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().create_timer(2.0).timeout
 	var t: TavoloFisico = main.tavolo

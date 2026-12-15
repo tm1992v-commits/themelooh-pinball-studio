@@ -457,7 +457,7 @@ func m2_desc() -> Dictionary:
 
 func _test_fila() -> void:
 	await pulisci()
-	var regole: RegoleBase = load("res://addons/pinball_editor_2d/tavoli/base/regole_tavolo.gd").new()
+	var regole: RegoleBase = load("res://addons/themelooh_pinball_studio/tavoli/base/regole_tavolo.gd").new()
 	add_child(regole)
 	regole.collega(tavolo)
 	regole.stato = RegoleBase.GIOCO
@@ -1139,7 +1139,7 @@ func _desc_minima_vpx() -> Dictionary:
 		"urti_tutti": [{"tipo": "linea", "parte": "Muro", "p": [0, 600, 1000, 600], "box": [0, 600, 0, 1000, 600, 50], "elasticita": 0.6}],
 		"elementi": []}
 	var d := {"nome": "prova", "titolo": "PROVA", "dimensioni": Vector2(600, 1000), "campo": 590.0, "centro_x": 300.0,
-		"raggio_pallina": 13.5, "colori": {}, "immagini": {}, "cartella_grafica": "res://addons/pinball_editor_2d/grafica/",
+		"raggio_pallina": 13.5, "colori": {}, "immagini": {}, "cartella_grafica": "res://addons/themelooh_pinball_studio/grafica/",
 		"lancio": {"pos": Vector2(598, 2000), "corsia_x": 597.0}, "cancello": [Vector2(595, 0), Vector2(595, 1)], "bocca_rampa": 40.0,
 		"paletta_angoli": Vector2(0.5, -0.5), "palette": [], "fionde": [], "bumper": [], "bersagli": [], "bersagli_mobili": [],
 		"buche": [], "passaggi": [], "deviatori": [], "spinner": [], "captive": [], "sensori": [], "elastici": [], "kickback": [],
@@ -1365,7 +1365,7 @@ func _desc_porte(nativo: bool) -> Dictionary:
 	d["raggio_pallina"] = 13.5
 	d["colori"] = {}
 	d["immagini"] = {}
-	d["cartella_grafica"] = "res://addons/pinball_editor_2d/grafica/"
+	d["cartella_grafica"] = "res://addons/themelooh_pinball_studio/grafica/"
 	d["muri"] = [{"id": "sponda", "tipo": "legno", "livello": 0,
 		"punti": PackedVector2Array([Vector2(0, 1060), Vector2(0, 0), Vector2(600, 0), Vector2(600, 1060)])}]
 	d["sensori"] = [

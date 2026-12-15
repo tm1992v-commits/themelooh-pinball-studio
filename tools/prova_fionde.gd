@@ -21,7 +21,7 @@ func _ready() -> void:
 	# quello casuale di ogni avvio, come prima.
 	if Parametri.arg("seme") != "":
 		seed(int(Parametri.arg("seme")))
-	var main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	var main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
 	var t: TavoloFisico = main.tavolo

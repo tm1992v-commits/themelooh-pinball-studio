@@ -3,8 +3,8 @@
 
 ## 1. Avviare l'editor
 - Serve **Godot 4.5 o più nuovo** (provato con 4.7.2, gratis, https://godotengine.org).
-- Come plugin: copia `addons/pinball_editor_2d/` nel tuo progetto, attivalo in Progetto → Impostazioni del progetto → Plugin, apri la scheda «Pinball» in alto. I tavoli si salvano in `res://pinball_tavoli/`.
-- Come programma a sé: `./avvia_editor.sh` oppure `godot --path . res://addons/pinball_editor_2d/editor/editor.tscn`; i tavoli vanno nella cartella `progetti/` accanto al progetto.
+- Come plugin: copia `addons/themelooh_pinball_studio/` nel tuo progetto, attivalo in Progetto → Impostazioni del progetto → Plugin, apri la scheda «Pinball» in alto. I tavoli si salvano in `res://pinball_tavoli/`.
+- Come programma a sé: `./avvia_editor.sh` oppure `godot --path . res://addons/themelooh_pinball_studio/editor/editor.tscn`; i tavoli vanno nella cartella `progetti/` accanto al progetto.
 
 ## 2. Com'è fatta la finestra
 ```

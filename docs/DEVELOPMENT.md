@@ -20,7 +20,7 @@ File and function names are in Italian (the project was born in Italian); commen
 **The table file** (`.tavolo`, a `var_to_str` text dictionary) is the single source for physics, graphics, rules and
 tests. The editor changes data only through commands (`ProgettoEditor.esegui`), with undo/redo.
 
-**Start:** editor `godot --path . res://addons/pinball_editor_2d/editor/editor.tscn`; game with a table
-`godot --path . res://addons/pinball_editor_2d/scenes/main.tscn -- --tavolo_file=FILE --finestra`.
+**Start:** editor `godot --path . res://addons/themelooh_pinball_studio/editor/editor.tscn`; game with a table
+`godot --path . res://addons/themelooh_pinball_studio/scenes/main.tscn -- --tavolo_file=FILE --finestra`.
 Useful game options: `--gioca` (automatic play), `--foto=FILE --dopo=S` (screenshot), `--velocita=S --rapporto=FILE`
 (speed test), `--registra=FILE.mp4 --durata=S` (video).

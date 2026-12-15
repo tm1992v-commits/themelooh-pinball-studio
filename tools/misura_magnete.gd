@@ -42,7 +42,7 @@ func _ready() -> void:
 	print("MAGNETE senza magnete lo scarto sarebbe %.1f mm" % _errore(await _banco.esegui(d, m, "magnete:")))
 	if Parametri.argomenti.has("salva"):
 		var cfg := ConfigFile.new()
-		var f := "res://addons/pinball_editor_2d/config/gioco.cfg"
+		var f := "res://addons/themelooh_pinball_studio/config/gioco.cfg"
 		cfg.load(f)
 		for sez in cfg.get_sections():
 			if cfg.has_section_key(sez, "gravita"):

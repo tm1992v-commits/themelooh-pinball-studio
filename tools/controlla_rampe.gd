@@ -8,7 +8,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--tavolo="):
 			nome = a.substr(9)
-	var desc: Dictionary = load("res://addons/pinball_editor_2d/tavoli/%s/layout_%s.gd" % [nome, nome]).descrizione()
+	var desc: Dictionary = load("res://addons/themelooh_pinball_studio/tavoli/%s/layout_%s.gd" % [nome, nome]).descrizione()
 	var t := TavoloFisico.new(desc)
 	add_child(t)
 	await get_tree().physics_frame

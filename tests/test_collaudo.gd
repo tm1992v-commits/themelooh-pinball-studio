@@ -68,7 +68,7 @@ func _schede_editor() -> void:
 	var riquadro := Control.new()
 	riquadro.size = Vector2(1600, 960)
 	add_child(riquadro)
-	var e = load("res://addons/pinball_editor_2d/editor/editor.tscn").instantiate()
+	var e = load("res://addons/themelooh_pinball_studio/editor/editor.tscn").instantiate()
 	riquadro.add_child(e)
 	for i in 30:
 		await get_tree().process_frame
@@ -123,7 +123,7 @@ func _luci_attesa() -> void:
 		return
 	Parametri.argomenti["tavolo_file"] = f
 	Parametri.argomenti["verifica_luci"] = "1"
-	var m = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	var m = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(m)
 	for i in 30:
 		await get_tree().process_frame
@@ -796,7 +796,7 @@ func _passi(n: int) -> void:
 		await get_tree().physics_frame
 
 func _pannello() -> void:
-	var ed: Node = load("res://addons/pinball_editor_2d/editor/editor.tscn").instantiate()
+	var ed: Node = load("res://addons/themelooh_pinball_studio/editor/editor.tscn").instantiate()
 	add_child(ed)
 	await get_tree().process_frame
 	for k in SchedeEditor.ORDINE:

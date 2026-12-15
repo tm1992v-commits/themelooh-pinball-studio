@@ -2,7 +2,7 @@
 
 `src/statici_vpx.cpp` is the C++ version of the hit tests of the static shapes of the VPX physics (line segments,
 circles, vertical lines, wire-ramp 3D lines, points, triangles, solid polygons). It is the same code as
-`addons/pinball_editor_2d/motore_vpx/urti_vpx.gd`, translated from the GPL files of Visual Pinball X, only faster.
+`editor/addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd`, translated from the GPL files of Visual Pinball X, only faster.
 Since 2026-11-29 the library also contains **`MotoreVPX`**: the whole engine (ball, flippers, plunger, spinners,
 gates, kickers, targets, triggers, bumpers, slingshots, the 1 ms cycle) with the ORIGINAL VPX classes compiled
 unchanged (`vpx_originale/`, see its `LEGGIMI.md`). `FisicaVPX` uses it when every part of the table is supported;
@@ -19,7 +19,7 @@ scons platform=windows use_mingw=yes target=template_release        # Windows x8
 ANDROID_HOME=~/Android/Sdk scons platform=android arch=arm64 target=template_release ndk_version=<installed NDK>
 scons platform=linux arch=arm64 target=template_release             # Raspberry Pi 4/5 64-bit (on the Pi)
 ```
-The library is written to `../addons/pinball_editor_2d/motore_vpx/bin/` (set `PINBALL_VPX_BIN` to change it) and
+The library is written to `../editor/addons/themelooh_pinball_studio/motore_vpx/bin/` (set `PINBALL_VPX_BIN` to change it) and
 is declared in `motore_vpx/pinball_vpx.gdextension`. The same release build is used for debug and release.
 
 ## Check that it gives the same results

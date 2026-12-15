@@ -6,7 +6,7 @@ every button its Italian label in *italics*, so you can find it on screen. The c
 
 ## 1. Start
 - Ready-to-use package: unzip it and double-click *Pinball Editor 2D* (`.bat` on Windows, `.sh` on Linux).
-- From source: `godot --path . res://addons/pinball_editor_2d/editor/editor.tscn` (Godot 4.7.2) or `./avvia_editor.sh`.
+- From source: `godot --path . res://addons/themelooh_pinball_studio/editor/editor.tscn` (Godot 4.7.2) or `./avvia_editor.sh`.
 - Tables are saved in the `progetti/` folder next to the project.
 
 ## 2. The screen

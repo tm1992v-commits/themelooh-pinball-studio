@@ -17,7 +17,7 @@ func _in_zona(b: Node2D, zona: String, dim: Vector2) -> bool:
 			return b.global_position.y < dim.y * 0.5
 
 func _ready() -> void:
-	var main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	var main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
 	var t: TavoloFisico = main.tavolo

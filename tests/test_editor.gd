@@ -4,7 +4,7 @@
 extends Node
 
 ## R13B: la finestra dell'editor (per leggere, senza aprirla, il testo del pannello «IN QUOTA»: è una funzione statica).
-const EditorFinestra := preload("res://addons/pinball_editor_2d/editor/editor.gd")
+const EditorFinestra := preload("res://addons/themelooh_pinball_studio/editor/editor.gd")
 
 var ok := 0
 var falliti := 0
@@ -966,7 +966,7 @@ func _ready() -> void:
 	_prova("v0.23 segreto tolto", qsg.desc["segreti"].is_empty())
 	_prova("v0.23 classifica spenta e riaccesa", qsg.esegui({"comando": "classifica", "attiva": false})["ok"] and qsg.desc["classifica"] == false and qsg.esegui({"comando": "classifica", "attiva": true})["ok"])
 	# v0.21: font e tabellone
-	var rfo := qe.esegui({"comando": "importa_font", "file": ProjectSettings.globalize_path("res://addons/pinball_editor_2d/interfaccia/font/NotoSansDisplay-Bold.ttf"), "per": "font_titolo"})
+	var rfo := qe.esegui({"comando": "importa_font", "file": ProjectSettings.globalize_path("res://addons/themelooh_pinball_studio/interfaccia/font/NotoSansDisplay-Bold.ttf"), "per": "font_titolo"})
 	_prova("v0.21 font importato nel tavolo e scelto per i titoli", rfo["ok"] and qe.desc["font_file"].has(rfo["nome"]) and qe.desc["menu"]["font_titolo"] == rfo["nome"])
 	_prova("v0.21 il font importato si carica (menu e tabellone)", Hud.font_di(qe.desc, rfo["nome"], "serif") is FontFile)
 	_prova("v0.21 font importato nel registro licenze", qe.asset_usati().any(func(a): return a["chiave"] == "font:" + str(rfo["nome"])))
@@ -1551,7 +1551,7 @@ func _ready() -> void:
 	gf.esegui({"comando": "aggiungi", "tipo": "bumper", "id": "f2", "pos": [400, 300]})
 	gf.esegui({"comando": "aggiungi", "tipo": "bumper", "id": "f3", "pos": [300, 600]})
 	gf.esegui({"comando": "aggiungi", "tipo": "decorazioni", "id": "fondo", "pos": [317, 620]})
-	var rfi32 := gf.esegui({"comando": "immagine", "id": "fondo", "file": ProjectSettings.globalize_path("res://addons/pinball_editor_2d/interfaccia/icona/icona.png"), "dim": [600, 1150]})
+	var rfi32 := gf.esegui({"comando": "immagine", "id": "fondo", "file": ProjectSettings.globalize_path("res://addons/themelooh_pinball_studio/interfaccia/icona/icona.png"), "dim": [600, 1150]})
 	var vf := VistaTavolo.new()
 	vf.progetto = gf
 	vf.size = Vector2(800, 1000)
@@ -1602,8 +1602,8 @@ func _ready() -> void:
 	_prova("v0.32: ogni pezzo della barra ha la sua spiegazione %s" % str(senza_guida), senza_guida.is_empty() and GuidaPezzi.testo("bumper").contains("COME CONVIENE USARLO"))
 	# controllo di sicurezza (24/11): tutti gli script dell'editor e del gioco si caricano senza errori
 	var rotti: Array = []
-	for f_scr in ["res://addons/pinball_editor_2d/editor/editor.gd", "res://addons/pinball_editor_2d/editor/vista_tavolo.gd", "res://addons/pinball_editor_2d/editor/simulatore.gd", "res://addons/pinball_editor_2d/motore/main.gd",
-			"res://addons/pinball_editor_2d/interfaccia/menu.gd", "res://addons/pinball_editor_2d/interfaccia/hud.gd", "res://addons/pinball_editor_2d/grafica/vista_2d.gd", "res://tools/tracciatore.gd", "res://tools/caccia_incastri.gd"]:
+	for f_scr in ["res://addons/themelooh_pinball_studio/editor/editor.gd", "res://addons/themelooh_pinball_studio/editor/vista_tavolo.gd", "res://addons/themelooh_pinball_studio/editor/simulatore.gd", "res://addons/themelooh_pinball_studio/motore/main.gd",
+			"res://addons/themelooh_pinball_studio/interfaccia/menu.gd", "res://addons/themelooh_pinball_studio/interfaccia/hud.gd", "res://addons/themelooh_pinball_studio/grafica/vista_2d.gd", "res://tools/tracciatore.gd", "res://tools/caccia_incastri.gd"]:
 		var sc = load(f_scr)
 		if sc == null or not (sc as Script).can_instantiate():
 			rotti.append(f_scr)
@@ -1620,7 +1620,7 @@ func _prove_copertura_vpx() -> void:
 	_prova("v0.35 copertura: predefiniti e categorie di VPX per tutti i 23 tipi di pezzo", pred is Dictionary and cat is Dictionary
 		and pred["tipi"].size() == 23 and cat["tipi"].size() == 23)
 	# la lista dei campi usati non può mentire: ogni campo di USATI è letto in importa_vpx.gd e ogni campo letto lì è in USATI
-	var src := FileAccess.get_file_as_string("res://addons/pinball_editor_2d/editor/importa_vpx.gd")
+	var src := FileAccess.get_file_as_string("res://addons/themelooh_pinball_studio/editor/importa_vpx.gd")
 	var letti := {}
 	var re := RegEx.create_from_string('\\b(?:p|t|plunger)\\.get\\("([a-z_0-9]+)"')
 	for m in re.search_all(src):
@@ -2239,11 +2239,11 @@ func _prove_compatibilita_incroci() -> void:
 		for cart in da.get_directories():
 			if FileAccess.file_exists(dir_p.path_join(cart).path_join("tavolo.tavolo")):
 				file.append(dir_p.path_join(cart).path_join("tavolo.tavolo"))
-	var da2 := DirAccess.open("res://addons/pinball_editor_2d/tavoli/modelli")
+	var da2 := DirAccess.open("res://addons/themelooh_pinball_studio/tavoli/modelli")
 	if da2 != null:
 		for f in da2.get_files():
 			if f.ends_with(".tavolo"):
-				file.append("res://addons/pinball_editor_2d/tavoli/modelli/" + f)
+				file.append("res://addons/themelooh_pinball_studio/tavoli/modelli/" + f)
 	var cambiati: Array = []
 	for f in file:
 		var d := FileTavolo.leggi(f)
@@ -2776,7 +2776,7 @@ func _prove_sequenze_luci() -> void:
 			"luci": [{"id": "inserto_1", "cella": [10, 10]}], "non_trovate": ["GILight9"],
 			"chiamate": [{"sub": "startattractmode", "anim": 1, "nome": "SeqUpOn", "coda": 0, "ripeti": 0, "pausa": 0,
 				"intervallo": 10, "momento": "attesa"}], "momenti": ["attesa"], "motivi": []}]
-	var ed = load("res://addons/pinball_editor_2d/editor/editor.gd").new()
+	var ed = load("res://addons/themelooh_pinball_studio/editor/editor.gd").new()
 	ed.progetto = q
 	ed._lista_regia = VBoxContainer.new()
 	ed._sezione_sequenze()

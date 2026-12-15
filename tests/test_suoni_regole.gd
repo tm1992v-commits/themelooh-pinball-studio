@@ -9,8 +9,8 @@
 ## Uso: godot --headless --path . res://tests/test_suoni_regole.tscn
 extends Node
 
-const SU := preload("res://addons/pinball_editor_2d/editor/suoni_regole_vpx.gd")
-const RP := preload("res://addons/pinball_editor_2d/editor/rapporto_script_vpx.gd")
+const SU := preload("res://addons/themelooh_pinball_studio/editor/suoni_regole_vpx.gd")
+const RP := preload("res://addons/themelooh_pinball_studio/editor/rapporto_script_vpx.gd")
 
 var ok := 0
 var falliti := 0

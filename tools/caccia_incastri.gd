@@ -13,7 +13,7 @@ func _ready() -> void:
 		desc = FileTavolo.leggi(Parametri.arg("tavolo_file"))   # Pinball Editor 2D
 		nome = "file"
 	else:
-		desc = load("res://addons/pinball_editor_2d/tavoli/%s/layout_%s.gd" % [nome, nome]).descrizione()
+		desc = load("res://addons/themelooh_pinball_studio/tavoli/%s/layout_%s.gd" % [nome, nome]).descrizione()
 	var dim: Vector2 = desc["dimensioni"]
 	var ferme := {}
 	var fuori := 0
@@ -88,7 +88,7 @@ func _ready() -> void:
 ## Zone chiuse fatte di sole linee (la pallina non può nascerci dentro in gioco).
 func _in_recinto(nome: String, p: Vector2) -> bool:
 	if nome == "spazio":
-		var d: Dictionary = load("res://addons/pinball_editor_2d/tavoli/spazio/layout_spazio.gd").descrizione()
+		var d: Dictionary = load("res://addons/themelooh_pinball_studio/tavoli/spazio/layout_spazio.gd").descrizione()
 		for m in d["muri"]:
 			var pts: PackedVector2Array = m["punti"]
 			if pts.size() > 3 and pts[0].distance_to(pts[pts.size() - 1]) < 0.5 and Geometry2D.is_point_in_polygon(p, pts):

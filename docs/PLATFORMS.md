@@ -8,7 +8,7 @@
 
 Each package contains the official Godot 4.7.2 binary (MIT), the editor and its full source code (`progetto/`).
 They are built by `tools/pacchetto_editor.py` and attached automatically to every GitHub release (tag `v*`).
-From source, on any system with Godot 4.7.2: `godot --path . res://addons/pinball_editor_2d/editor/editor.tscn`.
+From source, on any system with Godot 4.7.2: `godot --path . res://addons/themelooh_pinball_studio/editor/editor.tscn`.
 
 ## Pinball games made with the editor
 | Platform | Test build (📦 ESPORTA) | Official release (🚀) |

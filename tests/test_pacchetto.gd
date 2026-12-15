@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 ## BAKE PACKAGE TEST (0.37-dev, 29/11/2026): versioned package with manifest, integrity check and readable result
-## «riuscita / con avvisi / parziale / non riuscita» (addons/pinball_editor_2d/editor/pacchetto_cottura.gd,
+## «riuscita / con avvisi / parziale / non riuscita» (addons/themelooh_pinball_studio/editor/pacchetto_cottura.gd,
 ## docs/BAKE_PACKAGE_FORMAT.md). Builds a small synthetic bake in user://, never touches real bakes.
 ## Optional: PACCHETTO_REALE=/path/to/bake also checks a real bake folder (read only).
 ## R14A (MEM-003, 07/12/2026): here also the TABLE INSIDE THE EXPORTED GAME: it is binary (it loads without the memory
@@ -11,7 +11,7 @@
 ## Use: godot --headless --path . res://tests/test_pacchetto.tscn
 extends Node
 
-const P := preload("res://addons/pinball_editor_2d/editor/pacchetto_cottura.gd")
+const P := preload("res://addons/themelooh_pinball_studio/editor/pacchetto_cottura.gd")
 const DIR := "user://prova_pacchetto"
 
 var ok := 0
@@ -150,7 +150,7 @@ func _prova_tavolo_binario() -> void:
 	var testo := dir.path_join("r14a_testo.tavolo")
 	var binario := dir.path_join("r14a_binario.tavolo.bin")
 	var casi := [["tavolo di prova", _tavolo_prova()],
-		["tavolo d'esempio (classico)", FileTavolo.leggi("res://addons/pinball_editor_2d/tavoli/modelli/classico.tavolo")]]
+		["tavolo d'esempio (classico)", FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/modelli/classico.tavolo")]]
 	var pilota := OS.get_environment("TAVOLO_PILOTA")
 	if pilota != "" and FileAccess.file_exists(pilota):
 		casi.append(["pilota", FileTavolo.leggi(pilota)])

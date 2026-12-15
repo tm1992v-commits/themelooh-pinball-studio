@@ -39,7 +39,7 @@ files without that line stay under an older MAME-like licence that forbids comme
      file without the GPL line (`src/core/Settings_properties.inl`), which we do **not** use. Ours is off by our own
      product decision (keyboard and touch launch behave like a plain spring plunger).
 
-| Our file (`addons/pinball_editor_2d/motore_vpx/`) | Translated from (all `// license:GPLv3+`) | What it does |
+| Our file (`addons/themelooh_pinball_studio/motore_vpx/`) | Translated from (all `// license:GPLv3+`) | What it does |
 |---|---|---|
 | `urti_vpx.gd` | `src/physics/collide.cpp`, `collide.h`, `collideex.cpp`, `physconst.h` | static hit objects: line segments, circles, vertical lines, 3D lines (ramp wires), points, triangles, polygons, planes, triggers, bumpers, slingshots |
 | `palla_vpx.gd` | `src/physics/hitball.cpp`, `hitball.h` | the ball: wall collision, friction, spin, ball-to-ball |
@@ -176,7 +176,7 @@ other with patterns such as `SeqUpOn`, `SeqLeftOn`, `SeqBlinking`, `SeqRandom`. 
 the same way.
 - **Translated from** `src/parts/lightseq.cpp` and `lightseq.h`, both with `// license:GPLv3+` on line 1 at commit
   `5779a6f2`/`aa9cd017b`; the two constants come from `src/core/stdafx.h` (GPLv3+): the queue holds 100 requests, one
-  grid cell is 20 VPX units. Our file is `addons/pinball_editor_2d/grafica/sequenze_luci.gd`
+  grid cell is 20 VPX units. Our file is `addons/themelooh_pinball_studio/grafica/sequenze_luci.gd`
   (`class_name SequenzeLuci`), a GDScript rewrite of: `Play` / `StopPlay`, the request queue, `UpdateAnimation`,
   `SetupTracers` (every On/Off animation VPX has), `ProcessTracer` (blink, random, line, circle, radar),
   `SetAllLightsToState`, `VerifyAndSetGridElement`, `TailLength` (the trailing lights switch off late), `Repeat`,

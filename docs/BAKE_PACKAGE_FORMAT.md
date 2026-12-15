@@ -1,7 +1,7 @@
 # Bake package format (version 1)
 
 *Specification of the folder written by the 2D export ("bake") and read by the plugin importer. Status 2026-11-29:
-checker and manifest **implemented** in the plugin (`addons/pinball_editor_2d/editor/pacchetto_cottura.gd`, test
+checker and manifest **implemented** in the plugin (`addons/themelooh_pinball_studio/editor/pacchetto_cottura.gd`, test
 `tests/test_pacchetto.tscn`); since 2026-11-29 the export of the VPX fork writes the manifest itself at the end of the
 final step (SHA-256 computed in the export module, checked against `sha256sum`).*
 

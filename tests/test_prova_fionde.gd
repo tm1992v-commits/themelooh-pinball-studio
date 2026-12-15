@@ -94,7 +94,7 @@ func _argomenti_dal_file() -> void:
 	var f := FileAccess.open("user://argomenti.txt", FileAccess.WRITE)
 	f.store_string("--prova_fionde=7\n--qualita=bassa\n")
 	f.close()
-	var p = load("res://addons/pinball_editor_2d/motore/parametri.gd").new()
+	var p = load("res://addons/themelooh_pinball_studio/motore/parametri.gd").new()
 	add_child(p)
 	await get_tree().process_frame
 	if OS.is_debug_build():
@@ -108,7 +108,7 @@ func _argomenti_dal_file() -> void:
 # ---------------------------------------------------------------- 4) senza argomento il gioco non cambia
 func _gioco_senza_argomento() -> void:
 	Parametri.argomenti.erase("prova_fionde")
-	var m = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	var m = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(m)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -120,7 +120,7 @@ func _gioco_senza_argomento() -> void:
 	await get_tree().process_frame
 	# con l'argomento ma SENZA finestra (headless) non c'è niente da fotografare: nessun nodo e nessun errore
 	Parametri.argomenti["prova_fionde"] = "4"
-	var m2 = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	var m2 = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(m2)
 	await get_tree().process_frame
 	await get_tree().process_frame

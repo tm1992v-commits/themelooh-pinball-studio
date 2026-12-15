@@ -30,7 +30,7 @@ func _passi(n: int) -> void:
 
 func _corri() -> void:
 	await get_tree().process_frame
-	desc = FileTavolo.leggi(Parametri.arg("tavolo_file")) if Parametri.arg("tavolo_file") != "" else load("res://addons/pinball_editor_2d/tavoli/spazio/layout_spazio.gd").descrizione()
+	desc = FileTavolo.leggi(Parametri.arg("tavolo_file")) if Parametri.arg("tavolo_file") != "" else load("res://addons/themelooh_pinball_studio/tavoli/spazio/layout_spazio.gd").descrizione()
 	var solo := Parametri.arg("solo")
 	await _nuovo()
 	if solo == "" or "d2" in solo:

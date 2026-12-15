@@ -75,7 +75,7 @@ repository; C stays out until it is checked; D never enters.*
 | Component | Where | Licence | Cat. | Conditions / notes |
 |---|---|---|---|---|
 | Our editor, runtime, plugin, tools, tests | `addons/`, `tools/`, `tests/` | GPL-3.0-or-later (Themelooh and contributors) | A | header notices; DCO for contributions |
-| Example tables and template data | `addons/pinball_editor_2d/tavoli/` | GPL-3.0-or-later (program data) | A | original design |
+| Example tables and template data | `addons/themelooh_pinball_studio/tavoli/` | GPL-3.0-or-later (program data) | A | original design |
 | Neon Lab music and its generator | `audio/music/neon_lab_gioco.ogg`, `tools/crea_musica_neon_lab.py` | CC0-1.0 / GPL-3.0-or-later | A | made entirely by our code, no samples |
 | Godot Engine 4.7.2 | runtime and editor | MIT + component licences | A | ship `LICENSES/Godot-*` with builds |
 | godot-cpp (tag 10.0.0-stable, before godot-4.5-stable) | build of `motore_cpp/` | MIT | A | downloaded at build time, not modified |

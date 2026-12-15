@@ -8,7 +8,7 @@
 ## Esce 0 se il manifesto è stato scritto, 2 se manca la cartella, 1 se la scrittura non riesce.
 extends Node
 
-const PacchettoCottura := preload("res://addons/pinball_editor_2d/editor/pacchetto_cottura.gd")
+const PacchettoCottura := preload("res://addons/themelooh_pinball_studio/editor/pacchetto_cottura.gd")
 
 func _ready() -> void:
 	var cartella := Parametri.arg("cottura")

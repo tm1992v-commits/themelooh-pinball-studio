@@ -3,7 +3,7 @@
 *How to run and test: `../DEVELOPMENT.md`. This page explains how the parts fit together.*
 
 ## Plugin structure (0.36)
-All paths below are inside `addons/pinball_editor_2d/`.
+All paths below are inside `addons/themelooh_pinball_studio/`.
 - `plugin.cfg`, `plugin.gd`: the EditorPlugin. Main-screen tab "Pinball" (instance of `editor/editor.tscn`),
   Project → Tools items, autoloads `Parametri`, `Audio`, `Comandi` added on enable and removed on disable.
 - **Editor only**: `editor/` (table editor, importers, exporters, checks). Scripts are `@tool` so they run inside the

@@ -11,7 +11,7 @@
 ## senza --headless (resta automatico: nessuno deve guardare lo schermo).
 extends Node
 
-const SCENA := "res://addons/pinball_editor_2d/scenes/main.tscn"
+const SCENA := "res://addons/themelooh_pinball_studio/scenes/main.tscn"
 
 func _foto(cartella: String, nome: String) -> void:
 	await RenderingServer.frame_post_draw
@@ -30,7 +30,7 @@ func _ready() -> void:
 	if cartella == "":
 		cartella = "/tmp/r13a/foto"
 	DirAccess.make_dir_recursive_absolute(cartella)
-	var base: Dictionary = load("res://addons/pinball_editor_2d/tavoli/base/layout_base.gd").descrizione()
+	var base: Dictionary = load("res://addons/themelooh_pinball_studio/tavoli/base/layout_base.gd").descrizione()
 	# --stili=oggi,matrice (facoltativo): solo questi; «oggi» = il tabellone di sempre, senza stile
 	var stili: Array = [""]
 	stili.append_array(TabelloneStili.nomi())

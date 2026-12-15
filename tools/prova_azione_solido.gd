@@ -25,7 +25,7 @@ func _ready() -> void:
 	var temp := OS.get_temp_dir().path_join("prova_azione_solido.tavolo")
 	FileTavolo.salva(desc, temp)
 	Parametri.argomenti["tavolo_file"] = temp
-	var main = load("res://addons/pinball_editor_2d/scenes/main.tscn").instantiate()
+	var main = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -126,7 +126,7 @@ func _tavolo() -> Dictionary:
 	d["raggio_pallina"] = 13.5
 	d["colori"] = {}
 	d["immagini"] = {}
-	d["cartella_grafica"] = "res://addons/pinball_editor_2d/grafica/"
+	d["cartella_grafica"] = "res://addons/themelooh_pinball_studio/grafica/"
 	d["muri"] = [
 		{"id": "sponda", "tipo": "legno", "punti": PackedVector2Array([Vector2(0, 1060), Vector2(0, 0), Vector2(600, 0), Vector2(600, 1060)]), "livello": 0},
 		{"id": "muro_prova", "tipo": "metallo", "punti": PackedVector2Array([Vector2(100, MURO_Y), Vector2(500, MURO_Y)]), "livello": 0},

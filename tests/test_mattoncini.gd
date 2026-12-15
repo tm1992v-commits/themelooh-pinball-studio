@@ -960,7 +960,7 @@ func _luci_ritmo() -> void:
 
 ## Regole dei tavoli nuovi (fuori scena) con le missioni date: per leggere le luci che dipendono dalle missioni.
 func _con_missioni(m: Mattoncini) -> RegoleBase:
-	var rt: RegoleBase = load("res://addons/pinball_editor_2d/tavoli/base/regole_tavolo.gd").new()
+	var rt: RegoleBase = load("res://addons/themelooh_pinball_studio/tavoli/base/regole_tavolo.gd").new()
 	rt.set("missioni", m)
 	rt.free.call_deferred()
 	return rt
