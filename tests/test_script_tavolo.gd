@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+## PROVE DI S2b2 + S2b3 (16/12/2026): ScriptTavoloVPX carica un pack VPX e avvia Init/Animate come VUPIICS.
+## Dati finti creati in user:// (nessun dato esterno): table.json {"name": "Tavolo1"}, 3 pezzi (Light1 light con
+## timer_interval 50, Kicker1 kicker, Trigger1 trigger), 1 raccolta Luci [Light1], aiuto.vbs e script.vbs.
+## Avvio: godot --headless --path . res://tests/test_script_tavolo.tscn
+extends Node
+
+const ScriptTavoloVPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_tavolo_vpx.gd")
+const RADICE := "user://prova_script_tavolo"
+
+const SCRIPT_VBS := """Option Explicit
+ExecuteGlobal GetTextFile("aiuto.vbs")
+Sub Tavolo1_Init
+	Aiuto
+	Debug.Print Light1.TimerInterval
+	Light1.State = 1
+	Debug.Print Light1.State
+	Dim x
+	For Each x In Luci
+		Debug.Print x.Name
+	Next
+	PlaySound "ding"
+	Kicker1.CreateBall
+End Sub
+"""
+
+var ok := 0
+var falliti := 0
+
+
+func _prova(nome: String, vero: bool, dettaglio := "") -> void:
+	if vero:
+		ok += 1
+		print("OK       ", nome)
+	else:
+		falliti += 1
+		print("FALLITO  ", nome, "  ", dettaglio)
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	if not ClassDB.class_exists("MotoreVPX"):
+		_prova("classe nativa MotoreVPX caricata", false)
+		print("==== SCRIPT TAVOLO: %d OK, %d FALLITI ====" % [ok, falliti])
+		get_tree().quit(1)
+		return
+	_cancella(RADICE)
+	var pack := _crea_pack()
+	_prova_permissiva(pack)
+	_prova_severa(pack)
+	_prova_option_explicit(pack)
+	_prova_gettextfile(pack)
+	_prova_lettura_testi()
+	_prova_errore_alto_e_animate()
+	_prova_ordine_parti_e_raccolte()
+	_cancella(RADICE)
+	print("==== SCRIPT TAVOLO: %d OK, %d FALLITI ====" % [ok, falliti])
+	get_tree().quit(0 if falliti == 0 else 1)
+
+
+func _prova_permissiva(pack: String) -> void:
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("permissiva: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("permissiva: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
+	var r: Dictionary = st.rapporto()
+	_prova("permissiva: rapporto ok", bool(r["ok"]), str(r["errori"]))
+	_prova("permissiva: nessun errore", (r["errori"] as Array).is_empty(), str(r["errori"]))
+	_prova("permissiva: uscita [aiuto, 50, 1, Light1]",
+		str(r["uscita"]) == str(["aiuto", "50", "1", "Light1"]), str(r["uscita"]))
+	var uso: Dictionary = r["uso"]
+	_prova("permissiva: uso globale.playsound:2", int(uso.get("globale.playsound:2", 0)) == 1, str(uso))
+	_prova("permissiva: uso kicker.createball:2", int(uso.get("kicker.createball:2", 0)) == 1, str(uso))
+	_prova("permissiva: uso globale.gettextfile:2", int(uso.get("globale.gettextfile:2", 0)) == 1, str(uso))
+	_prova("permissiva: uso light.timerinterval:0 (dal JSON)", int(uso.get("light.timerinterval:0", 0)) == 1, str(uso))
+	_prova("permissiva: uso light.state:1 e light.state:0",
+		int(uso.get("light.state:1", 0)) == 1 and int(uso.get("light.state:0", 0)) == 1, str(uso))
+	_prova("permissiva: uso light.name:0 (For Each x.Name)", int(uso.get("light.name:0", 0)) == 1, str(uso))
+	_prova("permissiva: uso collection.count:0 e collection.item:2",
+		int(uso.get("collection.count:0", 0)) >= 1 and int(uso.get("collection.item:2", 0)) == 1, str(uso))
+	_prova("permissiva: pezzi 3, raccolte 1", int(r["pezzi"]) == 3 and int(r["raccolte"]) == 1, str(r))
+	_prova("permissiva: file_letti contiene aiuto.vbs", (r["file_letti"] as Array).has("aiuto.vbs"), str(r["file_letti"]))
+	_prova("permissiva: il tavolo si chiama table (uso table.*) o none",
+		not uso.is_empty(), str(uso))
+
+
+func _prova_severa(pack: String) -> void:
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	st.severo = true
+	_prova("severa: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("severa: avvia() falso (PlaySound non gestito)", not st.avvia())
+	var r: Dictionary = st.rapporto()
+	_prova("severa: rapporto non ok e con errori", not bool(r["ok"]) and not (r["errori"] as Array).is_empty(), str(r))
+	var errore := ""
+	if not (r["errori"] as Array).is_empty():
+		errore = str((r["errori"] as Array)[0])
+	_prova("severa: l'errore nomina la riga (riga 12: PlaySound \"ding\")",
+		errore.contains("riga 12"), errore)
+	_prova("severa: l'uscita si ferma prima di PlaySound",
+		str(r["uscita"]) == str(["aiuto", "50", "1", "Light1"]), str(r["uscita"]))
+
+
+func _prova_option_explicit(pack: String) -> void:
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("option explicit: carica() vero", st.carica(motore, pack, []))
+	_prova("option explicit: avvia() vero (permissiva)", st.avvia(), str(st.rapporto()["errori"]))
+	# Una variabile di script (non globale) NON deve passare dall'oggetto globale: il nome sconosciuto risponde false
+	# al controllo di esistenza (modo 3) e VBScript la crea come variabile di script.
+	var r: bool = motore.script_esegui("VariabileNonDichiarata = 5\nDebug.Print VariabileNonDichiarata")
+	var u: PackedStringArray = motore.script_uscita()
+	_prova("variabile di script creata e letta (5)", r and u.size() == 1 and u[0] == "5",
+		"%s / %s" % [motore.script_errore(), str(u)])
+	var uso: Dictionary = st.rapporto()["uso"]
+	var finita_sul_globale := false
+	for k in uso:
+		if str(k).begins_with("globale.variabilenondichiarata"):
+			finita_sul_globale = true
+	_prova("la variabile NON finisce all'oggetto globale", not finita_sul_globale, str(uso))
+	# Option Explicit resta attivo dentro script.vbs: variabile non dichiarata -> errore con la riga.
+	var pack_oe := RADICE.path_join("pack_oe")
+	DirAccess.make_dir_recursive_absolute(pack_oe.path_join("parts"))
+	_scritti(pack_oe.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack_oe.path_join("parts").path_join("Trigger1.json"), JSON.stringify({"$type": "trigger"}))
+	_scritti(pack_oe.path_join("script.vbs"),
+		"Option Explicit\nSub Tavolo1_Init\n\tVariabileMaiDichiarata = 1\nEnd Sub\n")
+	var motore2 = ClassDB.instantiate("MotoreVPX")
+	var st2 := ScriptTavoloVPX.new()
+	_prova("Option Explicit: carica() vero", st2.carica(motore2, pack_oe, []), str(st2.rapporto()["errori"]))
+	_prova("Option Explicit: variabile non dichiarata rifiutata", not st2.avvia())
+	var e2 := ""
+	var rr: Dictionary = st2.rapporto()
+	if not (rr["errori"] as Array).is_empty():
+		e2 = str((rr["errori"] as Array)[0])
+	_prova("Option Explicit: errore che nomina la riga 3", e2.contains("riga 3"), e2)
+
+
+func _prova_gettextfile(pack: String) -> void:
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("gettextfile: carica() vero", st.carica(motore, pack, []))
+	# Lettura di un file che non esiste: "" e nota negli errori del rapporto.
+	var ok_esegui: bool = motore.script_esegui("Debug.Print Len(GetTextFile(\"nonEsiste.vbs\"))")
+	var uscita: PackedStringArray = motore.script_uscita()
+	_prova("gettextfile mancante: lo script va avanti e stampa 0",
+		ok_esegui and uscita.size() == 1 and uscita[0] == "0", "%s / %s" % [motore.script_errore(), str(uscita)])
+	var r: Dictionary = st.rapporto()
+	var nota := false
+	for e in r["errori"]:
+		if str(e).contains("nonEsiste.vbs"):
+			nota = true
+	_prova("gettextfile mancante: annotato negli errori", nota, str(r["errori"]))
+	_prova("gettextfile mancante: rapporto non ok", not bool(r["ok"]), str(r))
+
+
+func _prova_lettura_testi() -> void:
+	var p_utf := RADICE.path_join("utf8.txt")
+	var f := FileAccess.open(p_utf, FileAccess.WRITE)
+	f.store_buffer("città".to_utf8_buffer())
+	f.close()
+	_prova("testo UTF-8 valido letto come UTF-8", ScriptTavoloVPX._leggi_testo(p_utf) == "città",
+		ScriptTavoloVPX._leggi_testo(p_utf))
+	var p_lat := RADICE.path_join("latin1.txt")
+	var b := PackedByteArray([0x63, 0x61, 0x66, 0xE9])
+	f = FileAccess.open(p_lat, FileAccess.WRITE)
+	f.store_buffer(b)
+	f.close()
+	var letto: String = ScriptTavoloVPX._leggi_testo(p_lat)
+	_prova("testo non UTF-8 letto come latin-1 byte per byte",
+		letto.length() == 4 and letto == "caf" + String.chr(0xE9), letto)
+
+
+## S2b3: errore a livello alto dello script → si continua come VUPIICS (player.cpp: Init del tavolo, poi Init di
+## ogni pezzo, poi Animate solo per i tipi previsti: light sì, kicker no).
+func _prova_errore_alto_e_animate() -> void:
+	var pack := RADICE.path_join("pack_errore")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1", "parts": ["Light1", "Kicker1"]}))
+	_scritti(pack.path_join("parts").path_join("Light1.json"), JSON.stringify({"$type": "light"}))
+	_scritti(pack.path_join("parts").path_join("Kicker1.json"), JSON.stringify({"$type": "kicker"}))
+	_scritti(pack.path_join("script.vbs"),
+		"X = 1 / 0\n" +
+		"Sub Tavolo1_Init\n\tDebug.Print \"Tavolo1_Init\"\nEnd Sub\n" +
+		"Sub Light1_Init\n\tDebug.Print \"Light1_Init\"\nEnd Sub\n" +
+		"Sub Light1_Animate\n\tDebug.Print \"Light1_Animate\"\nEnd Sub\n" +
+		"Sub Kicker1_Init\n\tDebug.Print \"Kicker1_Init\"\nEnd Sub\n" +
+		"Sub Kicker1_Animate\n\tDebug.Print \"Kicker1_Animate\"\nEnd Sub\n")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("errore alto: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("errore alto: avvia() falso (c'è l'errore)", not st.avvia())
+	var r: Dictionary = st.rapporto()
+	var uscita: Array = r["uscita"]
+	_prova("errore alto: Tavolo1_Init chiamata lo stesso",
+		uscita.has("Tavolo1_Init"), str(uscita))
+	_prova("errore alto: Light1_Init, Light1_Animate, Kicker1_Init in quest'ordine dopo Tavolo1_Init",
+		str(uscita) == str(["Tavolo1_Init", "Light1_Init", "Light1_Animate", "Kicker1_Init"]), str(uscita))
+	_prova("errore alto: Kicker1_Animate NON chiamata", not uscita.has("Kicker1_Animate"), str(uscita))
+	_prova("errore alto: errori_script 1", int(r["errori_script"]) == 1, str(r["errori_script"]))
+	_prova("errore alto: init_chiamate 4 (Tavolo1_Init, Light1_Init, Light1_Animate, Kicker1_Init)",
+		int(r["init_chiamate"]) == 4, str(r["init_chiamate"]))
+	_prova("errore alto: ok falso", not bool(r["ok"]), str(r))
+
+
+## S2b3: l'ordine dei pezzi (e delle raccolte) viene da table.json["parts"]/["collections"], non dall'ordine dei file;
+## un pezzo elencato senza file si salta e si annota; un file non elencato va in coda, in ordine di nome.
+func _prova_ordine_parti_e_raccolte() -> void:
+	var pack := RADICE.path_join("pack_ordine")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	DirAccess.make_dir_recursive_absolute(pack.path_join("collections"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({
+		"name": "Tavolo1",
+		"parts": ["Zeta1", "Alfa1", "Mezzo1", "Assente1"],
+		"collections": ["Zeta", "Alfa"],
+	}))
+	_scritti(pack.path_join("parts").path_join("Zeta1.json"), JSON.stringify({"$type": "timer"}))
+	_scritti(pack.path_join("parts").path_join("Alfa1.json"), JSON.stringify({"$type": "kicker"}))
+	_scritti(pack.path_join("parts").path_join("Mezzo1.json"), JSON.stringify({"$type": "trigger"}))
+	_scritti(pack.path_join("parts").path_join("Extra1.json"), JSON.stringify({"$type": "timer"}))
+	_scritti(pack.path_join("collections").path_join("Alfa.json"),
+		JSON.stringify({"$type": "collection", "parts": ["Alfa1"]}))
+	_scritti(pack.path_join("collections").path_join("Zeta.json"),
+		JSON.stringify({"$type": "collection", "parts": ["Zeta1"]}))
+	_scritti(pack.path_join("script.vbs"),
+		"Sub Tavolo1_Init\n\tDebug.Print \"Tavolo1_Init\"\nEnd Sub\n" +
+		"Sub Zeta1_Init\n\tDebug.Print \"Zeta1_Init\"\nEnd Sub\n" +
+		"Sub Alfa1_Init\n\tDebug.Print \"Alfa1_Init\"\nEnd Sub\n" +
+		"Sub Mezzo1_Init\n\tDebug.Print \"Mezzo1_Init\"\nEnd Sub\n" +
+		"Sub Extra1_Init\n\tDebug.Print \"Extra1_Init\"\nEnd Sub\n")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("ordine parti: carica() vero (con nota per Assente1)", st.carica(motore, pack, []),
+		str(st.rapporto()["errori"]))
+	_prova("ordine parti: Assente1 annotato negli errori", str(st.rapporto()["errori"]).contains("Assente1"),
+		str(st.rapporto()["errori"]))
+	_prova("ordine parti: 4 pezzi (Assente1 saltato, Extra1 in coda)", int(st.rapporto()["pezzi"]) == 4,
+		str(st.rapporto()))
+	_prova("ordine parti: raccolte numerate nell'ordine di table.json (Zeta poi Alfa)",
+		int(st.rapporto()["raccolte"]) == 2 and str(st._raccolte[2]["nome"]) == "Zeta"
+			and str(st._raccolte[3]["nome"]) == "Alfa",
+		str([st._raccolte.get(2, {}).get("nome", ""), st._raccolte.get(3, {}).get("nome", "")]))
+	st.avvia()
+	var uscita: Array = st.rapporto()["uscita"]
+	_prova("ordine parti: _Init in ordine di table.json poi Extra1",
+		str(uscita) == str(["Tavolo1_Init", "Zeta1_Init", "Alfa1_Init", "Mezzo1_Init", "Extra1_Init"]),
+		str(uscita))
+
+
+func _crea_pack() -> String:
+	var pack := RADICE.path_join("pack")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	DirAccess.make_dir_recursive_absolute(pack.path_join("collections"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("parts").path_join("Light1.json"),
+		JSON.stringify({"$type": "light", "timer_interval": 50}))
+	_scritti(pack.path_join("parts").path_join("Kicker1.json"), JSON.stringify({"$type": "kicker"}))
+	_scritti(pack.path_join("parts").path_join("Trigger1.json"), JSON.stringify({"$type": "trigger"}))
+	_scritti(pack.path_join("collections").path_join("Luci.json"),
+		JSON.stringify({"$type": "collection", "parts": ["Light1"]}))
+	_scritti(pack.path_join("aiuto.vbs"), "Sub Aiuto : Debug.Print \"aiuto\" : End Sub\n")
+	_scritti(pack.path_join("script.vbs"), SCRIPT_VBS)
+	return pack
+
+
+func _scritti(percorso: String, testo: String) -> void:
+	var f := FileAccess.open(percorso, FileAccess.WRITE)
+	f.store_string(testo)
+	f.close()
+
+
+func _cancella(dir: String) -> void:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return
+	for f in d.get_files():
+		DirAccess.remove_absolute(dir.path_join(f))
+	for sub in d.get_directories():
+		_cancella(dir.path_join(sub))
+	DirAccess.remove_absolute(dir)
