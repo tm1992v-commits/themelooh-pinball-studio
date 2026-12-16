@@ -31,11 +31,10 @@ Done and verified on the PC (tests + bench; the bench average stays at 0.5 mm ag
    the script are freed after the physics step (VPX `m_vballDelete`); the bench clock matches the VPX recorder. Pilot
    table bench WITH the real script: 0.5 mm average on 23 shots, same as without. Small open point: the GDScript
    fallback of the physics still uses the old `+1` timer offset; align it with the C++ bridge after a test.
-2. **S2c2b2 (in progress):** magnets run through the real script and the VPX common scripts. The old VPX magnet
-   references were recorded with a wrong ball (the magnet radius was read as the ball radius); re-recorded with VUPIICS:
-   2.3 mm average on 8 magnet shots (4 identical). Next: the 4 remaining shots, the turntable, then remove the studio's own
-   magnet physics for VPX tables. Original goal: gates, plunger (`PullBack`/`Fire`), lights, turntable and magnets driven by the real script, then
-   remove the studio's own magnet/turntable physics for VPX tables.
+2. **S2c2b2 done (2026-12-17):** magnets run through the real script and the VPX common scripts (timer `Enabled`/`Interval`
+   aliases fixed, magnet references re-recorded with the right ball). Pilot table WITH the real script: main shots 0.5 mm,
+   magnets 0.0, targets 0.0, spinners/gates 0.0, plunger 0.0. Next: run the real script in the actual game (not only the
+   bench), switch off the studio's own magnet/turntable physics there, record and compare a turntable shot.
 3. Timers with interval -1 (every frame) and -2 (game sync).
 4. Remaining bake data (graphics and info): `play2d.json` hidden parts, screen, veiled parts, plastic layers,
    `velo.bin`, `tavolo_senza_veli.png`, `peso.json` (the editor recomputes it today), `pacchetto.json` → `tavolo`.

@@ -791,10 +791,20 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		_conta(str(p["tipo"]), m, modo)
 		# S2c1a: TimerInterval/TimerEnabled come IEditable (ieditable.cpp 175-197): TimerInterval si scrive
 		# grezzo e chiama SEMPRE SetInterval; TimerEnabled chiama TimerStateChange solo se il valore cambia.
-		if _timer.has(parte) and (m == "timerinterval" or m == "timerenabled"):
+		# S2c2b2b: i pezzi di tipo Timer di VPX hanno SOLO gli alias Enabled/Interval (vpinball.idl ITimer 1062-1072;
+		# timer.h 78-81 get_/put_Enabled → TimerEnabled, get_/put_Interval → TimerInterval; nel proxy standalone
+		# Timer::GetIDsOfNames 8481-8494 espone Enabled/Interval e non TimerEnabled/TimerInterval). Lo script dei
+		# tavoli scrive quasi sempre «Timer.Enabled = …»: senza l'alias il timer non partiva.
+		var m_timer := m
+		if str(p["tipo"]).to_lower() == "timer":
+			if m == "enabled":
+				m_timer = "timerenabled"
+			elif m == "interval":
+				m_timer = "timerinterval"
+		if _timer.has(parte) and (m_timer == "timerinterval" or m_timer == "timerenabled"):
 			var st: Dictionary = _timer[parte]
 			if modo == 1:
-				if m == "timerinterval":
+				if m_timer == "timerinterval":
 					var iv := 0
 					if args.size() > 0 and args[0] != null:
 						iv = int(args[0])
@@ -808,9 +818,9 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			if modo == 0 or modo == 2:
 				# S2c2a2: il timer risponde col suo stato solo se il valore è noto (dalla cottura o scritto dallo
 				# script); altrimenti si scende nel comportamento permissivo/severo come ogni altra proprietà.
-				if m == "timerinterval" and bool(st.get("noto_interval", false)):
+				if m_timer == "timerinterval" and bool(st.get("noto_interval", false)):
 					return [true, int(st["raw"])]
-				if m == "timerenabled" and bool(st.get("noto_enabled", false)):
+				if m_timer == "timerenabled" and bool(st.get("noto_enabled", false)):
 					return [true, bool(st["enabled"])]
 		# S2c2b1: comandi dello script su buche, bersagli, muri/rampe, palette -> fisica vera.
 		var rf = _azione_fisica(parte, p, m, modo, args)

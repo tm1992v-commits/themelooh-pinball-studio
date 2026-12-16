@@ -92,6 +92,7 @@ func _ready() -> void:
 	_prova_timer_zero()
 	_prova_timer_spegne()
 	_prova_timer_cambia_intervallo()
+	_prova_timer_alias()
 	_prova_pallina()
 	_prova_fisica_comandi()
 	_prova_fisica_muro()
@@ -396,6 +397,58 @@ End Sub
 		int(st._timer[int(st._per_nome["timer4"])]["raw"]) == 50,
 		str(st._timer[int(st._per_nome["timer4"])]))
 	_prova("timer ritmo: nessun errore", (rp["errori"] as Array).is_empty(), str(rp["errori"]))
+
+
+## S2c2b2b: i pezzi di tipo Timer si guidano con gli alias Enabled/Interval (timer.h 78-81, vpinball.idl ITimer):
+func _prova_timer_alias() -> void:
+	var script := """Option Explicit
+Dim n
+Sub Tavolo1_Init
+	Timer5.Enabled = True
+	Debug.Print "int=" & Timer5.Interval
+End Sub
+Sub Timer5_Timer
+	n = n + 1
+	Debug.Print "Timer5_Timer"
+	If n = 1 Then Timer5.Interval = 50
+	If n = 3 Then Timer5.Enabled = False
+End Sub
+"""
+	var r := _prepara("pack_talias", script, {
+		"Timer5": {"$type": "timer", "timer_enabled": false, "timer_interval": 100}}, {})
+	var st = r[0]
+	_prova("timer alias: carica() e avvia() veri", bool(r[3]) and bool(r[4]), str(st.rapporto()["errori"]))
+	var u0: int = (st.rapporto()["uscita"] as Array).size()
+	_prova("timer alias: Interval letto dallo script = 100", (st.rapporto()["uscita"] as Array).has("int=100"),
+		str((st.rapporto()["uscita"] as Array).slice(0, 3)))
+	st.scatta_timer(99)
+	_prova("timer alias: acceso da Enabled = True non scatta a 99 ms",
+		int(st.rapporto()["timer_scattati"]) == 0, str(st.rapporto()["timer_scattati"]))
+	st.scatta_timer(100)
+	_prova("timer alias: a 100 ms scatta una volta",
+		int(st.rapporto()["timer_scattati"]) == 1, str(st.rapporto()["timer_scattati"]))
+	st.scatta_timer(120)
+	st.scatta_timer(149)
+	_prova("timer alias: dopo Interval = 50 a 120 e 149 ms non scatta",
+		int(st.rapporto()["timer_scattati"]) == 1, str(st.rapporto()["timer_scattati"]))
+	st.scatta_timer(150)
+	_prova("timer alias: a 150 ms scatta", int(st.rapporto()["timer_scattati"]) == 2,
+		str(st.rapporto()["timer_scattati"]))
+	st.scatta_timer(199)
+	_prova("timer alias: a 199 ms non scatta", int(st.rapporto()["timer_scattati"]) == 2,
+		str(st.rapporto()["timer_scattati"]))
+	st.scatta_timer(200)
+	_prova("timer alias: a 200 ms scatta", int(st.rapporto()["timer_scattati"]) == 3,
+		str(st.rapporto()["timer_scattati"]))
+	st.scatta_timer(300)
+	_prova("timer alias: Enabled = False nella Sub lo ferma",
+		int(st.rapporto()["timer_scattati"]) == 3, str(st.rapporto()["timer_scattati"]))
+	var u: Array = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("timer alias: la Sub Timer è partita tre volte",
+		u.count("Timer5_Timer") == 3, str(u))
+	_prova("timer alias: Interval scritto dallo script = 50 (grezzo)",
+		int(st._timer[int(st._per_nome["timer5"])]["raw"]) == 50,
+		str(st._timer[int(st._per_nome["timer5"])]))
 
 
 ## S2c2a: la pallina vista dallo script (ActiveBall, GetBalls, proprietà fisiche su FisicaVPX vera).

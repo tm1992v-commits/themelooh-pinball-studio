@@ -97,6 +97,16 @@ func _ready() -> void:
 	var durate := {}
 	for t in mis.get("tiri", []):
 		durate[str(t.get("nome", ""))] = int(t.get("durata_ms", 1000))
+	# S2c2b2b: Export2D::MeasureStep scrive nel file di misura solo «prove» (Export2D.cpp 8247, 8362): quando manca
+	# l'elenco «tiri» (misure registrate col solo spec, es. misura2d_magneti.json) la durata del tiro è quella dello
+	# spec, cioè el >= durata_ms (8353), e l'ultimo campione è a el = durata (campiona prima di chiudere, 8351-8361).
+	# Senza questo il banco usava 1000 ms e accorciava le pause fra i tiri rispetto a VPX.
+	for p in mis["prove"]:
+		var nome_p := str(p.get("nome", ""))
+		if not durate.has(nome_p):
+			var cam_p: Array = p.get("campioni", [])
+			if cam_p.size() > 0:
+				durate[nome_p] = int((cam_p[cam_p.size() - 1] as Array)[0])
 	var orologio_vpx := int(mis.get("attesa_ms", 4000))
 	var pausa_vpx := int(mis.get("pausa_ms", 600))
 	var pause := _arg("senza_pause") == ""
