@@ -53,6 +53,10 @@ func _ready() -> void:
 	_prova_lettura_testi()
 	_prova_errore_alto_e_animate()
 	_prova_ordine_parti_e_raccolte()
+	_prova_plugin_riscrittura()
+	_prova_plugin_oggetti()
+	_prova_plugin_non_elenco()
+	_prova_plugin_severa()
 	_cancella(RADICE)
 	print("==== SCRIPT TAVOLO: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -245,6 +249,138 @@ func _prova_ordine_parti_e_raccolte() -> void:
 	_prova("ordine parti: _Init in ordine di table.json poi Extra1",
 		str(uscita) == str(["Tavolo1_Init", "Zeta1_Init", "Alfa1_Init", "Mezzo1_Init", "Extra1_Init"]),
 		str(uscita))
+
+
+## S2b4: stessa riscrittura di VUPIICS (CreateObject("classe di plugin") → CreatePluginObject("classe")).
+func _prova_plugin_riscrittura() -> void:
+	var casi := {
+		"PinUpPlayer.PinDisplay": "pinupplayer.pindisplay",
+		"FlexDMD.FlexDMD": "flexdmd.flexdmd",
+		"UltraDMD.DMDObject": "ultradmd.dmdobject",
+		"B2S.Server": "b2s.server",
+		"WMPlayer.OCX": "wmplayer.ocx",
+	}
+	for c in casi:
+		var dentro := "CreateObject(\"%s\")" % c
+		var atteso := "CreatePluginObject(\"%s\")" % casi[c]
+		var avuto: String = ScriptTavoloVPX._riscrivi_createobject(dentro)
+		_prova("plugin riscrittura: %s -> %s" % [c, casi[c]], avuto == atteso, avuto)
+	var con_spazi := "Set q = CreateObject( \"flexdmd.FlexDMD\" )"
+	_prova("plugin riscrittura: spazi e maiuscole CreateObject( \"flexdmd.FlexDMD\" )",
+		ScriptTavoloVPX._riscrivi_createobject(con_spazi) == "Set q = CreatePluginObject(\"flexdmd.flexdmd\")",
+		ScriptTavoloVPX._riscrivi_createobject(con_spazi))
+	var minuscolo := "set p = createobject(\"PinUpPlayer.PinDisplay\")"
+	_prova("plugin riscrittura: CreateObject senza distinzione di maiuscole",
+		ScriptTavoloVPX._riscrivi_createobject(minuscolo) == "set p = CreatePluginObject(\"pinupplayer.pindisplay\")",
+		ScriptTavoloVPX._riscrivi_createobject(minuscolo))
+	var fso := "Set f = CreateObject(\"Scripting.FileSystemObject\")"
+	_prova("plugin riscrittura: classe fuori elenco NON riscritta (Scripting.FileSystemObject)",
+		ScriptTavoloVPX._riscrivi_createobject(fso) == fso, ScriptTavoloVPX._riscrivi_createobject(fso))
+	var vpm := "Set m = CreateObject(\"VPinMAME.Controller\")"
+	_prova("plugin riscrittura: VPinMAME.Controller NON riscritto",
+		ScriptTavoloVPX._riscrivi_createobject(vpm) == vpm, ScriptTavoloVPX._riscrivi_createobject(vpm))
+	var varibile := "Set x = CreateObject(progId)"
+	_prova("plugin riscrittura: CreateObject con variabile NON toccato",
+		ScriptTavoloVPX._riscrivi_createobject(varibile) == varibile,
+		ScriptTavoloVPX._riscrivi_createobject(varibile))
+	var due_righe := "Set a = CreateObject(\"B2S.Server\")\nSet b = CreateObject(\"FlexDMD.FlexDMD\")"
+	var due_atteso := "Set a = CreatePluginObject(\"b2s.server\")\nSet b = CreatePluginObject(\"flexdmd.flexdmd\")"
+	_prova("plugin riscrittura: due righe, entrambe riscritte",
+		ScriptTavoloVPX._riscrivi_createobject(due_righe) == due_atteso,
+		ScriptTavoloVPX._riscrivi_createobject(due_righe))
+
+
+## S2b4: CreatePluginObject crea un oggetto muto (parte nuova) che risponde in modo permissivo e conta in uso
+## «plugin.<classe>.<membro>»; rapporto() lo elenca in oggetti_plugin.
+func _prova_plugin_oggetti() -> void:
+	var pack := RADICE.path_join("pack_plugin")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Dim p, q
+	Set p = CreateObject("PinUpPlayer.PinDisplay")
+	If p Is Nothing Then
+		Debug.Print "nothing"
+	Else
+		Debug.Print "oggetto"
+	End If
+	p.Init 0, "x"
+	Set q = CreateObject( "flexdmd.FlexDMD" )
+	q.Init 0
+	p.Settings = 1
+	Debug.Print p.Settings
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("plugin: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("plugin: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
+	var r: Dictionary = st.rapporto()
+	_prova("plugin: rapporto ok, nessun errore", bool(r["ok"]) and (r["errori"] as Array).is_empty(), str(r["errori"]))
+	_prova("plugin: p is Nothing falso (uscita oggetto) e memoria Settings letta",
+		str(r["uscita"]) == str(["oggetto", "1"]), str(r["uscita"]))
+	var uso: Dictionary = r["uso"]
+	_prova("plugin: uso plugin.pinupplayer.pindisplay.init:2",
+		int(uso.get("plugin.pinupplayer.pindisplay.init:2", 0)) == 1, str(uso))
+	_prova("plugin: uso plugin.flexdmd.flexdmd.init:2",
+		int(uso.get("plugin.flexdmd.flexdmd.init:2", 0)) == 1, str(uso))
+	_prova("plugin: uso plugin.pinupplayer.pindisplay.settings:1 e :0",
+		int(uso.get("plugin.pinupplayer.pindisplay.settings:1", 0)) == 1
+			and int(uso.get("plugin.pinupplayer.pindisplay.settings:0", 0)) == 1, str(uso))
+	_prova("plugin: uso globale.createpluginobject:2 (2 chiamate)",
+		int(uso.get("globale.createpluginobject:2", 0)) == 2, str(uso))
+	_prova("plugin: oggetti_plugin = classi create",
+		str(r["oggetti_plugin"]) == str(["pinupplayer.pindisplay", "flexdmd.flexdmd"]),
+		str(r["oggetti_plugin"]))
+
+
+## S2b4: una classe non in elenco non viene riscritta: resta l'errore ActiveX di prima.
+func _prova_plugin_non_elenco() -> void:
+	var pack := RADICE.path_join("pack_plugin_ignoto")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"),
+		"Sub Tavolo1_Init\n\tSet x = CreateObject(\"Non.Esiste.ProgID\")\nEnd Sub\n")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("plugin ignoto: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("plugin ignoto: avvia() falso", not st.avvia())
+	var r: Dictionary = st.rapporto()
+	var errore := ""
+	if not (r["errori"] as Array).is_empty():
+		errore = str((r["errori"] as Array)[0])
+	_prova("plugin ignoto: errore ActiveX come prima", errore.contains("ActiveX"), errore)
+	_prova("plugin ignoto: nessun oggetto di plugin creato",
+		(r["oggetti_plugin"] as Array).is_empty(), str(r["oggetti_plugin"]))
+
+
+## S2b4: in modalità severa l'oggetto muto risponde [false] ai membri sconosciuti, come gli altri pezzi.
+func _prova_plugin_severa() -> void:
+	var pack := RADICE.path_join("pack_plugin_severo")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Dim p
+	Set p = CreateObject("PinUpPlayer.PinDisplay")
+	Debug.Print p.Qualcosa
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	st.severo = true
+	_prova("plugin severa: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("plugin severa: avvia() falso (membro sconosciuto)", not st.avvia())
+	var r: Dictionary = st.rapporto()
+	var errore := ""
+	if not (r["errori"] as Array).is_empty():
+		errore = str((r["errori"] as Array)[0])
+	_prova("plugin severa: l'errore nomina la riga 5", errore.contains("riga 5"), errore)
+	_prova("plugin severa: uso plugin.pinupplayer.pindisplay.qualcosa:0",
+		int((r["uso"] as Dictionary).get("plugin.pinupplayer.pindisplay.qualcosa:0", 0)) == 1, str(r["uso"]))
+	_prova("plugin severa: l'oggetto è stato creato prima dell'errore",
+		str(r["oggetti_plugin"]) == str(["pinupplayer.pindisplay"]), str(r["oggetti_plugin"]))
 
 
 func _crea_pack() -> String:

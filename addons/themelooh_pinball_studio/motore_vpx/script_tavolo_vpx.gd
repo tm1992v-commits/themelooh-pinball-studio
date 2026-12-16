@@ -32,6 +32,13 @@ const GLOBALI := [
 ## I nomi sono i $type di table.json (importa_vpx.gd usa «dispreel»; «reel» accettato come alias).
 const TIPI_ANIMATE := ["bumper", "dispreel", "reel", "flipper", "gate", "hittarget", "light", "spinner", "trigger"]
 
+## Classi COM registrate dai plugin di VUPIICS (minuscolo): le stesse che ApplyScriptCOMObjectOverrides riscrive
+## (VPXPluginAPIImpl.cpp 480-505 + SetCOMObjectOverride dei plugin: PUP, FlexDMD, B2S, WMP). NON c'è
+## «vpinmame.controller» (niente ROM per ora).
+const CLASSI_PLUGIN := [
+	"pinupplayer.pindisplay", "flexdmd.flexdmd", "ultradmd.dmdobject", "b2s.server", "wmplayer.ocx",
+]
+
 var severo := false
 
 var _motore = null
@@ -45,6 +52,8 @@ var _avvio_ok := false
 var _globali_set := {}
 var _pezzi := {}            # parte (int) -> {"nome", "tipo", "dati", "norm"}
 var _raccolte := {}         # parte (int) -> {"nome", "tipo", "parti": [parte...]}
+var _plugin := {}           # parte (int) -> {"classe"} (oggetti muti dei plugin, S2b4)
+var _oggetti_plugin: Array = []   # classi dei plugin create dallo script, in ordine di prima creazione
 var _per_nome := {}         # nome minuscolo -> parte
 var _memoria := {}          # "parte:membro" -> valore scritto dallo script
 var _prossima_parte := 2
@@ -82,6 +91,8 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 	_file_mancanti.clear()
 	_pezzi.clear()
 	_raccolte.clear()
+	_plugin.clear()
+	_oggetti_plugin.clear()
 	_per_nome.clear()
 	_memoria.clear()
 	_ordine_pezzi.clear()
@@ -180,9 +191,35 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 	if not FileAccess.file_exists(f_script):
 		_errore("manca script.vbs in %s" % _pack)
 		return false
-	_testo_script = _leggi_testo(f_script)
+	# Come VUPIICS con i plugin attivi: CreateObject("classe registrata") → CreatePluginObject("classe")
+	# (VPXPluginAPIImpl::ApplyScriptCOMObjectOverrides) prima di dare lo script al motore VBScript.
+	_testo_script = _riscrivi_createobject(_leggi_testo(f_script))
 	_caricato = true
 	return true
+
+
+## Stessa riscrittura di VPXPluginAPIImpl::ApplyScriptCOMObjectOverrides (VPXPluginAPIImpl.cpp 480-505): regex
+## CreateObject\(\s*"(.*)"\s*\) senza distinzione di maiuscole; se la classe (in minuscolo) è in CLASSI_PLUGIN
+## diventa CreatePluginObject("classe"), altrimenti il testo resta com'era.
+static func _riscrivi_createobject(testo: String) -> String:
+	var re := RegEx.new()
+	if re.compile("(?i)CreateObject\\(\\s*\"(.*)\"\\s*\\)") != OK:
+		return testo
+	var out := ""
+	var da := 0
+	while true:
+		var m := re.search(testo, da)
+		if m == null:
+			break
+		out += testo.substr(da, m.get_start() - da)
+		var classe := m.get_string(1).to_lower()
+		if CLASSI_PLUGIN.has(classe):
+			out += "CreatePluginObject(\"%s\")" % classe
+		else:
+			out += m.get_string(0)
+		da = m.get_end()
+	out += testo.substr(da)
+	return out
 
 
 func _registra_parte(parte: int, nome: String, dati: Dictionary) -> void:
@@ -300,6 +337,8 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 		_conta("globale", m, modo)
 		if m == "gettextfile":
 			return [true, _get_text_file(args)]
+		if m == "createpluginobject":
+			return _crea_oggetto_plugin(args)
 		if severo:
 			return [false]
 		return [true, null]
@@ -341,10 +380,40 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 		if severo:
 			return [false]
 		return [true, null]
+	# ---- oggetti muti dei plugin (S2b4): parte nuova, tipo «plugin:<classe>», uso «plugin.<classe>.<membro>»
+	if _plugin.has(parte):
+		var pl: Dictionary = _plugin[parte]
+		_conta("plugin." + str(pl["classe"]), m, modo)
+		var chiave_pl := "%d:%s" % [parte, m]
+		if modo == 1:
+			_memoria[chiave_pl] = args[0] if args.size() > 0 else null
+			return [true]
+		if modo == 0 and _memoria.has(chiave_pl):
+			return [true, _memoria[chiave_pl]]
+		if severo:
+			return [false]
+		return [true, null]
 	# parte sconosciuta
 	if severo:
 		return [false]
 	return [true, null]
+
+
+## CreatePluginObject("classe"): come VPXPluginAPIImpl::CreateCOMPluginObject, crea (una volta per chiamata) una parte
+## nuova muta per una classe registrata; classe non registrata → [false] (nessun oggetto). Restituisce l'oggetto
+## come {"parte": n}, come fanno le raccolte.
+func _crea_oggetto_plugin(args: Array) -> Array:
+	var classe := ""
+	if args.size() >= 1 and args[0] != null:
+		classe = str(args[0]).to_lower()
+	if not CLASSI_PLUGIN.has(classe):
+		return [false]
+	var parte := _prossima_parte
+	_prossima_parte += 1
+	_plugin[parte] = {"classe": classe}
+	if not _oggetti_plugin.has(classe):
+		_oggetti_plugin.append(classe)
+	return [true, {"parte": parte}]
 
 
 ## GetTextFile(nome): cerca senza maiuscole/minuscole prima nel pack, poi in ognuna di cartelle_script.
@@ -469,7 +538,7 @@ func _errore(testo: String) -> void:
 
 
 ## Rapporto completo: {"ok", "errori", "errori_script", "init_chiamate", "uscita", "uso", "pezzi", "raccolte",
-## "file_letti"}.
+## "file_letti", "oggetti_plugin"}.
 func rapporto() -> Dictionary:
 	return {
 		"ok": _avvio_ok and _errori.is_empty(),
@@ -481,4 +550,5 @@ func rapporto() -> Dictionary:
 		"pezzi": _n_pezzi,
 		"raccolte": _n_raccolte,
 		"file_letti": _file_letti.duplicate(),
+		"oggetti_plugin": _oggetti_plugin.duplicate(),
 	}
