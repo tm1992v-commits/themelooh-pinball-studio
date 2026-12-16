@@ -57,7 +57,17 @@ typedef struct Sito {
 	IActiveScriptSiteVtbl *lpVtbl;
 } Sito;
 
-typedef struct Motore {
+typedef struct Motore Motore;
+
+// One table piece exposed to the script as an IDispatch object.
+typedef struct Pezzo {
+	IDispatchVtbl *lpVtbl;
+	Motore *motore;
+	int parte;
+	WCHAR *nome;
+} Pezzo;
+
+struct Motore {
 	IActiveScriptParse *parser;
 	IActiveScript *engine;
 	OggettoDebug debug;
@@ -66,7 +76,15 @@ typedef struct Motore {
 	int n_righe;
 	int cap_righe;
 	char errore[1024];
-} Motore;
+	Pezzo **pezzi;
+	int n_pezzi;
+	int cap_pezzi;
+	char **membri; // lowercase member names, index = dispid - DISPID_BASE
+	int n_membri;
+	int cap_membri;
+	sv_chiamata_t chiamata_fn;
+	void *chiamata_utente;
+};
 
 static Motore *da_debug(IDispatch *iface) { return (Motore *)((char *)iface - offsetof(Motore, debug)); }
 static Motore *da_sito(IActiveScriptSite *iface) { return (Motore *)((char *)iface - offsetof(Motore, sito)); }
@@ -155,6 +173,270 @@ static int uguale_nocase(const WCHAR *a, const WCHAR *b)
 			return 1;
 	}
 }
+
+// UTF-8 lowercase (ASCII only) copy of a wide string; malloc'ed.
+static char *utf8_minuscolo(const WCHAR *w)
+{
+	char *u = wide_a_utf8(w);
+	if (!u)
+		return NULL;
+	for (char *p = u; *p; p++) {
+		if (*p >= 'A' && *p <= 'Z')
+			*p += 'a' - 'A';
+	}
+	return u;
+}
+
+// VARIANT -> sv_valore. Text is malloc'ed (caller frees when tipo == 3).
+static void variante_a_valore(const VARIANT *v, sv_valore *out)
+{
+	out->tipo = 0;
+	out->numero = 0.0;
+	out->testo = NULL;
+	if (!v)
+		return;
+	if (v->vt & VT_BYREF) {
+		VARTYPE base = (VARTYPE)(v->vt & ~VT_BYREF);
+		if (!v->byref)
+			return;
+		if (base == VT_VARIANT) {
+			variante_a_valore((const VARIANT *)v->byref, out);
+			return;
+		}
+		VARIANT tmp;
+		memset(&tmp, 0, sizeof(tmp));
+		tmp.vt = base;
+		tmp.byref = v->byref;
+		variante_a_valore(&tmp, out);
+		return;
+	}
+	switch (v->vt) {
+	case VT_EMPTY:
+	case VT_NULL:
+		return;
+	case VT_BOOL:
+		out->tipo = 2;
+		out->numero = (v->boolVal != VARIANT_FALSE) ? 1.0 : 0.0;
+		return;
+	case VT_BSTR:
+		out->tipo = 3;
+		out->testo = v->bstrVal ? wide_a_utf8(v->bstrVal) : NULL;
+		return;
+	case VT_I1:
+	case VT_UI1:
+	case VT_I2:
+	case VT_UI2:
+	case VT_I4:
+	case VT_UI4:
+	case VT_INT:
+	case VT_UINT:
+	case VT_I8:
+	case VT_UI8:
+	case VT_R4:
+	case VT_R8:
+	case VT_CY:
+	case VT_DECIMAL:
+	case VT_DATE: {
+		VARIANT tmp;
+		p_VariantInit(&tmp);
+		if (SUCCEEDED(p_VariantChangeType(&tmp, v, 0, VT_R8))) {
+			out->tipo = 1;
+			out->numero = tmp.dblVal;
+		}
+		p_VariantClear(&tmp);
+		return;
+	}
+	default:
+		return;
+	}
+}
+
+// sv_valore -> VARIANT (result owned by the caller, cleared with VariantClear). 1 = ok.
+static int valore_a_variante(const sv_valore *v, VARIANT *out)
+{
+	p_VariantInit(out);
+	if (!v)
+		return 1;
+	switch (v->tipo) {
+	case 1: {
+		double d = v->numero;
+		if (d >= -2147483648.0 && d <= 2147483647.0 && d == (double)(long long)d) {
+			out->vt = VT_I4;
+			out->lVal = (LONG)(long long)d;
+		} else {
+			out->vt = VT_R8;
+			out->dblVal = d;
+		}
+		return 1;
+	}
+	case 2:
+		out->vt = VT_BOOL;
+		out->boolVal = (v->numero != 0.0) ? VARIANT_TRUE : VARIANT_FALSE;
+		return 1;
+	case 3: {
+		WCHAR *w = utf8_a_wide(v->testo ? v->testo : "");
+		if (!w)
+			return 0;
+		out->vt = VT_BSTR;
+		out->bstrVal = p_SysAllocString(w);
+		free(w);
+		if (!out->bstrVal) {
+			out->vt = VT_EMPTY;
+			return 0;
+		}
+		return 1;
+	}
+	default:
+		return 1;
+	}
+}
+
+// ---- Table piece IDispatch ----
+#define DISPID_BASE 1000
+
+// Fixed DISPID for a lowercase member name, shared by all pieces of this engine.
+static DISPID dispid_membro(Motore *m, const char *nome)
+{
+	for (int i = 0; i < m->n_membri; i++) {
+		if (strcmp(m->membri[i], nome) == 0)
+			return DISPID_BASE + i;
+	}
+	if (m->n_membri == m->cap_membri) {
+		int cap = m->cap_membri ? m->cap_membri * 2 : 16;
+		char **r = (char **)realloc(m->membri, (size_t)cap * sizeof(char *));
+		if (!r)
+			return DISPID_UNKNOWN;
+		m->membri = r;
+		m->cap_membri = cap;
+	}
+	size_t len = strlen(nome);
+	char *copia = (char *)malloc(len + 1);
+	if (!copia)
+		return DISPID_UNKNOWN;
+	memcpy(copia, nome, len + 1);
+	m->membri[m->n_membri] = copia;
+	return DISPID_BASE + m->n_membri++;
+}
+
+static HRESULT WINAPI pezzo_qi(IDispatch *iface, REFIID riid, void **ppv)
+{
+	if (IsEqualGUID(riid, &IID_IUnknown) || IsEqualGUID(riid, &IID_IDispatch)) {
+		*ppv = iface;
+		return S_OK;
+	}
+	*ppv = NULL;
+	return E_NOINTERFACE;
+}
+
+static ULONG WINAPI pezzo_addref(IDispatch *iface)
+{
+	(void)iface;
+	return 2;
+}
+static ULONG WINAPI pezzo_release(IDispatch *iface)
+{
+	(void)iface;
+	return 1;
+}
+static HRESULT WINAPI pezzo_conta_tipi(IDispatch *iface, UINT *pctinfo)
+{
+	(void)iface;
+	*pctinfo = 0;
+	return S_OK;
+}
+static HRESULT WINAPI pezzo_tipo(IDispatch *iface, UINT i, LCID lcid, ITypeInfo **ppti)
+{
+	(void)iface;
+	(void)i;
+	(void)lcid;
+	*ppti = NULL;
+	return E_NOTIMPL;
+}
+
+static HRESULT WINAPI pezzo_ids(IDispatch *iface, REFIID riid, LPOLESTR *names, UINT count, LCID lcid, DISPID *ids)
+{
+	Pezzo *p = (Pezzo *)iface;
+	(void)riid;
+	(void)lcid;
+	for (UINT i = 0; i < count; i++) {
+		char *n = utf8_minuscolo(names[i]);
+		if (!n)
+			return E_OUTOFMEMORY;
+		DISPID id = dispid_membro(p->motore, n);
+		free(n);
+		if (id == DISPID_UNKNOWN)
+			return DISP_E_UNKNOWNNAME;
+		ids[i] = id;
+	}
+	return S_OK;
+}
+
+static HRESULT WINAPI pezzo_invoke(IDispatch *iface, DISPID id, REFIID riid, LCID lcid, WORD flags, DISPPARAMS *params,
+	VARIANT *result, EXCEPINFO *ei, UINT *err)
+{
+	Pezzo *p = (Pezzo *)iface;
+	Motore *m = p->motore;
+	(void)riid;
+	(void)lcid;
+	(void)ei;
+	if (err)
+		*err = 0;
+	if (result)
+		p_VariantInit(result);
+	if (!m || !m->chiamata_fn)
+		return DISP_E_MEMBERNOTFOUND;
+	if (id < DISPID_BASE)
+		return DISP_E_MEMBERNOTFOUND;
+	int idx = (int)id - DISPID_BASE;
+	if (idx < 0 || idx >= m->n_membri)
+		return DISP_E_MEMBERNOTFOUND;
+	const char *membro = m->membri[idx];
+
+	int nargs = params ? (int)params->cArgs : 0;
+	int modo;
+	if ((flags & DISPATCH_PROPERTYGET) && nargs == 0)
+		modo = 0;
+	else if (flags & (DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF))
+		modo = 1;
+	else
+		modo = 2;
+
+	sv_valore *args = NULL;
+	if (nargs > 0) {
+		args = (sv_valore *)calloc((size_t)nargs, sizeof(sv_valore));
+		if (!args)
+			return E_OUTOFMEMORY;
+		// DISPPARAMS carries arguments in reverse order: pass them in script order.
+		for (int i = 0; i < nargs; i++)
+			variante_a_valore(&params->rgvarg[nargs - 1 - i], &args[i]);
+	}
+	sv_valore ris;
+	ris.tipo = 0;
+	ris.numero = 0.0;
+	ris.testo = NULL;
+	int esiste = m->chiamata_fn(m->chiamata_utente, p->parte, membro, modo, nargs, args, &ris);
+	for (int i = 0; i < nargs; i++) {
+		if (args[i].tipo == 3)
+			free((void *)args[i].testo);
+	}
+	free(args);
+	// ris.testo is owned by the host callback: never free it here.
+	if (!esiste)
+		return DISP_E_MEMBERNOTFOUND;
+	if (result)
+		valore_a_variante(&ris, result);
+	return S_OK;
+}
+
+static IDispatchVtbl g_pezzo_vtbl = {
+	pezzo_qi,
+	pezzo_addref,
+	pezzo_release,
+	pezzo_conta_tipi,
+	pezzo_tipo,
+	pezzo_ids,
+	pezzo_invoke
+};
 
 static void aggiungi_riga(Motore *m, const char *testo)
 {
@@ -320,10 +602,18 @@ static HRESULT WINAPI sito_info(IActiveScriptSite *iface, LPCOLESTR name, DWORD 
 		*ppti = NULL;
 	if (ppunk)
 		*ppunk = NULL;
-	if (ppunk && uguale_nocase(name, L"Debug")) {
+	if (ppunk) {
 		Motore *m = da_sito(iface);
-		*ppunk = (IUnknown *)&m->debug;
-		return S_OK;
+		if (uguale_nocase(name, L"Debug")) {
+			*ppunk = (IUnknown *)&m->debug;
+			return S_OK;
+		}
+		for (int i = 0; i < m->n_pezzi; i++) {
+			if (uguale_nocase(name, m->pezzi[i]->nome)) {
+				*ppunk = (IUnknown *)m->pezzi[i];
+				return S_OK;
+			}
+		}
 	}
 	return TYPE_E_ELEMENTNOTFOUND;
 }
@@ -445,6 +735,14 @@ static void libera_motore(Motore *m)
 		m->parser->lpVtbl->Release(m->parser);
 	}
 	sv_uscita_svuota(m);
+	for (int i = 0; i < m->n_pezzi; i++) {
+		free(m->pezzi[i]->nome);
+		free(m->pezzi[i]);
+	}
+	free(m->pezzi);
+	for (int i = 0; i < m->n_membri; i++)
+		free(m->membri[i]);
+	free(m->membri);
 	free(m);
 }
 
@@ -581,7 +879,7 @@ int sv_valuta(void *handle, const char *espressione, char *uscita, int max)
 	return ok;
 }
 
-int sv_chiama(void *handle, const char *nome_sub)
+int sv_chiama_args(void *handle, const char *nome_sub, int nargs, const sv_valore *args)
 {
 	Motore *m = (Motore *)handle;
 	if (!m || !nome_sub)
@@ -603,15 +901,59 @@ int sv_chiama(void *handle, const char *nome_sub)
 	hr = disp->lpVtbl->GetIDsOfNames(disp, &iid_null, &nome, 1, 0, &id);
 	free(nome);
 	if (FAILED(hr)) {
+		// A missing Sub is not an error (an event without a handler is normal).
 		disp->lpVtbl->Release(disp);
 		return 0;
 	}
+	if (nargs < 0)
+		nargs = 0;
+	VARIANT *vg = NULL;
+	if (nargs > 0) {
+		vg = (VARIANT *)calloc((size_t)nargs, sizeof(VARIANT));
+		if (!vg) {
+			disp->lpVtbl->Release(disp);
+			return 0;
+		}
+		for (int i = 0; i < nargs; i++) {
+			p_VariantInit(&vg[i]);
+			if (!args || !valore_a_variante(&args[i], &vg[i])) {
+				for (int k = 0; k < nargs; k++)
+					p_VariantClear(&vg[k]);
+				free(vg);
+				disp->lpVtbl->Release(disp);
+				return 0;
+			}
+		}
+	}
 	DISPPARAMS params;
 	memset(&params, 0, sizeof(params));
+	params.cArgs = (UINT)nargs;
+	if (nargs > 0) {
+		// DISPPARAMS wants arguments in reverse order.
+		VARIANT *rev = (VARIANT *)calloc((size_t)nargs, sizeof(VARIANT));
+		if (!rev) {
+			for (int k = 0; k < nargs; k++)
+				p_VariantClear(&vg[k]);
+			free(vg);
+			disp->lpVtbl->Release(disp);
+			return 0;
+		}
+		for (int i = 0; i < nargs; i++)
+			rev[nargs - 1 - i] = vg[i];
+		free(vg);
+		vg = rev;
+		params.rgvarg = vg;
+	}
 	EXCEPINFO ei;
 	memset(&ei, 0, sizeof(ei));
 	UINT err_arg = 0;
 	hr = disp->lpVtbl->Invoke(disp, id, &iid_null, 0, DISPATCH_METHOD, &params, NULL, &ei, &err_arg);
+	if (vg) {
+		// The engine copies what it needs; clear our temporaries either way.
+		for (int k = 0; k < nargs; k++)
+			p_VariantClear(&vg[k]);
+		free(vg);
+	}
 	disp->lpVtbl->Release(disp);
 	if (FAILED(hr) || m->errore[0])
 		errore_da_ei(m, &ei);
@@ -622,6 +964,55 @@ int sv_chiama(void *handle, const char *nome_sub)
 		return 0;
 	}
 	return 1;
+}
+
+int sv_chiama(void *handle, const char *nome_sub)
+{
+	return sv_chiama_args(handle, nome_sub, 0, NULL);
+}
+
+int sv_aggiungi_pezzo(void *handle, const char *nome, int parte)
+{
+	Motore *m = (Motore *)handle;
+	if (!m || !nome || !nome[0])
+		return 0;
+	if (m->n_pezzi == m->cap_pezzi) {
+		int cap = m->cap_pezzi ? m->cap_pezzi * 2 : 16;
+		Pezzo **r = (Pezzo **)realloc(m->pezzi, (size_t)cap * sizeof(Pezzo *));
+		if (!r)
+			return 0;
+		m->pezzi = r;
+		m->cap_pezzi = cap;
+	}
+	WCHAR *wn = utf8_a_wide(nome);
+	if (!wn)
+		return 0;
+	Pezzo *p = (Pezzo *)calloc(1, sizeof(Pezzo));
+	if (!p) {
+		free(wn);
+		return 0;
+	}
+	p->lpVtbl = &g_pezzo_vtbl;
+	p->motore = m;
+	p->parte = parte;
+	p->nome = wn;
+	HRESULT hr = IActiveScript_AddNamedItem(m->engine, wn, SCRIPTITEM_ISVISIBLE);
+	if (FAILED(hr)) {
+		free(wn);
+		free(p);
+		return 0;
+	}
+	m->pezzi[m->n_pezzi++] = p;
+	return 1;
+}
+
+void sv_imposta_chiamata(void *handle, sv_chiamata_t f, void *utente)
+{
+	Motore *m = (Motore *)handle;
+	if (!m)
+		return;
+	m->chiamata_fn = f;
+	m->chiamata_utente = utente;
 }
 
 int sv_uscita_conta(void *handle)

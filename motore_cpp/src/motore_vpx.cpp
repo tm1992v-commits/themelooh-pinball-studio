@@ -60,6 +60,68 @@ void MotoreVPX::evento(void *utente, int parte, int dispid, int palla, float val
 		self->chiamata.call(parte, dispid, palla, valore);
 }
 
+int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int modo, int nargs, const sv_valore *args,
+	sv_valore *risultato)
+{
+	MotoreVPX *self = (MotoreVPX *)utente;
+	if (risultato) {
+		risultato->tipo = 0;
+		risultato->numero = 0.0;
+		risultato->testo = nullptr;
+	}
+	if (!self->risposta.is_valid())
+		return 0;
+	Array a;
+	for (int i = 0; i < nargs; i++) {
+		const sv_valore &v = args[i];
+		if (v.tipo == 1) {
+			// Integral values go to GDScript as int, decimal ones as float.
+			double d = v.numero;
+			if (d >= -9007199254740992.0 && d <= 9007199254740992.0 && d == (double)(int64_t)d)
+				a.append((int64_t)d);
+			else
+				a.append(d);
+		} else if (v.tipo == 2)
+			a.append(v.numero != 0.0);
+		else if (v.tipo == 3)
+			a.append(String::utf8(v.testo ? v.testo : ""));
+		else
+			a.append(Variant());
+	}
+	Array r = self->risposta.call(parte, String::utf8(membro ? membro : ""), modo, a);
+	if (r.size() < 1 || !(bool)r[0])
+		return 0;
+	if (risultato && r.size() >= 2) {
+		Variant v = r[1];
+		switch (v.get_type()) {
+		case Variant::NIL:
+			risultato->tipo = 0;
+			break;
+		case Variant::BOOL:
+			risultato->tipo = 2;
+			risultato->numero = (bool)v ? 1.0 : 0.0;
+			break;
+		case Variant::INT:
+			risultato->tipo = 1;
+			risultato->numero = (double)(int64_t)v;
+			break;
+		case Variant::FLOAT:
+			risultato->tipo = 1;
+			risultato->numero = (double)v;
+			break;
+		case Variant::STRING:
+			risultato->tipo = 3;
+			self->testo_risposta = String(v).utf8();
+			risultato->testo = self->testo_risposta.get_data();
+			break;
+		default:
+			risultato->tipo = 0;
+			break;
+		}
+	}
+	return 1;
+}
+
 void MotoreVPX::inizia(bool p109)
 {
 	if (mondo)
@@ -166,6 +228,33 @@ String MotoreVPX::script_valuta(const String &espressione)
 #endif
 }
 
+bool MotoreVPX::script_aggiungi_pezzo(const String &nome, int parte)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return false;
+	return sv_aggiungi_pezzo(m, nome.utf8().get_data(), parte) != 0;
+#else
+	(void)nome;
+	(void)parte;
+	return false;
+#endif
+}
+
+void MotoreVPX::script_imposta_chiamata(const Callable &c)
+{
+	risposta = c;
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return;
+	sv_imposta_chiamata(m, &MotoreVPX::chiamata_pezzi, this);
+#else
+	(void)c;
+#endif
+}
+
 bool MotoreVPX::script_chiama(const String &sub)
 {
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -175,6 +264,51 @@ bool MotoreVPX::script_chiama(const String &sub)
 	return sv_chiama(m, sub.utf8().get_data()) != 0;
 #else
 	(void)sub;
+	return false;
+#endif
+}
+
+bool MotoreVPX::script_chiama_args(const String &sub, const Array &args)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return false;
+	const int n = args.size();
+	std::vector<sv_valore> valori((size_t)n);
+	std::vector<CharString> testi((size_t)n);
+	for (int i = 0; i < n; i++) {
+		sv_valore &v = valori[(size_t)i];
+		v.tipo = 0;
+		v.numero = 0.0;
+		v.testo = nullptr;
+		Variant a = args[i];
+		switch (a.get_type()) {
+		case Variant::BOOL:
+			v.tipo = 2;
+			v.numero = (bool)a ? 1.0 : 0.0;
+			break;
+		case Variant::INT:
+			v.tipo = 1;
+			v.numero = (double)(int64_t)a;
+			break;
+		case Variant::FLOAT:
+			v.tipo = 1;
+			v.numero = (double)a;
+			break;
+		case Variant::STRING:
+			v.tipo = 3;
+			testi[(size_t)i] = String(a).utf8();
+			v.testo = testi[(size_t)i].get_data();
+			break;
+		default:
+			break;
+		}
+	}
+	return sv_chiama_args(m, sub.utf8().get_data(), n, n > 0 ? valori.data() : nullptr) != 0;
+#else
+	(void)sub;
+	(void)args;
 	return false;
 #endif
 }
@@ -948,6 +1082,9 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_esegui", "testo"), &MotoreVPX::script_esegui);
 	ClassDB::bind_method(D_METHOD("script_valuta", "espressione"), &MotoreVPX::script_valuta);
 	ClassDB::bind_method(D_METHOD("script_chiama", "sub"), &MotoreVPX::script_chiama);
+	ClassDB::bind_method(D_METHOD("script_aggiungi_pezzo", "nome", "parte"), &MotoreVPX::script_aggiungi_pezzo);
+	ClassDB::bind_method(D_METHOD("script_imposta_chiamata", "c"), &MotoreVPX::script_imposta_chiamata);
+	ClassDB::bind_method(D_METHOD("script_chiama_args", "sub", "args"), &MotoreVPX::script_chiama_args);
 	ClassDB::bind_method(D_METHOD("script_uscita"), &MotoreVPX::script_uscita);
 	ClassDB::bind_method(D_METHOD("script_errore"), &MotoreVPX::script_errore);
 	ClassDB::bind_method(D_METHOD("script_disponibile"), &MotoreVPX::script_disponibile);

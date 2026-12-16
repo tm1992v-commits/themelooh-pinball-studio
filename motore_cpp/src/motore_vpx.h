@@ -7,9 +7,12 @@
 // Our own code, GPL-3.0-or-later.
 #pragma once
 
+#include "script_vbs.h"
+
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/callable.hpp>
+#include <godot_cpp/variant/char_string.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
@@ -29,11 +32,15 @@ class MotoreVPX : public RefCounted {
 	mondo_vpx::Mondo *mondo = nullptr;
 	void *script = nullptr;      // VBScript engine of this object (script_vbs.h), created on first use
 	Callable chiamata;           // events: chiamata.call(parte, dispid, palla, valore)
+	Callable risposta;           // script piece members: risposta.call(parte, membro, modo, args) -> [ok, valore]
+	CharString testo_risposta;   // keeps a text result alive while the bridge copies it into a BSTR
 	int girati = 0;
 
 	void *motore_script();
 
 	static void evento(void *utente, int parte, int dispid, int palla, float valore);
+	static int chiamata_pezzi(void *utente, int parte, const char *membro, int modo, int nargs, const sv_valore *args,
+		sv_valore *risultato);
 
 public:
 	// hit shapes of a WALL (Surface) built by the ORIGINAL VUPIICS code (motore_cpp/vpx_originale/vpx/parts/
@@ -132,7 +139,13 @@ public:
 	bool script_carica(const String &percorso);
 	bool script_esegui(const String &testo);
 	String script_valuta(const String &espressione);
+	// Table pieces visible to the script: add them BEFORE running the table script.
+	bool script_aggiungi_pezzo(const String &nome, int parte);
+	// Callback for every piece member: returns [true, valore] if the member exists, [false] if not.
+	void script_imposta_chiamata(const Callable &c);
 	bool script_chiama(const String &sub);
+	// Event with arguments (script order). False without error if the Sub does not exist.
+	bool script_chiama_args(const String &sub, const Array &args);
 	PackedStringArray script_uscita();
 	String script_errore();
 	bool script_disponibile();
