@@ -175,6 +175,19 @@ const RAMPA_TIPO_3FILI_DX := 4    # RampType3WireRight (riga 675)
 const RAMPA_TIPO_1FILO := 5    # RampType1Wire (riga 676)
 
 
+# --- F16 (21/12/2026): la gravità/pendenza PROPRIA del tavolo disegnato arriva al motore VPX ---
+# In VUPIICS la gravità del tavolo nasce da pendenza e forza (core/player.cpp:654-657: la pendenza è
+# lerp(minSlope, maxSlope, difficulty), poi PhysicsEngine::SetGravity la trasforma in un vettore
+# (0, sin(pendenza)·forza, −cos(pendenza)·forza)); la forza predefinita di un tavolo nuovo è
+# DEFAULT_TABLE_GRAVITY × GRAVITYCONST = 0,97 × 1,81751 (physics/physconst.h righe 16 e 45,
+# ponte/mondo_vpx.h riga 276). Nel motore dell'editor `fisica.gravita` è l'accelerazione in mm/s² della
+# pallina CHE ROTOLA sul piano (motore/binario.gd 97-100; editor/fisica_vpx.gd 191-199: per una sfera piena
+# I = 2/5 m r² è 5/7 della gravità piena, come in VUPIICS physics/hitball.cpp). Qui si inverte tenendo la
+# forza predefinita di VUPIICS: la pendenza è quella che dà la stessa accelerazione di rotolamento
+#   gravita (mm/s²) = 5/7 · sin(pendenza) · forza (VPU/VPT²) · MM / VPT².
+const GRAVITA_VPX := 0.97 * 1.81751        # physics/physconst.h 16 e 45: DEFAULT_TABLE_GRAVITY × GRAVITYCONST
+const ROTOLAMENTO_SFERA := 5.0 / 7.0       # hitball.cpp / fisica_vpx.gd 193 (sfera piena)
+
 # --- F4c (19/12/2026): rampa, nastri e corsia di lancio ---
 # larghezza predefinita di una rampa disegnata senza `larghezza`: 38 mm = 2 x MEZZA_RAMPA (motore/tavolo_fisico.gd
 # riga 820 `MEZZA_RAMPA := 19.0`; editor/schede.gd riga 253 `larghezza`, pred 38)
@@ -689,6 +702,26 @@ static func _pezzo_rampa(tavolo: Dictionary, r: Dictionary, indice: int) -> Dict
 	}
 
 
+## F16: i campi del TAVOLO di VUPIICS (`MotoreVPX.fisica_tavolo`: angle_tilt_min/max, gravity) ricavati dal
+## `tavolo["fisica"]` dell'editor, con la stessa precedenza di `TavoloFisico.fis()` (valore del tavolo, poi
+## config/gioco.cfg, poi il predefinito 950 mm/s²). L'inverso di `fisica_vpx.gd` 191-199 / 285 (dove la misura di VPX
+## in mm/s² diventa `fisica.gravita`, l'accelerazione della pallina che rotola): si tiene la forza di gravità
+## predefinita di VUPIICS e si ricava la pendenza.
+static func dati_fisica_tavolo(tavolo: Dictionary) -> Dictionary:
+	var f = tavolo.get("fisica", {})
+	if not f is Dictionary:
+		f = {}
+	# se il tavolo porta già i due campi di VUPIICS (pendenza in gradi e forza in VPU/VPT²) si passano quelli
+	if f.has("pendenza_gradi") and f.has("gravita_forza"):
+		return {"angle_tilt_min": float(f["pendenza_gradi"]), "angle_tilt_max": float(f["pendenza_gradi"]),
+			"gravity": float(f["gravita_forza"])}
+	var g := float(f["gravita"]) if f.has("gravita") else float(Parametri.valore("fisica", "gravita", 950.0))
+	var c := MM / (VPT * VPT)                         # 1 VPU/VPT² in mm/s²
+	var seno := clampf(g / (ROTOLAMENTO_SFERA * GRAVITA_VPX * c), 0.0, 1.0)
+	var pendenza := rad_to_deg(asin(seno))
+	return {"angle_tilt_min": pendenza, "angle_tilt_max": pendenza, "gravity": GRAVITA_VPX}
+
+
 ## I dati che il motore VPX di TPS già usa per costruire il mondo da una cottura (`CaricaVPX` legge `editor2d.json`:
 ## «urti_tutti», «fisica», «tavolo», «elementi», «pallina»), qui costruiti dai pezzi disegnati nell'editor.
 ## Stesso formato e stessi nomi della cottura di VUPIICS (Export2D.cpp 6036-6250).
@@ -696,7 +729,7 @@ static func dati_motore(tavolo: Dictionary) -> Dictionary:
 	var urti := forme(tavolo)
 	var fis: Dictionary = {}
 	if ClassDB.class_exists("MotoreVPX"):
-		fis = MotoreVPX.fisica_tavolo({})
+		fis = MotoreVPX.fisica_tavolo(dati_fisica_tavolo(tavolo))
 	fis["palette"] = []
 	for p in palette(tavolo):
 		(fis["palette"] as Array).append(_fisica_paletta(p))

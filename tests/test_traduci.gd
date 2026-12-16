@@ -48,6 +48,7 @@ func _ready() -> void:
 		_prova_nastri()
 		_prova_lancio_corsia()
 		await _prova_partita_vpx()
+		await _prova_gravita()
 	print("==== TRADUCI: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
 
@@ -1271,6 +1272,95 @@ func _prova_lancio_corsia() -> void:
 
 
 # ================================================================================================================
+# F16 (21/12/2026): LA GRAVITÀ/PENDENZA PROPRIA DEL TAVOLO DISEGNATO ARRIVA AL MOTORE VPX.
+# Tavolo minimo inclinato senza ostacoli: pallina ferma in alto, lasciata andare; si misura nei DUE motori (vecchio
+# TavoloFisico e mondo C++ da TraduciEditor.dati_motore) la distanza percorsa dopo 0,5 s e 1,0 s con fisica.gravita
+# 950 (predefinito) e 1400 (valore proprio del tavolo). In VUPIICS la pallina rotola sul piano (5/7 della gravità
+# lungo il piano, sfera piena): la pendenza passata a fisica_tavolo è l'inverso di quella formula, tenendo la forza
+# di gravità predefinita di VUPIICS. Il residuo ~3% del motore dell'editor è il suo smorzamento lineare di Godot.
+static func _tavolo_inclinato(gravita) -> Dictionary:
+	var t := {"raggio_pallina": 13.5, "dimensioni": Vector2(600, 1200), "centro_x": 300.0,
+		"lancio": {"pos": Vector2(550, 1150), "corsia_x": 520.0}, "paletta_angoli": Vector2(0.5, -0.5),
+		"muri": [], "cancello": [Vector2(590.0, 0.0), Vector2(590.0, 1.0)], "bumper": [], "fionde": [], "bersagli": [],
+		"buche": [], "rampe": [], "sensori": [], "palette": [], "passaggi": [], "livelli": {}, "bocca_rampa": 40.0}
+	if gravita != null:
+		t["fisica"] = {"gravita": float(gravita)}
+	return t
+
+
+## Distanze (mm) dopo 0,5 s e 1,0 s nel VECCHIO motore (TavoloFisico): pallina creata ferma con _nuova_pallina (senza
+## il teletrasporto di genera_pallina, che si applica un passo dopo e sposterebbe di un passo il tempo di partenza).
+func _distanze_editor(tav: Dictionary) -> Array:
+	var t := TavoloFisico.new(tav)
+	add_child(t)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var b: Pallina = t._nuova_pallina(Vector2(300, 100))
+	var y0 := b.global_position.y
+	var passi := int(round(0.5 * Engine.physics_ticks_per_second))
+	for i in passi:
+		await get_tree().physics_frame
+	var y05 := b.global_position.y
+	for i in passi:
+		await get_tree().physics_frame
+	var y10 := b.global_position.y
+	t.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return [y05 - y0, y10 - y0]
+
+
+## Distanze (mm) dopo 0,5 s e 1,0 s nel MONDO C++ costruito da TraduciEditor.dati_motore (pallina ferma sul piano).
+static func _distanze_vpx(tav: Dictionary) -> Array:
+	var r := CaricaVPX.da_info(TraduciEditor.dati_motore(tav))
+	var f: FisicaVPX = r["fisica"]
+	if f == null or f.mondo == null:
+		return []
+	var b: PallaVPX = f.nuova_pallina(Vector3(300.0 * S, 100.0 * S, VS_PALLINA))
+	var y0 := b.pos.y / S
+	for i in 500:
+		f.avanza_ms(1)
+	var y05 := b.pos.y / S
+	for i in 500:
+		f.avanza_ms(1)
+	var y10 := b.pos.y / S
+	return [y05 - y0, y10 - y0]
+
+
+func _prova_gravita() -> void:
+	var fis_prima: Dictionary = Parametri.fisica_tavolo
+	# 0) tavolo senza «fisica»: si usa gravità di config/gioco.cfg come fa TavoloFisico.fis()
+	var g_cfg := Parametri.f("gravita", 950.0)
+	var d_cfg := TraduciEditor.dati_fisica_tavolo({})
+	var d_esplicito := TraduciEditor.dati_fisica_tavolo({"fisica": {"gravita": g_cfg}})
+	_prova("gravità tavolo: senza fisica si usa quella di config/gioco.cfg (%.1f mm/s² → pendenza %.4f°, uguale al tavolo che la dichiara)" % [
+		g_cfg, float(d_cfg.get("angle_tilt_min", 0.0))],
+		is_equal_approx(float(d_cfg.get("angle_tilt_min", 0.0)), float(d_esplicito.get("angle_tilt_min", 0.0)))
+		and is_equal_approx(float(d_cfg.get("angle_tilt_max", 0.0)), float(d_cfg.get("angle_tilt_min", 0.0))))
+	# 1) due gravità: 950 (predefinito) e 1400 (valore proprio del tavolo)
+	for g in [950.0, 1400.0]:
+		var tav := _tavolo_inclinato(g)
+		var fis_vpx := MotoreVPX.fisica_tavolo(TraduciEditor.dati_fisica_tavolo(tav))
+		var ds_v := _distanze_vpx(tav)
+		var ds_e: Array = await _distanze_editor(tav)
+		print("  gravità %.0f mm/s²: VPX pendenza %.4f° forza %.5f gravita %s | distanze 0,5 s e 1,0 s: EDITOR %.2f / %.2f mm, VPX %.2f / %.2f mm" % [
+			g, float(fis_vpx.get("pendenza_gradi", 0.0)), float(fis_vpx.get("gravita_forza", 0.0)), str(fis_vpx.get("gravita", [])),
+			float(ds_e[0]) if ds_e.size() > 0 else -1.0, float(ds_e[1]) if ds_e.size() > 1 else -1.0,
+			float(ds_v[0]) if ds_v.size() > 0 else -1.0, float(ds_v[1]) if ds_v.size() > 1 else -1.0])
+		var scarto := maxf(absf(float(ds_v[0]) - float(ds_e[0])) / maxf(0.001, float(ds_v[0])),
+			absf(float(ds_v[1]) - float(ds_e[1])) / maxf(0.001, float(ds_v[1]))) if ds_v.size() == 2 and ds_e.size() == 2 else 99.0
+		_prova("gravità %.0f mm/s²: mondo C++ costruito, pendenza propria (%.3f°) e distanze dei due motori entro il 3%% (scarto massimo %.2f%%)" % [
+			g, float(fis_vpx.get("pendenza_gradi", 0.0)), scarto * 100.0],
+			ds_v.size() == 2 and ds_e.size() == 2 and absf(float(fis_vpx.get("pendenza_gradi", 0.0))) > 0.01
+			and scarto <= 0.03 and float(ds_e[0]) > 50.0)
+	# 2) il valore proprio del tavolo cambia davvero la pendenza passata al motore
+	var p950 := float(TraduciEditor.dati_fisica_tavolo(_tavolo_inclinato(950.0)).get("angle_tilt_min", 0.0))
+	var p1400 := float(TraduciEditor.dati_fisica_tavolo(_tavolo_inclinato(1400.0)).get("angle_tilt_min", 0.0))
+	_prova("gravità del tavolo: 1400 mm/s² dà una pendenza maggiore di 950 (%.3f° > %.3f°)" % [p1400, p950], p1400 > p950 + 1.0)
+	Parametri.fisica_tavolo = fis_prima
+
+
+# ================================================================================================================
 # F4d (16/12/2026): UN TAVOLO DISEGNATO NELL'EDITOR GIOCA COL MOTORE VPX.
 # Carica il tavolo benchmark con motore_fisico = "vpx" nel gioco VERO (scenes/main.tscn, la stessa scena di GIOCA),
 # lancia la pallina col comando del giocatore (azione «lancio», lo stesso gestore dell'input di main.gd), tiene premute
@@ -1279,6 +1369,18 @@ func _prova_lancio_corsia() -> void:
 func _partita_vpx(nome: String, secondi: float) -> Dictionary:
 	var tav := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/%s.tavolo" % nome)
 	tav["motore_fisico"] = "vpx"
+	# F16: questo collaudo F4d prova le MECCANICHE di gioco (punteggio, eventi, palette, scarico) su tavoli disegnati
+	# per la gravità predefinita di VUPIICS (pendenza 4,8°, forza 0,97·1,81751 → pallina che rotola 568,8 mm/s²).
+	# Da F16 un tavolo senza «fisica» prende la gravità dell'editor (config/gioco.cfg: 795 mm/s²): il tiro pieno fa il
+	# giro e va nello scarico senza toccare i pezzi. Si dà qui ai benchmark la gravità con cui sono stati disegnati; la
+	# gravità propria del tavolo e quella di config si provano in _prova_gravita.
+	if not tav.get("fisica") is Dictionary:
+		tav["fisica"] = {}
+	if not (tav["fisica"] as Dictionary).has("gravita") and not (tav["fisica"] as Dictionary).has("pendenza_gradi"):
+		var def: Dictionary = MotoreVPX.fisica_tavolo({})
+		# i due campi esatti della tavola nuova di VUPIICS (pendenza 4,8°, forza 0,97·1,81751): stessa gravità di prima
+		(tav["fisica"] as Dictionary)["pendenza_gradi"] = float(def.get("pendenza_gradi", 0.0))
+		(tav["fisica"] as Dictionary)["gravita_forza"] = float(def.get("gravita_forza", 0.0))
 	var f := ProjectSettings.globalize_path("user://traduci_partita_vpx.tavolo")
 	FileTavolo.salva(tav, f, false)
 	Parametri.argomenti["tavolo_file"] = f
