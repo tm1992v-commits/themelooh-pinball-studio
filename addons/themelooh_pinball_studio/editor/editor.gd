@@ -354,8 +354,8 @@ func _costruisci() -> void:
 	_cb_debug.tooltip_text = "GIOCA con le informazioni di prova a schermo: quale motore muove la pallina (editor o VPX), FPS, tempo della fisica. Tasti: F6 nuova pallina, F8 multiball, F11 nuova partita"
 	_cb_debug.focus_mode = Control.FOCUS_NONE
 	barra.add_child(_cb_debug)
-	# tutti i tavoli. VPX = fisica di Visual Pinball X (codice originale in C++); per i tavoli disegnati nell'editor
-	# arriverà col convertitore (per ora la voce VPX è grigia e lo spiega).
+	# tutti i tavoli. VPX = fisica di Visual Pinball X (codice originale in C++). Da F4d (16/12) vale anche per i
+	# tavoli disegnati nell'editor: i pezzi vengono tradotti in pezzi di VUPIICS (TraduciEditor).
 	_ob_motore = OptionButton.new()
 	_ob_motore.add_item("⚙ Motore: Godot (editor)", 0)
 	_ob_motore.add_item("⚙ Motore: VPX", 1)
@@ -3732,15 +3732,16 @@ func _file_prova() -> String:
 var _cb_debug: CheckButton
 var _ob_motore: OptionButton
 
-## Mostra nella barra il motore scelto dal tavolo; VPX grigio se il tavolo non ha (ancora) i dati del motore VPX.
+## Mostra nella barra il motore scelto dal tavolo. F4d (16/12): la scelta VPX si può fare per ogni tavolo (importato da
+## una cottura di VPX oppure disegnato nell'editor: i pezzi vengono tradotti in pezzi di VUPIICS).
 func _aggiorna_motore() -> void:
 	if _ob_motore == null:
 		return
-	var adatto := TavoloVPX.adatto(progetto.desc)
+	var adatto := TavoloVPX.possibile(progetto.desc)
 	_ob_motore.set_item_disabled(1, not adatto)
 	_ob_motore.select(1 if adatto and str(progetto.desc.get("motore_fisico", "")) == "vpx" else 0)
-	_ob_motore.tooltip_text = ("Motore che muove la pallina in GIOCA e nel gioco esportato. Godot = motore dell'editor; VPX = fisica di Visual Pinball X (codice originale, in C++ dove possibile). Con «🐞 Debug» acceso vedi in partita quale motore gira." if adatto
-		else "Motore che muove la pallina: questo tavolo usa il motore dell'editor (Godot). VPX per ora c'è solo per i tavoli importati da VPX; per i tavoli disegnati nell'editor arriverà col convertitore.")
+	_ob_motore.tooltip_text = ("Motore che muove la pallina in GIOCA e nel gioco esportato. Godot = motore dell'editor; VPX = fisica di Visual Pinball X (codice originale, in C++ dove possibile). Vale per i tavoli importati da VPX e per i tavoli disegnati nell'editor (i pezzi diventano pezzi di VUPIICS). Con «🐞 Debug» acceso vedi in partita quale motore gira." if adatto
+		else "Motore che muove la pallina: questo tavolo usa il motore dell'editor (Godot).")
 
 func _gioca() -> void:
 	vista.chiudi_disegno()

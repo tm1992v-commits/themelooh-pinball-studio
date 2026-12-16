@@ -2375,12 +2375,19 @@ func _prove_ritorni() -> void:
 	_prova("R8B ritorno a mano: il motore dell'editor lo carica", t.ritorni.has("buca_a") and str(t.ritorni["buca_a"]["a"]) == "buca_b")
 	t.queue_free()
 
-## 0.36 (29/11): scelta del motore della pallina. «vpx» solo per un tavolo con la cottura (editor2d.json); annullabile.
+## 0.36 (29/11) + F4d (16/12): scelta del motore della pallina. Da F4d «vpx» si può scegliere anche per un tavolo
+## DISEGNATO nell'editor (i pezzi vengono tradotti in pezzi di VUPIICS: TraduciEditor); senza la scelta resta il motore
+## di sempre. Per un tavolo con la cottura (editor2d.json) vale come prima. Annullabile.
 func _prove_motore_fisico() -> void:
 	var p := ProgettoEditor.new()
 	p.esegui({"comando": "nuovo"})
+	_prova("F4d motore: senza scelta il tavolo disegnato usa il motore dell'editor",
+		not TavoloVPX.scelto(p.desc) and not TavoloVPX.adatto(p.desc))
 	var r := p.esegui({"comando": "imposta_tavolo", "campo": "motore_fisico", "valore": "vpx"})
-	_prova("0.36 motore: «vpx» rifiutato su un tavolo senza cottura", not r["ok"] and not p.desc.has("motore_fisico"))
+	_prova("F4d motore: «vpx» scelto su un tavolo disegnato (senza cottura)",
+		r["ok"] and str(p.desc.get("motore_fisico", "")) == "vpx" and TavoloVPX.scelto(p.desc) and TavoloVPX.adatto(p.desc))
+	p.esegui({"comando": "annulla"})
+	_prova("F4d motore: la scelta si annulla e torna il motore dell'editor", not p.desc.has("motore_fisico") and not TavoloVPX.scelto(p.desc))
 	var dir := OS.get_user_data_dir().path_join("prova_motore_vpx")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var f := FileAccess.open(dir.path_join("editor2d.json"), FileAccess.WRITE)

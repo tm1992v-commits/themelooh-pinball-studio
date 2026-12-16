@@ -1284,14 +1284,17 @@ static func _urti_bersaglio(tavolo: Dictionary, p: Dictionary) -> Array:
 	var v: Array = _vertici_mesh(_vertici_bersaglio(abbattibile), sx, sy, szz, cs, sn, px, py, pz)
 	var ind: Array = _indici_bersaglio(abbattibile)
 	var spigoli := {}
-	# i triangoli del corpo: eventi solo se il bersaglio è in modo «legacy» (hittarget.cpp 250-260, 325-343)
-	_aggiungi_triangoli(out, p["name"], v, ind, bool(p["legacy_mode"]) and con_eventi, elast, calo, attr, disp, soglia, spigoli)
+	# i triangoli del corpo: eventi se il bersaglio è in modo «legacy» (hittarget.cpp 250-260, 325-343); F4d: anche un
+	# bersaglio FISSO (non abbattibile) manda l'evento «colpito» coi suoi pezzi del corpo (prima restava muto: nessuna
+	# forma con eventi, e nell'editor il bersaglio fisso dà punti e fa scattare le regole come gli altri)
+	var eventi_corpo := con_eventi and (bool(p["legacy_mode"]) or not abbattibile)
+	_aggiungi_triangoli(out, p["name"], v, ind, eventi_corpo, elast, calo, attr, disp, soglia, spigoli)
 	# i vertici (HitPoint di ogni vertice della mesh)
 	for q in v:
 		out.append({"parte": str(p["name"]), "tipo": "punto3d", "ruolo": "bersaglio",
 			"attivo": bool(p["collidable"]), "box": [q.x, q.y, q.z, q.x, q.y, q.z],
 			"elasticita": elast, "caduta_elasticita": calo, "attrito": attr, "dispersione_gradi": disp,
-			"soglia": soglia, "eventi": bool(p["legacy_mode"]) and con_eventi})
+			"soglia": soglia, "eventi": eventi_corpo})
 	if abbattibile and not bool(p["legacy_mode"]):
 		# il piano d'urto davanti (hittarget.cpp 268-313): i suoi vertici hanno y + 0,18 × ScaleY
 		var pv: Array = []

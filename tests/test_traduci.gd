@@ -47,6 +47,7 @@ func _ready() -> void:
 		_prova_rampa_mondo()
 		_prova_nastri()
 		_prova_lancio_corsia()
+		await _prova_partita_vpx()
 	print("==== TRADUCI: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
 
@@ -1267,3 +1268,134 @@ func _prova_lancio_corsia() -> void:
 		_prova("benchmark %s: 10 s senza palette → pallina in basso (y %.1f mm ≥ %.1f = fondo %.0f − 25 mm), ferma (%.1f mm/s), non incastrata" % [
 			nome, pf.y, dim.y - 25.0, dim.y, vf],
 			errore == "" and pf.y >= dim.y - 25.0 and vf < 40.0 and pf.x < corsia_x)
+
+
+# ================================================================================================================
+# F4d (16/12/2026): UN TAVOLO DISEGNATO NELL'EDITOR GIOCA COL MOTORE VPX.
+# Carica il tavolo benchmark con motore_fisico = "vpx" nel gioco VERO (scenes/main.tscn, la stessa scena di GIOCA),
+# lancia la pallina col comando del giocatore (azione «lancio», lo stesso gestore dell'input di main.gd), tiene premute
+# a tempo le palette (Comandi.premuto in TavoloVPX legge Input.is_action_pressed) e conta punteggio, eventi per tipo
+# (coi nomi dei pezzi dell'editor) e palline perse.
+func _partita_vpx(nome: String, secondi: float) -> Dictionary:
+	var tav := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/%s.tavolo" % nome)
+	tav["motore_fisico"] = "vpx"
+	var f := ProjectSettings.globalize_path("user://traduci_partita_vpx.tavolo")
+	FileTavolo.salva(tav, f, false)
+	Parametri.argomenti["tavolo_file"] = f
+	Parametri.argomenti["partita"] = "1"
+	var m = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
+	add_child(m)
+	for i in 10:
+		await get_tree().process_frame
+	await get_tree().physics_frame
+	var t = m.tavolo
+	var motore := str(t.descrizione_motore()) if t != null else ""
+	var conta := {}
+	var conta_id := {}
+	var perse := [0]
+	var palette_mosse := [false]
+	m.tavolo.evento.connect(func(tipo: String, id: String, _p: Vector2):
+		conta[tipo] = int(conta.get(tipo, 0)) + 1
+		conta_id[tipo + ":" + id] = int(conta_id.get(tipo + ":" + id, 0)) + 1)
+	m.tavolo.pallina_persa.connect(func(_b, _r): perse[0] += 1)
+	# comandi del giocatore: tasto LANCIO (evento azione, come la tastiera) tenuto ~0,75 s e poi lasciato; palette a tempo
+	var tenuto := 0
+	var passo := 0
+	var t0: float = m.tavolo.t_gioco
+	while m.tavolo.t_gioco - t0 < secondi:
+		await get_tree().physics_frame
+		passo += 1
+		if m.tavolo.pallina_in_corsia != null and tenuto == 0:
+			var ev := InputEventAction.new()
+			ev.action = "lancio"
+			ev.pressed = true
+			m._unhandled_input(ev)
+			tenuto = 1
+		elif tenuto > 0:
+			tenuto += 1
+			if tenuto >= 45:
+				var ev2 := InputEventAction.new()
+				ev2.action = "lancio"
+				ev2.pressed = false
+				m._unhandled_input(ev2)
+				tenuto = 0
+		var fase := passo % 45
+		if fase < 8:
+			Input.action_press("paletta_sx")
+			Input.action_release("paletta_dx")
+		elif fase < 16:
+			Input.action_press("paletta_dx")
+			Input.action_release("paletta_sx")
+		else:
+			Input.action_release("paletta_sx")
+			Input.action_release("paletta_dx")
+		for id in t._palette_vpx:
+			var pv = t._palette_vpx[id]
+			if absf(pv.angle_cur - pv.angle_start) > 0.1:
+				palette_mosse[0] = true
+	Input.action_release("paletta_sx")
+	Input.action_release("paletta_dx")
+	var punti: int = m.regole.punti
+	var incastri: int = m.tavolo.incastri
+	var errore := str(t.errore)
+	m.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Parametri.argomenti.erase("tavolo_file")
+	Parametri.argomenti.erase("partita")
+	return {"motore": motore, "errore": errore, "punti": punti, "eventi": conta, "eventi_id": conta_id,
+		"perse": perse[0], "palette_mosse": palette_mosse[0], "incastri": incastri}
+
+
+func _prova_partita_vpx() -> void:
+	var percorsi := ["t1_semplice", "t2_medio", "t3_complesso", "t4_grafica", "t5_stress"]
+	# 1) t2_medio: partita vera di 20 s con palette a tempo. Punteggio che sale, eventi coi nomi dei pezzi dell'editor
+	#    (bumper, bersagli, spinner, sensori), palette che si muovono nel motore VPX, palline perse.
+	var r := await _partita_vpx("t2_medio", 20.0)
+	var t2 := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/t2_medio.tavolo")
+	var id_editor := {}
+	for k in ["bumper", "bersagli", "spinner", "sensori", "fionde", "muri", "buche", "cancelli", "kickback", "palette"]:
+		for e in t2.get(k, []):
+			if e is Dictionary and str(e.get("id", "")) != "":
+				id_editor[str(e["id"])] = true
+	var id_brutti: Array = []
+	var righe: Array = []
+	for k in r["eventi_id"]:
+		var coppia := str(k).split(":", true, 1)
+		var tipo := str(coppia[0])
+		var id := str(coppia[1]) if coppia.size() > 1 else ""
+		if tipo in ["bumper", "bersaglio", "spinner", "sensore", "fionda", "buca", "cancello", "kickback"]:
+			righe.append("%s=%d" % [k, int(r["eventi_id"][k])])
+			if not id_editor.has(id):
+				id_brutti.append(k)
+	righe.sort()
+	var tipi: Array = (r["eventi"] as Dictionary).keys()
+	tipi.sort()
+	print("  partita VPX t2_medio (20 s): motore «%s», punti %d, palline perse %d, palette mosse %s, incastri %d, eventi %s | %s" % [
+		r["motore"], r["punti"], r["perse"], str(r["palette_mosse"]), r["incastri"],
+		", ".join(tipi.map(func(x): return "%s=%d" % [x, int(r["eventi"][x])])), ", ".join(righe)])
+	_prova("F4d partita VPX t2_medio: il tavolo disegnato gira col motore VPX in C++ (%s), nessun errore" % r["motore"],
+		str(r["motore"]).begins_with("VPX") and str(r["errore"]) == "")
+	_prova("F4d partita VPX t2_medio: il punteggio sale (%d)" % r["punti"], int(r["punti"]) > 0)
+	_prova("F4d partita VPX t2_medio: eventi coi nomi dei pezzi dell'editor (bumper %d, bersagli %d, spinner %d, sensori %d; id estranei %s)" % [
+		int(r["eventi"].get("bumper", 0)), int(r["eventi"].get("bersaglio", 0)), int(r["eventi"].get("spinner", 0)),
+		int(r["eventi"].get("sensore", 0)), str(id_brutti)],
+		int(r["eventi"].get("bumper", 0)) >= 1 and int(r["eventi"].get("bersaglio", 0)) >= 1
+		and int(r["eventi"].get("spinner", 0)) >= 1 and int(r["eventi"].get("sensore", 0)) >= 1 and id_brutti.is_empty())
+	_prova("F4d partita VPX t2_medio: il comando del giocatore muove le palette nel motore VPX", bool(r["palette_mosse"]))
+	_prova("F4d partita VPX t2_medio: la pallina che va nello scarico è persa e ne riparte un'altra (%d perse)" % int(r["perse"]),
+		int(r["perse"]) >= 1)
+	# 2) gli altri quattro benchmark: avvio, lancio col comando del giocatore, 10 s di gioco senza errori né incastri
+	for nome in percorsi:
+		if nome == "t2_medio":
+			continue
+		var rr := await _partita_vpx(nome, 10.0)
+		var tk: Array = (rr["eventi"] as Dictionary).keys()
+		tk.sort()
+		print("  partita VPX %s (10 s): motore «%s», punti %d, palline perse %d, palette mosse %s, incastri %d, lancio %s, eventi %s" % [
+			nome, rr["motore"], rr["punti"], rr["perse"], str(rr["palette_mosse"]), rr["incastri"],
+			str(int(rr["eventi"].get("lancio", 0)) > 0), ", ".join(tk.map(func(x): return "%s=%d" % [x, int(rr["eventi"][x])]))])
+		_prova("F4d partita VPX %s: avvio col motore VPX, lancio del giocatore, 10 s senza errori né incastri (punti %d, perse %d)" % [
+			nome, rr["punti"], rr["perse"]],
+			str(rr["motore"]).begins_with("VPX") and str(rr["errore"]) == "" and int(rr["eventi"].get("lancio", 0)) >= 1
+			and int(rr["incastri"]) == 0)

@@ -864,15 +864,18 @@ func _imposta_tavolo(campo: String, v) -> Dictionary:
 		var mv := str(v)
 		if not mv in ["", "vpx"]:
 			return {"ok": false, "messaggio": "Motore: vuoto (quello di sempre) oppure «vpx»"}
-		if mv == "vpx" and not TavoloVPX.adatto(desc):
-			return {"ok": false, "messaggio": "Il motore VPX serve un tavolo importato da una cottura di VPX (manca editor2d.json)"}
+		# F4d (16/12): il motore VPX si può scegliere sia per un tavolo importato da una cottura sia per un tavolo
+		# DISEGNATO nell'editor (TraduciEditor traduce i pezzi in pezzi di VUPIICS: tavolo_vpx.gd::dati_motore)
+		if mv == "vpx" and not TavoloVPX.possibile(desc):
+			return {"ok": false, "messaggio": "Il motore VPX non è disponibile per questo tavolo (manca la descrizione del tavolo)"}
 		_ricorda()
 		if mv == "":
 			desc.erase("motore_fisico")
 		else:
 			desc["motore_fisico"] = mv
 		_fatto()
-		return {"ok": true, "messaggio": "Motore della pallina: %s" % ("fisica di VPX (come il tavolo originale)" if mv == "vpx" else "quello dell'editor")}
+		var con_cottura: bool = desc.get("vpx_motore") is Dictionary or TavoloVPX.file_fisica(desc) != ""
+		return {"ok": true, "messaggio": "Motore della pallina: %s" % ("fisica di VPX (come il tavolo originale)" if mv == "vpx" and con_cottura else ("fisica di VUPIICS (i pezzi disegnati tradotti in pezzi di VPX)" if mv == "vpx" else "quello dell'editor"))}
 	if campo in ["conquista", "vernice"]:
 		# v0.31: regole della conquista e aspetto della vernice (dizionari; i colori come «#rrggbb» o [r, g, b])
 		if v == null:

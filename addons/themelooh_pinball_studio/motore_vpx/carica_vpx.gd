@@ -92,11 +92,14 @@ static func da_file(percorso: String, seme := 0) -> Dictionary:
 		return {"fisica": null, "errore": "editor2d.json non leggibile"}
 	return da_info(js, seme)
 
-static func da_info(js: Dictionary, seme := 0) -> Dictionary:
-	return _costruisci(js, [], seme)
+static func da_info(js: Dictionary, seme := 0, fondo_aperto := false) -> Dictionary:
+	return _costruisci(js, [], seme, fondo_aperto)
 
 ## `blocchi` = i blocchi di forme d'urto del formato 2 (vuoto: le forme sono in js["urti_tutti"]).
-static func _costruisci(js: Dictionary, blocchi: Array, seme := 0) -> Dictionary:
+## `fondo_aperto` (F4d, 20/12): il tavolo è DISEGNATO nell'editor, dove il fondo del tavolo è lo scarico (non c'è un
+## muro di fondo: tavolo_fisico.gd, l'area di scarico sotto `dimensioni.y`): non si mette il bordo di fondo del cabinet
+## di VPX, altrimenti la pallina si fermerebbe lì invece di cadere nello scarico. Per le cotture di VPX resta chiuso.
+static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto := false) -> Dictionary:
 	var f := FisicaVPX.new(seme)
 	var fis: Dictionary = js.get("fisica", {})
 	f.profilo = U.Profilo.V10_9 if str(fis.get("profilo_fisico", "10.8")) == "10.9" else U.Profilo.V10_8
@@ -135,6 +138,8 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0) -> Dictionary
 	f.vetro.elasticity = 0.2
 	var low := minf(gtop, gbot)
 	for seg in [[Vector2(R, T), Vector2(R, B), low], [Vector2(L, B), Vector2(L, T), low], [Vector2(R, B), Vector2(L, B), gbot], [Vector2(L, T), Vector2(R, T), gtop]]:
+		if fondo_aperto and seg[0] == Vector2(R, B) and seg[1] == Vector2(L, B):
+			continue                # F4d: il fondo del tavolo disegnato è lo scarico (vedi TavoloVPX)
 		var ls := U.LineSeg.new(seg[0], seg[1], 0.0, float(seg[2]))
 		ls.fe = false
 		f.aggiungi(ls)

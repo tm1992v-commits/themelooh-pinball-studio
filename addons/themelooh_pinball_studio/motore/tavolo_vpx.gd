@@ -2,7 +2,8 @@
 @tool
 ## TAVOLO COL MOTORE VPX (Pinball Editor 2D 0.36-dev, 29/11/2026, D-031): lo stesso gioco di TavoloFisico (regole,
 ## luci, punteggi, disegno, comandi), ma le palline le muove la fisica di VPX riscritta in GDScript (motore_vpx/),
-## costruita dalla cottura del tavolo (editor2d.json). Vale per ogni tavolo importato da una cottura di VPX.
+## costruita dalla cottura del tavolo (editor2d.json). Vale per ogni tavolo importato da una cottura di VPX e, da F4d
+## (16/12/2026), anche per un tavolo DISEGNATO nell'editor (i pezzi diventano pezzi di VUPIICS con TraduciEditor).
 ## Come funziona:
 ## - il tavolo si costruisce come prima (pezzi, disegno, regole); le palline però non urtano i corpi di Godot
 ##   (collisioni spente, «congelate»): la loro posizione arriva ogni fotogramma dalla pallina VPX corrispondente;
@@ -30,6 +31,11 @@ var _molla = null                    # PezziVPX.MollaVPX della corsia di lancio
 var _tirata := false
 var _calci := {}                     # buca VPX (minuscolo) -> [angolo, forza, inclinazione] dallo script del tavolo
 var _vpx_di_id := {}                 # id del pezzo nell'editor -> nome VPX (minuscolo): serve a imposta_solido
+## F4d (16/12/2026): il tavolo è DISEGNATO nell'editor (nessuna cottura: i pezzi vengono da TraduciEditor). Due
+## differenze dall'editor che il motore VPX da solo non ha: il fondo del tavolo è lo scarico (tavolo_fisico.gd: l'area
+## sotto `dimensioni.y`), non un muro — niente bordo di fondo del cabinet e pallina persa in `_nello_scarico`; e i
+## sensori con «dir» contano solo nel loro verso (come l'Area2D dell'editor).
+var _disegnato := false
 ## R6 (04/12/2026): ritorni fra buche con il motore VPX: la pallina è DISTRUTTA (Kicker::DestroyBall di VPX) e dopo il
 ## tempo dei timer ne nasce una nuova nella buca d'uscita (Kicker::CreateSizedBallWithMass + KickXYZ), calciata.
 var _ritorni_vpx: Array = []         # [secondi rimasti, ritorno]
@@ -37,12 +43,20 @@ var _ritorni_vpx: Array = []         # [secondi rimasti, ritorno]
 ## non ci sono: il tiro finisce in un kicker che nel tavolo dell'editor non è un pezzo). Vengono dallo script del tavolo.
 var _ritorni_nomi := {}              # nome VPX che distrugge → {"a": nome VPX, "tempo": s, "angolo": °, "forza": mm/s, "inclinazione": °}
 
-## Il tavolo può usare il motore VPX? (servono le forme d'urto della cottura: dentro il tavolo, o nel file della cottura)
+## Il tavolo può usare il motore VPX? Vero per un tavolo importato da una cottura (forma d'urto dentro il tavolo, o nel
+## file della cottura) e, da F4d, per un tavolo DISEGNATO nell'editor quando lo si è scelto (desc["motore_fisico"]="vpx").
 static func adatto(desc: Dictionary) -> bool:
-	return desc.get("vpx_motore") is Dictionary or file_fisica(desc) != ""
+	return desc.get("vpx_motore") is Dictionary or file_fisica(desc) != "" \
+		or (str(desc.get("motore_fisico", "")) == "vpx" and possibile(desc))
+
+## Il motore VPX si può SCEGLIERE per questo tavolo? (cottura di VPX, oppure tavolo disegnato nell'editor: dimensioni e
+## corsia di lancio). Senza la scelta, per un tavolo disegnato resta il motore di sempre.
+static func possibile(desc: Dictionary) -> bool:
+	return desc.get("vpx_motore") is Dictionary or file_fisica(desc) != "" \
+		or (desc.has("dimensioni") and desc.has("lancio"))
 
 ## Dati per costruire il motore: prima quelli dentro il tavolo, poi il file della cottura (tavoli importati prima del
-## 01/12). {} = non adatto.
+## 01/12); per un tavolo DISEGNATO nell'editor (F4d) i pezzi tradotti in pezzi di VUPIICS (TraduciEditor).
 static func dati_motore(desc: Dictionary) -> Dictionary:
 	var v := CaricaVPX.spacchetta(desc.get("vpx_motore"))
 	if not v.is_empty():
@@ -52,7 +66,13 @@ static func dati_motore(desc: Dictionary) -> Dictionary:
 		var js = JSON.parse_string(FileAccess.get_file_as_string(f))
 		if js is Dictionary:
 			return js
-	return {}
+	return TraduciEditor.dati_motore(desc)
+
+## Nome del pezzo nel motore VPX: il campo «vpx» dei tavoli importati, altrimenti l'id del pezzo dell'editor (F4d:
+## `TraduciEditor` dà a ogni pezzo di VUPIICS il nome = id del pezzo dell'editor).
+static func nome_vpx(e: Dictionary) -> String:
+	var v := str(e.get("vpx", ""))
+	return v if v != "" else str(e.get("id", ""))
 
 static func file_fisica(desc: Dictionary) -> String:
 	var arg := str(Parametri.arg("vpx_cottura")) if Parametri.argomenti.has("vpx_cottura") else ""
@@ -62,7 +82,7 @@ static func file_fisica(desc: Dictionary) -> String:
 	return ""
 
 static func scelto(desc: Dictionary) -> bool:
-	return adatto(desc) and (str(desc.get("motore_fisico", "")) == "vpx" or Parametri.argomenti.has("motore_vpx"))
+	return possibile(desc) and (str(desc.get("motore_fisico", "")) == "vpx" or Parametri.argomenti.has("motore_vpx"))
 
 func _ready() -> void:
 	# 0.37 (MEM-001): con --memoria_dettagli la memoria a ogni passo della costruzione del motore
@@ -72,8 +92,11 @@ func _ready() -> void:
 	# Godot non si creano (le palline non li toccano). I dati dentro il tavolo si leggono a blocchi (niente picco di +170 MB).
 	var r := CaricaVPX.da_motore(d.get("vpx_motore"))
 	if r.is_empty():
+		# F4d: un tavolo DISEGNATO nell'editor (nessuna cottura) gioca coi pezzi tradotti in pezzi di VUPIICS; il suo
+		# fondo è aperto come nell'editor (lo scarico sotto il tavolo, `_nello_scarico`)
+		_disegnato = d.get("vpx_motore") == null and file_fisica(d) == ""
 		var dati := dati_motore(d)          # tavoli più vecchi: il file della cottura
-		r = CaricaVPX.da_info(dati) if not dati.is_empty() else {"fisica": null, "errore": "dati del motore VPX mancanti"}
+		r = CaricaVPX.da_info(dati, 0, _disegnato) if not dati.is_empty() else {"fisica": null, "errore": "dati del motore VPX mancanti"}
 	m.call("motore")
 	fisica = r.get("fisica")
 	_palline_senza_collisioni = fisica != null
@@ -97,11 +120,11 @@ func _ready() -> void:
 	for k in d:
 		if d[k] is Array:
 			for e in d[k]:
-				if e is Dictionary and str(e.get("vpx", "")) != "" and e.has("id"):
-					_id_di[str(e["vpx"]).to_lower()] = [str(k), str(e["id"])]
+				if e is Dictionary and e.has("id") and nome_vpx(e) != "":
+					_id_di[nome_vpx(e).to_lower()] = [str(k), str(e["id"])]
 	for id in palette:
 		var info: Dictionary = palette[id].get_meta("info")
-		var pv = fisica.paletta(str(info.get("vpx", "")))
+		var pv = fisica.paletta(nome_vpx(info))
 		if pv:
 			_palette_vpx[id] = pv
 	if not fisica.molle.is_empty():
@@ -320,13 +343,13 @@ func _physics_process(delta: float) -> void:
 	_allinea_dal_motore()
 	# cancelletti: apertura vera (angolo del motore rispetto all'angolo massimo), per la lamina che si alza
 	for cg in d.get("cancelli", []):
-		var gz = fisica.pezzo(str(cg.get("vpx", "")))
+		var gz = fisica.pezzo(nome_vpx(cg))
 		if gz != null and gz is PezziVPX.CancelloVPX:
 			var fondo_scala := maxf(0.1, maxf(absf(float(gz.angle_max)), absf(float(gz.angle_min))))
 			cancello_apertura[str(cg["id"])] = clampf(absf(float(gz.angle)) / fondo_scala, 0.0, 1.0)
 	# spinner: la grafica gira la lamina all'angolo vero del motore (non a una velocità ricavata dal colpo)
 	for sp in d.get("spinner", []):
-		var pz = fisica.pezzo(str(sp.get("vpx", "")))
+		var pz = fisica.pezzo(nome_vpx(sp))
 		if pz != null and pz is PezziVPX.SpinnerVPX:
 			spinner_angolo[str(sp["id"])] = float(pz.angle)
 	if OS.has_environment("TAVOLO_VPX_TRACCIA") and int(t_gioco * 2.0) != int((t_gioco - delta) * 2.0):
@@ -342,13 +365,29 @@ func _physics_process(delta: float) -> void:
 			_perdi(b)
 			continue
 		var pp := a_mm(vb.pos)
+		var prima: Vector2 = b.global_position
 		b.global_position = pp
 		b.quota_vpx = vb.pos.z
 		b.raggio_vpx = vb.radius
 		b.altezza = maxf(0.0, (vb.pos.z - vb.radius) * MM / 1000.0)
+		# F4d: nei tavoli disegnati il fondo è lo scarico dell'editor (area sotto il tavolo): persa come lì
+		if _disegnato and (_nello_scarico(pp) or _nello_scarico(prima)):
+			_perdi(b)
+			continue
 		if pp.y > dim.y + 200.0 or pp.x < -50.0 or pp.x > dim.x + 50.0 or pp.y < -150.0:
 			_intervento(b, "FUORI")
 			_perdi(b)
+
+## F4d: l'area di scarico che l'editor costruisce sotto il tavolo (`tavolo_fisico.gd` `_ready`: rettangolo centrato a
+## `(corsia_x/2, dim.y + 45)`, largo `corsia_x + 40` e alto 40 mm): la pallina che la tocca è persa. Qui si usa la stessa
+## area in mm, con la pallina rotonda di raggio `r_pallina` (stesso contatto del corpo di Godot dell'editor).
+func _nello_scarico(p: Vector2) -> bool:
+	var dim: Vector2 = d.get("dimensioni", Vector2(514, 1142))
+	var corsia_x: float = float(d["lancio"]["corsia_x"]) if d.get("lancio") is Dictionary else dim.x
+	var cx := corsia_x * 0.5
+	var mezza := (corsia_x + 40.0) * 0.5
+	var q := Vector2(clampf(p.x, cx - mezza, cx + mezza), clampf(p.y, dim.y + 25.0, dim.y + 65.0))
+	return p.distance_to(q) < r_pallina
 
 ## 02/12 (LANE-001): la prossima pallina della coda nasce sulla molla solo quando nella corsia non ce n'è un'altra (prima
 ## nasceva subito dopo il lancio della precedente, anche sopra di lei: nelle prove ~1 nascita su 10 a meno di 2,5 raggi da
@@ -479,7 +518,7 @@ func abilita_buca(id: String, acceso: bool) -> void:
 		return
 	for bu in d.get("buche", []):
 		if str(bu.get("id", "")) == id:
-			var v := str(bu.get("vpx", ""))
+			var v := nome_vpx(bu)
 			if v != "":
 				fisica.solido(v, acceso)
 			return
@@ -487,7 +526,7 @@ func abilita_buca(id: String, acceso: bool) -> void:
 func _calcia(k) -> void:
 	var info := {}
 	for bu in d.get("buche", []):
-		if str(bu.get("vpx", "")).to_lower() == k.parte.to_lower():
+		if nome_vpx(bu).to_lower() == k.parte.to_lower():
 			info = bu
 	var sc = _calci.get(k.parte.to_lower())
 	if sc != null:
@@ -553,7 +592,7 @@ func _nasce_da_ritorno(r: Dictionary) -> void:
 	var a_vpx := a_id
 	for bu in d.get("buche", []):
 		if str(bu.get("id", "")) == a_id:
-			a_vpx = str(bu.get("vpx", a_id))
+			a_vpx = nome_vpx(bu)
 			pos = Vector2(bu["pos"])
 			break
 	if a_vpx != "" and fisica != null:
@@ -639,7 +678,7 @@ func _esci_ritorno(_b, r: Dictionary) -> void:
 	# DENTRO la buca, con il suo volume segnato, quindi la buca non la riprende subito (era il difetto della prima
 	# versione: creata al centro e poi calciata a mano, il kicker la ricatturava e la velocità tornava 0).
 	var rr: Dictionary = r.duplicate()
-	rr["a"] = str(dest.get("vpx", dest.get("id", "")))
+	rr["a"] = nome_vpx(dest)
 	rr["id"] = str(dest.get("id", ""))
 	_nasce_da_ritorno(rr)
 
@@ -683,6 +722,18 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 				bersagli_giu[id] = false
 		"sensori":
 			if tipo == "entra":
+				# G6-E: i sensori di un tavolo DISEGNATO con «dir» contano solo nel verso scelto (in salita non scattano,
+				# come l'Area2D dell'editor, tavolo_fisico.gd `_crea_sensore`); quelli IN QUOTA dell'editor non hanno verso
+				# (`_sensori_in_quota_passo`), e i trigger dei tavoli VPX (cottura) non hanno verso per VPX (dir = 0).
+				if _disegnato and vb != null:
+					for se in d.get("sensori", []):
+						if not (se is Dictionary) or str(se.get("id", "")) != id:
+							continue
+						var verso := Vector2(se.get("dir", Vector2.ZERO))
+						if verso != Vector2.ZERO and not sensore_in_quota(se) \
+								and Vector2(vb.vel.x, vb.vel.y).dot(verso) <= 0.0:
+							return
+						break
 				sensori_dentro[id] = int(sensori_dentro.get(id, 0)) + 1
 				_segnala("sensore", id, pos)
 			elif tipo == "esce":
@@ -738,7 +789,7 @@ func rialza(gruppo: String) -> void:
 		return
 	for bz in d.get("bersagli", []):
 		if str(bz.get("gruppo", "")) == gruppo:
-			var t = fisica.bersaglio(str(bz.get("vpx", "")))
+			var t = fisica.bersaglio(nome_vpx(bz))
 			if t:
 				t.imposta_giu(false)
 			bersagli_giu[str(bz.get("id", ""))] = false
