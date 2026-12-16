@@ -1,5 +1,5 @@
 name: Tests
-# Every push to main runs the same 11 test suites of the editor, in parallel. Each suite prints a line
+# Every push to main runs the same 12 test suites of the editor, in parallel. Each suite prints a line
 # "... 0 FALLITI" (0 failed) when everything passes.
 on:
   pull_request:
@@ -25,6 +25,7 @@ jobs:
           - { name: pacchetto, scene: test_pacchetto.tscn }
           - { name: prova_fionde, scene: test_prova_fionde.tscn }
           - { name: rilascio, scene: test_rilascio.tscn }
+          - { name: traduci, scene: test_traduci.tscn }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
