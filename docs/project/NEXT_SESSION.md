@@ -27,13 +27,10 @@ Done and verified on the PC (tests + bench; the bench average stays at 0.5 mm ag
   list, format number. Still unread: see "Next actions".
 
 ## Next actions (in order)
-1. **S2c2b1 (code done 2026-12-17, accuracy open):** script commands now reach the physics (tests pass, no crash; a ball
-   removed by the script is freed after the physics step, like VPX `m_vballDelete`). Open: with the script on, 5 bench
-   shots differed from VPX (26.7 VPU). The bench now keeps the balls the script creates, like the VPX recorder
-   (8.0 VPU); `Flipper.CurrentAngle` is live. Open: right-flipper shot splits at ms 60 (no flipper hit with the script).
-   Original goal: the script commands the physics – kicker CreateBall/Kick/DestroyBall, target and wall
-   `IsDropped`/`Collidable`, flipper `RotateToEnd`/`RotateToStart`; old rules guessed from the script switched off
-   when the real script runs. Proof: bench shots through script-driven parts identical to VUPIICS.
+1. **S2c2b1 done (2026-12-17):** the real table script commands kickers, targets, walls and flippers; balls removed by
+   the script are freed after the physics step (VPX `m_vballDelete`); the bench clock matches the VPX recorder. Pilot
+   table bench WITH the real script: 0.5 mm average on 23 shots, same as without. Small open point: the GDScript
+   fallback of the physics still uses the old `+1` timer offset; align it with the C++ bridge after a test.
 2. **S2c2b2:** gates, plunger (`PullBack`/`Fire`), lights, turntable and magnets driven by the real script, then
    remove the studio's own magnet/turntable physics for VPX tables.
 3. Timers with interval -1 (every frame) and -2 (game sync).

@@ -109,11 +109,16 @@ func _ready() -> void:
 		var nome := str(p["nome"])
 		var inizio_vpx := orologio_vpx
 		orologio_vpx += durate.get(nome, 1000) + pausa_vpx
-		if pause and (solo == "" or con_script):
+		# S2c2b1e: VPX Export2D::MeasureStep crea/distrugge la pallina DOPO il ciclo fisico del ms con now = m_time_msec
+		# (Export2D.cpp 8274-8302, 8303-8366): la pallina del tiro fa il suo primo passo al ms con m_time_msec =
+		# attesa + 1. Il banco la crea fra un passo e l'altro: per avere lo stesso orologio del motore (timer dello
+		# script e limitatore) si arriva a inizio_vpx + 1 ms prima di crearla.
+		if pause:
 			if not con_script:
 				f.palline.clear()
-			if inizio_vpx > f.tempo_ms:
-				_avanza_pausa(f, inizio_vpx - f.tempo_ms)
+			var manca := inizio_vpx + 1 - f.tempo_ms
+			if manca > 0:
+				_avanza_pausa(f, manca)
 		if solo != "" and not nome.contains(solo):
 			continue
 		if str(p.get("tipo", "")) == "paletta":

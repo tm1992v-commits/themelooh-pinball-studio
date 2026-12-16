@@ -228,7 +228,7 @@ void timer_del_passo(void *utente, int parm)
 	if (parm != 0 || m->motore == nullptr)
 		return;
 	for (const Limite &l : m->limiti)
-		if ((m->motore->GetTimeMsec() + 1) % (uint32_t)l.ogni_ms == 0) {
+		if (m->motore->GetTimeMsec() % (uint32_t)l.ogni_ms == 0) { // S2c2b1e: come HitTimer di VUPIICS (hittimer.cpp 19-49: m_nextfire = m_time_msec + intervallo al SetInterval, Update scatta con m_nextfire <= m_time_msec): timer acceso al tempo 0 con intervallo N scatta quando m_time_msec e' multiplo di N (prima il +1 compensava l'orologio del banco 1 ms indietro a MeasureStep)
 			for (HitBall *b : m->motore->GetBalls()) {
 				Vertex3Ds &v = b->m_d.m_vel;
 				if (std::lround(v.x) != 0 && v.y != 0.f) {
