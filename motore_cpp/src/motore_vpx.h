@@ -72,6 +72,7 @@ public:
 	// Used to check a world built from a bake against the bake's «fisica.gravita» bit for bit.
 	PackedFloat32Array gravita_mondo() const;
 	void imposta_seme(int64_t seme);
+	int64_t stato_seme() const;
 	void piano(Vector3 n, double d, PackedFloat32Array mat);
 	void vetro(Vector3 n, double d, PackedFloat32Array mat);
 	void limite_velocita(double massimo, int ogni_ms);

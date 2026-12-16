@@ -77,6 +77,7 @@ PackedFloat32Array MotoreVPX::gravita_mondo() const
 }
 
 void MotoreVPX::imposta_seme(int64_t seme) { mondo_vpx::imposta_seme((uint64_t)seme); }
+int64_t MotoreVPX::stato_seme() const { return (int64_t)mondo_vpx::stato_seme(); }
 
 void MotoreVPX::piano(Vector3 n, double d, PackedFloat32Array mat)
 {
@@ -817,6 +818,7 @@ void MotoreVPX::_bind_methods()
 		"dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);
 	ClassDB::bind_method(D_METHOD("gravita_mondo"), &MotoreVPX::gravita_mondo);
 	ClassDB::bind_method(D_METHOD("imposta_seme", "seme"), &MotoreVPX::imposta_seme);
+	ClassDB::bind_method(D_METHOD("stato_seme"), &MotoreVPX::stato_seme);
 	ClassDB::bind_method(D_METHOD("piano", "n", "d", "mat"), &MotoreVPX::piano);
 	ClassDB::bind_method(D_METHOD("vetro", "n", "d", "mat"), &MotoreVPX::vetro);
 	ClassDB::bind_method(D_METHOD("limite_velocita", "massimo", "ogni_ms"), &MotoreVPX::limite_velocita);

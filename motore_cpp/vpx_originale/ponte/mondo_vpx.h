@@ -66,6 +66,7 @@ void imposta_tavolo(Mondo *m, const float gravita[3], float pendenza_gradi, floa
 // prepared yet: used to check a world built from a bake against the bake's «fisica.gravita» bit for bit
 bool gravita_mondo(const Mondo *m, float g[3]);
 void imposta_seme(uint64_t seme); // state of the VPX random generator (mwc64x), shared by the whole library
+uint64_t stato_seme(); // current state of the VPX random generator (mwc64x), read-only
 void piano(Mondo *m, const float normale[3], float d, const Materiale &mat);
 void vetro(Mondo *m, const float normale[3], float d, const Materiale &mat);
 // speed limiter of the table script (ours, ScriptVPX): every `ogni_ms` ms, |vx|,|vy| scaled to at most `massimo`

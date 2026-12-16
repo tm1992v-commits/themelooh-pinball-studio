@@ -325,6 +325,7 @@ bool gravita_mondo(const Mondo *m, float g[3])
 }
 
 void imposta_seme(uint64_t seme) { mwc64x_state = seme; }
+uint64_t stato_seme() { return mwc64x_state; }
 
 // playfield: VPX simulates it as the infinite plane z = 0 with the table material (the GDScript engine passes the
 // same plane); only the material is taken from the bridge.

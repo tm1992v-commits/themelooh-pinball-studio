@@ -2,8 +2,17 @@
 extends Node
 ## BANCO DEL MOTORE VPX IN GODOT (0.36-dev, 28/11/2026, D-031): rigioca nel motore riscritto (motore_vpx/) gli stessi
 ## tiri giocati da VPX (misura2d.json) e dice quanto la pallina si discosta, punto per punto.
-## Uso: godot --headless --path PE2D_SOSPESO_editor_con_toppe res://tools/banco_vpx.tscn -- --cottura=CARTELLA --misura=FILE [--pack=…] [--solo=nome] [--seme=N] [--senza_pause]
+## Uso: godot --headless --path PE2D_SOSPESO_editor_con_toppe res://tools/banco_vpx.tscn -- --cottura=CARTELLA --misura=FILE [--pack=PERCORSO|nessuno] [--solo=nome] [--seme=N] [--senza_pause]
+## Senza --pack il pack (script.vbs + parts/) si cerca da solo col contenuto della cottura (TrovaPack.cerca); --pack=nessuno lo spegne.
 ## Solo i tiri della pallina che non dipendono dallo script (rotola, bumper, fionde, rampe) e non le palette (prossimo passo).
+
+const CercaPack := preload("res://addons/themelooh_pinball_studio/motore_vpx/trova_pack.gd")
+
+# BANCO_CASO=1: quanti numeri del caso (mwc64x) consuma il NOSTRO motore a ogni ms, contro quanti ne consuma VUPIICS
+var banco_caso := false
+var caso_uguali := 0
+var caso_diversi := 0
+var caso_primo := -1
 
 func _arg(nome: String, pred := "") -> String:
 	for a in OS.get_cmdline_user_args():
@@ -13,6 +22,7 @@ func _arg(nome: String, pred := "") -> String:
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
+	banco_caso = OS.has_environment("BANCO_CASO")
 	var r := CaricaVPX.da_file(_arg("cottura").path_join("editor2d.json"), int(_arg("seme", "0")))
 	var f: FisicaVPX = r["fisica"]
 	if f == null:
@@ -26,7 +36,20 @@ func _ready() -> void:
 	else:
 		print("MOTORE C++ COMPLETO: no (%s) | PARTE C++ dei soli test d'urto: %s (%d forme)" % [f.perche_gdscript, "sì" if f.nativo != null else "no", f._nat_urti.size()])
 	print("MOTORE VPX: %d oggetti d'urto, saltati %s, profilo %s, caricato in %d ms" % [r["oggetti"], r["saltati"], "10.9" if f.profilo == 1 else "10.8", Time.get_ticks_msec() - t0])
-	var sv := ScriptVPX.analizza(_arg("pack"))
+	var pack := _arg("pack")
+	if pack == "nessuno":
+		pack = ""
+		print("PACK: nessuno (chiesto con --pack=nessuno)")
+	elif pack != "":
+		print("PACK: dato a mano")
+	else:
+		var tp := CercaPack.cerca(_arg("cottura"))
+		pack = tp["percorso"]
+		if pack != "":
+			print("PACK: %s (trovato da solo, %d/%d pezzi)" % [pack, tp["coperti"], tp["totale"]])
+		else:
+			print("PACK: nessuno (%s)" % tp["motivo"])
+	var sv := ScriptVPX.analizza(pack)
 	f.limiti_velocita = sv["limiti_velocita"]
 	f.imposta_regole_pezzi(sv["regole_pezzi"])
 	print("SCRIPT: limiti ", sv["limiti_velocita"], " | regole dei pezzi ", sv["regole_pezzi"].size())
@@ -69,6 +92,9 @@ func _ready() -> void:
 		if solo != "" and not nome.contains(solo):
 			continue
 		var cam: Array = p["campioni"]
+		caso_uguali = 0
+		caso_diversi = 0
+		caso_primo = -1
 		# stato del caso di VPX prima di ogni ms del tiro (misure dal 29/11 sera): stesse scelte casuali di VPX nel motore C++
 		var caso := {}
 		for q in p.get("caso", []):
@@ -215,6 +241,10 @@ func _ready() -> void:
 			err_max = maxf(err_max, d)
 			nerr += 1
 			ultimo = c
+		# A fine tiro la paletta si LASCIA sempre: la pallina tolta dallo script (tolta_dallo_script_ms) esce dal ciclo
+		# qui sopra con pt ancora premuto, e premuta resterebbe nei tiri dopo. In VUPIICS: Export2D.cpp riga 8356.
+		if pt:
+			pt.premi(false)
 		var us := Time.get_ticks_usec() - t1
 		var medio := err / maxf(1, nerr)
 		somma += medio
@@ -226,6 +256,8 @@ func _ready() -> void:
 			nome, ms, medio, medio / 1.8527, err_max, ultimo[1], ultimo[2], ultimo[3], b.pos.x, b.pos.y, b.pos.z, us / 1000.0 / maxf(1, ms), ev])
 		if not caso.is_empty():
 			print("    caso di VPX: rimesso a ogni ms (%d valori)%s" % [caso.size(), "" if f.mondo != null else " NON usato: motore GDScript"])
+		if banco_caso:
+			print("    caso per ms: uguali %d / diversi %d, primo ms diverso %s" % [caso_uguali, caso_diversi, str(caso_primo) if caso_primo >= 0 else "nessuno"])
 		print("    stacco da VPX: oltre 1 VPU al ms %s, oltre 5 VPU al ms %s" % [str(stacco1) if stacco1 >= 0 else "mai", str(stacco5) if stacco5 >= 0 else "mai"])
 		if bz:
 			print("    bersaglio %s: abbattuto VPX %s nostro %s" % [bz.parte, ("al ms %d" % giu_vpx) if giu_vpx >= 0 else "no", ("al ms %d" % giu_nostro) if giu_nostro >= 0 else "no"])
@@ -242,10 +274,43 @@ func _avanza(f: FisicaVPX, caso: Dictionary, da_ms: int, n: int) -> void:
 		f.avanza_ms(n)
 		return
 	for k in n:
-		var el := da_ms + k + 1
-		if caso.has(el):
-			f.mondo.imposta_seme(caso[el])
+		_passo(f, caso, da_ms + k + 1)
+
+## Un ms con lo stato del caso di VPX; con BANCO_CASO=1 conta i numeri mwc64x nostri e di VUPIICS
+func _passo(f: FisicaVPX, caso: Dictionary, el: int) -> void:
+	if f.mondo != null and caso.has(el):
+		f.mondo.imposta_seme(caso[el])
+	if not banco_caso or f.mondo == null:
 		f.avanza_ms(1)
+		return
+	var prima: int = f.mondo.stato_seme()
+	f.avanza_ms(1)
+	var dopo: int = f.mondo.stato_seme()
+	var nostri := _conta_mwc(prima, dopo)
+	var vpx := -1
+	if caso.has(el) and caso.has(el + 1):
+		vpx = _conta_mwc(caso[el], caso[el + 1])
+	print("  CASO ms %d nostro %d vupiics %d" % [el, nostri, vpx])
+	if vpx >= 0:
+		if nostri == vpx:
+			caso_uguali += 1
+		else:
+			caso_diversi += 1
+			if caso_primo < 0:
+				caso_primo = el
+
+## Quante chiamate di mwc64x portano lo stato «da» in «a» (limite 500; -1 se non ci arriva)
+func _conta_mwc(da: int, a: int) -> int:
+	var s := da
+	for i in 501:
+		if s == a:
+			return i
+		if i == 500:
+			break
+		var c := (s >> 32) & 0xffffffff
+		var x := s & 0xffffffff
+		s = x * 4294883355 + c
+	return -1
 
 ## RADTOANG di VPX in virgola singola (def_fisica.h: x * (float)(180.0/M_PI)), per confrontare i gradi esatti
 func _gradi_vpx(rad: float) -> float:
@@ -271,6 +336,13 @@ func _prova_paletta(f: FisicaVPX, p: Dictionary) -> void:
 		return
 	f.palline.clear()
 	_riposo(pt)
+	caso_uguali = 0
+	caso_diversi = 0
+	caso_primo = -1
+	var caso := {}
+	if banco_caso:
+		for q in p.get("caso", []):
+			caso[int(q[0])] = (int(q[1]) << 32) | int(q[2])
 	var ms := 0
 	var err := 0.0
 	var err_max := 0.0
@@ -283,7 +355,7 @@ func _prova_paletta(f: FisicaVPX, p: Dictionary) -> void:
 		while ms < cms:
 			ms += 1
 			pt.premi(ms > int(p["premuto_ms"]) and ms <= int(p["lasciato_ms"]))
-			f.avanza_ms(1)
+			_passo(f, caso, ms)
 		var a := rad_to_deg(pt.angle_cur)
 		if OS.has_environment("BANCO_PAL_ESATTO") and cms >= int(OS.get_environment("BANCO_PAL_ESATTO")):
 			print("  PAL MS %d VPX ang %.8f v %.8f | nostro %.8f v %.8f" % [cms, float(c[1]), float(c[2]), _gradi_vpx(pt.angle_cur), _gradi_vpx(pt.angle_speed)])
@@ -296,3 +368,5 @@ func _prova_paletta(f: FisicaVPX, p: Dictionary) -> void:
 		if t_su_noi < 0 and absf(pt.angle_cur - fine) < deg_to_rad(0.5):
 			t_su_noi = cms
 	print("%-22s angolo: scarto medio %.2f°, max %.2f° | arriva su: VPX %d ms, nostro %d ms" % [nome, err / maxf(1, n), err_max, t_su_vpx - int(p["premuto_ms"]), t_su_noi - int(p["premuto_ms"])])
+	if banco_caso:
+		print("    caso per ms: uguali %d / diversi %d, primo ms diverso %s" % [caso_uguali, caso_diversi, str(caso_primo) if caso_primo >= 0 else "nessuno"])
