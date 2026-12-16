@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-## CARICA LO SCRIPT VERO DI UN TAVOLO VPX (pack) E AVVIA GLI EVENTI Init/Animate COME VUPIICS (S2b2 + S2b3, 16/12/2026).
+## CARICA LO SCRIPT VERO DI UN TAVOLO VPX (pack) E AVVIA GLI EVENTI Init/Animate COME VUPIICS (S2b2 + S2b3 + S2b4 + S2b5, 16/12/2026).
 ## Come VUPIICS (src/core/ScriptInterpreter.cpp, ScriptInterpreter::Start): registra il tavolo (parte 1, col nome di
 ## table.json), l'oggetto globale con GLOBALMEMBERS («GlobalTable», parte 0), le raccolte e tutti i pezzi
 ## nell'ordine di table.json (parts / collections), POI esegue script.vbs e, anche se ha dato errore, chiama
@@ -39,7 +39,14 @@ const CLASSI_PLUGIN := [
 	"pinupplayer.pindisplay", "flexdmd.flexdmd", "ultradmd.dmdobject", "b2s.server", "wmplayer.ocx",
 ]
 
+## Limite di oggetti muti dei plugin per caricamento (S2b5): oltre, CreatePluginObject e i membri a catena
+## rispondono vuoto e si annota una volta sola l'errore «troppi oggetti muti dei plugin».
+const MAX_OGGETTI_MUTI_PLUGIN := 10000
+
 var severo := false
+## S2b5: come i plugin di VUPIICS (player.cpp 210-224, «Enable» predefinito false), se false NON si riscrive
+## CreateObject("classe di plugin") → CreatePluginObject("classe") (comportamento S2b3). Default true per TPS.
+var plugin_attivi := true
 
 var _motore = null
 var _pack := ""
@@ -193,7 +200,11 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 		return false
 	# Come VUPIICS con i plugin attivi: CreateObject("classe registrata") → CreatePluginObject("classe")
 	# (VPXPluginAPIImpl::ApplyScriptCOMObjectOverrides) prima di dare lo script al motore VBScript.
-	_testo_script = _riscrivi_createobject(_leggi_testo(f_script))
+	# Con plugin_attivi = false nessuna riscrittura (come VUPIICS con i plugin spenti, S2b5).
+	var testo_script := _leggi_testo(f_script)
+	if plugin_attivi:
+		testo_script = _riscrivi_createobject(testo_script)
+	_testo_script = testo_script
 	_caricato = true
 	return true
 
@@ -380,37 +391,63 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 		if severo:
 			return [false]
 		return [true, null]
-	# ---- oggetti muti dei plugin (S2b4): parte nuova, tipo «plugin:<classe>», uso «plugin.<classe>.<membro>»
+	# ---- oggetti muti dei plugin (S2b4 + S2b5): parte nuova, tipo «plugin:<classe>», uso
+	# «plugin.<classe>.<membro>» sempre con la classe d'origine (anche per gli oggetti figli).
 	if _plugin.has(parte):
 		var pl: Dictionary = _plugin[parte]
-		_conta("plugin." + str(pl["classe"]), m, modo)
+		var classe_pl := str(pl["classe"])
+		_conta("plugin." + classe_pl, m, modo)
 		var chiave_pl := "%d:%s" % [parte, m]
 		if modo == 1:
 			_memoria[chiave_pl] = args[0] if args.size() > 0 else null
 			return [true]
-		if modo == 0 and _memoria.has(chiave_pl):
+		# Proprietà già scritta: si rilegge uguale (anche se richiamata come metodo).
+		if _memoria.has(chiave_pl) and (modo == 0 or modo == 2):
 			return [true, _memoria[chiave_pl]]
 		if severo:
 			return [false]
-		return [true, null]
+		# Valore predefinito (DISPID_VALUE → membro «_valore») di un oggetto muto: vuoto (tipo 0), così
+		# `If x Then` e `x = ""` non danno errore.
+		if m == "_valore":
+			return [true, null]
+		if modo == 3:
+			return [true]
+		# S2b5: in permissiva un membro letto o un metodo chiamato sconosciuto restituisce un NUOVO oggetto muto
+		# figlio della stessa classe d'origine (catena: F.NewGroup(...).AddActor ...).
+		var figlia := _nuovo_oggetto_muto(classe_pl)
+		if figlia < 0:
+			return [true, null]
+		return [true, {"parte": figlia}]
 	# parte sconosciuta
 	if severo:
 		return [false]
 	return [true, null]
 
 
+## Crea una parte nuova muta per un oggetto dei plugin (radice o figlio a catena), con la sua classe d'origine.
+## Oltre MAX_OGGETTI_MUTI_PLUGIN per caricamento risponde -1 e annota UNA volta l'errore.
+func _nuovo_oggetto_muto(classe: String) -> int:
+	if _plugin.size() >= MAX_OGGETTI_MUTI_PLUGIN:
+		_errore("troppi oggetti muti dei plugin")
+		return -1
+	var parte := _prossima_parte
+	_prossima_parte += 1
+	_plugin[parte] = {"classe": classe}
+	return parte
+
+
 ## CreatePluginObject("classe"): come VPXPluginAPIImpl::CreateCOMPluginObject, crea (una volta per chiamata) una parte
 ## nuova muta per una classe registrata; classe non registrata → [false] (nessun oggetto). Restituisce l'oggetto
-## come {"parte": n}, come fanno le raccolte.
+## come {"parte": n}, come fanno le raccolte. Oltre il limite degli oggetti muti → vuoto.
 func _crea_oggetto_plugin(args: Array) -> Array:
 	var classe := ""
 	if args.size() >= 1 and args[0] != null:
 		classe = str(args[0]).to_lower()
 	if not CLASSI_PLUGIN.has(classe):
 		return [false]
-	var parte := _prossima_parte
-	_prossima_parte += 1
-	_plugin[parte] = {"classe": classe}
+	var parte := _nuovo_oggetto_muto(classe)
+	if parte < 0:
+		return [true, null]
 	if not _oggetti_plugin.has(classe):
 		_oggetti_plugin.append(classe)
 	return [true, {"parte": parte}]

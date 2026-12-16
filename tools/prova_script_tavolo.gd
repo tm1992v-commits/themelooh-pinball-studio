@@ -4,10 +4,11 @@
 ## (ScriptTavoloVPX), esegue script.vbs, chiama <Tavolo>_Init e stampa l'esito, i primi 10 errori e le 40 voci di
 ## «uso» più frequenti (quali membri lo script usa davvero: serve a S2c). Scrive il rapporto completo in
 ## user://prova_script_tavolo.json.
-## Uso: godot --headless --path . res://tools/prova_script_tavolo.tscn -- --pack=DIR --script_vpx=CARTELLA[,ALTRA] [--severo]
-##   --pack         cartella del pack (script.vbs + table.json + parts/ + collections/)
-##   --script_vpx   cartella (o cartelle separate da virgola) da cui leggere i file chiesti da GetTextFile
-##   --severo       i membri non gestiti falliscono (errore con la riga) invece di rispondere vuoto
+## Uso: godot --headless --path . res://tools/prova_script_tavolo.tscn -- --pack=DIR --script_vpx=CARTELLA[,ALTRA] [--severo] [--senza_plugin]
+##   --pack           cartella del pack (script.vbs + table.json + parts/ + collections/)
+##   --script_vpx     cartella (o cartelle separate da virgola) da cui leggere i file chiesti da GetTextFile
+##   --severo         i membri non gestiti falliscono (errore con la riga) invece di rispondere vuoto
+##   --senza_plugin   plugin spenti come in VUPIICS di base: NESSUNA riscrittura CreateObject → CreatePluginObject
 extends Node
 
 const ScriptTavoloVPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_tavolo_vpx.gd")
@@ -16,6 +17,7 @@ func _ready() -> void:
 	var pack := Parametri.arg("pack")
 	var sx := Parametri.arg("script_vpx")
 	var severo: bool = Parametri.argomenti.has("severo")
+	var senza_plugin: bool = Parametri.argomenti.has("senza_plugin")
 	if pack == "" or not FileAccess.file_exists(pack.path_join("script.vbs")):
 		print("PROVA SCRIPT TAVOLO: serve --pack=DIR con dentro script.vbs")
 		get_tree().quit(2)
@@ -36,10 +38,12 @@ func _ready() -> void:
 
 	var st := ScriptTavoloVPX.new()
 	st.severo = severo
+	st.plugin_attivi = not senza_plugin
 	print("=== PROVA SCRIPT TAVOLO ===")
 	print("pack: %s" % pack)
 	print("script_vpx: %s" % (", ".join(cartelle) if not cartelle.is_empty() else "(nessuna)"))
 	print("modalita: %s" % ("SEVERA" if severo else "permissiva"))
+	print("plugin: %s" % ("spenti (--senza_plugin)" if senza_plugin else "attivi"))
 	if not st.carica(motore, pack, cartelle):
 		var r0: Dictionary = st.rapporto()
 		print("CARICAMENTO: ERRORE")

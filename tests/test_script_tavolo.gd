@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-## PROVE DI S2b2 + S2b3 (16/12/2026): ScriptTavoloVPX carica un pack VPX e avvia Init/Animate come VUPIICS.
+## PROVE DI S2b2 + S2b3 + S2b4 + S2b5 (16/12/2026): ScriptTavoloVPX carica un pack VPX e avvia Init/Animate come VUPIICS.
 ## Dati finti creati in user:// (nessun dato esterno): table.json {"name": "Tavolo1"}, 3 pezzi (Light1 light con
 ## timer_interval 50, Kicker1 kicker, Trigger1 trigger), 1 raccolta Luci [Light1], aiuto.vbs e script.vbs.
 ## Avvio: godot --headless --path . res://tests/test_script_tavolo.tscn
@@ -57,6 +57,10 @@ func _ready() -> void:
 	_prova_plugin_oggetti()
 	_prova_plugin_non_elenco()
 	_prova_plugin_severa()
+	_prova_plugin_catena()
+	_prova_plugin_spenti()
+	_prova_plugin_severa_catena()
+	_prova_plugin_limite()
 	_cancella(RADICE)
 	print("==== SCRIPT TAVOLO: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -381,6 +385,183 @@ End Sub
 		int((r["uso"] as Dictionary).get("plugin.pinupplayer.pindisplay.qualcosa:0", 0)) == 1, str(r["uso"]))
 	_prova("plugin severa: l'oggetto è stato creato prima dell'errore",
 		str(r["oggetti_plugin"]) == str(["pinupplayer.pindisplay"]), str(r["oggetti_plugin"]))
+
+
+## S2b5: oggetti muti a catena (solo per le parti dei plugin, permissiva). Un membro letto o un metodo chiamato
+## sconosciuto restituisce un NUOVO oggetto muto figlio, sempre contato con il nome della classe d'origine; il
+## valore predefinito (_valore, DISPID_VALUE) è vuoto (tipo 0) così If x Then e x & "" non danno errore; le
+## proprietà scritte si rileggono uguali.
+func _prova_plugin_catena() -> void:
+	var pack := RADICE.path_join("pack_plugin_catena")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Dim F, g, x
+	Set F = CreateObject("FlexDMD.FlexDMD")
+	Set g = F.NewGroup("S")
+	g.AddActor F.NewImage("a", "b")
+	F.Run = True
+	If F.Run Then
+		Debug.Print "run"
+	Else
+		Debug.Print "norun"
+	End If
+	If F.Qualcosa Then
+		Debug.Print "vero"
+	Else
+		Debug.Print "falso"
+	End If
+	x = F.Altro & ""
+	Debug.Print Len(x)
+	If g Is Nothing Then
+		Debug.Print "nothing"
+	Else
+		Debug.Print "oggetto"
+	End If
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("plugin catena: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("plugin catena: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
+	var r: Dictionary = st.rapporto()
+	_prova("plugin catena: nessun errore, rapporto ok",
+		bool(r["ok"]) and (r["errori"] as Array).is_empty(), str(r["errori"]))
+	_prova("plugin catena: Set g = F.NewGroup(\"S\") è un oggetto (non Nothing)",
+		str(r["uscita"]) == str(["run", "falso", "0", "oggetto"]), str(r["uscita"]))
+	var uso: Dictionary = r["uso"]
+	_prova("plugin catena: uso plugin.flexdmd.flexdmd.newgroup:2",
+		int(uso.get("plugin.flexdmd.flexdmd.newgroup:2", 0)) == 1, str(uso))
+	_prova("plugin catena: g.AddActor conta con la classe d'origine (addactor:2)",
+		int(uso.get("plugin.flexdmd.flexdmd.addactor:2", 0)) == 1, str(uso))
+	_prova("plugin catena: F.NewImage(\"a\",\"b\") conta newimage:2",
+		int(uso.get("plugin.flexdmd.flexdmd.newimage:2", 0)) == 1, str(uso))
+	_prova("plugin catena: F.Run = True poi If F.Run (memoria: :1 e :0)",
+		int(uso.get("plugin.flexdmd.flexdmd.run:1", 0)) == 1
+			and int(uso.get("plugin.flexdmd.flexdmd.run:0", 0)) == 1, str(uso))
+	_prova("plugin catena: If F.Qualcosa Then conta qualcosa:0 e dà falso (tipo 0)",
+		int(uso.get("plugin.flexdmd.flexdmd.qualcosa:0", 0)) == 1, str(uso))
+	_prova("plugin catena: x = F.Altro & \"\" conta altro:0 e non dà errore",
+		int(uso.get("plugin.flexdmd.flexdmd.altro:0", 0)) == 1, str(uso))
+	_prova("plugin catena: valore predefinito _valore:0 consultato (If e & \"\")",
+		int(uso.get("plugin.flexdmd.flexdmd._valore:0", 0)) >= 2, str(uso))
+	var solo_classe_origine := true
+	for k in uso:
+		if str(k).begins_with("plugin.") and not str(k).begins_with("plugin.flexdmd.flexdmd."):
+			solo_classe_origine = false
+	_prova("plugin catena: ogni uso plugin.* porta il nome della classe d'origine", solo_classe_origine, str(uso))
+	_prova("plugin catena: 6 oggetti muti (F, g, AddActor, NewImage, Qualcosa, Altro) e 1 classe creata",
+		st._plugin.size() == 6 and str(r["oggetti_plugin"]) == str(["flexdmd.flexdmd"]),
+		"%d / %s" % [st._plugin.size(), str(r["oggetti_plugin"])])
+
+
+## S2b5: con plugin_attivi = false NESSUNA riscrittura: CreateObject("FlexDMD.FlexDMD") dà l'errore ActiveX
+## come in S2b3; con plugin_attivi = true (default) lo stesso script prosegue.
+func _prova_plugin_spenti() -> void:
+	var pack := RADICE.path_join("pack_plugin_spenti")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Dim F
+	Set F = CreateObject("FlexDMD.FlexDMD")
+	Debug.Print "dopo"
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	st.plugin_attivi = false
+	_prova("plugin spenti: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("plugin spenti: avvia() falso", not st.avvia())
+	var r: Dictionary = st.rapporto()
+	var errore := ""
+	if not (r["errori"] as Array).is_empty():
+		errore = str((r["errori"] as Array)[0])
+	_prova("plugin spenti: errore ActiveX come in S2b3", errore.contains("ActiveX"), errore)
+	_prova("plugin spenti: nessun oggetto di plugin creato",
+		(r["oggetti_plugin"] as Array).is_empty(), str(r["oggetti_plugin"]))
+	var uso: Dictionary = r["uso"]
+	var toccato_plugin := false
+	for k in uso:
+		if str(k).begins_with("plugin.") or str(k).begins_with("globale.createpluginobject"):
+			toccato_plugin = true
+	_prova("plugin spenti: nessuna riscrittura (nessun uso createpluginobject/plugin.*)", not toccato_plugin, str(uso))
+	_prova("plugin spenti: lo script si ferma prima di Debug.Print \"dopo\"",
+		not (r["uscita"] as Array).has("dopo"), str(r["uscita"]))
+	# Lo stesso pack con plugin_attivi = true (predefinito) prosegue.
+	var motore2 = ClassDB.instantiate("MotoreVPX")
+	var st2 := ScriptTavoloVPX.new()
+	_prova("plugin attivi: carica() vero", st2.carica(motore2, pack, []), str(st2.rapporto()["errori"]))
+	_prova("plugin attivi: avvia() vero", st2.avvia(), str(st2.rapporto()["errori"]))
+	var r2: Dictionary = st2.rapporto()
+	_prova("plugin attivi: uscita [dopo] e classe creata",
+		str(r2["uscita"]) == str(["dopo"]) and str(r2["oggetti_plugin"]) == str(["flexdmd.flexdmd"]),
+		"%s / %s" % [str(r2["uscita"]), str(r2["oggetti_plugin"])])
+
+
+## S2b5: in modalità severa resta tutto come S2b4: un metodo sconosciuto su un oggetto muto dà [false]
+## (errore con la riga) e NON crea oggetti figli.
+func _prova_plugin_severa_catena() -> void:
+	var pack := RADICE.path_join("pack_plugin_severa_catena")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Dim p, g
+	Set p = CreateObject("PinUpPlayer.PinDisplay")
+	Set g = p.NewGroup("S")
+	Debug.Print "dopo"
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	st.severo = true
+	_prova("plugin severa catena: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("plugin severa catena: avvia() falso (metodo sconosciuto)", not st.avvia())
+	var r: Dictionary = st.rapporto()
+	var errore := ""
+	if not (r["errori"] as Array).is_empty():
+		errore = str((r["errori"] as Array)[0])
+	_prova("plugin severa catena: l'errore nomina la riga 5", errore.contains("riga 5"), errore)
+	_prova("plugin severa catena: nessun oggetto figlio creato (solo p)",
+		st._plugin.size() == 1 and str(r["oggetti_plugin"]) == str(["pinupplayer.pindisplay"]),
+		"%d / %s" % [st._plugin.size(), str(r["oggetti_plugin"])])
+	_prova("plugin severa catena: uso plugin.pinupplayer.pindisplay.newgroup:2",
+		int((r["uso"] as Dictionary).get("plugin.pinupplayer.pindisplay.newgroup:2", 0)) == 1, str(r["uso"]))
+	_prova("plugin severa catena: lo script si ferma all'errore",
+		not (r["uscita"] as Array).has("dopo"), str(r["uscita"]))
+
+
+## S2b5: al massimo MAX_OGGETTI_MUTI_PLUGIN (10000) oggetti muti per caricamento; oltre si risponde vuoto e si
+## annota UNA volta l'errore «troppi oggetti muti dei plugin».
+func _prova_plugin_limite() -> void:
+	var pack := RADICE.path_join("pack_plugin_limite")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Dim F, x, i
+	Set F = CreateObject("FlexDMD.FlexDMD")
+	For i = 1 To 10050
+		x = F.Qualcosa & ""
+	Next
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("plugin limite: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("plugin limite: avvia() falso (errore annotato)", not st.avvia())
+	var r: Dictionary = st.rapporto()
+	_prova("plugin limite: 10000 oggetti muti al massimo", st._plugin.size() == 10000, str(st._plugin.size()))
+	var errori: Array = r["errori"]
+	_prova("plugin limite: errore «troppi oggetti muti dei plugin» annotato UNA volta",
+		errori.size() == 1 and str(errori[0]) == "troppi oggetti muti dei plugin", str(errori))
+	_prova("plugin limite: nessun errore VBScript (oltre il limite risponde vuoto)",
+		int(r["errori_script"]) == 0 and int(r["init_chiamate"]) == 1,
+		"%s / %s" % [str(r["errori_script"]), str(r["init_chiamate"])])
+	_prova("plugin limite: uso plugin.flexdmd.flexdmd.qualcosa:0 = 10050",
+		int((r["uso"] as Dictionary).get("plugin.flexdmd.flexdmd.qualcosa:0", 0)) == 10050, str((r["uso"] as Dictionary).get("plugin.flexdmd.flexdmd.qualcosa:0", 0)))
 
 
 func _crea_pack() -> String:
