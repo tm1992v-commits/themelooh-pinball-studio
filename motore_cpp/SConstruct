@@ -18,6 +18,16 @@ sources = Glob("src/*.cpp")
 # (vpx_originale/collegamenti/) instead of VPX's stdafx.h; C++20 like VPX. See vpx_originale/LEGGIMI.md.
 vpx_env = env.Clone()
 vpx_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
+# 2026-12-16 (F17): same floating-point flags as the VUPIICS build (make/CMakeLists_app.txt: GNU "-ffast-math
+# -ffp-contract=off", x64 "-mssse3"; Clang "-fdenormal-fp-math=preserve-sign -freciprocal-math -fassociative-math
+# -fapprox-func -fno-math-errno -fno-trapping-math -ffp-contract=off"), so the original physics computes the same numbers
+if env["platform"] == "android" or env.get("use_llvm", False):
+    vpx_env.Append(CCFLAGS=["-fdenormal-fp-math=preserve-sign", "-freciprocal-math", "-fassociative-math", "-fapprox-func",
+                            "-fno-math-errno", "-fno-trapping-math", "-ffp-contract=off"])
+else:
+    vpx_env.Append(CCFLAGS=["-ffast-math", "-ffp-contract=off"])
+if env["arch"] == "x86_64":
+    vpx_env.Append(CCFLAGS=["-mssse3"])
 vpx_env.Prepend(CPPPATH=["vpx_originale/collegamenti", "vpx_originale/vpx", "vpx_originale/ponte", "vpx_originale/terze_parti"])
 for f in ["vpx_originale/ponte/ponte_vpx.cpp", "vpx_originale/ponte/mondo_vpx.cpp", "vpx_originale/vpx/physics/PhysicsEngine.cpp", "vpx_originale/vpx/physics/quadtree.cpp", "vpx_originale/vpx/physics/AsyncDynamicQuadTree.cpp", "vpx_originale/vpx/physics/kdtree.cpp", "vpx_originale/vpx/physics/collide.cpp", "vpx_originale/vpx/physics/collideex.cpp", "vpx_originale/vpx/physics/hitball.cpp", "vpx_originale/vpx/physics/hitflipper.cpp", "vpx_originale/vpx/physics/hitplunger.cpp", "vpx_originale/vpx/parts/kicker_fisica.cpp", "vpx_originale/vpx/parts/surface_fisica.cpp", "vpx_originale/vpx/parts/ramp_fisica.cpp", "vpx_originale/vpx/parts/rubber_fisica.cpp", "vpx_originale/vpx/parts/primitive_fisica.cpp", "vpx_originale/vpx/math/math.cpp", "vpx_originale/vpx/math/dragpoint.cpp", "vpx_originale/ponte/luci_vpx.cpp", "vpx_originale/vpx/utils/bulb.cpp"]:
     sources.append(vpx_env.SharedObject(f))

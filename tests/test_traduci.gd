@@ -1366,7 +1366,12 @@ func _prova_gravita() -> void:
 # lancia la pallina col comando del giocatore (azione «lancio», lo stesso gestore dell'input di main.gd), tiene premute
 # a tempo le palette (Comandi.premuto in TavoloVPX legge Input.is_action_pressed) e conta punteggio, eventi per tipo
 # (coi nomi dei pezzi dell'editor) e palline perse.
-func _partita_vpx(nome: String, secondi: float) -> Dictionary:
+#
+# F17b (16/12/2026): la partita casuale di 20 s dipende dalla traiettoria caotica (con le opzioni di VUPIICS la pallina
+# non tocca più per caso un bumper): la copertura di OGNI tipo di pezzo si prova con un TIRO DIRETTO (_tiri_diretti_vpx),
+# la partita casuale resta come prova di gioco vero (nessun id estraneo, punti, palette, palline perse, eventi di
+# almeno 2 tipi).
+func _apri_partita_vpx(nome: String) -> Dictionary:
 	var tav := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/%s.tavolo" % nome)
 	tav["motore_fisico"] = "vpx"
 	# F16: questo collaudo F4d prova le MECCANICHE di gioco (punteggio, eventi, palette, scarico) su tavoli disegnati
@@ -1391,6 +1396,20 @@ func _partita_vpx(nome: String, secondi: float) -> Dictionary:
 		await get_tree().process_frame
 	await get_tree().physics_frame
 	var t = m.tavolo
+	return {"m": m, "t": t}
+
+## Chiude la scena di gioco aperta da _apri_partita_vpx (libera il nodo e toglie gli argomenti della prova).
+func _chiudi_partita_vpx(m) -> void:
+	m.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Parametri.argomenti.erase("tavolo_file")
+	Parametri.argomenti.erase("partita")
+
+func _partita_vpx(nome: String, secondi: float) -> Dictionary:
+	var d := await _apri_partita_vpx(nome)
+	var m = d["m"]
+	var t = d["t"]
 	var motore := str(t.descrizione_motore()) if t != null else ""
 	var conta := {}
 	var conta_id := {}
@@ -1440,19 +1459,129 @@ func _partita_vpx(nome: String, secondi: float) -> Dictionary:
 	var punti: int = m.regole.punti
 	var incastri: int = m.tavolo.incastri
 	var errore := str(t.errore)
-	m.queue_free()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	Parametri.argomenti.erase("tavolo_file")
-	Parametri.argomenti.erase("partita")
+	await _chiudi_partita_vpx(m)
 	return {"motore": motore, "errore": errore, "punti": punti, "eventi": conta, "eventi_id": conta_id,
 		"perse": perse[0], "palette_mosse": palette_mosse[0], "incastri": incastri}
 
 
+## F17b (16/12/2026): geometria di un TIRO DIRETTO contro un pezzo di un tavolo DISEGNATO (vale per qualunque tavolo:
+## nessun id o nome scritto qui, la direzione si ricava dalla geometria del pezzo, la stessa che TraduciEditor traduce
+## nei pezzi di VUPIICS):
+##  - bumper: cerchio al centro `pos`, la pallina arriva dal lato del centro del tavolo (raggio `raggio`);
+##  - bersaglio: rettangolo ruotato di `angolo`; la faccia che manda l'evento è il +y locale (normale_bersaglio);
+##  - spinner: asse lungo `angolo`; la lamina di VUPIICS ha normale (−sin, cos), la pallina arriva da lì;
+##  - sensore: rettangolo `pos` + `dim`, la pallina lo attraversa nel verso di `dir` (conta solo in quel verso);
+##  - fionda: triangolo; lato attivo quello che chiude da `punti[2]` a `punti[0]`, normale esterna (normale_fionda).
+## Restituisce posizione del centro della pallina, direzione e velocità (mm/s) verso il pezzo e distanza del centro dal
+## punto d'urto: la superficie della pallina parte a TIRO_DAVANTI mm dal pezzo.
+const TIRO_DAVANTI := 30.0         # mm fra la superficie della pallina e il pezzo
+const TIRO_VELOCITA := 1000.0      # mm/s della pallina verso il pezzo
+
+static func _tiro_diretto(tav: Dictionary, e: Dictionary, gruppo: String) -> Dictionary:
+	var r := float(tav.get("raggio_pallina", 13.5))
+	var dim: Vector2 = tav.get("dimensioni", Vector2(600.0, 1000.0))
+	var centro := Vector2(float(tav.get("centro_x", dim.x * 0.5)), dim.y * 0.5)
+	var punto := Vector2(e.get("pos", Vector2.ZERO))
+	var verso := Vector2.ZERO        # direzione del viaggio: dalla pallina VERSO il pezzo
+	var sporgenza := 0.0             # quanto il pezzo sporge dal suo punto di riferimento lungo il viaggio
+	match gruppo:
+		"bumper":
+			verso = (punto - centro).normalized()
+			if verso == Vector2.ZERO:
+				verso = Vector2(0.0, -1.0)
+			sporgenza = float(e.get("raggio", 25.0))
+		"bersagli":
+			var faccia := Vector2(0.0, 1.0).rotated(float(e.get("angolo", 0.0)))
+			verso = -faccia
+			sporgenza = absf(Vector2(e.get("dim", Vector2(24.0, 8.0))).y) * 0.5
+		"spinner":
+			var ang := float(e.get("angolo", 0.0))
+			var asse := Vector2(cos(ang), sin(ang))
+			verso = Vector2(asse.y, -asse.x)          # −normale della lamina: (sin, −cos)
+		"sensori":
+			var dir := Vector2(e.get("dir", Vector2.ZERO))
+			verso = dir.normalized() if dir != Vector2.ZERO else Vector2(0.0, 1.0)
+			var d := Vector2(e.get("dim", Vector2(36.0, 8.0)))
+			sporgenza = absf(d.x * verso.x) * 0.5 + absf(d.y * verso.y) * 0.5
+		"fionde":
+			var fi: Array = e.get("punti", [])
+			if fi.size() < 3:
+				return {}
+			var a: Vector2 = fi[0]
+			var b: Vector2 = fi[2]
+			punto = (a + b) * 0.5
+			var dd := b - a
+			var n := Vector2(dd.y, -dd.x).normalized()
+			var cen := Vector2.ZERO
+			for q in fi:
+				cen += q
+			cen /= float(fi.size())
+			if n.dot(punto - cen) < 0.0:
+				n = -n
+			verso = -n            # dalla parte esterna del lato attivo verso il triangolo
+		_:
+			return {}
+	var distanza := sporgenza + r + TIRO_DAVANTI
+	return {"pos": punto - verso * distanza, "dir": verso, "vel": verso * TIRO_VELOCITA, "distanza": distanza}
+
+
+## F17b (16/12/2026): PER OGNI TIPO (bumper, bersaglio, spinner, sensore, fionda) un tiro diretto su t2_medio: la pallina
+## del motore VPX parte a distanza nota davanti a un pezzo con la velocità dritta verso di esso (genera_pallina, l'API
+## del motore); entro 1 s il gioco deve ricevere l'evento di quel tipo con l'ID ESATTO del pezzo dell'editor e le regole
+## devono dargli punti. La scena è quella di gioco vera (scenes/main.tscn) col motore VPX.
+func _tiri_diretti_vpx() -> void:
+	var d := await _apri_partita_vpx("t2_medio")
+	var m = d["m"]
+	var t = d["t"]
+	var tav := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/t2_medio.tavolo")
+	var motore := str(t.descrizione_motore()) if t != null else ""
+	var eventi: Array = []
+	t.evento.connect(func(tipo: String, id: String, _p): eventi.append([t.t_gioco, tipo, id]))
+	var prove := [["bumper", "bumper"], ["bersagli", "bersaglio"], ["spinner", "spinner"],
+		["sensori", "sensore"], ["fionde", "fionda"]]
+	for pr in prove:
+		var gruppo := str(pr[0])
+		var atteso := str(pr[1])
+		var elenco: Array = tav.get(gruppo, []) if tav.get(gruppo) is Array else []
+		var e: Dictionary = elenco[0] if elenco.size() > 0 and elenco[0] is Dictionary else {}
+		if e.is_empty():
+			_prova("F4d tiro diretto VPX %s: un pezzo nel tavolo" % gruppo, false)
+			continue
+		var id := str(e.get("id", ""))
+		var tiro := _tiro_diretto(tav, e, gruppo)
+		t.togli_tutte()
+		eventi.clear()
+		var punti_prima := int(m.regole.punti)
+		var b: Pallina = t.genera_pallina(tiro.get("pos", Vector2.ZERO), tiro.get("vel", Vector2.ZERO))
+		# la pallina è stata davvero messa là, alla distanza voluta e con la velocità dritta verso il pezzo
+		var dove: float = b.global_position.distance_to(Vector2(tiro.get("pos", Vector2.ZERO))) if b != null else 99.0
+		var vel: float = t.velocita_pallina(b).distance_to(Vector2(tiro.get("vel", Vector2.ZERO))) if b != null else 99.0
+		var t0: float = t.t_gioco
+		var quando := -1.0
+		while t.t_gioco - t0 < 1.0:
+			await get_tree().physics_frame
+			for ev in eventi:
+				if str(ev[1]) == atteso and str(ev[2]) == id:
+					quando = float(ev[0]) - t0
+					break
+			if quando >= 0.0:
+				break
+		var punti_dopo := int(m.regole.punti)
+		var dove_pezzo := Vector2(tiro.get("pos", Vector2.ZERO))
+		_prova("F4d tiro diretto VPX %s %s: pallina a %.1f mm davanti al pezzo (%.1f, %.1f), %.0f mm/s verso di esso, evento «%s» con l'id esatto in %.3f s e punti %d → %d" % [
+			gruppo, id, float(tiro.get("distanza", 0.0)), dove_pezzo.x, dove_pezzo.y, TIRO_VELOCITA,
+			atteso, quando, punti_prima, punti_dopo],
+			str(motore).begins_with("VPX") and str(t.errore) == "" and b != null and dove <= 0.5 and vel <= 1.0
+			and not tiro.is_empty() and quando >= 0.0 and quando <= 1.0 and punti_dopo > punti_prima)
+	await _chiudi_partita_vpx(m)
+
+
 func _prova_partita_vpx() -> void:
 	var percorsi := ["t1_semplice", "t2_medio", "t3_complesso", "t4_grafica", "t5_stress"]
-	# 1) t2_medio: partita vera di 20 s con palette a tempo. Punteggio che sale, eventi coi nomi dei pezzi dell'editor
-	#    (bumper, bersagli, spinner, sensori), palette che si muovono nel motore VPX, palline perse.
+	# 1) F17b: copertura di OGNI tipo di pezzo con tiri diretti (deterministici) su t2_medio, scena di gioco vera.
+	await _tiri_diretti_vpx()
+	# 2) t2_medio: partita vera di 20 s con palette a tempo. Nessun id estraneo, punteggio che sale, palette che si muovono
+	#    nel motore VPX, palline perse, eventi di almeno 2 tipi (la copertura di ogni tipo è nei tiri diretti).
 	var r := await _partita_vpx("t2_medio", 20.0)
 	var t2 := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/t2_medio.tavolo")
 	var id_editor := {}
@@ -1462,28 +1591,30 @@ func _prova_partita_vpx() -> void:
 				id_editor[str(e["id"])] = true
 	var id_brutti: Array = []
 	var righe: Array = []
+	var tipi_pezzo := {}
 	for k in r["eventi_id"]:
 		var coppia := str(k).split(":", true, 1)
 		var tipo := str(coppia[0])
 		var id := str(coppia[1]) if coppia.size() > 1 else ""
 		if tipo in ["bumper", "bersaglio", "spinner", "sensore", "fionda", "buca", "cancello", "kickback"]:
 			righe.append("%s=%d" % [k, int(r["eventi_id"][k])])
+			tipi_pezzo[tipo] = true
 			if not id_editor.has(id):
 				id_brutti.append(k)
 	righe.sort()
 	var tipi: Array = (r["eventi"] as Dictionary).keys()
 	tipi.sort()
+	var tipi_pezzo_elenco: Array = tipi_pezzo.keys()
+	tipi_pezzo_elenco.sort()
 	print("  partita VPX t2_medio (20 s): motore «%s», punti %d, palline perse %d, palette mosse %s, incastri %d, eventi %s | %s" % [
 		r["motore"], r["punti"], r["perse"], str(r["palette_mosse"]), r["incastri"],
 		", ".join(tipi.map(func(x): return "%s=%d" % [x, int(r["eventi"][x])])), ", ".join(righe)])
 	_prova("F4d partita VPX t2_medio: il tavolo disegnato gira col motore VPX in C++ (%s), nessun errore" % r["motore"],
 		str(r["motore"]).begins_with("VPX") and str(r["errore"]) == "")
 	_prova("F4d partita VPX t2_medio: il punteggio sale (%d)" % r["punti"], int(r["punti"]) > 0)
-	_prova("F4d partita VPX t2_medio: eventi coi nomi dei pezzi dell'editor (bumper %d, bersagli %d, spinner %d, sensori %d; id estranei %s)" % [
-		int(r["eventi"].get("bumper", 0)), int(r["eventi"].get("bersaglio", 0)), int(r["eventi"].get("spinner", 0)),
-		int(r["eventi"].get("sensore", 0)), str(id_brutti)],
-		int(r["eventi"].get("bumper", 0)) >= 1 and int(r["eventi"].get("bersaglio", 0)) >= 1
-		and int(r["eventi"].get("spinner", 0)) >= 1 and int(r["eventi"].get("sensore", 0)) >= 1 and id_brutti.is_empty())
+	_prova("F4d partita VPX t2_medio: nessun id estraneo negli eventi dei pezzi e almeno 2 tipi di evento (%s; id estranei %s)" % [
+		", ".join(tipi_pezzo_elenco), str(id_brutti)],
+		id_brutti.is_empty() and tipi_pezzo_elenco.size() >= 2)
 	_prova("F4d partita VPX t2_medio: il comando del giocatore muove le palette nel motore VPX", bool(r["palette_mosse"]))
 	_prova("F4d partita VPX t2_medio: la pallina che va nello scarico è persa e ne riparte un'altra (%d perse)" % int(r["perse"]),
 		int(r["perse"]) >= 1)

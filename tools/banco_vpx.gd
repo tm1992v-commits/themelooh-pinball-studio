@@ -187,6 +187,10 @@ func _ready() -> void:
 				stacco5 = cms
 			if OS.has_environment("BANCO_TRACCIA") and cms >= 56 and cms <= 400 and cms % 10 == 0:
 				print("  %d VPX (%.1f, %.1f, %.1f) v(%.2f, %.2f) | nostro (%.1f, %.1f, %.1f) v(%.2f, %.2f)%s" % [cms, c[1], c[2], c[3], c[4], c[5], b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y, (" ang VPX %.1f nostro %.1f" % [c[6], rad_to_deg(pt.angle_cur)]) if pt and c.size() > 6 else ""])
+			if OS.has_environment("BANCO_ANGOLO") and pt and c.size() > 6 and cms >= int(OS.get_environment("BANCO_ANGOLO")):
+				print("  MS %d ang VPX %.8f v %.8f | nostro %.8f v %.8f | palla VPX (%.8f, %.8f, %.8f) v (%.8f, %.8f) | nostra (%.8f, %.8f, %.8f) v (%.8f, %.8f)" % [
+					cms, c[6], c[7], _gradi_vpx(pt.angle_cur), _gradi_vpx(pt.angle_speed),
+					c[1], c[2], c[3], c[4], c[5], b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y])
 			if bz and c.size() > 7:
 				if giu_vpx < 0 and int(c[6]) == 1:
 					giu_vpx = cms
@@ -243,6 +247,12 @@ func _avanza(f: FisicaVPX, caso: Dictionary, da_ms: int, n: int) -> void:
 			f.mondo.imposta_seme(caso[el])
 		f.avanza_ms(1)
 
+## RADTOANG di VPX in virgola singola (def_fisica.h: x * (float)(180.0/M_PI)), per confrontare i gradi esatti
+func _gradi_vpx(rad: float) -> float:
+	var c2 := PackedFloat32Array([180.0 / PI])[0]
+	var r := PackedFloat32Array([rad])[0]
+	return PackedFloat32Array([r * c2])[0]
+
 func _riposo(pt) -> void:
 	if pt == null:
 		return
@@ -275,6 +285,8 @@ func _prova_paletta(f: FisicaVPX, p: Dictionary) -> void:
 			pt.premi(ms > int(p["premuto_ms"]) and ms <= int(p["lasciato_ms"]))
 			f.avanza_ms(1)
 		var a := rad_to_deg(pt.angle_cur)
+		if OS.has_environment("BANCO_PAL_ESATTO") and cms >= int(OS.get_environment("BANCO_PAL_ESATTO")):
+			print("  PAL MS %d VPX ang %.8f v %.8f | nostro %.8f v %.8f" % [cms, float(c[1]), float(c[2]), _gradi_vpx(pt.angle_cur), _gradi_vpx(pt.angle_speed)])
 		var d := absf(float(c[1]) - a)
 		err += d
 		err_max = maxf(err_max, d)
