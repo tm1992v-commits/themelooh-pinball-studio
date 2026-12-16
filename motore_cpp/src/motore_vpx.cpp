@@ -85,7 +85,15 @@ int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int m
 			a.append(v.numero != 0.0);
 		else if (v.tipo == 3)
 			a.append(String::utf8(v.testo ? v.testo : ""));
-		else
+		else if (v.tipo == 4) {
+			Dictionary d;
+			d["parte"] = (int)v.numero;
+			a.append(d);
+		} else if (v.tipo == 5) {
+			Dictionary d;
+			d["estraneo"] = (int)v.numero;
+			a.append(d);
+		} else
 			a.append(Variant());
 	}
 	Array r = self->risposta.call(parte, String::utf8(membro ? membro : ""), modo, a);
@@ -114,6 +122,17 @@ int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int m
 			self->testo_risposta = String(v).utf8();
 			risultato->testo = self->testo_risposta.get_data();
 			break;
+		case Variant::DICTIONARY: {
+			Dictionary d = v;
+			if (d.has("parte")) {
+				risultato->tipo = 4;
+				risultato->numero = (double)(int64_t)d["parte"];
+			} else if (d.has("estraneo")) {
+				risultato->tipo = 5;
+				risultato->numero = (double)(int64_t)d["estraneo"];
+			}
+			break;
+		}
 		default:
 			risultato->tipo = 0;
 			break;
@@ -242,6 +261,20 @@ bool MotoreVPX::script_aggiungi_pezzo(const String &nome, int parte)
 #endif
 }
 
+bool MotoreVPX::script_aggiungi_globale(const String &nome, int parte)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return false;
+	return sv_aggiungi_globale(m, nome.utf8().get_data(), parte) != 0;
+#else
+	(void)nome;
+	(void)parte;
+	return false;
+#endif
+}
+
 void MotoreVPX::script_imposta_chiamata(const Callable &c)
 {
 	risposta = c;
@@ -301,6 +334,17 @@ bool MotoreVPX::script_chiama_args(const String &sub, const Array &args)
 			testi[(size_t)i] = String(a).utf8();
 			v.testo = testi[(size_t)i].get_data();
 			break;
+		case Variant::DICTIONARY: {
+			Dictionary d = a;
+			if (d.has("parte")) {
+				v.tipo = 4;
+				v.numero = (double)(int64_t)d["parte"];
+			} else if (d.has("estraneo")) {
+				v.tipo = 5;
+				v.numero = (double)(int64_t)d["estraneo"];
+			}
+			break;
+		}
 		default:
 			break;
 		}
@@ -1083,6 +1127,7 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_valuta", "espressione"), &MotoreVPX::script_valuta);
 	ClassDB::bind_method(D_METHOD("script_chiama", "sub"), &MotoreVPX::script_chiama);
 	ClassDB::bind_method(D_METHOD("script_aggiungi_pezzo", "nome", "parte"), &MotoreVPX::script_aggiungi_pezzo);
+	ClassDB::bind_method(D_METHOD("script_aggiungi_globale", "nome", "parte"), &MotoreVPX::script_aggiungi_globale);
 	ClassDB::bind_method(D_METHOD("script_imposta_chiamata", "c"), &MotoreVPX::script_imposta_chiamata);
 	ClassDB::bind_method(D_METHOD("script_chiama_args", "sub", "args"), &MotoreVPX::script_chiama_args);
 	ClassDB::bind_method(D_METHOD("script_uscita"), &MotoreVPX::script_uscita);

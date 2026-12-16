@@ -59,12 +59,13 @@ typedef struct Sito {
 
 typedef struct Motore Motore;
 
-// One table piece exposed to the script as an IDispatch object.
+// One table piece exposed to the script as an IDispatch object (nome NULL = unnamed piece).
 typedef struct Pezzo {
 	IDispatchVtbl *lpVtbl;
 	Motore *motore;
 	int parte;
 	WCHAR *nome;
+	int globale; // added with SCRIPTITEM_GLOBALMEMBERS: GetIDsOfNames asks the host if the member exists
 } Pezzo;
 
 struct Motore {
@@ -79,12 +80,17 @@ struct Motore {
 	Pezzo **pezzi;
 	int n_pezzi;
 	int cap_pezzi;
+	IDispatch **estranei; // foreign objects (e.g. VBScript class instances) kept alive for the host
+	int n_estranei;
+	int cap_estranei;
 	char **membri; // lowercase member names, index = dispid - DISPID_BASE
 	int n_membri;
 	int cap_membri;
 	sv_chiamata_t chiamata_fn;
 	void *chiamata_utente;
 };
+
+static IDispatchVtbl g_pezzo_vtbl;
 
 static Motore *da_debug(IDispatch *iface) { return (Motore *)((char *)iface - offsetof(Motore, debug)); }
 static Motore *da_sito(IActiveScriptSite *iface) { return (Motore *)((char *)iface - offsetof(Motore, sito)); }
@@ -187,8 +193,65 @@ static char *utf8_minuscolo(const WCHAR *w)
 	return u;
 }
 
+// Piece of a part, or NULL if no piece was created for it yet.
+static Pezzo *pezzo_per_parte(Motore *m, int parte)
+{
+	if (!m)
+		return NULL;
+	for (int i = 0; i < m->n_pezzi; i++) {
+		if (m->pezzi[i]->parte == parte)
+			return m->pezzi[i];
+	}
+	return NULL;
+}
+
+// Creates an unnamed piece (no AddNamedItem) and stores it in the engine list.
+static Pezzo *crea_pezzo_anonimo(Motore *m, int parte)
+{
+	if (!m)
+		return NULL;
+	if (m->n_pezzi == m->cap_pezzi) {
+		int cap = m->cap_pezzi ? m->cap_pezzi * 2 : 16;
+		Pezzo **r = (Pezzo **)realloc(m->pezzi, (size_t)cap * sizeof(Pezzo *));
+		if (!r)
+			return NULL;
+		m->pezzi = r;
+		m->cap_pezzi = cap;
+	}
+	Pezzo *p = (Pezzo *)calloc(1, sizeof(Pezzo));
+	if (!p)
+		return NULL;
+	p->lpVtbl = &g_pezzo_vtbl;
+	p->motore = m;
+	p->parte = parte;
+	p->nome = NULL;
+	m->pezzi[m->n_pezzi++] = p;
+	return p;
+}
+
+// Keeps a foreign IDispatch with AddRef; returns its index in the engine table (or -1).
+static int estraneo_aggiungi(Motore *m, IDispatch *disp)
+{
+	for (int i = 0; i < m->n_estranei; i++) {
+		if (m->estranei[i] == disp)
+			return i;
+	}
+	if (m->n_estranei == m->cap_estranei) {
+		int cap = m->cap_estranei ? m->cap_estranei * 2 : 8;
+		IDispatch **r = (IDispatch **)realloc(m->estranei, (size_t)cap * sizeof(IDispatch *));
+		if (!r)
+			return -1;
+		m->estranei = r;
+		m->cap_estranei = cap;
+	}
+	disp->lpVtbl->AddRef(disp);
+	m->estranei[m->n_estranei] = disp;
+	return m->n_estranei++;
+}
+
 // VARIANT -> sv_valore. Text is malloc'ed (caller frees when tipo == 3).
-static void variante_a_valore(const VARIANT *v, sv_valore *out)
+// Tipo 4 = our piece (numero = parte); tipo 5 = foreign object (numero = index in m->estranei).
+static void variante_a_valore(Motore *m, const VARIANT *v, sv_valore *out)
 {
 	out->tipo = 0;
 	out->numero = 0.0;
@@ -200,14 +263,35 @@ static void variante_a_valore(const VARIANT *v, sv_valore *out)
 		if (!v->byref)
 			return;
 		if (base == VT_VARIANT) {
-			variante_a_valore((const VARIANT *)v->byref, out);
+			variante_a_valore(m, (const VARIANT *)v->byref, out);
 			return;
 		}
+		// Dereference the pointed-to value into a plain VARIANT.
 		VARIANT tmp;
 		memset(&tmp, 0, sizeof(tmp));
 		tmp.vt = base;
-		tmp.byref = v->byref;
-		variante_a_valore(&tmp, out);
+		switch (base) {
+		case VT_DISPATCH: tmp.pdispVal = *(IDispatch **)v->byref; break;
+		case VT_BSTR: tmp.bstrVal = *(BSTR *)v->byref; break;
+		case VT_BOOL: tmp.boolVal = *(VARIANT_BOOL *)v->byref; break;
+		case VT_I1: tmp.cVal = *(CHAR *)v->byref; break;
+		case VT_UI1: tmp.bVal = *(BYTE *)v->byref; break;
+		case VT_I2: tmp.iVal = *(SHORT *)v->byref; break;
+		case VT_UI2: tmp.uiVal = *(USHORT *)v->byref; break;
+		case VT_I4: tmp.lVal = *(LONG *)v->byref; break;
+		case VT_UI4: tmp.ulVal = *(ULONG *)v->byref; break;
+		case VT_INT: tmp.intVal = *(INT *)v->byref; break;
+		case VT_UINT: tmp.uintVal = *(UINT *)v->byref; break;
+		case VT_I8: tmp.llVal = *(LONGLONG *)v->byref; break;
+		case VT_UI8: tmp.ullVal = *(ULONGLONG *)v->byref; break;
+		case VT_R4: tmp.fltVal = *(FLOAT *)v->byref; break;
+		case VT_R8: tmp.dblVal = *(DOUBLE *)v->byref; break;
+		case VT_DATE: tmp.date = *(DATE *)v->byref; break;
+		case VT_CY: tmp.cyVal = *(CY *)v->byref; break;
+		case VT_DECIMAL: tmp.decVal = *(DECIMAL *)v->byref; break;
+		default: return;
+		}
+		variante_a_valore(m, &tmp, out);
 		return;
 	}
 	switch (v->vt) {
@@ -221,6 +305,21 @@ static void variante_a_valore(const VARIANT *v, sv_valore *out)
 	case VT_BSTR:
 		out->tipo = 3;
 		out->testo = v->bstrVal ? wide_a_utf8(v->bstrVal) : NULL;
+		return;
+	case VT_DISPATCH:
+		if (!v->pdispVal)
+			return;
+		if (v->pdispVal->lpVtbl == &g_pezzo_vtbl) {
+			Pezzo *p = (Pezzo *)v->pdispVal;
+			out->tipo = 4;
+			out->numero = (double)p->parte;
+		} else if (m) {
+			int idx = estraneo_aggiungi(m, v->pdispVal);
+			if (idx >= 0) {
+				out->tipo = 5;
+				out->numero = (double)idx;
+			}
+		}
 		return;
 	case VT_I1:
 	case VT_UI1:
@@ -252,12 +351,34 @@ static void variante_a_valore(const VARIANT *v, sv_valore *out)
 }
 
 // sv_valore -> VARIANT (result owned by the caller, cleared with VariantClear). 1 = ok.
-static int valore_a_variante(const sv_valore *v, VARIANT *out)
+static int valore_a_variante(Motore *m, const sv_valore *v, VARIANT *out)
 {
 	p_VariantInit(out);
 	if (!v)
 		return 1;
 	switch (v->tipo) {
+	case 4: {
+		// Our piece: reuse the one of that part or create an unnamed one (e.g. a new ball).
+		int parte = (int)v->numero;
+		Pezzo *p = pezzo_per_parte(m, parte);
+		if (!p)
+			p = crea_pezzo_anonimo(m, parte);
+		if (!p)
+			return 0;
+		out->vt = VT_DISPATCH;
+		out->pdispVal = (IDispatch *)p;
+		p->lpVtbl->AddRef(out->pdispVal);
+		return 1;
+	}
+	case 5: {
+		int idx = (int)v->numero;
+		if (!m || idx < 0 || idx >= m->n_estranei)
+			return 0;
+		out->vt = VT_DISPATCH;
+		out->pdispVal = m->estranei[idx];
+		out->pdispVal->lpVtbl->AddRef(out->pdispVal);
+		return 1;
+	}
 	case 1: {
 		double d = v->numero;
 		if (d >= -2147483648.0 && d <= 2147483647.0 && d == (double)(long long)d) {
@@ -289,6 +410,154 @@ static int valore_a_variante(const sv_valore *v, VARIANT *out)
 	default:
 		return 1;
 	}
+}
+
+// ---- IEnumVARIANT over a script collection: asks the host "count" then "item" [i] ----
+typedef struct Enumeratore {
+	IEnumVARIANTVtbl *lpVtbl;
+	Motore *motore;
+	int parte;
+	int quanti;
+	int indice;
+	LONG rif;
+} Enumeratore;
+
+static IEnumVARIANTVtbl g_enum_vtbl;
+
+static HRESULT WINAPI enum_qi(IEnumVARIANT *iface, REFIID riid, void **ppv)
+{
+	if (IsEqualGUID(riid, &IID_IUnknown) || IsEqualGUID(riid, &IID_IEnumVARIANT)) {
+		Enumeratore *e = (Enumeratore *)iface;
+		e->rif++;
+		*ppv = iface;
+		return S_OK;
+	}
+	if (ppv)
+		*ppv = NULL;
+	return E_NOINTERFACE;
+}
+
+static ULONG WINAPI enum_addref(IEnumVARIANT *iface)
+{
+	Enumeratore *e = (Enumeratore *)iface;
+	return (ULONG)++e->rif;
+}
+
+static ULONG WINAPI enum_release(IEnumVARIANT *iface)
+{
+	Enumeratore *e = (Enumeratore *)iface;
+	LONG r = --e->rif;
+	if (r <= 0)
+		free(e);
+	return (ULONG)(r > 0 ? r : 0);
+}
+
+static HRESULT WINAPI enum_next(IEnumVARIANT *iface, ULONG celt, VARIANT *rgVar, ULONG *pCeltFetched)
+{
+	Enumeratore *e = (Enumeratore *)iface;
+	Motore *m = e->motore;
+	ULONG fatti = 0;
+	if (pCeltFetched)
+		*pCeltFetched = 0;
+	if (!m || !m->chiamata_fn)
+		return E_FAIL;
+	while (fatti < celt) {
+		if (e->indice >= e->quanti)
+			break;
+		sv_valore arg;
+		arg.tipo = 1;
+		arg.numero = (double)e->indice;
+		arg.testo = NULL;
+		sv_valore ris;
+		ris.tipo = 0;
+		ris.numero = 0.0;
+		ris.testo = NULL;
+		if (!m->chiamata_fn(m->chiamata_utente, e->parte, "item", 2, 1, &arg, &ris))
+			break;
+		if (rgVar) {
+			p_VariantInit(&rgVar[fatti]);
+			if (!valore_a_variante(m, &ris, &rgVar[fatti]))
+				break;
+		}
+		e->indice++;
+		fatti++;
+	}
+	if (pCeltFetched)
+		*pCeltFetched = fatti;
+	return fatti == celt ? S_OK : S_FALSE;
+}
+
+static HRESULT WINAPI enum_skip(IEnumVARIANT *iface, ULONG celt)
+{
+	Enumeratore *e = (Enumeratore *)iface;
+	while (celt > 0 && e->indice < e->quanti) {
+		e->indice++;
+		celt--;
+	}
+	return celt == 0 ? S_OK : S_FALSE;
+}
+
+static HRESULT WINAPI enum_reset(IEnumVARIANT *iface)
+{
+	((Enumeratore *)iface)->indice = 0;
+	return S_OK;
+}
+
+static HRESULT WINAPI enum_clone(IEnumVARIANT *iface, IEnumVARIANT **ppEnum)
+{
+	Enumeratore *e = (Enumeratore *)iface;
+	if (!ppEnum)
+		return E_POINTER;
+	*ppEnum = NULL;
+	Enumeratore *n = (Enumeratore *)calloc(1, sizeof(Enumeratore));
+	if (!n)
+		return E_OUTOFMEMORY;
+	n->lpVtbl = &g_enum_vtbl;
+	n->motore = e->motore;
+	n->parte = e->parte;
+	n->quanti = e->quanti;
+	n->indice = e->indice;
+	n->rif = 1;
+	*ppEnum = (IEnumVARIANT *)n;
+	return S_OK;
+}
+
+static IEnumVARIANTVtbl g_enum_vtbl = {
+	enum_qi,
+	enum_addref,
+	enum_release,
+	enum_next,
+	enum_skip,
+	enum_reset,
+	enum_clone
+};
+
+// Builds the enumerator for a collection piece. DISP_E_MEMBERNOTFOUND if the host has no "count".
+static HRESULT nuovo_enumeratore(Motore *m, int parte, VARIANT *risultato)
+{
+	sv_valore ris;
+	ris.tipo = 0;
+	ris.numero = 0.0;
+	ris.testo = NULL;
+	if (!m->chiamata_fn(m->chiamata_utente, parte, "count", 0, 0, NULL, &ris))
+		return DISP_E_MEMBERNOTFOUND;
+	int quanti = (ris.tipo == 1) ? (int)ris.numero : 0;
+	Enumeratore *e = (Enumeratore *)calloc(1, sizeof(Enumeratore));
+	if (!e)
+		return E_OUTOFMEMORY;
+	e->lpVtbl = &g_enum_vtbl;
+	e->motore = m;
+	e->parte = parte;
+	e->quanti = quanti;
+	e->indice = 0;
+	e->rif = 1;
+	if (risultato) {
+		risultato->vt = VT_UNKNOWN;
+		risultato->punkVal = (IUnknown *)e;
+	} else {
+		free(e);
+	}
+	return S_OK;
 }
 
 // ---- Table piece IDispatch ----
@@ -362,7 +631,24 @@ static HRESULT WINAPI pezzo_ids(IDispatch *iface, REFIID riid, LPOLESTR *names, 
 		char *n = utf8_minuscolo(names[i]);
 		if (!n)
 			return E_OUTOFMEMORY;
-		DISPID id = dispid_membro(p->motore, n);
+		if (p->globale && strcmp(n, "_newenum") != 0) {
+			// Global object: unknown identifiers (e.g. undeclared variables) must not be captured.
+			// Ask the host with modo 3 (existence check, no call).
+			sv_valore ris;
+			ris.tipo = 0;
+			ris.numero = 0.0;
+			ris.testo = NULL;
+			if (!p->motore || !p->motore->chiamata_fn ||
+				!p->motore->chiamata_fn(p->motore->chiamata_utente, p->parte, n, 3, 0, NULL, &ris)) {
+				free(n);
+				return DISP_E_UNKNOWNNAME;
+			}
+		}
+		DISPID id;
+		if (strcmp(n, "_newenum") == 0)
+			id = DISPID_NEWENUM;
+		else
+			id = dispid_membro(p->motore, n);
 		free(n);
 		if (id == DISPID_UNKNOWN)
 			return DISP_E_UNKNOWNNAME;
@@ -385,12 +671,20 @@ static HRESULT WINAPI pezzo_invoke(IDispatch *iface, DISPID id, REFIID riid, LCI
 		p_VariantInit(result);
 	if (!m || !m->chiamata_fn)
 		return DISP_E_MEMBERNOTFOUND;
-	if (id < DISPID_BASE)
-		return DISP_E_MEMBERNOTFOUND;
-	int idx = (int)id - DISPID_BASE;
-	if (idx < 0 || idx >= m->n_membri)
-		return DISP_E_MEMBERNOTFOUND;
-	const char *membro = m->membri[idx];
+	if (id == DISPID_NEWENUM)
+		return nuovo_enumeratore(m, p->parte, result);
+	const char *membro;
+	if (id == DISPID_VALUE) {
+		// Default member (e.g. Coll(3) or x = Piece).
+		membro = "_valore";
+	} else {
+		if (id < DISPID_BASE)
+			return DISP_E_MEMBERNOTFOUND;
+		int idx = (int)id - DISPID_BASE;
+		if (idx < 0 || idx >= m->n_membri)
+			return DISP_E_MEMBERNOTFOUND;
+		membro = m->membri[idx];
+	}
 
 	int nargs = params ? (int)params->cArgs : 0;
 	int modo;
@@ -408,7 +702,7 @@ static HRESULT WINAPI pezzo_invoke(IDispatch *iface, DISPID id, REFIID riid, LCI
 			return E_OUTOFMEMORY;
 		// DISPPARAMS carries arguments in reverse order: pass them in script order.
 		for (int i = 0; i < nargs; i++)
-			variante_a_valore(&params->rgvarg[nargs - 1 - i], &args[i]);
+			variante_a_valore(m, &params->rgvarg[nargs - 1 - i], &args[i]);
 	}
 	sv_valore ris;
 	ris.tipo = 0;
@@ -424,7 +718,7 @@ static HRESULT WINAPI pezzo_invoke(IDispatch *iface, DISPID id, REFIID riid, LCI
 	if (!esiste)
 		return DISP_E_MEMBERNOTFOUND;
 	if (result)
-		valore_a_variante(&ris, result);
+		valore_a_variante(m, &ris, result);
 	return S_OK;
 }
 
@@ -609,7 +903,7 @@ static HRESULT WINAPI sito_info(IActiveScriptSite *iface, LPCOLESTR name, DWORD 
 			return S_OK;
 		}
 		for (int i = 0; i < m->n_pezzi; i++) {
-			if (uguale_nocase(name, m->pezzi[i]->nome)) {
+			if (m->pezzi[i]->nome && uguale_nocase(name, m->pezzi[i]->nome)) {
 				*ppunk = (IUnknown *)m->pezzi[i];
 				return S_OK;
 			}
@@ -727,6 +1021,13 @@ static void libera_motore(Motore *m)
 {
 	if (!m)
 		return;
+	// Release foreign objects while the script engine is still alive.
+	for (int i = 0; i < m->n_estranei; i++)
+		m->estranei[i]->lpVtbl->Release(m->estranei[i]);
+	free(m->estranei);
+	m->estranei = NULL;
+	m->n_estranei = 0;
+	m->cap_estranei = 0;
 	if (m->engine) {
 		IActiveScript_Close(m->engine);
 		IActiveScript_Release(m->engine);
@@ -916,7 +1217,7 @@ int sv_chiama_args(void *handle, const char *nome_sub, int nargs, const sv_valor
 		}
 		for (int i = 0; i < nargs; i++) {
 			p_VariantInit(&vg[i]);
-			if (!args || !valore_a_variante(&args[i], &vg[i])) {
+			if (!args || !valore_a_variante(m, &args[i], &vg[i])) {
 				for (int k = 0; k < nargs; k++)
 					p_VariantClear(&vg[k]);
 				free(vg);
@@ -971,39 +1272,39 @@ int sv_chiama(void *handle, const char *nome_sub)
 	return sv_chiama_args(handle, nome_sub, 0, NULL);
 }
 
-int sv_aggiungi_pezzo(void *handle, const char *nome, int parte)
+static int aggiungi_pezzo_comune(Motore *m, const char *nome, int parte, DWORD flags)
 {
-	Motore *m = (Motore *)handle;
 	if (!m || !nome || !nome[0])
 		return 0;
-	if (m->n_pezzi == m->cap_pezzi) {
-		int cap = m->cap_pezzi ? m->cap_pezzi * 2 : 16;
-		Pezzo **r = (Pezzo **)realloc(m->pezzi, (size_t)cap * sizeof(Pezzo *));
-		if (!r)
-			return 0;
-		m->pezzi = r;
-		m->cap_pezzi = cap;
-	}
 	WCHAR *wn = utf8_a_wide(nome);
 	if (!wn)
 		return 0;
-	Pezzo *p = (Pezzo *)calloc(1, sizeof(Pezzo));
+	Pezzo *p = crea_pezzo_anonimo(m, parte);
 	if (!p) {
 		free(wn);
 		return 0;
 	}
-	p->lpVtbl = &g_pezzo_vtbl;
-	p->motore = m;
-	p->parte = parte;
 	p->nome = wn;
-	HRESULT hr = IActiveScript_AddNamedItem(m->engine, wn, SCRIPTITEM_ISVISIBLE);
+	p->globale = (flags & SCRIPTITEM_GLOBALMEMBERS) != 0;
+	// AddNamedItem(GLOBALMEMBERS) asks GetItemInfo right away: the piece must already be listed.
+	HRESULT hr = IActiveScript_AddNamedItem(m->engine, wn, flags);
 	if (FAILED(hr)) {
+		m->n_pezzi--;
 		free(wn);
 		free(p);
 		return 0;
 	}
-	m->pezzi[m->n_pezzi++] = p;
 	return 1;
+}
+
+int sv_aggiungi_pezzo(void *handle, const char *nome, int parte)
+{
+	return aggiungi_pezzo_comune((Motore *)handle, nome, parte, SCRIPTITEM_ISVISIBLE);
+}
+
+int sv_aggiungi_globale(void *handle, const char *nome, int parte)
+{
+	return aggiungi_pezzo_comune((Motore *)handle, nome, parte, SCRIPTITEM_ISVISIBLE | SCRIPTITEM_GLOBALMEMBERS);
 }
 
 void sv_imposta_chiamata(void *handle, sv_chiamata_t f, void *utente)

@@ -141,6 +141,8 @@ public:
 	String script_valuta(const String &espressione);
 	// Table pieces visible to the script: add them BEFORE running the table script.
 	bool script_aggiungi_pezzo(const String &nome, int parte);
+	// Global object (SCRIPTITEM_GLOBALMEMBERS): its members are called without prefix (PlaySound, GameTime...).
+	bool script_aggiungi_globale(const String &nome, int parte);
 	// Callback for every piece member: returns [true, valore] if the member exists, [false] if not.
 	void script_imposta_chiamata(const Callable &c);
 	bool script_chiama(const String &sub);

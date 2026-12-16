@@ -10,7 +10,8 @@ extern "C" {
 #endif
 
 // Simple value shared between the bridge and the host.
-// tipo: 0 empty, 1 number (numero), 2 boolean (numero 0/1), 3 UTF-8 text (testo).
+// tipo: 0 empty, 1 number (numero), 2 boolean (numero 0/1), 3 UTF-8 text (testo),
+// 4 table piece object (numero = parte), 5 foreign object (numero = index in the engine table).
 typedef struct {
 	int tipo;
 	double numero;
@@ -18,8 +19,9 @@ typedef struct {
 } sv_valore;
 
 // Host callback for a member of a table piece.
-// modo: 0 property read, 1 property write (value in args[0]), 2 method call.
-// Returns 1 if the member exists, 0 if not (the script then gets DISP_E_MEMBERNOTFOUND).
+// modo: 0 property read, 1 property write (value in args[0]), 2 method call,
+// 3 member existence check for the global object (no call: 1 = the member exists).
+// Returns 1 if the member exists, 0 if not (the script then gets DISP_E_MEMBERNOTFOUND / DISP_E_UNKNOWNNAME).
 typedef int (*sv_chiamata_t)(void *utente, int parte, const char *membro, int modo, int nargs, const sv_valore *args,
 	sv_valore *risultato);
 
@@ -34,6 +36,8 @@ int sv_esegui(void *m, const char *testo);
 int sv_valuta(void *m, const char *espressione, char *uscita, int max);
 // Adds a table piece visible to the script (before running the table script). 1 = ok.
 int sv_aggiungi_pezzo(void *m, const char *nome, int parte);
+// Adds the global object (SCRIPTITEM_GLOBALMEMBERS): its members are called without prefix. 1 = ok.
+int sv_aggiungi_globale(void *m, const char *nome, int parte);
 // Sets the host callback for every piece member. NULL removes it.
 void sv_imposta_chiamata(void *m, sv_chiamata_t f, void *utente);
 // Calls a Sub of the script without arguments. 0 if the Sub does not exist or fails.

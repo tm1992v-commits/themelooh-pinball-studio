@@ -6,6 +6,8 @@ extends Node
 var ok := 0
 var falliti := 0
 var chiamate: Array = []
+var chiamate2: Array = []
+var estraneo_visto := -1
 
 
 ## Test callback: records every piece member call and answers a few known members.
@@ -17,6 +19,37 @@ func _rispondi(parte: int, membro: String, modo: int, args: Array) -> Array:
 		return [true, 2]
 	if membro == "etichetta":
 		return [true, "città"]
+	return [true, null]
+
+
+## Test callback for S2b1: global object, pieces as values, collection.
+func _rispondi_s2b1(parte: int, membro: String, modo: int, args: Array) -> Array:
+	if modo == 3:
+		# Global object: member existence check (no call, not recorded).
+		return [parte == 0 and (membro == "gametime" or membro == "playsound")]
+	chiamate2.append([parte, membro, modo, args])
+	if parte == 0:
+		if membro == "gametime" and modo == 0:
+			return [true, 1234]
+		return [true, null]
+	if parte == 3 and membro == "createball":
+		return [true, {"parte": 100}]
+	if parte == 100 and membro == "velx" and modo == 0:
+		return [true, 7.5]
+	if parte == 9:
+		if membro == "count" and modo == 0:
+			return [true, 3]
+		if (membro == "item" or membro == "_valore") and args.size() >= 1:
+			return [true, {"parte": 20 + int(args[0])}]
+		return [true, null]
+	if parte >= 20 and parte <= 22 and membro == "name":
+		return [true, "P%d" % parte]
+	if parte == 6 and membro == "prendi":
+		if args.size() == 1 and args[0] is Dictionary and args[0].has("estraneo"):
+			estraneo_visto = int(args[0]["estraneo"])
+		return [true, null]
+	if parte == 6 and membro == "ridai":
+		return [true, {"estraneo": estraneo_visto}]
 	return [true, null]
 
 
@@ -128,6 +161,84 @@ func _ready() -> void:
 	var r11: bool = m2.script_esegui("Dim i\nFor i = 0 To 999\nLight1.State = i\nNext")
 	_prova("1000 scritture Light1.State in ciclo", r11 and chiamate.size() == 1000,
 		"%s, %d chiamate" % [m2.script_errore(), chiamate.size()])
+
+	# ---- S2b1: global object, objects as values, collections ----
+	var m3 = ClassDB.instantiate("MotoreVPX")
+	m3.script_imposta_chiamata(Callable(self, "_rispondi_s2b1"))
+	_prova("script_aggiungi_globale Globale (0)", m3.script_aggiungi_globale("Globale", 0))
+	_prova("script_aggiungi_pezzo Trigger1 (5)", m3.script_aggiungi_pezzo("Trigger1", 5))
+	_prova("script_aggiungi_pezzo Kicker1 (3)", m3.script_aggiungi_pezzo("Kicker1", 3))
+	_prova("script_aggiungi_pezzo Coll (9)", m3.script_aggiungi_pezzo("Coll", 9))
+	_prova("script_aggiungi_pezzo Magnete (6)", m3.script_aggiungi_pezzo("Magnete", 6))
+	for i in 3:
+		_prova("script_aggiungi_pezzo P%d" % (20 + i), m3.script_aggiungi_pezzo("P%d" % (20 + i), 20 + i))
+
+	chiamate2.clear()
+	var g1: bool = m3.script_esegui("Debug.Print GameTime")
+	var gu1: PackedStringArray = m3.script_uscita()
+	_prova("Debug.Print GameTime -> [\"1234\"]", g1 and gu1.size() == 1 and gu1[0] == "1234",
+		"%s %s" % [m3.script_errore(), str(gu1)])
+
+	chiamate2.clear()
+	var g2: bool = m3.script_esegui("PlaySound \"ding\", 1")
+	_prova("PlaySound \"ding\", 1 registrato", g2 and chiamate2.size() == 1
+		and chiamate2[0] == [0, "playsound", 2, ["ding", 1]],
+		"%s %s" % [m3.script_errore(), str(chiamate2)])
+
+	chiamate2.clear()
+	var g3: bool = m3.script_esegui("Magnete.Prendi Trigger1, 10")
+	_prova("Magnete.Prendi Trigger1, 10 args [{\"parte\": 5}, 10]", g3 and chiamate2.size() == 1
+		and chiamate2[0][0] == 6 and chiamate2[0][1] == "prendi" and chiamate2[0][2] == 2
+		and chiamate2[0][3].size() == 2 and chiamate2[0][3][0] is Dictionary
+		and chiamate2[0][3][0].size() == 1 and chiamate2[0][3][0].get("parte", -1) == 5
+		and chiamate2[0][3][1] == 10,
+		"%s %s" % [m3.script_errore(), str(chiamate2)])
+
+	chiamate2.clear()
+	var g4: bool = m3.script_esegui("Set b = Kicker1.CreateBall : Debug.Print b.VelX")
+	var gu4: PackedStringArray = m3.script_uscita()
+	_prova("Set b = Kicker1.CreateBall : Debug.Print b.VelX -> [\"7.5\"]",
+		g4 and gu4.size() == 1 and gu4[0] == "7.5", "%s %s" % [m3.script_errore(), str(gu4)])
+	_prova("velx registrato [100, \"velx\", 0, []]", chiamate2.has([100, "velx", 0, []]), str(chiamate2))
+
+	var g5: bool = m3.script_esegui("Dim x\nFor Each x In Coll\nDebug.Print x.Name\nNext")
+	var gu5: PackedStringArray = m3.script_uscita()
+	_prova("For Each Coll -> [\"P20\", \"P21\", \"P22\"]", g5 and gu5.size() == 3
+		and gu5[0] == "P20" and gu5[1] == "P21" and gu5[2] == "P22",
+		"%s %s" % [m3.script_errore(), str(gu5)])
+
+	var g6: bool = m3.script_esegui("Debug.Print Coll(1).Name")
+	var gu6: PackedStringArray = m3.script_uscita()
+	_prova("Debug.Print Coll(1).Name -> [\"P21\"]", g6 and gu6.size() == 1 and gu6[0] == "P21",
+		"%s %s" % [m3.script_errore(), str(gu6)])
+
+	var g7: bool = m3.script_esegui("Debug.Print Coll.Count")
+	var gu7: PackedStringArray = m3.script_uscita()
+	_prova("Debug.Print Coll.Count -> [\"3\"]", g7 and gu7.size() == 1 and gu7[0] == "3",
+		"%s %s" % [m3.script_errore(), str(gu7)])
+
+	var g8: bool = m3.script_esegui("Class C\nPublic v\nEnd Class")
+	_prova("definizione Class C", g8, m3.script_errore())
+
+	chiamate2.clear()
+	estraneo_visto = -1
+	var g9: bool = m3.script_esegui("Dim o\nSet o = New C\no.v = 42\nMagnete.Prendi o")
+	_prova("classe VBScript passata come {\"estraneo\": n}", g9 and estraneo_visto >= 0
+		and chiamate2.size() == 1 and chiamate2[0][0] == 6 and chiamate2[0][1] == "prendi"
+		and chiamate2[0][2] == 2 and chiamate2[0][3].size() == 1
+		and chiamate2[0][3][0] is Dictionary and chiamate2[0][3][0].size() == 1
+		and chiamate2[0][3][0].get("estraneo", -1) == estraneo_visto,
+		"%s %s" % [m3.script_errore(), str(chiamate2)])
+
+	var g10: bool = m3.script_esegui("Debug.Print Magnete.Ridai().v")
+	var gu10: PackedStringArray = m3.script_uscita()
+	_prova("Debug.Print Magnete.Ridai().v -> [\"42\"]", g10 and gu10.size() == 1 and gu10[0] == "42",
+		"%s %s" % [m3.script_errore(), str(gu10)])
+
+	# Destroy the engine with foreign objects still in its table: must not crash.
+	m3 = null
+	await get_tree().process_frame
+	_prova("motore S2b1 distrutto senza crash", true)
 
 	print("==== SCRIPT VBS: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
