@@ -214,7 +214,7 @@ func _prova_c7() -> void:
 	((js2["materiali"] as Array)[0] as Dictionary).erase("opacity_attiva")
 	var r3 := CaricaVPX.da_info(js2)
 	var m3: Dictionary = r3["fisica"].materiale("Bumper Green")
-	_prova("C7 materiale senza opacity/opacity_attiva (cottura vecchia, come mib_v4): avviso e gli altri campi restano letti",
+	_prova("C7 materiale senza opacity/opacity_attiva (cottura vecchia): avviso e gli altri campi restano letti",
 		_ha(r3["avvisi"], "opacity") and _ha(r3["avvisi"], "opacity_attiva") and not m3.has("opacity")
 		and is_equal_approx(float(m3.get("attrito", -1.0)), 0.35), str(r3["avvisi"]))
 	var js3 := _base()
