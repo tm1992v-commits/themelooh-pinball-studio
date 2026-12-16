@@ -34,6 +34,12 @@
 ## `senso_unico` → gate a senso unico, porte → surface spegnibile o gate a due sensi, bersagli → hittarget, sensori →
 ## trigger), con gli stessi campi del JSON dei pezzi di VUPIICS e i suoi predefiniti; `dati_motore(tavolo)` mette insieme i dati di una cottura (`urti_tutti`, `fisica` con palette,
 ## bumper, fionde e molle, `tavolo.bordi`, `elementi`) così che `CaricaVPX` costruisca il mondo come per un tavolo cotto.
+## F4c (19/12/2026): anche le RAMPE diventano pezzi «ramp» di VUPIICS (dragpoints con position_z, height_bottom/top,
+## width_bottom/top, type piatta/fili, pareti, filo: stessi campi del JSON dei pezzi e predefiniti di
+## core/Settings_properties.inl 1230-1256; le forme le dà `MotoreVPX.forme_rampa`, codice originale di VUPIICS), i NASTRI
+## danno i loro muri/rampa (CurveEditor.genera_nastri), e la CORSIA DI LANCIO aggiunge il cancelletto a senso unico del
+## canale curvo (`tavolo["cancello"]` → gate) e la forza giusta della molla (l'editor lancia a `lancio_max` mm/s, non ai
+## 1036 mm/s dei predefiniti del pistone di VUPIICS).
 ## Nessun nome di tavolo o di pezzo qui dentro: vale per qualunque tavolo disegnato in TPS.
 class_name TraduciEditor
 
@@ -143,6 +149,47 @@ const SENSORE_FORMA := 1
 # spessore della "pelle" di VPX (physics/physconst.h riga 57: PHYS_SKIN = 25, il raggio della pallina)
 const PELLE := 25.0
 
+# --- F4c (19/12/2026): predefiniti della RAMPA (core/Settings_properties.inl 1230-1256, DefaultPropsRamp) ---
+# Valori copiati dal testo di VUPIICS con uno script (nessun numero scritto a mano).
+const RAMPA_ALTEZZA_BOTTOM := 0.0    # HeightBottom (riga 1231: PropFloatUnbounded(DefaultPropsRamp, HeightBottom, "HeightBottom"s, ""s, 0.f);)
+const RAMPA_ALTEZZA_TOP := 50.0    # HeightTop (riga 1232: PropFloatUnbounded(DefaultPropsRamp, HeightTop, "HeightTop"s, ""s, 50.f);)
+const RAMPA_LARGHEZZA_BOTTOM := 75.0    # WidthBottom (riga 1233: PropFloatUnbounded(DefaultPropsRamp, WidthBottom, "WidthBottom"s, ""s, 75.f);)
+const RAMPA_LARGHEZZA_TOP := 60.0    # WidthTop (riga 1234: PropFloatUnbounded(DefaultPropsRamp, WidthTop, "WidthTop"s, ""s, 60.f);)
+const RAMPA_PARETE_SX := 62.0    # LeftWallHeight (riga 1240: PropFloatUnbounded(DefaultPropsRamp, LeftWallHeight, "LeftWallHeight"s, ""s, 62.f);)
+const RAMPA_PARETE_DX := 62.0    # RightWallHeight (riga 1241: PropFloatUnbounded(DefaultPropsRamp, RightWallHeight, "RightWallHeight"s, ""s, 62.f);)
+const RAMPA_PARETE_SX_VISIBILE := 30.0    # LeftWallHeightVisible (riga 1242: PropFloatUnbounded(DefaultPropsRamp, LeftWallHeightVisible, "LeftWallHeightVisible"s, ""s, 30.f);)
+const RAMPA_PARETE_DX_VISIBILE := 30.0    # RightWallHeightVisible (riga 1243: PropFloatUnbounded(DefaultPropsRamp, RightWallHeightVisible, "RightWallHeightVisible"s, ""s, 30.f);)
+const RAMPA_SOGLIA := 2.0    # HitThreshold (riga 1245: PropFloatUnbounded(DefaultPropsRamp, HitThreshold, "HitThreshold"s, ""s, 2.f);)
+const RAMPA_DIAMETRO_FILO := 8.0    # WireDiameter (riga 1248: PropFloatUnbounded(DefaultPropsRamp, WireDiameter, "WireDiameter"s, ""s, 8.f);)
+const RAMPA_DISTANZA_FILI_X := 38.0    # WireDistanceX (riga 1249: PropFloatUnbounded(DefaultPropsRamp, WireDistanceX, "WireDistanceX"s, ""s, 38.f);)
+const RAMPA_DISTANZA_FILI_Y := 88.0    # WireDistanceY (riga 1250: PropFloatUnbounded(DefaultPropsRamp, WireDistanceY, "WireDistanceY"s, ""s, 88.f);)
+const RAMPA_ELASTICITA := 0.3    # Elasticity (riga 1251: PropFloatUnbounded(DefaultPropsRamp, Elasticity, "Elasticity"s, ""s, 0.3f);)
+const RAMPA_ATTRITO := 0.3    # Friction (riga 1252: PropFloatUnbounded(DefaultPropsRamp, Friction, "Friction"s, ""s, 0.3f);)
+const RAMPA_DISPERSIONE_GRADI := 0.0    # Scatter (riga 1253: PropFloatUnbounded(DefaultPropsRamp, Scatter, "Scatter"s, ""s, 0.f);)
+# tipi di rampa di VPX (core/generated/vpinball_standalone_i.h righe 671-676, enum RampType), copiati con script
+const RAMPA_TIPO_PIATTA := 0    # RampTypeFlat (riga 671)
+const RAMPA_TIPO_4FILI := 1    # RampType4Wire (riga 672)
+const RAMPA_TIPO_2FILI := 2    # RampType2Wire (riga 673)
+const RAMPA_TIPO_3FILI_SX := 3    # RampType3WireLeft (riga 674)
+const RAMPA_TIPO_3FILI_DX := 4    # RampType3WireRight (riga 675)
+const RAMPA_TIPO_1FILO := 5    # RampType1Wire (riga 676)
+
+
+# --- F4c (19/12/2026): rampa, nastri e corsia di lancio ---
+# larghezza predefinita di una rampa disegnata senza `larghezza`: 38 mm = 2 x MEZZA_RAMPA (motore/tavolo_fisico.gd
+# riga 820 `MEZZA_RAMPA := 19.0`; editor/schede.gd riga 253 `larghezza`, pred 38)
+const RAMPA_LARGHEZZA_PREDEFINITA := 38.0
+# vecchiaia del nastro sollevato: `pareti_sx`/`pareti_dx` dicono se le pareti ci sono, `altezza_pareti` quanto sono alte
+# (editor/schede.gd righe 199-207; un nastro senza questi campi usa 25 mm)
+const NASTRO_ALTEZZA_PARETI := 25.0
+# molla di lancio di VUPIICS: massa del pistone (physics/hitplunger.cpp riga 13: `m_mass = 30.0f`) e fattore dell'impulso
+# di collisione col pistone (physics/hitplunger.cpp riga 800: `dot * -1.45f / (1.0f + 1.0f / m_mass)`)
+const MOLLA_MASSA := 30.0
+const MOLLA_IMPULSO := 1.45
+# il cancelletto della corsia di lancio (tavolo["cancello"]: i due capi del varco fra i due archi del canale) diventa un
+# gate a senso unico con questo nome
+const CANCELLO_CORSIA := "cancello_corsia"
+
 # --- quote del disegno dell'editor (mm) ---
 const LAMINA_PREDEFINITA := 1.5       # mezzo spessore della lamina metallo (tavolo_fisico.gd: clamp 0,1..3 mm)
 const LAMINA_MIN := 0.1
@@ -155,20 +202,33 @@ const EPS_PUNTI := 0.01               # mm: punti consecutivi più vicini di cos
 
 ## I muri del tavolo tradotti in pezzi di VUPIICS (Dizionari col formato JSON dei pezzi di VUPIICS, in VPU).
 ## Un muro può dare un solo pezzo (surface o rubber); i muri `passa_pallina` e quelli senza punti non danno niente.
+## F4c: se un nastro piatto non ha ancora i suoi muri generati nel tavolo (`<id>@sx` / `<id>@dx`, che l'editor crea con
+## CurveEditor.genera_nastri), si generano qui con le stesse formule (leggendo il solo `tavolo["nastri"]`).
 static func muri(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	var elenco = tavolo.get("muri", [])
 	if not elenco is Array:
 		return out
+	var da_nastro_gia := {}
 	for i in elenco.size():
 		var m = elenco[i]
 		if not m is Dictionary:
 			continue
+		if m.has("da_nastro"):
+			da_nastro_gia[str(m["da_nastro"])] = true
 		if bool(m.get("passa_pallina", false)):
 			continue
 		var pezzo := _pezzo(tavolo, m, i)
 		if not pezzo.is_empty():
 			out.append(pezzo)
+	var gen: Array = _nastri_generati(tavolo)["muri"]
+	for k in gen.size():
+		var mn: Dictionary = gen[k]
+		if da_nastro_gia.has(str(mn.get("da_nastro", ""))):
+			continue
+		var pezzo_n := _pezzo(tavolo, mn, elenco.size() + k)
+		if not pezzo_n.is_empty():
+			out.append(pezzo_n)
 	return out
 
 
@@ -199,6 +259,8 @@ static func forme(tavolo: Dictionary) -> Array:
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
 		for p in porte_surface(tavolo):
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+		for p in rampe(tavolo):
+			out.append_array(MotoreVPX.forme_rampa(_dati_rampa(p)))
 	for p in bumper(tavolo):
 		out.append(_urto_bumper(tavolo, p))
 	for p in palette(tavolo):
@@ -291,6 +353,11 @@ static func fionde(tavolo: Dictionary) -> Array:
 ## Il lanciatore del tavolo (`tavolo["lancio"]`: `pos` = dove sta la pallina ferma sulla punta, `corsia_x` = dove
 ## comincia la corsia) → pezzo «plunger» di VUPIICS. È l'inverso esatto di `importa_vpx.gd` righe 891-898:
 ##   VPX → editor: punta = center.y − stroke × MM × (1 − park); pos = (center.x, punta − 14,5); corsia_x = center.x − width × MM − 6
+## F4c: la `speed_fire` non è il predefinito di VUPIICS (80: a carica piena la pallina parte a 1036 mm/s, misurato, e non
+## arriva in cima alla corsia dell'editor, lunga ~1,1 m): l'editor non ha un pistone fisico, lancia la pallina a
+## `Parametri.f("lancio_max")` mm/s (motore/tavolo_fisico.gd 1848-1849) e in VUPIICS `TavoloVPX.lancia` usa sempre la
+## carica piena (`_molla.fire_script()`, motore/tavolo_vpx.gd 204). Qui si sceglie la speed_fire che, con la formula di
+## `PlungerMoverObject::Fire` + `HitPlunger::Collide`, dà alla pallina proprio quella velocità (`_speed_fire_per_velocita`).
 static func lanciatore(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	var l = tavolo.get("lancio", {})
@@ -305,6 +372,7 @@ static func lanciatore(tavolo: Dictionary) -> Array:
 	var w := w_mm * VPU_PER_MM
 	var punta := (pos.y + 14.5) * VPU_PER_MM
 	var y := punta + MOLLA_CORSA * (1.0 - MOLLA_POSIZIONE_RIPOSO)
+	var speed_fire := _speed_fire_per_velocita(Parametri.f("lancio_max", 2300.0), MOLLA_CORSA, MOLLA_POSIZIONE_RIPOSO)
 	out.append({
 		"$type": "plunger",
 		"name": "molla",
@@ -313,7 +381,7 @@ static func lanciatore(tavolo: Dictionary) -> Array:
 		"stroke": MOLLA_CORSA,
 		"height": MOLLA_ALTEZZA,
 		"park_position": MOLLA_POSIZIONE_RIPOSO,
-		"speed_fire": MOLLA_VELOCITA_LANCIO,
+		"speed_fire": speed_fire,
 		"speed_pull": MOLLA_VELOCITA_TIRO,
 		"mech_strength": MOLLA_FORZA_MECCANICA,
 		"momentum_transfer": MOLLA_TRASFERIMENTO,
@@ -326,6 +394,299 @@ static func lanciatore(tavolo: Dictionary) -> Array:
 		"livello": 0,
 	})
 	return out
+
+
+## Velocità (mm/s) con cui la pallina esce da un pistone di VUPIICS a carica piena, con l'unità di VUPIICS (VPU per VPT
+## = 10 ms): è il conto di physics/hitplunger.cpp:
+##  - riga 258 `PlungerMoverObject::Fire`: m_fireSpeed = −(speedFire/100) · corsa · (dx·100/13) / massa con
+##    dx = partenza − riposo (carica piena: 1 − riposo) e massa 30 (riga 13);
+##  - riga 800 `HitPlunger::Collide`: impulso = dot · −1.45 / (1 + 1/massa); quando il pistone colpisce la pallina
+##    ferma, la pallina riceve la velocità del pistone × 1.45/(1+1/massa).
+static func _velocita_molla_mm_s(speed_fire: float, corsa: float, riposo: float) -> float:
+	var dx := 1.0 - riposo
+	var v_pistone := (speed_fire / 100.0) * corsa * (dx * (100.0 / 13.0)) / MOLLA_MASSA
+	var v_pallina := v_pistone * MOLLA_IMPULSO / (1.0 + 1.0 / MOLLA_MASSA)
+	return v_pallina * 100.0 * MM
+
+
+## speed_fire del pistone di VUPIICS perché, a carica piena, la pallina parta alla velocità `vel_mm_s` (mm/s).
+static func _speed_fire_per_velocita(vel_mm_s: float, corsa: float, riposo: float) -> float:
+	var unitario := _velocita_molla_mm_s(1.0, corsa, riposo)
+	if unitario <= 0.0:
+		return MOLLA_VELOCITA_LANCIO
+	return vel_mm_s / unitario
+
+
+# ================================================================================================================
+# F4c (19/12/2026): RAMPE, NASTRI e CORSIA DI LANCIO.
+# La rampa dell'editor è un percorso a punti (x, y in mm, z = altezza in mm dal piano del tavolo, con dentro anche la
+# quota del livello: PianiRialzati.gd 91-122): diventa il pezzo «ramp» di VUPIICS (stessi campi del JSON dei pezzi, es.
+# Ramp003 di un pack) e le sue forme d'urto le costruisce il codice ORIGINALE di VUPIICS (`MotoreVPX.forme_rampa`, F2b).
+# I nastri li disegna l'editor come corsie a due pareti: CurveEditor.genera_nastri ne ricava 2 muri (nastro piatto) o
+# una rampa (nastro sollevato); qui si usano quei pezzi, o si generano con le stesse formule se il tavolo non li ha.
+
+## Le rampe del tavolo → pezzi «ramp» di VUPIICS. Comprende quelle generate dai nastri sollevati (`<id>@rampa`).
+static func rampe(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("rampe", [])
+	var da_nastro_gia := {}
+	var base := 0
+	if elenco is Array:
+		base = elenco.size()
+		for i in elenco.size():
+			var r = elenco[i]
+			if not r is Dictionary:
+				continue
+			if r.has("da_nastro"):
+				da_nastro_gia[str(r["da_nastro"])] = true
+			var pezzo := _pezzo_rampa(tavolo, r, i)
+			if not pezzo.is_empty():
+				out.append(pezzo)
+	var gen: Array = _nastri_generati(tavolo)["rampe"]
+	for k in gen.size():
+		var rn: Dictionary = gen[k]
+		if da_nastro_gia.has(str(rn.get("da_nastro", ""))):
+			continue
+		var pezzo_n := _pezzo_rampa(tavolo, rn, base + k)
+		if not pezzo_n.is_empty():
+			out.append(pezzo_n)
+	return out
+
+
+## I pezzi di VUPIICS che nascono dai nastri del tavolo: 2 surface (pareti `<id>@sx` e `<id>@dx`) per un nastro
+## piatto, 1 ramp (`<id>@rampa`) per un nastro sollevato. Stesse formule di CurveEditor.genera_nastri (righe 193-233).
+static func nastri(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var gen := _nastri_generati(tavolo)
+	var gm: Array = gen["muri"]
+	for i in gm.size():
+		var pez := _pezzo(tavolo, gm[i], i)
+		if not pez.is_empty():
+			out.append(pez)
+	var gr: Array = gen["rampe"]
+	for i in gr.size():
+		var pez := _pezzo_rampa(tavolo, gr[i], i)
+		if not pez.is_empty():
+			out.append(pez)
+	return out
+
+
+## I muri/rampe che CurveEditor.genera_nastri ricava da `tavolo["nastri"]` (le stesse voci che l'editor salva nel
+## tavolo con il segno «da_nastro»). Non tocca il dizionario del tavolo: lavora su copie dei nastri.
+static func _nastri_generati(tavolo: Dictionary) -> Dictionary:
+	var muri_out: Array = []
+	var rampe_out: Array = []
+	var elenco = tavolo.get("nastri", [])
+	if not elenco is Array:
+		return {"muri": muri_out, "rampe": rampe_out}
+	for n in elenco:
+		if not n is Dictionary:
+			continue
+		var copia: Dictionary = (n as Dictionary).duplicate(true)
+		if copia.has("controllo") and not copia["controllo"] is PackedVector2Array:
+			var cp := PackedVector2Array()
+			for q in copia["controllo"]:
+				cp.append(_v2(q))
+			copia["controllo"] = cp
+		if copia.get("controllo", PackedVector2Array()).size() < 2:
+			continue
+		var e: Array = CurveEditor.espandi_nastro(copia)
+		var centri: PackedVector2Array = e[0]
+		var larg: PackedFloat32Array = e[1]
+		var alt: PackedFloat32Array = e[2]
+		var alto := false
+		for z in alt:
+			if z > 0.5:
+				alto = true
+		if alto:
+			var pr: Array = []
+			for i in centri.size():
+				pr.append(Vector3(centri[i].x, centri[i].y, alt[i]))
+			pr[0] = Vector3(pr[0].x, pr[0].y, 0.0)
+			var tot := 0.0
+			for i in range(1, centri.size()):
+				tot += centri[i].distance_to(centri[i - 1])
+			var mezze: Array = []
+			var acc := 0.0
+			for i in centri.size():
+				if i > 0:
+					acc += centri[i].distance_to(centri[i - 1])
+				mezze.append([acc / maxf(tot, 0.001), maxf(float(larg[i]) * 0.5, 15.0)])
+			rampe_out.append({"id": str(n["id"]) + "@rampa", "nome": str(n.get("nome", n["id"])), "punti": pr,
+				"stile": str(n.get("stile", "")), "da_nastro": n["id"], "mezze": mezze,
+				"solida": bool(n.get("solida", true))})
+		else:
+			var b: Array = CurveEditor.bordi_nastro(centri, larg)
+			for lato in [["sx", b[0], "pareti_sx"], ["dx", b[1], "pareti_dx"]]:
+				if bool(copia.get(lato[2], true)):
+					muri_out.append({"id": "%s@%s" % [n["id"], lato[0]], "punti": lato[1],
+						"tipo": str(copia.get("materiale", "metallo")),
+						"altezza": float(copia.get("altezza_pareti", NASTRO_ALTEZZA_PARETI)), "da_nastro": n["id"]})
+	return {"muri": muri_out, "rampe": rampe_out}
+
+
+static func _nastro_da_id(tavolo: Dictionary, id: String) -> Dictionary:
+	for n in tavolo.get("nastri", []):
+		if n is Dictionary and str(n.get("id", "")) == id:
+			return n
+	return {}
+
+
+## Una rampa dell'editor → pezzo «ramp» di VUPIICS (stessi campi del JSON dei pezzi di VUPIICS, VPU; es. Ramp003 di
+## un pack: dragpoints con center/position_z/smooth, height_bottom/top, width_bottom/top, type, pareti, filo…).
+## Conversioni (inverso di editor/importa_vpx.gd righe 747-796, dove le rampe di VPX entrano nell'editor):
+##  - punti: `punti` = (x, y, altezza in mm) [importa_vpx.gd 773-781: z = lerpf(height_bottom × MM, height_top × MM,
+##    frazione lungo la spezzata), arrotondato a 1 mm]. Inversa: height_bottom = z[0] × VPU_PER_MM e height_top =
+##    z[ultimo] × VPU_PER_MM (righe 771-772), e ogni dragpoint porta in `position_z` lo scostamento dal profilo lineare
+##    (z_i × VPU_PER_MM − lerp(height_bottom, height_top, f_i), con la stessa frazione f_i a distanza in pianta delle
+##    righe 773-781). Per una rampa diritta `position_z` è 0 e l'altezza sta in height_bottom/top, come in VPX; per un
+##    profilo disegnato (salita e discesa) position_z porta la differenza punto per punto.
+##    `smooth` = vero su tutti i punti: l'editor percorre le rampe con CurveEditor/Binario.levigato (Catmull su tutti i
+##    punti) e importa_vpx non conserva i `smooth` di VPX (righe 783-787); VUPIICS con smooth vero usa lo stesso Catmull.
+##    Se la rampa ha `punti_gioco` (profilo di gioco degli incroci, Incroci.gd 224-249, quello che il motore dell'editor
+##    usa: tavolo_fisico.gd 215) si usano quei punti.
+##  - larghezza: `mezze` (importa_vpx.gd 469-472: [[0, width_bottom × MM / 2], [1, width_top × MM / 2]] in mm) →
+##    width_bottom/top = 2 × mezza × VPU_PER_MM; altrimenti `larghezza` (riga 784: width_bottom × MM clampato 34..160)
+##    ai due capi; altrimenti il predefinito del disegno, 38 mm (tavolo_fisico.gd 820 MEZZA_RAMPA 19 × 2; schede.gd
+##    253 pred 38).
+##  - tipo: `stile` = "filo" ← type != 0 (importa_vpx.gd 782) → RampType2Wire (2: i due fili laterali, le due sponde
+##    del disegno in grafica/vista_2d.gd 1557). L'importatore perde QUALE dei 5 tipi di VPX fosse (1, 2, 3, 4 o 5 fili).
+##  - pareti: per un nastro sollevato (`da_nastro`) `pareti_sx/dx` e `altezza_pareti` dell'editor (schede.gd 199-207)
+##    → left/right_wall_height in VPU (zero = nessuna parete: Ramp::PhysicSetup riga 303); per una rampa disegnata i
+##    predefiniti di VUPIICS (62/62, Settings_properties.inl 1240-1241).
+##  - fisica: se c'è `fisica_vpx` (importa_vpx.gd 383-403 `fisica_pezzo`: elasticita, calo, attrito, dispersione_gradi,
+##    soglia) si rimettono `elasticity` / `friction` / `scatter` / `threshold` (il calo `elasticity_falloff` non esiste
+##    nel pezzo rampa di VUPIICS). Senza `fisica_vpx`: predefiniti di VUPIICS (0.3 / 0.3 / 0° / 2, righe 1251-1253) e
+##    `attrito_vpx` se c'è (tavolo_fisico.gd 221-222).
+##  - `collidable` ← `solido_iniziale` (importa_vpx.gd 785); `livello` non serve: le quote dei punti sono già assolute
+##    (PianiRialzati.gd 91-122 scrive la quota del piano nel primo/ultimo punto della rampa).
+static func _pezzo_rampa(tavolo: Dictionary, r: Dictionary, indice: int) -> Dictionary:
+	var nome := str(r.get("id", ""))
+	if nome == "":
+		nome = "rampa%d" % indice
+	var grezzi = r.get("punti_gioco", null)
+	if not grezzi is Array or (grezzi as Array).is_empty():
+		grezzi = r.get("punti", [])
+	var mm: Array = []
+	for q in grezzi:
+		var v := Vector3.ZERO
+		if q is Vector3:
+			v = q
+		elif q is Dictionary:
+			v = Vector3(float(q.get("x", 0.0)), float(q.get("y", 0.0)), float(q.get("z", 0.0)))
+		elif q is Array and (q as Array).size() >= 3:
+			v = Vector3(float(q[0]), float(q[1]), float(q[2]))
+		else:
+			continue
+		if not mm.is_empty():
+			var ult: Vector3 = mm[mm.size() - 1]
+			if Vector2(ult.x, ult.y).distance_to(Vector2(v.x, v.y)) < EPS_PUNTI and absf(ult.z - v.z) < EPS_PUNTI:
+				continue
+		mm.append(v)
+	if mm.size() < 2:
+		return {}
+	var tot := 0.0
+	for i in range(1, mm.size()):
+		tot += Vector2(mm[i].x, mm[i].y).distance_to(Vector2(mm[i - 1].x, mm[i - 1].y))
+	var frazioni: Array = []
+	var acc := 0.0
+	for i in mm.size():
+		if i > 0:
+			acc += Vector2(mm[i].x, mm[i].y).distance_to(Vector2(mm[i - 1].x, mm[i - 1].y))
+		frazioni.append(acc / maxf(tot, 1.0))
+	var hb := float((mm[0] as Vector3).z) * VPU_PER_MM
+	var ht := float((mm[mm.size() - 1] as Vector3).z) * VPU_PER_MM
+	var drag: Array = []
+	for i in mm.size():
+		var q: Vector3 = mm[i]
+		var z_assoluta := float(q.z) * VPU_PER_MM
+		drag.append({
+			"center": {"x": q.x * VPU_PER_MM, "y": q.y * VPU_PER_MM},
+			"ui_locked": false,
+			"ui_visible": true,
+			"position_z": z_assoluta - lerpf(hb, ht, float(frazioni[i])),
+			"smooth": true,
+			"slingshot": false,
+			"auto_texture": true,
+			"texture_coordinate": 0.0,
+		})
+	# larghezza
+	var wb := RAMPA_LARGHEZZA_PREDEFINITA * VPU_PER_MM
+	var wt := wb
+	var mezze = r.get("mezze", null)
+	if mezze is Array and (mezze as Array).size() >= 2:
+		var primo = mezze[0]
+		var ultimo = mezze[mezze.size() - 1]
+		if primo is Array and ultimo is Array and (primo as Array).size() >= 2 and (ultimo as Array).size() >= 2:
+			wb = 2.0 * float(primo[1]) * VPU_PER_MM
+			wt = 2.0 * float(ultimo[1]) * VPU_PER_MM
+	elif r.has("larghezza") and float(r["larghezza"]) > 0.0:
+		wb = float(r["larghezza"]) * VPU_PER_MM
+		wt = wb
+	# tipo (piatta o a fili)
+	var tipo := RAMPA_TIPO_2FILI if str(r.get("stile", "")) == "filo" else RAMPA_TIPO_PIATTA
+	# pareti: da nastro (pareti_sx/dx, altezza_pareti) oppure predefiniti di VUPIICS
+	var parete_sx := RAMPA_PARETE_SX
+	var parete_dx := RAMPA_PARETE_DX
+	var da_nastro := str(r.get("da_nastro", ""))
+	if da_nastro != "":
+		var n := _nastro_da_id(tavolo, da_nastro)
+		if not n.is_empty():
+			var alta_p := float(n.get("altezza_pareti", NASTRO_ALTEZZA_PARETI)) * VPU_PER_MM
+			parete_sx = alta_p if bool(n.get("pareti_sx", true)) else 0.0
+			parete_dx = alta_p if bool(n.get("pareti_dx", true)) else 0.0
+	# fisica
+	var el := RAMPA_ELASTICITA
+	var fr := RAMPA_ATTRITO
+	var sc := RAMPA_DISPERSIONE_GRADI
+	var soglia := RAMPA_SOGLIA
+	var fv = r.get("fisica_vpx", null)
+	if fv is Dictionary:
+		el = float(fv.get("elasticita", el))
+		fr = float(fv.get("attrito", fr))
+		sc = float(fv.get("dispersione_gradi", sc))
+		soglia = float(fv.get("soglia", soglia))
+	elif r.has("attrito_vpx"):
+		fr = float(r["attrito_vpx"])
+	return {
+		"$type": "ramp",
+		"name": nome,
+		"timer_enabled": false,
+		"timer_interval": 100,
+		"ui_locked": false,
+		"ui_visible": true,
+		"legacy_layer": 1,
+		"named_layer": "Ramp",
+		"part_group": "Ramp",
+		"dragpoints": drag,
+		"alignment": 0,
+		"collidable": bool(r.get("solido_iniziale", true)),
+		"elasticity": el,
+		"height_bottom": hb,
+		"hitEvent": false,
+		"height_top": ht,
+		"image": "",
+		"image_walls": true,
+		"physics_material": "",
+		"material": "",
+		"overwrite_physics": true,
+		"depth_bias": 0.0,
+		"radius": RAMPA_DIAMETRO_FILO,
+		"wire_distance_x": RAMPA_DISTANZA_FILI_X,
+		"wire_distance_y": RAMPA_DISTANZA_FILI_Y,
+		"reflection_enabled": true,
+		"friction": fr,
+		"scatter": sc,
+		"visible": true,
+		"threshold": soglia,
+		"type": tipo,
+		"width_bottom": wb,
+		"width_top": wt,
+		"left_wall_height": parete_sx,
+		"right_wall_height": parete_dx,
+		"left_wall_height_visible": RAMPA_PARETE_SX_VISIBILE,
+		"right_wall_height_visible": RAMPA_PARETE_DX_VISIBILE,
+	}
 
 
 ## I dati che il motore VPX di TPS già usa per costruire il mondo da una cottura (`CaricaVPX` legge `editor2d.json`:
@@ -437,6 +798,25 @@ static func elementi(tavolo: Dictionary) -> Array:
 				"Surface": "",
 			},
 		})
+	# F4c: le rampe con i nomi delle proprietà di script di VUPIICS (`PROPS_Ramp`, renderer/Export2DProps.inc riga 17)
+	for p in rampe(tavolo):
+		out.append({"nome": str(p["name"]), "tipo": "rampa", "proprieta": {
+			"Name": str(p["name"]), "HeightBottom": float(p["height_bottom"]), "HeightTop": float(p["height_top"]),
+			"WidthBottom": float(p["width_bottom"]), "WidthTop": float(p["width_top"]),
+			"LeftWallHeight": float(p["left_wall_height"]), "RightWallHeight": float(p["right_wall_height"]),
+			"VisibleLeftWallHeight": float(p["left_wall_height_visible"]),
+			"VisibleRightWallHeight": float(p["right_wall_height_visible"]),
+			"Type": int(p["type"]), "Collidable": bool(p["collidable"]),
+			"Elasticity": float(p["elasticity"]), "Friction": float(p["friction"]),
+			"Scatter": float(p["scatter"]), "Threshold": float(p["threshold"]),
+			"HasHitEvent": bool(p["hitEvent"]), "Material": str(p["material"]),
+			"PhysicsMaterial": str(p["physics_material"]), "OverwritePhysics": bool(p["overwrite_physics"]),
+			"WireDiameter": float(p["radius"]), "WireDistanceX": float(p["wire_distance_x"]),
+			"WireDistanceY": float(p["wire_distance_y"]), "Image": str(p["image"]),
+			"ImageAlignment": int(p["alignment"]), "DepthBias": float(p["depth_bias"]),
+			"ReflectionEnabled": bool(p["reflection_enabled"]),
+			"TimerEnabled": bool(p["timer_enabled"]), "TimerInterval": int(p["timer_interval"]),
+			"Visible": bool(p["visible"])}})
 	return out
 
 
@@ -554,6 +934,19 @@ static func cancelli(tavolo: Dictionary) -> Array:
 		var b2: Vector2 = punti[punti.size() - 1]
 		out.append(_pezzo_gate(nome, (a2 + b2) * 0.5, a2.distance_to(b2) * VPU_PER_MM,
 			rad_to_deg((b2 - a2).angle()), true, int(e.get("livello", 0))))
+	# F4c: cancelletto della corsia di lancio (`tavolo["cancello"]`: i due capi del varco fra l'arco interno e quello
+	# esterno del canale curvo, tavoli/base/forma_tavolo.gd riga 114). Nel motore dell'editor è un segmento che la
+	# pallina in corsia attraversa e che poi resta solido (tavolo_fisico.gd 2035-2041: non si rientra nel canale):
+	# in VUPIICS è un gate a senso unico. L'ordine dei punti è quello di forma_tavolo (capo interno → capo esterno):
+	# con il verso dei gate di VUPIICS (F4b: segmento da a a b, passa la pallina che va verso (b−a) ruotato di −90°)
+	# lascia uscire la pallina dal canale (in alto a sinistra) e ferma quella che vorrebbe rientrarci.
+	var cc = tavolo.get("cancello", null)
+	if cc is Array and (cc as Array).size() >= 2:
+		var ca := _v2(cc[0])
+		var cb := _v2(cc[1])
+		if ca.distance_to(cb) > EPS_PUNTI:
+			out.append(_pezzo_gate(CANCELLO_CORSIA, (ca + cb) * 0.5, ca.distance_to(cb) * VPU_PER_MM,
+				rad_to_deg((cb - ca).angle()), false, 0))
 	return out
 
 
@@ -1776,6 +2169,50 @@ static func _dati_gomma(pezzo: Dictionary) -> Dictionary:
 		"rot_y": float(pezzo.get("rot_y", 0.0)),
 		"rot_z": float(pezzo.get("rot_z", 0.0)),
 		"static_rendering": bool(pezzo.get("static_rendering", true)),
+		"collidable": bool(pezzo.get("collidable", true)),
+		"hit_event": bool(pezzo.get("hitEvent", false)),
+		"playfield": true,
+		"profilo_109": false,
+	}
+
+
+## Pezzo «ramp» (formato JSON dei pezzi) → dati per MotoreVPX.forme_rampa (stessi campi di
+## tools/confronta_forme_vupiics.gd `_dati_rampa`: dragpoints x/y/z/liscio, materiali, valori fisici, altezze e
+## larghezze, tipo, pareti, filo, playfield). Nel JSON del pezzo il diametro del filo si chiama `radius`
+## (VUPIICS scrive FID(RADX)/`radius` nei dati; il nostro ponte lo chiama wire_diameter).
+static func _dati_rampa(pezzo: Dictionary) -> Dictionary:
+	var punti: Array = []
+	for p in pezzo.get("dragpoints", []):
+		if not p is Dictionary:
+			continue
+		var c: Dictionary = p.get("center", {}) if p.get("center", {}) is Dictionary else {}
+		punti.append({
+			"x": float(c.get("x", 0.0)),
+			"y": float(c.get("y", 0.0)),
+			"z": float(p.get("position_z", 0.0)),
+			"liscio": bool(p.get("smooth", false)),
+		})
+	return {
+		"nome": str(pezzo.get("name", "")),
+		"dragpoints": punti,
+		"materiali": {},
+		"material": str(pezzo.get("material", "")),
+		"physics_material": str(pezzo.get("physics_material", "")),
+		"overwrite_physics": bool(pezzo.get("overwrite_physics", true)),
+		"elasticita": float(pezzo.get("elasticity", RAMPA_ELASTICITA)),
+		"attrito": float(pezzo.get("friction", RAMPA_ATTRITO)),
+		"dispersione_gradi": float(pezzo.get("scatter", RAMPA_DISPERSIONE_GRADI)),
+		"threshold": float(pezzo.get("threshold", RAMPA_SOGLIA)),
+		"height_bottom": float(pezzo.get("height_bottom", RAMPA_ALTEZZA_BOTTOM)),
+		"height_top": float(pezzo.get("height_top", RAMPA_ALTEZZA_TOP)),
+		"width_bottom": float(pezzo.get("width_bottom", RAMPA_LARGHEZZA_BOTTOM)),
+		"width_top": float(pezzo.get("width_top", RAMPA_LARGHEZZA_TOP)),
+		"type": int(pezzo.get("type", RAMPA_TIPO_PIATTA)),
+		"left_wall_height": float(pezzo.get("left_wall_height", RAMPA_PARETE_SX)),
+		"right_wall_height": float(pezzo.get("right_wall_height", RAMPA_PARETE_DX)),
+		"wire_diameter": float(pezzo.get("radius", RAMPA_DIAMETRO_FILO)),
+		"wire_distance_x": float(pezzo.get("wire_distance_x", RAMPA_DISTANZA_FILI_X)),
+		"wire_distance_y": float(pezzo.get("wire_distance_y", RAMPA_DISTANZA_FILI_Y)),
 		"collidable": bool(pezzo.get("collidable", true)),
 		"hit_event": bool(pezzo.get("hitEvent", false)),
 		"playfield": true,

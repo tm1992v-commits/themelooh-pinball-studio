@@ -43,6 +43,10 @@ func _ready() -> void:
 		_prova_pezzi_campi2()
 		_prova_mondo_pezzi2()
 		_prova_benchmark_motore()
+		_prova_rampa_campi()
+		_prova_rampa_mondo()
+		_prova_nastri()
+		_prova_lancio_corsia()
 	print("==== TRADUCI: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
 
@@ -477,8 +481,15 @@ func _prova_pezzi_campi() -> void:
 		mol.size() == 1 and str(m.get("$type", "")) == "plunger"
 		and absf(float(m["center"]["x"]) - 608.5 * S) < 1e-3 and absf(float(m["center"]["y"]) - y_atteso) < 1e-3
 		and absf(float(m.get("width", 0.0)) - w_attesa) < 1e-3 and is_equal_approx(float(m.get("stroke", 0.0)), 80.0))
-	_prova("molla: predefiniti VUPIICS (park_position 1/6, speed_fire 80, mech_strength 85, momentum_xfer 1, scatter_velocity 0, height 20)",
-		is_equal_approx(float(m.get("park_position", 0.0)), 0.5 / 3.0) and is_equal_approx(float(m.get("speed_fire", 0.0)), 80.0)
+	# F4c: la speed_fire non è più il predefinito 80 (che lancia a 1036 mm/s, TOPPE F13): è quella che a carica piena dà
+	# alla pallina la velocità di lancio dell'editor a carica piena (Parametri lancio_max; tavolo_fisico.gd 1848-1849)
+	var vel_editor := Parametri.f("lancio_max", 2300.0)
+	print("  molla: speed_fire %.3f = velocità di lancio dell'editor %.1f mm/s (con speed_fire 80 sarebbe %.1f mm/s)" % [
+		float(m.get("speed_fire", 0.0)), vel_editor, TraduciEditor._velocita_molla_mm_s(80.0, 80.0, 0.5 / 3.0)])
+	_prova("molla: predefiniti VUPIICS (park_position 1/6, mech_strength 85, momentum_xfer 1, scatter_velocity 0, height 20) e speed_fire per lancio_max (%.2f mm/s)" % vel_editor,
+		is_equal_approx(float(m.get("park_position", 0.0)), 0.5 / 3.0) and float(m.get("speed_fire", 0.0)) > 80.0
+		and absf(TraduciEditor._velocita_molla_mm_s(float(m.get("speed_fire", 0.0)), float(m.get("stroke", 0.0)),
+			float(m.get("park_position", 0.0))) - vel_editor) < 1.0
 		and is_equal_approx(float(m.get("mech_strength", 0.0)), 85.0) and is_equal_approx(float(m.get("momentum_transfer", 0.0)), 1.0)
 		and is_equal_approx(float(m.get("scatter_velocity", -1.0)), 0.0) and is_equal_approx(float(m.get("height", 0.0)), 20.0))
 
@@ -509,7 +520,7 @@ func _prova_pezzi_campi() -> void:
 	_prova("dati_motore: elementi[0] = molla con X, Y, Width, Stroke, ParkPosition, FireSpeed, MechStrength, MomentumXfer",
 		els.size() == 1 and str(em.get("tipo", "")) == "molla" and absf(float(pr.get("X", 0.0)) - 608.5 * S) < 1e-3
 		and is_equal_approx(float(pr.get("Stroke", 0.0)), 80.0) and is_equal_approx(float(pr.get("ParkPosition", 0.0)), 0.5 / 3.0)
-		and is_equal_approx(float(pr.get("FireSpeed", 0.0)), 80.0) and is_equal_approx(float(pr.get("MechStrength", 0.0)), 85.0)
+		and is_equal_approx(float(pr.get("FireSpeed", 0.0)), float(m.get("speed_fire", -1.0))) and is_equal_approx(float(pr.get("MechStrength", 0.0)), 85.0)
 		and is_equal_approx(float(pr.get("MomentumXfer", 0.0)), 1.0) and absf(float(pr.get("Width", 0.0)) - w_attesa) < 1e-3, str(pr))
 	# urti_tutti: paletta 2, cerchio 1 (bumper), fionda 1, molla 1
 	var cu := _conta(js.get("urti_tutti", []))
@@ -935,3 +946,324 @@ func _prova_mondo_pezzi2() -> void:
 		f6.eventi.clear()
 	print("  sensore: entra %s, esce %s, pallina a (%.2f, %.2f) VPU" % [str(visto_entra), str(visto_esce), b6.pos.x, b6.pos.y])
 	_prova("sensore attraversato: eventi entra ed esce", visto_entra and visto_esce)
+
+
+# ================================================================================================================
+# F4c (19/12/2026): RAMPE, NASTRI e CORSIA DI LANCIO dei tavoli disegnati → pezzi di VUPIICS.
+func _prova_rampa_campi() -> void:
+	# rampa d'esempio piatta: sale da 0 a 40 mm in 300 mm (da (100,200) a (100,500) mm), larghezza predefinita 38 mm
+	var tav := {"rampe": [{"id": "salita", "punti": [Vector3(100, 200, 0), Vector3(100, 500, 40)]}]}
+	var pezzi := TraduciEditor.rampe(tav)
+	var p: Dictionary = pezzi[0] if pezzi.size() > 0 else {}
+	_prova("rampa: 1 pezzo VUPIICS «ramp» (nome salita, 2 dragpoint)",
+		pezzi.size() == 1 and str(p.get("$type", "")) == "ramp" and str(p.get("name", "")) == "salita"
+		and (p.get("dragpoints", []) as Array).size() == 2, str(p.get("$type", "")))
+	var dp: Array = p.get("dragpoints", [])
+	var scarto := 0.0
+	if dp.size() == 2:
+		scarto = maxf(scarto, absf(float(dp[0]["center"]["x"]) - 100.0 * S))
+		scarto = maxf(scarto, absf(float(dp[0]["center"]["y"]) - 200.0 * S))
+		scarto = maxf(scarto, absf(float(dp[1]["center"]["x"]) - 100.0 * S))
+		scarto = maxf(scarto, absf(float(dp[1]["center"]["y"]) - 500.0 * S))
+	_prova("rampa: punti in VPU (mm × 50/26.9875, scarto %.6f)" % scarto, dp.size() == 2 and scarto < 1e-3)
+	print("  rampa: height_bottom %.3f, height_top %.3f (40 mm = %.3f VPU), width %.3f/%.3f (38 mm = %.3f), position_z %s" % [
+		float(p.get("height_bottom", -1.0)), float(p.get("height_top", -1.0)), 40.0 * S,
+		float(p.get("width_bottom", -1.0)), float(p.get("width_top", -1.0)), 38.0 * S,
+		str(dp.map(func(q): return snappedf(float(q.get("position_z", 0.0)), 0.0001)))])
+	_prova("rampa: altezze dal profilo (height_bottom 0, height_top = 40 mm in VPU = 74,108) e position_z 0 sui due punti",
+		absf(float(p.get("height_bottom", -1.0))) < 1e-3 and absf(float(p.get("height_top", -1.0)) - 40.0 * S) < 1e-3
+		and dp.size() == 2 and dp.all(func(q): return absf(float(q.get("position_z", 1.0))) < 1e-3))
+	_prova("rampa: larghezza 38 mm di predefinito (width_bottom = width_top = 70,403 VPU)",
+		absf(float(p.get("width_bottom", -1.0)) - 38.0 * S) < 1e-3 and absf(float(p.get("width_top", -1.0)) - 38.0 * S) < 1e-3)
+	_prova("rampa: predefiniti VUPIICS (tipo piatta 0, pareti 62/62, filo 8/38/88, 0,3 / 0,3 / 0° / soglia 2, collidable, visibile)",
+		int(p.get("type", -1)) == 0 and is_equal_approx(float(p.get("left_wall_height", 0.0)), 62.0)
+		and is_equal_approx(float(p.get("right_wall_height", 0.0)), 62.0) and is_equal_approx(float(p.get("radius", 0.0)), 8.0)
+		and is_equal_approx(float(p.get("wire_distance_x", 0.0)), 38.0) and is_equal_approx(float(p.get("wire_distance_y", 0.0)), 88.0)
+		and is_equal_approx(float(p.get("elasticity", 0.0)), 0.3) and is_equal_approx(float(p.get("friction", 0.0)), 0.3)
+		and is_equal_approx(float(p.get("scatter", -1.0)), 0.0) and is_equal_approx(float(p.get("threshold", 0.0)), 2.0)
+		and bool(p.get("collidable", false)) and bool(p.get("visible", false)) and bool(p.get("image_walls", false))
+		and not bool(p.get("hitEvent", true)) and bool(p.get("overwrite_physics", false))
+		and is_equal_approx(float(p.get("left_wall_height_visible", 0.0)), 30.0)
+		and str(p.get("named_layer", "")) == "Ramp" and int(p.get("timer_interval", 0)) == 100, str(p.keys()))
+	_prova("rampa: dragpoint lisci (smooth vero: Catmull come Binario.levigato), non fionda",
+		dp.size() == 2 and dp.all(func(q): return bool(q.get("smooth", false)) and not bool(q.get("slingshot", true))))
+	# forme d'urto dal codice originale di VUPIICS (MotoreVPX.forme_rampa)
+	var forme := TraduciEditor.forme(tav)
+	var c := _conta(forme)
+	print("  rampa: %d forme: %s" % [forme.size(), _testo_conta(c)])
+	_prova("rampa piatta 0..40 mm: 24 forme (triangolo 4 = pavimento, linea 8 = pareti, filo 4 giunti, punto 8)",
+		forme.size() == 24 and int(c.get("triangolo", 0)) == 4 and int(c.get("linea", 0)) == 8
+		and int(c.get("filo", 0)) == 4 and int(c.get("punto", 0)) == 8, _testo_conta(c))
+	var tri: Dictionary = {}
+	var zmax := -1e9
+	var z_pav := -1e9
+	for f in forme:
+		if not f is Dictionary:
+			continue
+		var bx: Array = f.get("box", [])
+		if bx.size() == 6:
+			zmax = maxf(zmax, float(bx[5]))
+		if str(f.get("tipo", "")) == "triangolo":
+			if tri.is_empty():
+				tri = f
+			if bx.size() == 6:
+				z_pav = maxf(z_pav, float(bx[5]))
+	print("  rampa: quota massima delle forme %.3f VPU (pavimento %.3f = 40 mm, pareti +62 = %.3f), fisica %s" % [
+		zmax, z_pav, z_pav + 62.0, str(tri.get("elasticita", ""))])
+	_prova("rampa: pavimento a 40 mm (%.3f VPU), pareti 62 VPU sopra (fino a %.3f), fisica 0,3 / 0,3 / 0°" % [z_pav, zmax],
+		absf(z_pav - 40.0 * S) < 0.5 and absf(zmax - (40.0 * S + 62.0)) < 0.5
+		and is_equal_approx(float(tri.get("elasticita", -1.0)), 0.3)
+		and is_equal_approx(float(tri.get("attrito", -1.0)), 0.3) and is_equal_approx(float(tri.get("dispersione_gradi", -1.0)), 0.0), str(tri))
+	# profilo disegnato (sale e riscende): il punto di mezzo va in position_z, height_bottom/top restano le punte
+	var tav2 := {"rampe": [{"id": "collina", "punti": [Vector3(100, 200, 0), Vector3(100, 350, 40), Vector3(100, 500, 0)]}]}
+	var p2: Dictionary = TraduciEditor.rampe(tav2)[0]
+	var dp2: Array = p2.get("dragpoints", [])
+	print("  rampa a collina: height_bottom %.3f, height_top %.3f, position_z %s (atteso 0, 74.108, 0)" % [
+		float(p2.get("height_bottom", -1.0)), float(p2.get("height_top", -1.0)),
+		str(dp2.map(func(q): return snappedf(float(q.get("position_z", 0.0)), 0.001)))])
+	_prova("rampa a collina: height_bottom/top 0 (punte a terra) e position_z del punto di mezzo = 40 mm (74,108 VPU)",
+		absf(float(p2.get("height_bottom", -1.0))) < 1e-3 and absf(float(p2.get("height_top", -1.0))) < 1e-3
+		and dp2.size() == 3 and absf(float(dp2[1].get("position_z", 0.0)) - 40.0 * S) < 1e-3
+		and absf(float(dp2[0].get("position_z", 1.0))) < 1e-3 and absf(float(dp2[2].get("position_z", 1.0))) < 1e-3)
+	_prova("rampa a collina: forme generate anche con tre punti (triangolo > 4)",
+		int(_conta(TraduciEditor.forme(tav2)).get("triangolo", 0)) > 4, _testo_conta(_conta(TraduciEditor.forme(tav2))))
+	# rampa su un livello rialzato (piano a 40 mm, PianiRialzati scrive la quota nei punti): quote assolute in VPU
+	var tav3 := {"livelli": {1: {"altezza": 40.0}},
+		"rampe": [{"id": "su_piano", "livello": 1, "punti": [Vector3(100, 200, 40), Vector3(100, 500, 80)]}]}
+	var p3: Dictionary = TraduciEditor.rampe(tav3)[0]
+	print("  rampa su livello 1 (piano a 40 mm): height_bottom %.3f, height_top %.3f VPU" % [
+		float(p3.get("height_bottom", -1.0)), float(p3.get("height_top", -1.0))])
+	_prova("rampa su livello 1 (piano a 40 mm): height_bottom 40 mm e height_top 80 mm in VPU (quote assolute dei punti)",
+		absf(float(p3.get("height_bottom", -1.0)) - 40.0 * S) < 1e-3 and absf(float(p3.get("height_top", -1.0)) - 80.0 * S) < 1e-3)
+	# dati_motore: elemento «rampa» con i nomi delle proprietà di VUPIICS e forme nel mucchio «urti_tutti»
+	var js := TraduciEditor.dati_motore(tav)
+	var er: Dictionary = {}
+	for e in js.get("elementi", []):
+		if str(e.get("tipo", "")) == "rampa":
+			er = e
+	var pr: Dictionary = er.get("proprieta", {})
+	print("  rampa: dati_motore elementi rampa %d, proprieta %s" % [
+		(js.get("elementi", []) as Array).filter(func(e): return str(e.get("tipo", "")) == "rampa").size(), str(pr)])
+	_prova("dati_motore: elemento rampa con HeightBottom/HeightTop/WidthBottom/WidthTop/Type/Collidable/WireDiameter",
+		str(er.get("nome", "")) == "salita" and absf(float(pr.get("HeightTop", -1.0)) - 40.0 * S) < 1e-3
+		and int(pr.get("Type", -1)) == 0 and bool(pr.get("Collidable", false))
+		and is_equal_approx(float(pr.get("WidthBottom", 0.0)), 38.0 * S) and is_equal_approx(float(pr.get("WireDiameter", 0.0)), 8.0)
+		and is_equal_approx(float(pr.get("Threshold", 0.0)), 2.0), str(pr))
+	_prova("dati_motore: urti_tutti con le forme della rampa (triangolo 4, linea 8, filo 4, punto 8)",
+		int(_conta(js.get("urti_tutti", [])).get("triangolo", 0)) == 4 and int(_conta(js.get("urti_tutti", [])).get("linea", 0)) == 8)
+
+
+func _prova_rampa_mondo() -> void:
+	# 1) rampa piatta 0→40 mm in 300 mm: pallina spinta a 1500 mm/s lungo la rampa → sale e ne esce in cima
+	var tav := {"rampe": [{"id": "salita", "punti": [Vector3(100, 200, 0), Vector3(100, 500, 40)]}]}
+	var forme := TraduciEditor.forme(tav)
+	var mondo := _mondo(forme)
+	_prova("rampa: mondo C++ costruito (%s)" % mondo.perche_gdscript, mondo.mondo != null)
+	var b: PallaVPX = mondo.nuova_pallina(Vector3(100.0 * S, 150.0 * S, VS_PALLINA), Vector3(0.0, 1500.0 * S / 100.0, 0.0))
+	var ymax := -1e9
+	var z_meta := -1.0
+	var z_cima := -1.0
+	var preso_meta := false
+	var presa_cima := false
+	for t in 1200:
+		mondo.avanza_ms(1)
+		ymax = maxf(ymax, b.pos.y)
+		if not preso_meta and b.pos.y >= 350.0 * S:
+			preso_meta = true
+			z_meta = b.pos.z
+		if not presa_cima and b.pos.y >= 500.0 * S:
+			presa_cima = true
+			z_cima = b.pos.z
+	print("  rampa 1500 mm/s: a metà (y 350 mm) quota del centro pallina %.2f VPU (pavimento %.2f); in cima (y 500 mm) z %.2f VPU; y massima %.1f mm, fine (%.1f, %.1f) mm" % [
+		z_meta, 20.0 * S, z_cima, ymax / S, b.pos.x / S, b.pos.y / S])
+	# il pavimento della rampa a metà strada sta a 20 mm = 37,05 VPU; la pallina (raggio 25 VPU) ha il centro 25 VPU più su
+	_prova("rampa a 1500 mm/s: a metà strada la pallina è salita (centro z %.2f VPU > 30; pavimento 37,05 VPU)" % z_meta,
+		preso_meta and z_meta > 30.0 and absf(z_meta - (20.0 * S + VS_PALLINA)) < 4.0)
+	_prova("rampa a 1500 mm/s: esce in cima alla rampa (y massima %.1f mm > 500, z in cima %.2f VPU ≈ 40 mm + raggio)" % [ymax / S, z_cima],
+		presa_cima and ymax > 520.0 * S and z_cima > 40.0 * S + VS_PALLINA - 12.0)
+	# 2) a 300 mm/s non arriva in cima e torna giù
+	var m2 := _mondo(forme)
+	var b2: PallaVPX = m2.nuova_pallina(Vector3(100.0 * S, 150.0 * S, VS_PALLINA), Vector3(0.0, 300.0 * S / 100.0, 0.0))
+	var ymax2 := -1e9
+	for t in 3000:
+		m2.avanza_ms(1)
+		ymax2 = maxf(ymax2, b2.pos.y)
+	print("  rampa 300 mm/s: y massima %.1f mm (cima della rampa a 500 mm), fine (%.1f, %.1f) mm, velocità %.0f mm/s" % [
+		ymax2 / S, b2.pos.x / S, b2.pos.y / S, b2.vel.length() * VS_MM])
+	_prova("rampa a 300 mm/s: non arriva in cima (y massima %.1f mm < 500) e torna giù (fine y %.1f mm < imbocco 200)" % [ymax2 / S, b2.pos.y / S],
+		ymax2 < 500.0 * S and b2.pos.y < 200.0 * S and b2.pos.y < ymax2)
+
+	# 3) rampa a fili (`stile` = "filo"): la pallina la percorre senza cadere tra i fili
+	var tav3 := {"rampe": [{"id": "fili", "stile": "filo", "punti": [Vector3(100, 200, 0), Vector3(100, 500, 40)]}]}
+	var p3: Dictionary = TraduciEditor.rampe(tav3)[0]
+	_prova("rampa a fili: pezzo ramp di tipo 2 (RampType2Wire, due fili laterali), filo 8 VPU, distanza fili X 38",
+		int(p3.get("type", -1)) == 2 and is_equal_approx(float(p3.get("radius", 0.0)), 8.0)
+		and is_equal_approx(float(p3.get("wire_distance_x", 0.0)), 38.0), str(p3.get("type", "")))
+	var f3 := TraduciEditor.forme(tav3)
+	var c3 := _conta(f3)
+	print("  rampa a fili: %d forme (%s)" % [f3.size(), _testo_conta(c3)])
+	_prova("rampa a fili: forme del pavimento e delle pareti come la piatta (triangolo 4, linea 8, filo 4, punto 8)",
+		f3.size() == 24 and int(c3.get("triangolo", 0)) == 4 and int(c3.get("linea", 0)) == 8, _testo_conta(c3))
+	var m3 := _mondo(f3)
+	var b3: PallaVPX = m3.nuova_pallina(Vector3(100.0 * S, 150.0 * S, VS_PALLINA), Vector3(0.0, 1500.0 * S / 100.0, 0.0))
+	var ymax3 := -1e9
+	var z_meta3 := -1.0
+	var z_min_sul_filo := 1e9
+	var dx_max := 0.0
+	for t in 1200:
+		m3.avanza_ms(1)
+		ymax3 = maxf(ymax3, b3.pos.y)
+		dx_max = maxf(dx_max, absf(b3.pos.x - 100.0 * S))
+		if b3.pos.y >= 350.0 * S:
+			if z_meta3 < 0.0:
+				z_meta3 = b3.pos.z
+			if b3.pos.y <= 500.0 * S:
+				z_min_sul_filo = minf(z_min_sul_filo, b3.pos.z)
+	print("  rampa a fili 1500 mm/s: y massima %.1f mm, z a metà %.2f VPU, z minima fra 350 e 500 mm %.2f VPU, scarto laterale max %.2f mm, fine (%.1f, %.1f) mm" % [
+		ymax3 / S, z_meta3, z_min_sul_filo, dx_max / S, b3.pos.x / S, b3.pos.y / S])
+	_prova("rampa a fili: la pallina la percorre senza cadere (y max %.1f > 500 mm; z a metà %.1f > 30 VPU; z minima sul tratto %.1f > 30; scarto laterale %.2f mm)" % [
+		ymax3 / S, z_meta3, z_min_sul_filo, dx_max / S],
+		ymax3 > 520.0 * S and z_meta3 > 30.0 and z_min_sul_filo > 30.0 and dx_max < 5.0 * S)
+
+
+func _prova_nastri() -> void:
+	# nastro PIATTO (altezze 0): CurveEditor.genera_nastri ne ricava 2 muri (parete sx e dx) → 2 surface di VUPIICS
+	var tav := {"nastri": [{"id": "corsia", "controllo": PackedVector2Array([Vector2(100, 500), Vector2(100, 300)]),
+		"curvi": [false, false], "larghezze": [46.0, 46.0], "altezze": [0.0, 0.0], "pareti_sx": true, "pareti_dx": true,
+		"altezza_pareti": 25.0, "materiale": "metallo"}]}
+	var pezzi := TraduciEditor.nastri(tav)
+	_prova("nastro piatto: 2 pezzi surface (le due pareti corsia@sx e corsia@dx)",
+		pezzi.size() == 2 and pezzi.all(func(p): return str(p.get("$type", "")) == "surface")
+		and str(pezzi[0].get("name", "")) == "corsia@sx" and str(pezzi[1].get("name", "")) == "corsia@dx",
+		str(pezzi.map(func(p): return str(p.get("name", "")))))
+	var m := TraduciEditor.muri(tav)
+	_prova("nastro piatto: muri(tavolo) senza muri scritti genera lo stesso i 2 muri (25 mm di altezza in VPU = 46,32)",
+		m.size() == 2 and absf(float(m[0].get("height_top", 0.0)) - 25.0 * S) < 1e-3, "muri %d" % m.size())
+	var f := TraduciEditor.forme(tav)
+	print("  nastro piatto: %d forme: %s" % [f.size(), _testo_conta(_conta(f))])
+	_prova("nastro piatto: forme d'urto generate (surface → linea/poligono)", f.size() > 0 and int(_conta(f).get("linea", 0)) > 0, _testo_conta(_conta(f)))
+	# nastro SOLLEVATO (altezze > 0): diventa 1 rampa «<id>@rampa» coi punti alla quota del nastro
+	var tav2 := {"nastri": [{"id": "salita", "nome": "Salita", "controllo": PackedVector2Array([Vector2(100, 500), Vector2(100, 300)]),
+		"curvi": [false, false], "larghezze": [60.0, 40.0], "altezze": [0.0, 40.0], "pareti_sx": true, "pareti_dx": false,
+		"altezza_pareti": 25.0, "materiale": "metallo", "stile": ""}]}
+	var p2 := TraduciEditor.nastri(tav2)
+	var r: Dictionary = p2[0] if p2.size() > 0 else {}
+	print("  nastro sollevato: %d pezzo, %s altezza %.3f→%.3f, larghezza %.3f→%.3f, pareti %.3f/%.3f VPU" % [
+		p2.size(), str(r.get("$type", "")), float(r.get("height_bottom", -1.0)), float(r.get("height_top", -1.0)),
+		float(r.get("width_bottom", -1.0)), float(r.get("width_top", -1.0)),
+		float(r.get("left_wall_height", -1.0)), float(r.get("right_wall_height", -1.0))])
+	_prova("nastro sollevato: 1 pezzo ramp «salita@rampa», quota 0→40 mm, larghezza 60→40 mm, parete sx 25 mm e dx 0",
+		p2.size() == 1 and str(r.get("$type", "")) == "ramp" and str(r.get("name", "")) == "salita@rampa"
+		and absf(float(r.get("height_bottom", -1.0))) < 1e-3 and absf(float(r.get("height_top", -1.0)) - 40.0 * S) < 1e-3
+		and absf(float(r.get("width_bottom", -1.0)) - 60.0 * S) < 1e-3 and absf(float(r.get("width_top", -1.0)) - 40.0 * S) < 1e-3
+		and absf(float(r.get("left_wall_height", -1.0)) - 25.0 * S) < 1e-3 and absf(float(r.get("right_wall_height", -1.0))) < 1e-3, str(r))
+	_prova("nastro sollevato: rampe(tavolo) lo comprende una volta sola",
+		TraduciEditor.rampe(tav2).size() == 1, "rampe %d" % TraduciEditor.rampe(tav2).size())
+	var f2 := TraduciEditor.forme(tav2)
+	print("  nastro sollevato: %d forme: %s" % [f2.size(), _testo_conta(_conta(f2))])
+	_prova("nastro sollevato: forme d'urto della rampa (pavimento a triangoli, pareti a linee, giunti)",
+		int(_conta(f2).get("triangolo", 0)) > 0 and int(_conta(f2).get("linea", 0)) > 0
+		and int(_conta(f2).get("filo", 0)) > 0, _testo_conta(_conta(f2)))
+	# nastro già generato nel tavolo (rampa con da_nastro): non si duplica
+	var tav3: Dictionary = tav2.duplicate(true)
+	var rgen: Dictionary = r.duplicate(true)
+	rgen.erase("$type")
+	tav3["rampe"] = [{"id": "salita@rampa", "nome": "Salita", "da_nastro": "salita",
+		"punti": [Vector3(100, 500, 0), Vector3(100, 300, 40)], "stile": "", "mezze": [[0.0, 30.0], [1.0, 20.0]], "solida": true}]
+	_prova("nastro sollevato con la rampa già scritta nel tavolo (da_nastro): rampe() ne dà 1, non 2",
+		TraduciEditor.rampe(tav3).size() == 1, "rampe %d" % TraduciEditor.rampe(tav3).size())
+
+
+func _prova_lancio_corsia() -> void:
+	var percorso := "res://addons/themelooh_pinball_studio/tavoli/benchmark/t1_semplice.tavolo"
+	var tav := FileTavolo.leggi(percorso)
+	# 1) il cancelletto del canale curvo (`tavolo["cancello"]`) è un gate a senso unico
+	var ca := Vector2(tav["cancello"][0])
+	var cb := Vector2(tav["cancello"][1])
+	var lung_attesa := ca.distance_to(cb) * S
+	var gc: Dictionary = {}
+	for g in TraduciEditor.cancelli(tav):
+		if str(g.get("name", "")) == "cancello_corsia":
+			gc = g
+	print("  corsia di lancio: gate «cancello_corsia» lungo %.2f VPU (%.1f mm), rotazione %.2f°, two_way %s" % [
+		float(gc.get("length", -1.0)), float(gc.get("length", -1.0)) / S, float(gc.get("rotation", 0.0)), str(gc.get("two_way", "?"))])
+	_prova("corsia di lancio: il cancelletto del canale diventa un gate a senso unico (lunghezza 44 mm = %.2f VPU, rotazione %.2f°)" % [lung_attesa, rad_to_deg((cb - ca).angle())],
+		not gc.is_empty() and str(gc.get("$type", "")) == "gate" and not bool(gc.get("two_way", true))
+		and absf(float(gc.get("length", 0.0)) - lung_attesa) < 1e-3
+		and absf(float(gc.get("rotation", 0.0)) - rad_to_deg((cb - ca).angle())) < 1e-3, str(gc))
+	# 2) mondo C++ del benchmark t1: il gate ferma chi arriva dal campo e lascia uscire chi arriva dal canale
+	var r := _mondo_dati(tav)
+	var f: FisicaVPX = r["fisica"]
+	_prova("corsia di lancio t1: mondo C++ costruito (%s), niente saltati %s" % [f.perche_gdscript, str(r.get("saltati", {}))],
+		f.mondo != null and (r.get("saltati", {}) as Dictionary).is_empty())
+	var centro := (ca + cb) * 0.5 * S
+	var tdir := ((cb - ca) * S).normalized()
+	var passa := Vector2(tdir.y, -tdir.x)          # verso di passaggio del gate (dal canale al campo)
+	var meta_gate := (ca.distance_to(cb) * 0.5) * S
+	# pallina dal CAMPO verso il canale (senso -passa): deve essere fermata dal gate (non attraversa il varco)
+	var b1: PallaVPX = f.nuova_pallina(Vector3(centro.x + passa.x * 60.0, centro.y + passa.y * 60.0, VS_PALLINA),
+		Vector3(-passa.x * 800.0 * S / 100.0, -passa.y * 800.0 * S / 100.0, 0.0))
+	var perp_min := 1e9
+	for t in 1000:
+		f.avanza_ms(1)
+		var rel := (Vector2(b1.pos.x, b1.pos.y) - centro) / S
+		if absf(rel.dot(tdir)) <= meta_gate:
+			perp_min = minf(perp_min, rel.dot(passa))
+	var f2: FisicaVPX = _mondo_dati(tav)["fisica"]
+	# pallina dal CANALE verso il campo (senso +passa): deve uscire (superare il gate di oltre 100 mm)
+	var b2: PallaVPX = f2.nuova_pallina(Vector3(centro.x - passa.x * 60.0, centro.y - passa.y * 60.0, VS_PALLINA),
+		Vector3(passa.x * 800.0 * S / 100.0, passa.y * 800.0 * S / 100.0, 0.0))
+	for t in 1000:
+		f2.avanza_ms(1)
+	var perp_fine := ((Vector2(b2.pos.x, b2.pos.y) - centro) / S).dot(passa)
+	print("  cancelletto (varco largo %.1f mm): pallina dal campo verso il canale → distanza minima dal gate %.1f mm (raggio pallina 13,5: fermata); pallina dal canale verso il campo → %.1f mm oltre il gate (uscita)" % [
+		meta_gate * 2.0, perp_min, perp_fine])
+	_prova("cancelletto a senso unico: ferma la pallina che entra dal campo (distanza minima %.1f mm ≈ raggio 13,5) e lascia uscire quella del canale (%.1f mm oltre)" % [perp_min, perp_fine],
+		perp_min >= 11.0 and perp_fine > 100.0)
+
+	# 3) i 5 benchmark: molla tirata e rilasciata → la pallina esce dalla corsia ed entra nel campo di gioco; poi 10 s
+	# senza palette finisce in basso e non resta incastrata
+	var nomi := ["t1_semplice", "t2_medio", "t3_complesso", "t4_grafica", "t5_stress"]
+	for nome in nomi:
+		var tv := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/%s.tavolo" % nome)
+		var rv := _mondo_dati(tv)
+		var fv: FisicaVPX = rv["fisica"]
+		if fv.mondo == null or fv.molle.is_empty():
+			_prova("benchmark %s: lancio (mondo C++ e molla)" % nome, false, str(rv.get("saltati", {})))
+			continue
+		var mo = fv.molle[0]
+		var punta: float = mo.frame_end + mo.rest_pos * mo.frame_len
+		var bb: PallaVPX = fv.nuova_pallina(Vector3((mo.x + mo.x2) * 0.5, punta - VS_PALLINA, VS_PALLINA))
+		for t in 500:
+			fv.avanza_ms(1)
+		mo.pull_back()
+		for t in 500:
+			fv.avanza_ms(1)
+		mo.fire_script()
+		var vel_uscita := 0.0
+		for t in 300:
+			fv.avanza_ms(1)
+			vel_uscita = maxf(vel_uscita, -bb.vel.y * VS_MM)
+		for t in 1700:
+			fv.avanza_ms(1)
+		var p2 := Vector2(bb.pos.x / S, bb.pos.y / S)
+		var v2 := bb.vel.length() * VS_MM
+		var errore := ""
+		for t in 10000:
+			fv.avanza_ms(1)
+			if is_nan(bb.pos.x) or is_nan(bb.pos.y):
+				errore = "NaN a %d ms" % t
+				break
+		var pf := Vector2(bb.pos.x / S, bb.pos.y / S)
+		var vf := bb.vel.length() * VS_MM
+		var corsia_x := float(tv["lancio"]["corsia_x"])
+		var dim: Vector2 = tv["dimensioni"]
+		print("  benchmark %s: molla → pallina a %.1f mm/s, dopo 2 s in campo a (%.1f, %.1f) mm (corsia x>%.0f) vel %.1f mm/s; dopo 10 s senza palette a (%.1f, %.1f) mm, z %.2f, vel %.1f mm/s" % [
+			nome, vel_uscita, p2.x, p2.y, corsia_x, v2, pf.x, pf.y, bb.pos.z, vf])
+		_prova("benchmark %s: molla tirata e rilasciata → pallina a %.1f mm/s (lancio_max %.0f), dopo 2 s nel campo di gioco (%.1f, %.1f) mm" % [
+			nome, vel_uscita, Parametri.f("lancio_max", 2300.0), p2.x, p2.y],
+			errore == "" and vel_uscita > 0.85 * Parametri.f("lancio_max", 2300.0) and vel_uscita < 1.15 * Parametri.f("lancio_max", 2300.0)
+			and p2.x < corsia_x - 20.0 and p2.y < 1000.0)
+		_prova("benchmark %s: 10 s senza palette → pallina in basso (y %.1f mm ≥ %.1f = fondo %.0f − 25 mm), ferma (%.1f mm/s), non incastrata" % [
+			nome, pf.y, dim.y - 25.0, dim.y, vf],
+			errore == "" and pf.y >= dim.y - 25.0 and vf < 40.0 and pf.x < corsia_x)
