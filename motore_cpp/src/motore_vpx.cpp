@@ -592,10 +592,69 @@ Array MotoreVPX::forme_rampa(const Dictionary &dati)
 	return forme_in_dizionari(forme, (String)dati.get("nome", String()));
 }
 
+// The rubber (VUPIICS «Rubber») hit shapes built by the ORIGINAL VUPIICS code of the rubber, in the same fields of
+// the VUPIICS bake «urti_tutti» as forme_muro. Pure function: no engine or game needed, same input -> same shapes.
+// dati: { "nome": String, "dragpoints": [{ "x","y","z", "liscio" }],
+//         "materiali": { nome: { "elasticita","caduta_elasticita","attrito","dispersione_gradi" } },
+//         "material", "physics_material", "overwrite_physics",
+//         "elasticita","caduta_elasticita","attrito","dispersione_gradi"(gradi),
+//         "height","hit_height","thickness", "rot_x","rot_y","rot_z", "static_rendering",
+//         "collidable","hit_event","playfield","profilo_109" }
+Array MotoreVPX::forme_gomma(const Dictionary &dati)
+{
+	mondo_vpx::DatiGomma d;
+	const Array punti = dati.get("dragpoints", Array());
+	d.punti.reserve((size_t)punti.size());
+	for (int64_t i = 0; i < punti.size(); i++) {
+		const Dictionary p = punti[i];
+		mondo_vpx::DatiGomma::Punto pt;
+		pt.x = (float)(double)p.get("x", 0.0);
+		pt.y = (float)(double)p.get("y", 0.0);
+		pt.z = (float)(double)p.get("z", 0.0);
+		pt.smooth = (bool)p.get("liscio", false);
+		d.punti.push_back(pt);
+	}
+	const Dictionary mats = dati.get("materiali", Dictionary());
+	const Array nomi = mats.keys();
+	for (int64_t i = 0; i < nomi.size(); i++) {
+		const String nome = nomi[i];
+		const Dictionary m = mats[nome];
+		mondo_vpx::DatiGomma::MaterialeGomma mm;
+		mm.elasticita = (float)(double)m.get("elasticita", 0.0);
+		mm.calo = (float)(double)m.get("caduta_elasticita", 0.0);
+		mm.attrito = (float)(double)m.get("attrito", 0.0);
+		mm.dispersione_gradi = (float)(double)m.get("dispersione_gradi", 0.0);
+		d.materiali.emplace_back(std::string(nome.utf8().get_data()), mm);
+	}
+	d.material = std::string(((String)dati.get("material", String())).utf8().get_data());
+	d.physics_material = std::string(((String)dati.get("physics_material", String())).utf8().get_data());
+	d.overwrite_physics = (bool)dati.get("overwrite_physics", false);
+	d.elasticita = (float)(double)dati.get("elasticita", 0.8);
+	d.calo = (float)(double)dati.get("caduta_elasticita", 0.3);
+	d.attrito = (float)(double)dati.get("attrito", 0.6);
+	d.dispersione_gradi = (float)(double)dati.get("dispersione_gradi", 5.0);
+	d.height = (float)(double)dati.get("height", 25.0);
+	d.hit_height = (float)(double)dati.get("hit_height", 25.0);
+	d.thickness = (int)dati.get("thickness", 8);
+	d.rot_x = (float)(double)dati.get("rot_x", 0.0);
+	d.rot_y = (float)(double)dati.get("rot_y", 0.0);
+	d.rot_z = (float)(double)dati.get("rot_z", 0.0);
+	d.static_rendering = (bool)dati.get("static_rendering", true);
+	d.collidable = (bool)dati.get("collidable", true);
+	d.hit_event = (bool)dati.get("hit_event", false);
+	d.playfield = (bool)dati.get("playfield", true);
+	d.profilo_109 = (bool)dati.get("profilo_109", false);
+
+	const std::vector<mondo_vpx::FormaUrto> forme = mondo_vpx::forme_gomma(d);
+	// the same dictionary as forme_muro writes (fields of VUPIICS Export2D «urti_tutti», index = eObjType)
+	return forme_in_dizionari(forme, (String)dati.get("nome", String()));
+}
+
 void MotoreVPX::_bind_methods()
 {
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_muro", "dati"), &MotoreVPX::forme_muro);
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_rampa", "dati"), &MotoreVPX::forme_rampa);
+	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_gomma", "dati"), &MotoreVPX::forme_gomma);
 	ClassDB::bind_method(D_METHOD("inizia", "p109"), &MotoreVPX::inizia);
 	ClassDB::bind_method(D_METHOD("imposta_eventi", "chiamata"), &MotoreVPX::imposta_eventi);
 	ClassDB::bind_method(D_METHOD("imposta_tavolo", "gravita", "difficolta", "dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);

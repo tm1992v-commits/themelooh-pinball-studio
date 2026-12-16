@@ -371,6 +371,7 @@ motore_cpp/vpx_originale/collegamenti/parts/pintable.h,our code,GPL-3.0-or-later
 motore_cpp/vpx_originale/collegamenti/parts/plunger.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/primitive.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/ramp.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
+motore_cpp/vpx_originale/collegamenti/parts/rubber.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/spinner.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/surface.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/trigger.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
@@ -380,8 +381,10 @@ motore_cpp/vpx_originale/collegamenti/physics/hitable.h,our code,GPL-3.0-or-late
 motore_cpp/vpx_originale/collegamenti/plugins/MsgPlugin.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/plugins/VPXPlugin.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/renderer/Export2D.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
+motore_cpp/vpx_originale/collegamenti/renderer/MeshBuffer.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/renderer/typedefs3D.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/ui/live/LiveUI.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
+motore_cpp/vpx_originale/collegamenti/unordered_dense.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/utils/Logger.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/utils/denormals.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/utils/ushock_output.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
@@ -404,6 +407,7 @@ motore_cpp/vpx_originale/vpx/math/vector.h,VPX code,GPL-3.0-or-later,The Visual 
 motore_cpp/vpx_originale/vpx/meshes/kickerHitMesh.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/kicker_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/ramp_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
+motore_cpp/vpx_originale/vpx/parts/rubber_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/surface_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/physics/AsyncDynamicQuadTree.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/physics/AsyncDynamicQuadTree.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK

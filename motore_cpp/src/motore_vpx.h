@@ -38,6 +38,9 @@ public:
 	// hit shapes of a RAMP built by the ORIGINAL VUPIICS code (motore_cpp/vpx_originale/vpx/parts/ramp_fisica.cpp),
 	// same fields as forme_muro. Pure function, no engine needed. See tools/confronta_forme_vupiics.gd.
 	static Array forme_rampa(const Dictionary &dati);
+	// hit shapes of a RUBBER built by the ORIGINAL VUPIICS code (motore_cpp/vpx_originale/vpx/parts/rubber_fisica.cpp),
+	// same fields as forme_muro. Pure function, no engine needed. See tools/confronta_forme_vupiics.gd.
+	static Array forme_gomma(const Dictionary &dati);
 
 protected:
 	static void _bind_methods();

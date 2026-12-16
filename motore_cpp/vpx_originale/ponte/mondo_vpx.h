@@ -188,6 +188,30 @@ struct DatiRampa {
 };
 std::vector<FormaUrto> forme_rampa(const DatiRampa &d);
 
+// RUBBER hit shapes built by the ORIGINAL VUPIICS code (vpx/parts/rubber_fisica.cpp: Rubber::PhysicSetup, which
+// builds the mesh with Rubber::GenerateMesh(6, true), places it with Rubber::UpdateRubber and creates the
+// triangles, edges and vertices of the hit shape) from the rubber as our editor/table describes it, WITHOUT a game
+// running: the same shapes the VUPIICS bake writes in «urti_tutti». The physics profile of the table (VPX
+// PhysicProfile: 10.8 or 10.9) is the one the hit triangles are built for (it sets their normals and what counts
+// as degenerate).
+struct DatiGomma {
+	struct Punto { float x = 0.f, y = 0.f, z = 0.f; bool smooth = false; };
+	struct MaterialeGomma { float elasticita = 0.f, calo = 0.f, attrito = 0.f, dispersione_gradi = 0.f; };
+	std::vector<Punto> punti;
+	std::vector<std::pair<std::string, MaterialeGomma>> materiali; // table materials by name (PinTable::GetMaterial)
+	std::string material, physics_material;
+	bool overwrite_physics = false;
+	float elasticita = 0.3f, calo = 0.f, attrito = 0.1f, dispersione_gradi = 0.f; // dispersione in DEGREES (as VPX part)
+	float height = 0.f, hit_height = 0.f; // m_height (display) and m_hitHeight (the height the hit shape is built at)
+	int thickness = 2;
+	float rot_x = 0.f, rot_y = 0.f, rot_z = 0.f; // degrees
+	bool static_rendering = false;
+	bool collidable = true, hit_event = false;
+	bool playfield = true;     // reference space is the playfield (VPX: non-playfield rubbers have no gameplay colliders)
+	bool profilo_109 = false;  // physics profile of the table (VPX PhysicProfile::V10_9, else V10_8)
+};
+std::vector<FormaUrto> forme_gomma(const DatiGomma &d);
+
 // advances n physics steps of 1 ms (PhysicsEngine::UpdatePhysics, one step per call)
 void avanza_ms(Mondo *m, int n);
 uint32_t tempo_ms(const Mondo *m);

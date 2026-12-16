@@ -24,6 +24,7 @@
 #include "physics/hitplunger.h"
 #include "parts/hittarget.h"
 #include "parts/ramp.h"
+#include "parts/rubber.h"
 #include "parts/surface.h"
 #include "parts/trigger.h"
 #include "mondo_vpx.h"
@@ -1280,6 +1281,62 @@ std::vector<FormaUrto> forme_rampa(const DatiRampa &d)
 	rampa.PhysicSetup(&motore, false); // the ORIGINAL VUPIICS ramp physics setup
 	std::vector<HitObject *> oggetti = rampa.GetHitObjects(false);
 	rampa.PhysicRelease(&motore, false);
+	return leggi_forme(oggetti);
+}
+
+// The rubber hit shapes, built by the ORIGINAL VUPIICS code of the rubber (vpx/parts/rubber_fisica.cpp:
+// Rubber::PhysicSetup with isUI = false, exactly as PhysicsEngine::CollectColliders calls it during a bake; the
+// mesh comes from Rubber::GenerateMesh(6, true) and is placed by Rubber::UpdateRubber) and read back in the fields
+// VUPIICS Export2D writes in «urti_tutti». No game and no quadtree: the engine is only there because Rubber builds
+// its hit triangles for the physics profile of the table (10.8: thin triangles kept, 10.9: degenerate threshold).
+// The shapes are those the rubber contributes (triangles, edges, vertices), in creation order.
+std::vector<FormaUrto> forme_gomma(const DatiGomma &d)
+{
+	PinTable tavolo;
+	std::vector<Material> materiali;
+	riempi_materiali(tavolo, materiali, d.materiali);
+	tavolo.m_physicProfile = d.profilo_109 ? PhysicProfile::V10_9 : PhysicProfile::V10_8;
+	// table bounds: the engine only needs a valid box (nothing of the rubber goes into its quadtree: the shapes are
+	// collected here from the part, as in forme_muro and forme_rampa)
+	const float mezzo = (float)d.thickness * 0.5f;
+	FRect3D limiti;
+	limiti.left = limiti.top = limiti.zlow = 1e30f;
+	limiti.right = limiti.bottom = limiti.zhigh = -1e30f;
+	for (const DatiGomma::Punto &pt : d.punti) {
+		const FRect3D q(pt.x - mezzo, pt.x + mezzo, pt.y - mezzo, pt.y + mezzo, pt.z + d.hit_height - mezzo, pt.z + d.hit_height + mezzo);
+		limiti.Extend(q);
+	}
+	if (limiti.left > limiti.right) // no points: a small valid box
+		limiti = FRect3D(0.f, 100.f, 0.f, 100.f, 0.f, 100.f);
+	tavolo.m_bounds = limiti;
+	Rubber gomma;
+	gomma.m_ptable = &tavolo;
+	gomma.m_spazio = d.playfield ? VPX::SpaceReference::Playfield : VPX::SpaceReference::Room;
+	gomma.m_d.m_szMaterial = d.material;
+	gomma.m_d.m_szPhysicsMaterial = d.physics_material;
+	gomma.m_d.m_overwritePhysics = d.overwrite_physics;
+	gomma.m_d.m_elasticity = d.elasticita;
+	gomma.m_d.m_elasticityFalloff = d.calo;
+	gomma.m_d.m_friction = d.attrito;
+	gomma.m_d.m_scatter = d.dispersione_gradi;
+	gomma.m_d.m_height = d.height;
+	gomma.m_d.m_hitHeight = d.hit_height;
+	gomma.m_d.m_thickness = d.thickness;
+	gomma.m_d.m_rotX = d.rot_x;
+	gomma.m_d.m_rotY = d.rot_y;
+	gomma.m_d.m_rotZ = d.rot_z;
+	gomma.m_d.m_staticRendering = d.static_rendering;
+	gomma.m_d.m_collidable = d.collidable;
+	gomma.m_d.m_hitEvent = d.hit_event;
+	for (const DatiGomma::Punto &pt : d.punti) {
+		std::unique_ptr<DragPoint> dp = std::make_unique<DragPoint>(&gomma.m_curve, pt.x, pt.y, pt.z, pt.smooth);
+		gomma.m_curve.PushPoint(std::move(dp));
+	}
+	// the ORIGINAL engine, only for its physics profile (VUPIICS: Rubber::PhysicSetup asks it to build HitTriangle)
+	PhysicsEngine motore(&tavolo);
+	gomma.PhysicSetup(&motore, false); // the ORIGINAL VUPIICS rubber physics setup
+	std::vector<HitObject *> oggetti = gomma.GetHitObjects(false);
+	gomma.PhysicRelease(&motore, false);
 	return leggi_forme(oggetti);
 }
 

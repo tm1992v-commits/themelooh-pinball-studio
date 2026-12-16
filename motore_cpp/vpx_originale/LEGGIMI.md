@@ -133,3 +133,43 @@ VUPIICS formula gives in IEEE-754 single precision; the bake's numbers come from
 rounding of the VUPIICS binary (Windows compiler), and the miter formula amplifies that rounding to 0.01-0.05 VPU.
 Walls unchanged: 106 uguali, 0 diversi (max 0.000244); `test_motore` 203 OK, 0 FALLITI.
 Not verified: the 10.9 profile path (`AddWallQuad`), because every reference bake on disk is 10.8.
+
+## Rubber hit shapes built by the original VUPIICS code (F2c, 16/12/2026)
+
+The editor now builds the hit shapes of a rubber (VPX piece «Rubber») BY ITSELF with the same VUPIICS code that
+builds them during a bake. A rubber does not have an outline curve of its own for the physics: `Rubber::PhysicSetup`
+calls `Rubber::GenerateMesh(6, true)`, which builds a ring mesh from `Rubber::GetSplineVertex` (the outline at the
+static hit-shape accuracy, `HIT_SHAPE_DETAIL_LEVEL` = 7) and flattens its section for a hit shape, then
+`Rubber::UpdateRubber` places the mesh at the rubber's hit height with its three rotations, and the colliders are the
+ring triangles (`HitTriangle`), their unique edges (`HitLine3D` via `AddHitEdge`) and every mesh vertex (`HitPoint`).
+Files copied/extracted (all GPLv3+, line 1 `// license:GPLv3+`; `diff` against VUPIICS is empty):
+
+| File | Content |
+|---|---|
+| `vpx/parts/rubber_fisica.cpp` | EXTRACT of VUPIICS `src/parts/rubber.cpp`, copied unchanged: lines 187-321 `Rubber::GetSplineVertex` (with its porting note and comment block), 337-356 `Rubber::GetCentralCurve`, 405-505 the Physics region (`PhysicSetup`, `PhysicRelease`, `AddHitEdge`, `SetupHitObject`), 1037-1189 `Rubber::GenerateMesh`, 1191-1227 `Rubber::UpdateRubber` (called by `PhysicSetup`). Verified byte for byte against the original |
+
+Our own stand-ins (GPL-3.0-or-later), written only from how the GPL file uses them: `collegamenti/parts/rubber.h`
+(the rubber part: `RubberData` with the BaseProperty physics fields, height, hit height, thickness, rotations and the
+static rendering flag, the original `DragPointCurve m_curve`, the mesh vectors and the reference space),
+`collegamenti/renderer/MeshBuffer.h` (the vertex buffer that `Rubber::UpdateRubber` locks only when `updateVB` is
+true; the hit shape path always passes false, so these functions are never called) and `collegamenti/unordered_dense.h`
+(our replacement of the third-party `ankerl::unordered_dense::set` used by `Rubber::AddHitEdge` to skip edges
+already added: backed by `std::set`, same `insert(p).second` meaning; the iteration order is never read).
+
+Bridge: `ponte/mondo_vpx.cpp` → `forme_gomma(const DatiGomma&)`: fills a temporary `Rubber` (drag points, fields,
+materials), creates a `PhysicsEngine` for the table only because `Rubber::PhysicSetup` builds its `HitTriangle`s for
+the physics profile of the table (10.8 and 10.9 differ in the degenerate threshold and normals of triangles), calls
+the ORIGINAL `Rubber::PhysicSetup(nullptr-equivalent engine, false)` and reads the shapes back through the same
+helper `leggi_forme` that `forme_muro` and `forme_rampa` use (the read-back of VUPIICS `renderer/Export2D.cpp`
+«urti_tutti» fields). Godot face: `MotoreVPX::forme_gomma(dati: Dictionary) -> Array` (static, `src/motore_vpx.cpp`),
+no game needed. The default values of a new rubber are the VPX ones (`Settings::GetDefaultPropsRubber_*`).
+`editor/tools/confronta_forme_vupiics.gd` now compares the `rubber` parts too (same output as walls and ramps, plus
+its own final line `==== FORME GOMME: N pezzi uguali, M diversi ====`); the physics profile comes from
+`editor2d.json` → `fisica.profilo_fisico` as for the ramps.
+
+Result on a reference bake of a third-party table (kept off this repository) (35 rubbers, 16 740 shapes): all rubbers
+with the same number of shapes, the same types/roles/values and the same triangles/edges/vertices; `35 pezzi uguali,
+0 diversi`, maximum coordinate difference 0.000244 VPU (float32 rounding, 1 ulp at coordinates around 2048 VPU), all
+fields identical. Walls unchanged (106/0) and ramps unchanged (54/33); `test_motore` 203 OK, 0 FALLITI.
+Not verified: the 10.9 profile path for the rubbers (every bake on disk is 10.8), and rubbers with non-zero rotations
+(no reference piece has them, so the rotation path of `UpdateRubber` is compiled but not compared with a bake).
