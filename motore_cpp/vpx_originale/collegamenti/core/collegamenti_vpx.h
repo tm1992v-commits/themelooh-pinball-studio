@@ -26,6 +26,8 @@ class PinTable;
 class IHitable;
 class HitBall;
 class Ball;
+class IObjectWriter; // PE2D: named by the GPL math/dragpoint.h declarations (file saving is not used here)
+class IObjectReader; // PE2D: named by the GPL math/dragpoint.h declarations (file loading is not used here)
 // Base of a part as seen by the physics (in VPX: the editable part). PE2D: it also carries the part's collision
 // interface (IHitable) that PhysicsEngine collects the colliders from, and the part kind the engine tests.
 class IEditable
@@ -36,6 +38,10 @@ public:
    virtual const IHitable *GetIHitable() const { return m_hitable; }
    virtual ItemTypeEnum GetItemType() const { return eItemInvalid; }
    IHitable *m_hitable = nullptr;   // PE2D: set by the bridge when the part is created
+   // PE2D: the table a part belongs to (as in VPX IEditable::GetPTable, named by the GPL math/dragpoint.h)
+   PinTable *m_ptable = nullptr;
+   PinTable *GetPTable() { return m_ptable; }
+   const PinTable *GetPTable() const { return m_ptable; }
 };
 // Receiver of the events fired by a hit object (in VPX: the scriptable part).
 using EventoVPX = void (*)(void* chi, int dispid, float valore);

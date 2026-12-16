@@ -8,7 +8,9 @@
 #pragma once
 
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/callable.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
@@ -27,6 +29,12 @@ class MotoreVPX : public RefCounted {
 	int girati = 0;
 
 	static void evento(void *utente, int parte, int dispid, int palla, float valore);
+
+public:
+	// hit shapes of a WALL (Surface) built by the ORIGINAL VUPIICS code (motore_cpp/vpx_originale/vpx/parts/
+	// surface_fisica.cpp), in the exact fields of the VUPIICS bake «urti_tutti». Pure function, no engine needed:
+	// same input -> same shapes. See tools/confronta_forme_vupiics.gd.
+	static Array forme_muro(const Dictionary &dati);
 
 protected:
 	static void _bind_methods();

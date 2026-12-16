@@ -1084,4 +1084,115 @@ void avanza_ms(Mondo *m, int n)
 	}
 }
 
+// The wall (Surface) hit shapes, built by the ORIGINAL VUPIICS code of the wall (vpx/parts/surface_fisica.cpp:
+// Surface::PhysicSetup with isUI = false, exactly as PhysicsEngine::CollectColliders calls it during a bake) and
+// read back in the fields VUPIICS Export2D writes in «urti_tutti». No engine, no game and no quadtree: the shapes
+// are those the wall contributes, in creation order.
+std::vector<FormaUrto> forme_muro(const DatiMuro &d)
+{
+	// the table the wall belongs to: its materials (PinTable::GetMaterial) and the playfield scene layout
+	PinTable tavolo;
+	std::vector<Material> materiali;
+	materiali.reserve(d.materiali.size());
+	for (const auto &mm : d.materiali) {
+		Material mat;
+		mat.m_name = mm.first;
+		mat.m_fElasticity = mm.second.elasticita;
+		mat.m_fElasticityFalloff = mm.second.calo;
+		mat.m_fFriction = mm.second.attrito;
+		mat.m_fScatterAngle = mm.second.dispersione_gradi;
+		materiali.push_back(mat);
+		tavolo.m_materiali.push_back(&materiali.back());
+	}
+	Surface muro;
+	muro.m_ptable = &tavolo;
+	muro.m_spazio = d.playfield ? VPX::SpaceReference::Playfield : VPX::SpaceReference::Room;
+	muro.m_d.m_szPhysicsMaterial = d.physics_material;
+	muro.m_d.m_overwritePhysics = d.overwrite_physics;
+	muro.m_d.m_elasticity = d.elasticita;
+	muro.m_d.m_elasticityFalloff = d.calo;
+	muro.m_d.m_friction = d.attrito;
+	muro.m_d.m_scatter = d.dispersione_gradi;
+	muro.m_d.m_threshold = d.threshold;
+	muro.m_d.m_slingshotforce = d.slingshot_force;
+	muro.m_d.m_slingshot_threshold = d.slingshot_threshold;
+	muro.m_d.m_heightbottom = d.height_bottom;
+	muro.m_d.m_heighttop = d.height_top;
+	muro.m_d.m_isBottomSolid = d.is_bottom_solid;
+	muro.m_d.m_collidable = d.collidable;
+	muro.m_d.m_hitEvent = d.hit_event;
+	muro.m_d.m_droppable = d.droppable;
+	for (const DatiMuro::Punto &pt : d.punti) {
+		std::unique_ptr<DragPoint> dp = std::make_unique<DragPoint>(&muro.m_curve, pt.x, pt.y, pt.z, pt.smooth);
+		dp->m_slingshot = pt.slingshot;
+		muro.m_curve.PushPoint(std::move(dp));
+	}
+	muro.PhysicSetup(nullptr, false); // the ORIGINAL VUPIICS wall physics setup
+	std::vector<HitObject *> oggetti = muro.GetHitObjects(false);
+	muro.PhysicRelease(nullptr, false);
+	std::vector<FormaUrto> out;
+	out.reserve(oggetti.size());
+	for (const HitObject *ho : oggetti) {
+		FormaUrto f;
+		f.tipo = ho->GetType();
+		f.ruolo = (int)ho->m_ObjType;
+		f.attivo = ho->m_enabled;
+		f.eventi = ho->m_fe;
+		f.box[0] = ho->m_hitBBox.left;
+		f.box[1] = ho->m_hitBBox.top;
+		f.box[2] = ho->m_hitBBox.zlow;
+		f.box[3] = ho->m_hitBBox.right;
+		f.box[4] = ho->m_hitBBox.bottom;
+		f.box[5] = ho->m_hitBBox.zhigh;
+		f.elasticita = ho->m_elasticity;
+		f.caduta_elasticita = ho->m_elasticityFalloff;
+		f.attrito = ho->m_friction;
+		f.dispersione_gradi = RADTOANG(ho->m_scatter);
+		f.soglia = ho->m_threshold;
+		// geometry, branch by branch as VUPIICS Export2D writes it in «urti_tutti»
+		switch (ho->GetType()) {
+			case eLineSeg:
+			case eLineSegSlingshot: {
+				const LineSeg *l = static_cast<const LineSeg *>(ho);
+				f.p = {l->v1.x, l->v1.y, l->v2.x, l->v2.y};
+				break;
+			}
+			case eCircle: {
+				const HitCircle *c = static_cast<const HitCircle *>(ho);
+				f.p = {c->center.x, c->center.y, c->radius};
+				break;
+			}
+			case eJoint: {
+				const HitLineZ *z = static_cast<const HitLineZ *>(ho);
+				f.p = {z->m_xy.x, z->m_xy.y};
+				break;
+			}
+			case e3DLine: {
+				const HitLine3D *l = static_cast<const HitLine3D *>(ho);
+				f.p = {l->GetV1().x, l->GetV1().y, l->GetV1().z, l->GetV2().x, l->GetV2().y, l->GetV2().z};
+				break;
+			}
+			case e3DPoly: {
+				const Hit3DPoly *q = static_cast<const Hit3DPoly *>(ho);
+				for (int i = 0; i < q->GetVertexCount(); i++)
+					f.p.insert(f.p.end(), {q->GetVertices()[i].x, q->GetVertices()[i].y, q->GetVertices()[i].z});
+				f.normale = {q->GetNormal().x, q->GetNormal().y, q->GetNormal().z};
+				break;
+			}
+			case eTriangle: {
+				const HitTriangle *q = static_cast<const HitTriangle *>(ho);
+				for (int i = 0; i < 3; i++)
+					f.p.insert(f.p.end(), {q->m_rgv[i].x, q->m_rgv[i].y, q->m_rgv[i].z});
+				f.normale = {q->m_normal.x, q->m_normal.y, q->m_normal.z};
+				break;
+			}
+			default: break; // ePoint: no «p» field, as Export2D
+		}
+		out.push_back(std::move(f));
+	}
+	for (HitObject *ho : oggetti)
+		delete ho;
+	return out;
+}
+
 } // namespace mondo_vpx

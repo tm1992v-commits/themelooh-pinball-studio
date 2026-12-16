@@ -5,9 +5,13 @@
 // geometry and material, the physics profile, the difficulty and our ball/ball event callback.
 #pragma once
 #include <cstdint>
+#include <memory>
+#include <string>
 #include <vector>
 #include "core/ieditable.h"
+#include "core/SceneLayout.h"
 #include "math/bbox.h"
+#include "parts/Material.h"
 #include "physics/physconst.h"
 #include "physics/cabinet/PlumbHandler.h"
 
@@ -31,6 +35,25 @@ public:
    IHitable *GetIHitable() override { return nullptr; }              // the table part contributes no collider
    const IHitable *GetIHitable() const override { return nullptr; }
    PhysicProfile m_physicProfile = PhysicProfile::V10_9;
+
+   // --- scene layout (SceneLayout::GetSpaceToPlayfieldTransform): identity for playfield space, as in VPX ---
+   SceneLayout &GetSceneLayout() { return m_sceneLayout; }
+   const SceneLayout &GetSceneLayout() const { return m_sceneLayout; }
+   SceneLayout m_sceneLayout;
+
+   // --- materials (PinTable::GetMaterial of VPX: empty or unknown name -> the dummy material, all zero) ---
+   // PE2D: the materials are filled by the bridge (the bake carries them) and owned by the caller.
+   std::vector<Material *> m_materiali;
+   std::unique_ptr<Material> m_dummyMaterial = std::make_unique<Material>();
+   Material *GetMaterial(const std::string &name) const
+   {
+      if (name.empty())
+         return m_dummyMaterial.get();
+      for (Material *m : m_materiali)
+         if (m->m_name == name)
+            return m;
+      return m_dummyMaterial.get();
+   }
 
    // PhysicsEngine::UpdatePhysics: maximum catch-up loops per update (0xFFFFFFFF = no limit, as VPX default)
    uint32_t m_PhysicsMaxLoops = 0xFFFFFFFFu;

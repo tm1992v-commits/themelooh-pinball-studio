@@ -340,8 +340,130 @@ int MotoreVPX::tempo_ms() const { return (int)mondo_vpx::tempo_ms(mondo); }
 int64_t MotoreVPX::giri() const { return (int64_t)mondo_vpx::giri(mondo); }
 int MotoreVPX::quanti() const { return mondo_vpx::quanti(mondo); }
 
+// --- WALL (Surface) hit shapes built by the ORIGINAL VUPIICS code (vpx_originale/vpx/parts/surface_fisica.cpp) ---
+// The input is the wall as our editor/table describes it; the output is one Dictionary per shape with the EXACT
+// fields and value conventions of the VUPIICS bake «urti_tutti» (renderer/Export2D.cpp). Pure function: it needs no
+// running engine and no Mondo (it may be called on the class, MotoreVPX.forme_muro(dati)).
+// dati: { "nome": String, "dragpoints": [{ "x","y","z", "liscio","fionda" }],
+//         "materiali": { nome: { "elasticita","caduta_elasticita","attrito","dispersione_gradi" } },
+//         "physics_material": String, "overwrite_physics": bool,
+//         "elasticita","caduta_elasticita","attrito","dispersione_gradi"(gradi), "threshold",
+//         "slingshot_force","slingshot_threshold", "height_bottom","height_top",
+//         "is_bottom_solid","collidable","hit_event","droppable","playfield" }
+Array MotoreVPX::forme_muro(const Dictionary &dati)
+{
+	mondo_vpx::DatiMuro d;
+	const Array punti = dati.get("dragpoints", Array());
+	d.punti.reserve((size_t)punti.size());
+	for (int64_t i = 0; i < punti.size(); i++) {
+		const Dictionary p = punti[i];
+		mondo_vpx::DatiMuro::Punto pt;
+		pt.x = (float)(double)p.get("x", 0.0);
+		pt.y = (float)(double)p.get("y", 0.0);
+		pt.z = (float)(double)p.get("z", 0.0);
+		pt.smooth = (bool)p.get("liscio", false);
+		pt.slingshot = (bool)p.get("fionda", false);
+		d.punti.push_back(pt);
+	}
+	const Dictionary mats = dati.get("materiali", Dictionary());
+	const Array nomi = mats.keys();
+	for (int64_t i = 0; i < nomi.size(); i++) {
+		const String nome = nomi[i];
+		const Dictionary m = mats[nome];
+		mondo_vpx::DatiMuro::MaterialeMuro mm;
+		mm.elasticita = (float)(double)m.get("elasticita", 0.0);
+		mm.calo = (float)(double)m.get("caduta_elasticita", 0.0);
+		mm.attrito = (float)(double)m.get("attrito", 0.0);
+		mm.dispersione_gradi = (float)(double)m.get("dispersione_gradi", 0.0);
+		d.materiali.emplace_back(std::string(nome.utf8().get_data()), mm);
+	}
+	d.physics_material = std::string(((String)dati.get("physics_material", String())).utf8().get_data());
+	d.overwrite_physics = (bool)dati.get("overwrite_physics", false);
+	d.elasticita = (float)(double)dati.get("elasticita", 0.3);
+	d.calo = (float)(double)dati.get("caduta_elasticita", 0.0);
+	d.attrito = (float)(double)dati.get("attrito", 0.1);
+	d.dispersione_gradi = (float)(double)dati.get("dispersione_gradi", 0.0);
+	d.threshold = (float)(double)dati.get("threshold", 2.0);
+	d.slingshot_force = (float)(double)dati.get("slingshot_force", 80.0);
+	d.slingshot_threshold = (float)(double)dati.get("slingshot_threshold", 0.0);
+	d.height_bottom = (float)(double)dati.get("height_bottom", 0.0);
+	d.height_top = (float)(double)dati.get("height_top", 50.0);
+	d.is_bottom_solid = (bool)dati.get("is_bottom_solid", false);
+	d.collidable = (bool)dati.get("collidable", true);
+	d.hit_event = (bool)dati.get("hit_event", false);
+	d.droppable = (bool)dati.get("droppable", false);
+	d.playfield = (bool)dati.get("playfield", true);
+
+	const std::vector<mondo_vpx::FormaUrto> forme = mondo_vpx::forme_muro(d);
+	// same names as VUPIICS Export2D writes in «urti_tutti» (index = eObjType)
+	static const char *const TIPI[] = {"nulla", "punto3d", "linea", "fionda", "punto", "cerchio", "paletta", "molla", "spinner", "palla",
+		"poligono", "triangolo", "piano", "filo", "cancello", "testo", "rullo", "sequenza_luci", "primitiva", "bersaglio", "sensore", "kicker"};
+	const int ntipi = (int)(sizeof(TIPI) / sizeof(TIPI[0]));
+	const String nome_parte = (String)dati.get("nome", String());
+	Array out;
+	for (const mondo_vpx::FormaUrto &f : forme) {
+		Dictionary u;
+		u["parte"] = nome_parte;
+		u["tipo"] = String(TIPI[f.tipo >= 0 && f.tipo < ntipi ? f.tipo : 0]);
+		u["attivo"] = f.attivo;
+		Array box;
+		for (int i = 0; i < 6; i++)
+			box.push_back((double)f.box[i]);
+		u["box"] = box;
+		u["elasticita"] = (double)f.elasticita;
+		u["caduta_elasticita"] = (double)f.caduta_elasticita;
+		u["attrito"] = (double)f.attrito;
+		u["dispersione_gradi"] = (double)f.dispersione_gradi;
+		u["soglia"] = (double)f.soglia;
+		u["eventi"] = f.eventi;
+		u["ruolo"] = String(TIPI[f.ruolo >= 0 && f.ruolo < ntipi ? f.ruolo : 0]);
+		switch (f.tipo) {
+			case 2: // eLineSeg
+			case 3: // eLineSegSlingshot
+			case 4: // eJoint
+			case 5: // eCircle
+			case 13: { // e3DLine: flat list of numbers, as Export2D
+				Array p;
+				for (float v : f.p)
+					p.push_back((double)v);
+				u["p"] = p;
+				break;
+			}
+			case 10: { // e3DPoly: array of [x, y, z], plus the normal
+				Array p;
+				for (size_t i = 0; i + 2 < f.p.size(); i += 3) {
+					Array q;
+					q.push_back((double)f.p[i]);
+					q.push_back((double)f.p[i + 1]);
+					q.push_back((double)f.p[i + 2]);
+					p.push_back(q);
+				}
+				u["p"] = p;
+				break;
+			}
+			case 11: { // eTriangle: flat list of 9 numbers, plus the normal
+				Array p;
+				for (float v : f.p)
+					p.push_back((double)v);
+				u["p"] = p;
+				break;
+			}
+			default: break; // ePoint: no «p» field, as Export2D
+		}
+		if (f.normale.size() == 3) {
+			Array n;
+			for (float v : f.normale)
+				n.push_back((double)v);
+			u["normale"] = n;
+		}
+		out.push_back(u);
+	}
+	return out;
+}
+
 void MotoreVPX::_bind_methods()
 {
+	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_muro", "dati"), &MotoreVPX::forme_muro);
 	ClassDB::bind_method(D_METHOD("inizia", "p109"), &MotoreVPX::inizia);
 	ClassDB::bind_method(D_METHOD("imposta_eventi", "chiamata"), &MotoreVPX::imposta_eventi);
 	ClassDB::bind_method(D_METHOD("imposta_tavolo", "gravita", "difficolta", "dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);

@@ -63,3 +63,37 @@ the GPL files read; the gate kinds use the numbers VPX writes in table data.
 ## Build
 Same as before (`scons platform=linux target=template_release`): `SConstruct` compiles the VPX files with C++20 and
 the include order `collegamenti/` → `vpx/` → `ponte/` → `terze_parti/`.
+
+## Wall (Surface) hit shapes built by the original VUPIICS code (F2a, 16/12/2026)
+
+The editor can now build the hit shapes of a wall (VPX piece «Surface») BY ITSELF, with the same VUPIICS code that
+builds them during a bake. Before, the shapes only came ready-made from the VUPIICS bake (`editor2d.json` →
+`urti_tutti`); a wall drawn in TPS had no physics shapes for the C++ engine.
+
+Files copied/extracted from VUPIICS (all GPLv3+, line 1 `// license:GPLv3+`; `diff` against VUPIICS is empty):
+| File | Content |
+|---|---|
+| `vpx/parts/surface_fisica.cpp` | EXTRACT of VUPIICS `src/parts/surface.cpp` lines 164-334: `Surface::PhysicSetup`, `PhysicRelease`, `SetupHitObject`, `AddLine`, copied unchanged (only header comment and includes added, as `parts/kicker_fisica.cpp`) |
+| `vpx/math/dragpoint.h` | VUPIICS `src/math/dragpoint.h` identical (whole `DragPoint` and `DragPointCurve`, with `GetRgVertex` and the Catmull curve) |
+| `vpx/math/dragpoint.cpp` | EXTRACT of VUPIICS `src/math/dragpoint.cpp`: only `DragPointCurve::~DragPointCurve` (line 7); everything else the curve needs is inline in `dragpoint.h` |
+| `vpx/physics/collideex.h` | updated to the VUPIICS copy (identical to VUPIICS `src/physics/collideex.h`): the fork adds the Export2D getters (`Hit3DPoly::GetVertices/GetVertexCount/GetNormal`, `HitLine3D::GetV1/GetV2`) needed to read the generated shapes back in the `urti_tutti` fields; no physics change |
+
+Our own stand-ins (GPL-3.0-or-later): `collegamenti/parts/surface.h` (the Surface part: the fields the physics reads,
+inherits `IHitable`, has the original `DragPointCurve m_curve` and a reference space), `collegamenti/core/SceneLayout.h`
+(reference space enum and space-to-playfield transform, identity for the playfield), `collegamenti/parts/PartGroup.h`
+(`PartGroupData::SpaceReference`), `collegamenti/parts/Material.h` (the physics material fields + dummy material),
+`collegamenti/parts/pintable.h` (adds `GetMaterial` and `GetSceneLayout`), `collegamenti/core/collegamenti_vpx.h`
+(`IEditable::m_ptable`/`GetPTable`, forward declarations named by `dragpoint.h`).
+`vpx/math/MeshUtils.h` (VPX file, untouched) differs from VUPIICS only at line 283 inside `AdvancePoint`
+(triangulation): `GetRgVertex`, `RecurseSmoothLine`, `CatmullCurve` and `NormalizeWindingOrder` are identical.
+
+Bridge: `ponte/mondo_vpx.cpp` → `forme_muro(const DatiMuro&)`: fills a temporary `Surface` (points as `DragPoint`s,
+fields, material table), calls the ORIGINAL `Surface::PhysicSetup(nullptr, false)` and reads the created hit objects
+back in the same fields VUPIICS `renderer/Export2D.cpp` writes in `urti_tutti` (tipo, ruolo, attivo, box,
+elasticita, caduta_elasticita, attrito, dispersione_gradi, soglia, eventi, p, normale). Godot face:
+`MotoreVPX::forme_muro(dati: Dictionary) -> Array` (static, in `src/motore_vpx.cpp`), no engine or game needed.
+Wall points with a non-playfield reference space produce no gameplay colliders (as `Surface::PhysicSetup` checks).
+Tool: `editor/tools/confronta_forme_vupiics.gd` compares every `surface` part of a bake with its `urti_tutti` entries.
+Result on the reference bake (106 walls, 12 748 shapes): `106 pezzi uguali, 0 diversi`, maximum coordinate difference
+0.000244 VPU (float32 rounding, 1 ulp at coordinates around 2048 VPU), all fields identical; `test_motore` unchanged
+(203 OK, 0 FALLITI).

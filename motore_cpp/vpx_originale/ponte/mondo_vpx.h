@@ -8,6 +8,9 @@
 // millisecond at a time with PhysicsEngine::UpdatePhysics (fixed steps, the player in CaptureAttract mode).
 #pragma once
 #include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace mondo_vpx {
 
@@ -130,6 +133,36 @@ void scrivi_palla(Mondo *m, int palla, const float pos[3], const float vel[3], c
 
 // script: PART.Collidable = v (every collider of the part, flippers included)
 void solido(Mondo *m, int parte, bool v);
+
+// WALL (Surface) hit shapes built by the ORIGINAL VUPIICS code (vpx/parts/surface_fisica.cpp: Surface::PhysicSetup)
+// from the wall as our editor/table describes it (points, curve, heights, material, slingshot), WITHOUT a game
+// running: the same shapes the VUPIICS bake writes in «urti_tutti» (renderer/Export2D.cpp fields).
+struct DatiMuro {
+	struct Punto { float x = 0.f, y = 0.f, z = 0.f; bool smooth = false, slingshot = false; };
+	struct MaterialeMuro { float elasticita = 0.f, calo = 0.f, attrito = 0.f, dispersione_gradi = 0.f; };
+	std::vector<Punto> punti;
+	std::vector<std::pair<std::string, MaterialeMuro>> materiali; // table materials by name (PinTable::GetMaterial)
+	std::string physics_material;
+	bool overwrite_physics = false;
+	float elasticita = 0.3f, calo = 0.f, attrito = 0.1f, dispersione_gradi = 0.f; // dispersione in DEGREES (as VPX part)
+	float threshold = 2.f, slingshot_force = 80.f, slingshot_threshold = 0.f;
+	float height_bottom = 0.f, height_top = 50.f;
+	bool is_bottom_solid = false, collidable = true, hit_event = false, droppable = false;
+	bool playfield = true; // reference space is the playfield (VPX: non-playfield walls have no gameplay colliders)
+};
+// one shape, fields of the exported «urti_tutti» of VUPIICS Export2D; tipo/ruolo are the eObjType numbers
+struct FormaUrto {
+	int tipo = 0;
+	int ruolo = 0;
+	bool attivo = true, eventi = false;
+	float box[6] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f}; // left, top, zlow, right, bottom, zhigh
+	float elasticita = 0.f, caduta_elasticita = 0.f, attrito = 0.f, dispersione_gradi = 0.f, soglia = 0.f;
+	// geometry in the Export2D order: line 4 [x1,y1,x2,y2], joint 2 [x,y], 3D line 6 [x1,y1,z1,x2,y2,z2],
+	// circle 3 [cx,cy,r], polygon 3*n, triangle 9; empty for a 3D point (no «p» field, as Export2D)
+	std::vector<float> p;
+	std::vector<float> normale; // polygon and triangle only
+};
+std::vector<FormaUrto> forme_muro(const DatiMuro &d);
 
 // advances n physics steps of 1 ms (PhysicsEngine::UpdatePhysics, one step per call)
 void avanza_ms(Mondo *m, int n);
