@@ -12,11 +12,30 @@ enum { DISPID_HitEvents_Hit = 1, DISPID_HitEvents_Unhit = 2, DISPID_LimitEvents_
 // Gate kinds. Values = the numbers VPX itself writes in the table data ("DrawStyle" of a gate in the exported pack),
 // order as in the GPL src/parts/gate.cpp range check (GateWireW first, GateLongPlate last).
 enum GateType { GateWireW = 1, GateWireRectangle = 2, GatePlate = 3, GateLongPlate = 4 };
-// Base of a part as seen by the physics (in VPX: the editable part)
+// Part kinds of the VPX table format (ItemTypeEnum of core/ieditable.h): only the ones the physics files test
+// (eItemBall) and the table itself (eItemTable); the numbers are the format's ones.
+enum ItemTypeEnum : uint32_t
+{
+   eItemSurface = 0, eItemFlipper, eItemTimer, eItemPlunger, eItemTextbox, eItemBumper, eItemTrigger, eItemLight,
+   eItemKicker, eItemDecal, eItemGate, eItemSpinner, eItemRamp, eItemTable, eItemLightCenter, eItemDragPoint,
+   eItemCollection, eItemDispReel, eItemLightSeq, eItemPrimitive, eItemFlasher, eItemRubber, eItemHitTarget,
+   eItemBall, eItemPartGroup,
+   eItemInvalid = 0xFFFFFFFFu
+};
+class PinTable;
+class IHitable;
+class HitBall;
+class Ball;
+// Base of a part as seen by the physics (in VPX: the editable part). PE2D: it also carries the part's collision
+// interface (IHitable) that PhysicsEngine collects the colliders from, and the part kind the engine tests.
 class IEditable
 {
 public:
    virtual ~IEditable() = default;
+   virtual IHitable *GetIHitable() { return m_hitable; }
+   virtual const IHitable *GetIHitable() const { return m_hitable; }
+   virtual ItemTypeEnum GetItemType() const { return eItemInvalid; }
+   IHitable *m_hitable = nullptr;   // PE2D: set by the bridge when the part is created
 };
 // Receiver of the events fired by a hit object (in VPX: the scriptable part).
 using EventoVPX = void (*)(void* chi, int dispid, float valore);

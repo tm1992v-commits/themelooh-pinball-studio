@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pinball Editor 2D - the world of the native VPX engine (see mondo_vpx.h). Our own code, GPL-3.0-or-later.
 // Every collider, the ball and the flipper are the ORIGINAL VPX classes (collide.cpp, collideex.cpp, hitball.cpp,
-// hitflipper.cpp, kdtree.cpp: GPLv3+, compiled unchanged). The cycle below follows, step by step, the algorithm of
-// PhysicsEngine::UpdatePhysics (the per-millisecond part) and PhysicsEngine::PhysicsSimulateCycle of VPX
-// (src/physics/PhysicsEngine.cpp, GPLv3+, Copyright (C) The Visual Pinball X developers): same order, same constants,
-// same random choices (rand_mt_01). Our container replaces the VPX player (timers, script, input, plugins).
+// hitflipper.cpp, kdtree.cpp: GPLv3+, compiled unchanged). The cycle is the ORIGINAL VUPIICS physics engine
+// (physics/PhysicsEngine.cpp, quadtree.cpp, AsyncDynamicQuadTree.cpp: GPLv3+, compiled unchanged, copied from
+// VUPIICS): the parts' colliders are collected by PhysicsEngine::CollectColliders through their IHitable, the
+// engine builds the quadtree and the kd-tree and advances the time in PhysicsEngine::UpdatePhysics, which runs
+// PhysicsSimulateCycle. Our container only connects the table (colliders, flippers, plunger, spinner, gate, kicker)
+// and steps the physics one millisecond at a time (fixed steps, mode CaptureAttract of the VPX player).
 #include "core/stdafx.h"
+#include "core/VPApp.h"
+#include "utils/denormals.h"
 #include "physics/collideex.h"
 #include "physics/hitflipper.h"
+#include "physics/hitable.h"
 #include "physics/kdtree.h"
 #include "parts/bumper.h"
 #include "parts/flipper.h"
@@ -27,15 +32,55 @@
 
 extern uint64_t mwc64x_state; // VPX random generator state (defined in ponte_vpx.cpp)
 
+namespace {
+
+// The minimal player of the ORIGINAL VUPIICS cycle (collegamenti/core/player.h) and the VPX application object:
+// one per library, as in VPX (g_pplayer is what the GPL physics cycle reads). They are filled by mondo_vpx.
+Player giocatore;
+VPApp applicazione;
+
+// part's collision interface: PhysicsEngine collects the colliders of the part from here (IHitable). Our colliders
+// are created by the bridge and owned by its containers, so PhysicRelease only forgets them (no delete).
+class HitableParte final : public IHitable
+{
+public:
+   std::vector<HitObject *> lista;
+   void PhysicSetup(PhysicsEngine *physics, const bool isUI) override
+   {
+      if (isUI)
+         return;
+      m_hitObjects[0].clear();
+      for (HitObject *h : lista)
+         AddHitObject(physics, h, false);
+   }
+   void PhysicRelease(PhysicsEngine *, const bool isUI) override
+   {
+      if (!isUI)
+         m_hitObjects[0].clear();
+   }
+   bool IsConstCollidable() const override { return false; } // the script can switch the part solid/not solid
+};
+
+// part with no own scriptable object (VPX: a part of the table; ours: walls with no name and unnamed shapes)
+class ParteGenerica final : public IEditable, public IFireEvents
+{
+};
+
+} // namespace
+
+Player *g_pplayer = &giocatore;
+VPApp *g_app = &applicazione;
+
 namespace mondo_vpx {
 
 struct Chi { Mondo *m; int parte; };
 
 struct Parte {
-	int genere = GENERICO;
-	std::unique_ptr<IFireEvents> eventi; // the VPX part stand-in (Bumper, Trigger, HitTarget, Flipper, Surface…)
-	Chi chi;
-	std::vector<HitObject *> urti;    // colliders of the part (Collidable)
+   int genere = GENERICO;
+   std::unique_ptr<IEditable> ed;      // the VPX part stand-in (Bumper, Surface, ...); also an IFireEvents
+   IFireEvents *eventi = nullptr;      // same object as IFireEvents (HitObject::m_obj)
+   std::unique_ptr<HitableParte> hitable; // its colliders, collected by PhysicsEngine::CollectColliders
+   Chi chi;
 };
 
 struct Limite { float massimo; int ogni_ms; };
@@ -55,30 +100,33 @@ struct Mobile {
 	Gate *gate = nullptr;
 };
 
+// a ball: HitBall (the VPX physics object) and Ball (its object model, Player::m_pactiveball, with the bridge id)
+struct Palla {
+	std::unique_ptr<Ball> modello;
+	std::unique_ptr<HitBall> urto;
+};
+
 struct Mondo {
-	PhysicsEngine motore;               // our stand-in (collegamenti/physics/PhysicsEngine.h): contacts, gravity, time
-	std::vector<std::unique_ptr<HitObject>> statici;
+	PinTable tavolo;                    // the table as the VPX engine sees it (parts, bounds, materials)
+	PhysicsEngine *motore = nullptr;    // the ORIGINAL VUPIICS engine, created by prepara()
+	PhysicProfile profilo = PhysicProfile::V10_9;
+	float gravita_forza = 1.81751f;     // gravity strength (VPU/VPT^2) for PhysicsEngine::SetGravity
+	float gravita_pendenza = 0.f;       // playfield slope in degrees for PhysicsEngine::SetGravity
+	bool piano_implicito = true;
+	std::vector<std::unique_ptr<HitObject>> statici;    // static colliders (linea, cerchio, triangolo, buca...)
 	std::vector<std::unique_ptr<HitFlipper>> palette;
 	std::vector<std::unique_ptr<Parte>> parti;
-	std::vector<MoverObject *> mover;   // m_vmover of VPX: part movers first, then the balls (in creation order)
-	std::vector<HitFlipper *> vflippers;
 	std::vector<Mobile> mobili;         // spinners, gates, plungers
 	std::vector<KickerHitCircle *> buche;
 	std::vector<Bersaglio> bersagli;
-	std::unordered_map<int, std::unique_ptr<HitBall>> palline;
+	std::unique_ptr<Parte> fuori;       // the colliders with no part (cabinet borders, unnamed walls)
+	std::unordered_map<int, std::unique_ptr<Palla>> palline;
 	std::unordered_map<const HitBall *, int> id_palla;
 	int prossima_palla = 1;
-	HitKD albero_statico{nullptr};       // VPX: m_hitoctree (a quadtree, or this kd-tree: same colliders found)
-	HitKD albero_dinamico{nullptr};      // VPX: m_hitoctree_dynamic (kd-tree)
-	HitPlane piano{nullptr, Vertex3Ds(0.f, 0.f, 1.f), 0.f};
-	HitPlane vetro{nullptr, Vertex3Ds(0.f, 0.f, -1.f), 210.f};
-	bool piano_implicito = true;
 	std::vector<Limite> limiti;
 	Evento evento = nullptr;
 	void *utente = nullptr;
-	HitBall *attiva = nullptr;          // VPX g_pplayer->m_pactiveball: the ball doing the collision
-	uint64_t giri = 0;
-	Mondo() : albero_statico(&motore), albero_dinamico(&motore) {}
+	uint32_t passi = 0;                 // physics steps of 1 ms executed
 };
 
 } // namespace mondo_vpx
@@ -103,7 +151,9 @@ void manda(void *chi, int dispid, float valore)
 		return;
 	// events of moving parts (end of stroke, spin, drop) carry no ball, as in our GDScript engine
 	const bool con_palla = dispid == DISPID_HitEvents_Hit || dispid == DISPID_HitEvents_Unhit || dispid == DISPID_SurfaceEvents_Slingshot || dispid == DISPID_FlipperEvents_Collide;
-	m->evento(m->utente, c->parte, dispid, con_palla ? id_di(m, m->attiva) : -1, valore);
+	// VPX publishes the ball doing the collision in g_pplayer->m_pactiveball (PhysicsSimulateCycle)
+	const Ball *attiva = g_pplayer->m_pactiveball;
+	m->evento(m->utente, c->parte, dispid, con_palla && attiva ? attiva->m_id : -1, valore);
 }
 
 void palline_urto(void *chi, HitBall *a, HitBall *b, float v)
@@ -139,24 +189,63 @@ void materiale(HitObject *h, const Materiale &mat)
 	h->m_enabled = mat.attivo;
 }
 
-// adds a static collider: material, part (m_obj = the part stand-in, as VPX SetupHitObject), profile
+// adds a static collider: material, part (m_editable / m_obj as VPX SetupHitObject), profile of the engine
 int aggiungi(Mondo *m, HitObject *h, const int parte, const int tipo, const eObjType base, const Materiale &mat)
 {
 	h->m_ObjType = tipo_vpx(tipo, base);
 	materiale(h, mat);
-	h->SetPhysics(&m->motore);
 	Parte *p = parte_di(m, parte);
 	if (p != nullptr) {
-		h->m_obj = p->eventi.get();
-		p->urti.push_back(h);
-	} else
-		h->m_fe = false;     // no part = no events (cabinet walls)
+		h->m_editable = p->ed.get();
+		h->m_obj = p->eventi;
+	} else {
+		p = m->fuori.get();      // no part: cabinet walls and unnamed shapes (no events, as VPX cabinet bounds)
+		h->m_editable = p->ed.get();
+		h->m_obj = nullptr;
+		h->m_fe = false;
+	}
+	p->hitable->lista.push_back(h);
 	h->CalcHitBBox();
 	m->statici.emplace_back(h);
 	return (int)m->statici.size() - 1;
 }
 
-template <typename T> T *pezzo(Mondo *m, int parte) { Parte *p = parte_di(m, parte); return p ? dynamic_cast<T *>(p->eventi.get()) : nullptr; }
+template <typename T> T *pezzo(Mondo *m, int parte) { Parte *p = parte_di(m, parte); return p ? dynamic_cast<T *>(p->eventi) : nullptr; }
+
+// timer of the physics step: VPX Player::FireTimers(0) at the start of every physics millisecond (ACCURATETIMERS).
+// Ready hook of the table script timers (next task); today it runs the speed limiter of the table script only.
+void timer_del_passo(void *utente, int parm)
+{
+	Mondo *m = (Mondo *)utente;
+	if (parm != 0 || m->motore == nullptr)
+		return;
+	for (const Limite &l : m->limiti)
+		if ((m->motore->GetTimeMsec() + 1) % (uint32_t)l.ogni_ms == 0) {
+			for (HitBall *b : m->motore->GetBalls()) {
+				Vertex3Ds &v = b->m_d.m_vel;
+				if (std::lround(v.x) != 0 && v.y != 0.f) {
+					const float fx = fabsf(l.massimo / v.x), fy = fabsf(l.massimo / v.y);
+					if (fx < 1.f) { v.x *= fx; v.y *= fx; }
+					if (fy < 1.f) { v.x *= fy; v.y *= fy; }
+				}
+			}
+		}
+}
+
+// the world whose physics is running: its player hook for FireTimers
+void attiva(Mondo *m)
+{
+	g_pplayer->m_utente_timer = m;
+	g_pplayer->m_su_timer = &timer_del_passo;
+}
+
+int tempo_simulato(const Mondo *m)
+{
+	if (m->motore == nullptr)
+		return 0;
+	// m_time_msec of the engine is the time at the start of the last step: the time reached is one step later
+	return (int)(m->passi > 0 ? m->motore->GetTimeMsec() + 1 : 0);
+}
 
 } // namespace
 
@@ -165,42 +254,76 @@ namespace mondo_vpx {
 Mondo *crea(bool p109)
 {
 	Mondo *m = new Mondo();
-	m->motore.m_profile = p109 ? PhysicProfile::V10_9 : PhysicProfile::V10_8;
-	m->motore.m_tavolo.m_eventoPalline = palline_urto;
-	m->motore.m_tavolo.m_chiPalline = m;
-	m->piano.SetPhysics(&m->motore);
-	m->vetro.SetPhysics(&m->motore);
+	m->profilo = p109 ? PhysicProfile::V10_9 : PhysicProfile::V10_8;
+	m->tavolo.m_physicProfile = m->profilo;
+	m->tavolo.m_eventoPalline = palline_urto;
+	m->tavolo.m_chiPalline = m;
+	// the part of the colliders with no part (cabinet borders and unnamed walls): first, as they are created first
+	m->fuori = std::make_unique<Parte>();
+	auto generica = std::make_unique<ParteGenerica>();
+	m->fuori->eventi = generica.get();
+	m->fuori->ed = std::move(generica);
+	m->fuori->hitable = std::make_unique<HitableParte>();
+	m->fuori->ed->m_hitable = m->fuori->hitable.get();
+	m->fuori->chi = Chi{m, -1};
+	m->fuori->eventi->m_evento = manda;
+	m->fuori->eventi->m_chi = &m->fuori->chi;
+	m->tavolo.m_parts.push_back(m->fuori->ed.get());
+	attiva(m);
 	return m;
 }
 
-void distruggi(Mondo *m) { delete m; }
+void distruggi(Mondo *m)
+{
+	if (m == nullptr)
+		return;
+	// the engine first (its destructor releases the cabinet hit objects), then our colliders
+	delete m->motore;
+	m->motore = nullptr;
+	delete m;
+}
 
 void imposta_evento(Mondo *m, Evento e, void *utente) { m->evento = e; m->utente = utente; }
 
 void imposta_tavolo(Mondo *m, const float g[3], float difficolta, float dura, bool piano_implicito)
 {
-	m->motore.m_gravity = Vertex3Ds(g[0], g[1], g[2]);
-	m->motore.m_tavolo.m_globalDifficulty = difficolta;
+	// gravity: VPX sets it with PhysicsEngine::SetGravity(slopeDeg, strength) (x is always 0)
+	const float gy = g[1], gz = g[2];
+	m->gravita_forza = sqrtf(gy * gy + gz * gz);
+	m->gravita_pendenza = RADTOANG(atan2f(gy, -gz));
+	m->tavolo.m_playfieldSlope = m->gravita_pendenza;
+	m->tavolo.m_globalDifficulty = difficolta;
 	c_hardScatter = dura;
 	m->piano_implicito = piano_implicito;
 }
 
 void imposta_seme(uint64_t seme) { mwc64x_state = seme; }
 
+// playfield: VPX simulates it as the infinite plane z = 0 with the table material (the GDScript engine passes the
+// same plane); only the material is taken from the bridge.
 void piano(Mondo *m, const float n[3], float d, const Materiale &mat)
 {
-	m->piano = HitPlane(nullptr, Vertex3Ds(n[0], n[1], n[2]), d);
-	m->piano.SetPhysics(&m->motore); // copy assignment does not keep it (as VPX AddCabinetBoundingHitShapes)
-	materiale(&m->piano, mat);
-	m->piano.m_fe = false;
+	(void)n;
+	(void)d;
+	m->tavolo.m_overridePhysics = false;
+	m->tavolo.m_friction = mat.attrito;
+	m->tavolo.m_elasticity = mat.elasticita;
+	m->tavolo.m_elasticityFalloff = mat.calo;
+	m->tavolo.m_scatter = RADTOANG(mat.dispersione); // VPX stores the table scatter in degrees
 }
 
 void vetro(Mondo *m, const float n[3], float d, const Materiale &mat)
 {
-	m->vetro = HitPlane(nullptr, Vertex3Ds(n[0], n[1], n[2]), d);
-	m->vetro.SetPhysics(&m->motore);
-	materiale(&m->vetro, mat);
-	m->vetro.m_fe = false;
+	// VPX builds the top glass plane from the table bounds and the glass heights at both ends
+	// (PhysicsEngine::AddCabinetBoundingHitShapes). Our tables give the finished plane (normal n, distance d): the
+	// two glass heights are set so that the engine computes exactly that plane. m_bottom - m_top is 1 (far away,
+	// the four cabinet segments of the engine stay out of the playfield: our tables bring their own walls), so the
+	// glass normal is (0, -n.y/n.z, -1)/len = n and the plane is n.p = d.
+	const float nz = n[2] != 0.f ? n[2] : -1.f;
+	const float alto = d / nz;
+	m->tavolo.m_glassTopHeight = alto;
+	m->tavolo.m_glassBottomHeight = alto - n[1] / nz;
+	(void)mat; // VPX glass material: elasticity 0.2 and default friction/scatter (what the bridge passes)
 }
 
 void limite_velocita(Mondo *m, float massimo, int ogni_ms) { if (ogni_ms > 0) m->limiti.push_back({massimo, ogni_ms}); }
@@ -210,25 +333,29 @@ int parte(Mondo *m, int genere)
 	auto p = std::make_unique<Parte>();
 	p->genere = genere;
 	switch (genere) {
-		case BUMPER: p->eventi = std::make_unique<Bumper>(); break;
-		case SENSORE: p->eventi = std::make_unique<Trigger>(); break;
-		case BERSAGLIO: p->eventi = std::make_unique<HitTarget>(); break;
+		case BUMPER: { auto e = std::make_unique<Bumper>(); p->eventi = e.get(); p->ed = std::move(e); break; }
+		case SENSORE: { auto e = std::make_unique<Trigger>(); p->eventi = e.get(); p->ed = std::move(e); break; }
+		case BERSAGLIO: { auto e = std::make_unique<HitTarget>(); p->eventi = e.get(); p->ed = std::move(e); break; }
 		case PALETTA: {
 			auto f = std::make_unique<Flipper>();
-			f->m_ptable = &m->motore.m_tavolo;
-			p->eventi = std::move(f);
+			f->m_ptable = &m->tavolo;
+			p->eventi = f.get();
+			p->ed = std::move(f);
 			break;
 		}
-		case MURO: p->eventi = std::make_unique<Surface>(); break;
-		case SPINNER: p->eventi = std::make_unique<Spinner>(); break;
-		case CANCELLO: p->eventi = std::make_unique<Gate>(); break;
-		case MOLLA: p->eventi = std::make_unique<Plunger>(); break;
-		case BUCA: p->eventi = std::make_unique<Kicker>(); break;
-		default: p->eventi = std::make_unique<IFireEvents>(); break;
+		case MURO: { auto e = std::make_unique<Surface>(); p->eventi = e.get(); p->ed = std::move(e); break; }
+		case SPINNER: { auto e = std::make_unique<Spinner>(); p->eventi = e.get(); p->ed = std::move(e); break; }
+		case CANCELLO: { auto e = std::make_unique<Gate>(); p->eventi = e.get(); p->ed = std::move(e); break; }
+		case MOLLA: { auto e = std::make_unique<Plunger>(); p->eventi = e.get(); p->ed = std::move(e); break; }
+		case BUCA: { auto e = std::make_unique<Kicker>(); p->eventi = e.get(); p->ed = std::move(e); break; }
+		default: { auto e = std::make_unique<ParteGenerica>(); p->eventi = e.get(); p->ed = std::move(e); break; }
 	}
+	p->hitable = std::make_unique<HitableParte>();
+	p->ed->m_hitable = p->hitable.get();
 	p->chi = Chi{m, (int)m->parti.size()};
 	p->eventi->m_evento = manda;
 	p->eventi->m_chi = &p->chi;
+	m->tavolo.m_parts.push_back(p->ed.get());
 	m->parti.push_back(std::move(p));
 	return (int)m->parti.size() - 1;
 }
@@ -296,12 +423,12 @@ int linea_3d(Mondo *m, int p, int tipo, const float a[3], const float b[3], cons
 int triangolo(Mondo *m, int p, int tipo, const float a[3], const float b[3], const float c[3], const float atteso[3], const Materiale &mat, bool &girato)
 {
 	Vertex3Ds v[3] = {Vertex3Ds(a[0], a[1], a[2]), Vertex3Ds(b[0], b[1], b[2]), Vertex3Ds(c[0], c[1], c[2])};
-	HitTriangle *h = new HitTriangle(nullptr, v, m->motore.m_profile);
+	HitTriangle *h = new HitTriangle(nullptr, v, m->profilo);
 	girato = false;
 	if (h->m_normal.Dot(Vertex3Ds(atteso[0], atteso[1], atteso[2])) < 0.f) {
 		delete h;
 		std::swap(v[1], v[2]);
-		h = new HitTriangle(nullptr, v, m->motore.m_profile);
+		h = new HitTriangle(nullptr, v, m->profilo);
 		girato = true;
 	}
 	if (h->IsDegenerate()) {
@@ -363,16 +490,14 @@ int paletta(Mondo *m, int p, const Paletta &d, bool attiva)
 	f->m_d.m_scatter = d.dispersione;
 	// as VPX Flipper::PhysicSetup: radii at least 0.01, flipper length at least 0.01
 	HitFlipper *h = new HitFlipper(Vertex2D(d.centro[0], d.centro[1]), std::max(d.raggio_base, 0.01f), std::max(d.raggio_punta, 0.01f),
-		std::max(d.lunghezza, 0.01f), d.angolo_inizio, d.angolo_fine, d.zlow, d.zhigh, f, m->motore.m_profile);
+		std::max(d.lunghezza, 0.01f), d.angolo_inizio, d.angolo_fine, d.zlow, d.zhigh, f, m->profilo);
 	h->m_flipperMover.m_enabled = attiva;
 	h->m_enabled = attiva;
-	h->SetPhysics(&m->motore);
 	h->m_obj = f;
+	h->CalcHitBBox();
 	f->m_phitflipper = h;
-	parte_di(m, p)->urti.push_back(h);
+	parte_di(m, p)->hitable->lista.push_back(h);
 	m->palette.emplace_back(h);
-	m->vflippers.push_back(h);
-	m->mover.push_back(&h->m_flipperMover); // VPX RegisterHitObject
 	return (int)m->palette.size() - 1;
 }
 
@@ -421,12 +546,11 @@ int spinner(Mondo *m, int p, const DatiSpinner &d, const Materiale &mat)
 	sp->m_d.m_damping = d.smorzamento;
 	sp->m_d.m_elasticity = d.elasticita;
 	sp->m_d.m_visible = d.visibile;
-	HitSpinner *h = new HitSpinner(sp, d.base, m->motore.m_profile);
+	HitSpinner *h = new HitSpinner(sp, d.base, m->profilo);
 	materiale(h, mat);
 	h->m_fe = false;
-	h->SetPhysics(&m->motore);
-	parte_di(m, p)->urti.push_back(h);
-	m->mover.push_back(h->GetMoverObject());
+	h->CalcHitBBox();
+	parte_di(m, p)->hitable->lista.push_back(h);
 	m->mobili.push_back(Mobile{SPINNER, std::unique_ptr<HitObject>(h)});
 	return (int)m->mobili.size() - 1;
 }
@@ -448,18 +572,17 @@ int cancello(Mondo *m, int p, const DatiCancello &d, int muro, const Materiale &
 	g->m_d.m_twoWay = d.due_vie;
 	g->m_d.m_collidable = d.solido;
 	g->m_d.m_type = (GateType)d.tipo;
-	HitGate *h = new HitGate(g, d.base, m->motore.m_profile);
+	HitGate *h = new HitGate(g, d.base, m->profilo);
 	materiale(h, mat);
 	h->m_twoWay = d.due_vie;
 	h->m_obj = g;
 	h->m_fe = true;
 	h->m_enabled = d.solido && mat.attivo;
 	LineSeg *ls = (muro >= 0 && muro < (int)m->statici.size()) ? dynamic_cast<LineSeg *>(m->statici[muro].get()) : nullptr;
-	if (ls != nullptr && m->motore.m_profile == PhysicProfile::V10_9)
+	if (ls != nullptr && m->profilo == PhysicProfile::V10_9)
 		h->m_pblockseg = ls;
-	h->SetPhysics(&m->motore);
-	parte_di(m, p)->urti.push_back(h);
-	m->mover.push_back(h->GetMoverObject());
+	h->CalcHitBBox();
+	parte_di(m, p)->hitable->lista.push_back(h);
 	Mobile mo{CANCELLO, std::unique_ptr<HitObject>(h)};
 	mo.muro = ls;
 	mo.gate = g;
@@ -484,9 +607,8 @@ int molla(Mondo *m, int p, const DatiMolla &d, const Materiale &mat)
 	HitPlunger *h = new HitPlunger(d.x, d.y, d.x2, d.z, d.cima, d.fondo, pl);
 	materiale(h, mat);
 	h->m_pplunger = pl;
-	h->SetPhysics(&m->motore);
-	parte_di(m, p)->urti.push_back(h);
-	m->mover.push_back(h->GetMoverObject());
+	h->CalcHitBBox();
+	parte_di(m, p)->hitable->lista.push_back(h);
 	m->mobili.push_back(Mobile{MOLLA, std::unique_ptr<HitObject>(h)});
 	return (int)m->mobili.size() - 1;
 }
@@ -643,9 +765,12 @@ int buca_crea_palla(Mondo *m, int i, float raggio, float massa)
 	const float height = h->m_hitBBox.zlow;
 	const float pos[3] = {h->center.x, h->center.y, height + raggio}, vel[3] = {0.1f, 0.f, 0.f};
 	const int id = nuova_palla(m, pos, vel, raggio, massa);
-	HitBall *pb = m->palline[id].get();
+	if (id < 0)
+		return -1;
+	HitBall *pb = m->palline[id]->urto.get();
 	pb->m_coll.m_hitflag = true; // HACK of VPX: avoid capture leaving kicker
 	static constexpr Vertex3Ds hitnormal{FLT_MAX, FLT_MAX, FLT_MAX};
+	attiva(m);
 	h->DoCollide(pb, hitnormal, false, true);
 	return id;
 }
@@ -660,7 +785,7 @@ void buca_calcia(Mondo *m, int i, float angle, float speed, float inclination, f
 	if (fabsf(inclination) > (float)(M_PI / 2.0))
 		inclination *= (float)(M_PI / 180.0);
 	float scatterAngle = (h->m_pkicker->m_d.m_scatter < 0.0f) ? c_hardScatter : ANGTORAD(h->m_pkicker->m_d.m_scatter);
-	scatterAngle *= m->motore.m_tavolo.m_globalDifficulty;
+	scatterAngle *= m->tavolo.m_globalDifficulty;
 	if (scatterAngle > 1.0e-5f) {
 		float scatter = rand_mt_m11();
 		scatter *= (1.0f - scatter * scatter) * 2.59808f * scatterAngle;
@@ -742,7 +867,7 @@ void bersaglio_giu(Mondo *m, int i, bool v)
 	} else {
 		b.offset = -DROP_TARGET_LIMIT;
 		b.giu_mov = false;
-		b.tempo = (int)m->motore.m_time_msec;
+		b.tempo = tempo_simulato(m);
 	}
 }
 
@@ -766,39 +891,49 @@ void scrivi_bersaglio(Mondo *m, int i, const float *v, int n)
 
 void prepara(Mondo *m)
 {
-	std::vector<HitObject *> v;
-	v.reserve(m->statici.size());
-	for (auto &h : m->statici)
-		v.push_back(h.get());
-	m->albero_statico.Reset(v);
-	m->albero_statico.Finalize();
-	std::vector<HitObject *> d;
-	for (auto &f : m->palette)
-		d.push_back(f.get());
-	for (auto &mo : m->mobili)
-		d.push_back(mo.h.get());
-	m->albero_dinamico.Reset(d);
+	if (m->motore != nullptr) {
+		delete m->motore;
+		m->motore = nullptr;
+	}
+	// table bounds: bounding box of the colliders given by the bridge (VPX: PinTable::GetBoundingBox)
+	FRect3D b;
+	b.Clear();
+	for (const auto &h : m->statici) b.Extend(h->m_hitBBox);
+	for (const auto &f : m->palette) b.Extend(f->m_hitBBox);
+	for (const auto &mo : m->mobili) b.Extend(mo.h->m_hitBBox);
+	m->tavolo.m_bounds = b;
+	m->tavolo.m_physicProfile = m->profilo;
+	m->tavolo.m_playfieldSlope = m->gravita_pendenza;
+	// the ORIGINAL VUPIICS engine: collects the parts' colliders, builds the quadtree and the kd-tree, adds the
+	// cabinet bounds, registers flippers, plungers and movers (PhysicsEngine constructor)
+	m->motore = new PhysicsEngine(&m->tavolo);
+	m->motore->SetGravity(m->gravita_pendenza, m->gravita_forza);
+	m->motore->SetImplicitPlayfieldMesh(m->piano_implicito);
+	m->motore->StartPhysics();
+	m->passi = 0;
+	attiva(m);
 }
 
 int nuova_palla(Mondo *m, const float pos[3], const float vel[3], float raggio, float massa)
 {
-	auto b = std::make_unique<HitBall>();
-	b->m_d.m_pos = Vertex3Ds(pos[0], pos[1], pos[2]);
-	b->m_d.m_vel = Vertex3Ds(vel[0], vel[1], vel[2]);
-	b->m_d.m_radius = raggio;
-	b->m_d.m_mass = massa;
-	b->m_ObjType = eBall;
-	// VPX PhysicsEngine::AddCollider
-	b->SetPhysics(&m->motore);
-	b->m_mover.SetPhysics(&m->motore);
-	b->CalcHitBBox();
-	HitBall *pb = b.get();
-	m->mover.push_back(&pb->m_mover);
-	m->motore.m_vballs.push_back(pb);
-	m->albero_dinamico.Insert(pb);
+	if (m->motore == nullptr)
+		return -1;
+	auto p = std::make_unique<Palla>();
+	p->modello = std::make_unique<Ball>();
+	p->urto = std::make_unique<HitBall>();
+	HitBall *pb = p->urto.get();
+	pb->m_d.m_pos = Vertex3Ds(pos[0], pos[1], pos[2]);
+	pb->m_d.m_vel = Vertex3Ds(vel[0], vel[1], vel[2]);
+	pb->m_d.m_radius = raggio;
+	pb->m_d.m_mass = massa;
+	pb->m_ObjType = eBall;
 	const int id = m->prossima_palla++;
+	p->modello->m_id = id;
+	pb->m_pBall = p->modello.get();
+	pb->m_editable = p->modello.get();
+	m->motore->AddCollider(pb, false); // as VPX PhysicsEngine::AddCollider: SetPhysics, CalcHitBBox, movers, kd-tree
 	m->id_palla[pb] = id;
-	m->palline[id] = std::move(b);
+	m->palline[id] = std::move(p);
 	return id;
 }
 
@@ -807,14 +942,12 @@ void togli_palla(Mondo *m, int id)
 	const auto it = m->palline.find(id);
 	if (it == m->palline.end())
 		return;
-	HitBall *pb = it->second.get();
+	HitBall *pb = it->second->urto.get();
 	// VPX PhysicsEngine::RemoveCollider
-	m->mover.erase(std::remove(m->mover.begin(), m->mover.end(), (MoverObject *)&pb->m_mover), m->mover.end());
-	auto &vb = m->motore.m_vballs;
-	vb.erase(std::remove(vb.begin(), vb.end(), pb), vb.end());
-	m->albero_dinamico.Remove(pb);
-	if (m->attiva == pb)
-		m->attiva = nullptr;
+	if (m->motore != nullptr)
+		m->motore->RemoveCollider(pb, false);
+	if (g_pplayer->m_pactiveball == pb->m_pBall)
+		g_pplayer->m_pactiveball = nullptr;
 	for (KickerHitCircle *k : m->buche) { // a kicker never keeps a ball that is gone
 		if (k->m_pHitBall == pb)
 			k->m_pHitBall = nullptr;
@@ -830,7 +963,7 @@ bool leggi_palla(const Mondo *m, int id, StatoPalla &s)
 	const auto it = m->palline.find(id);
 	if (it == m->palline.end())
 		return false;
-	const HitBall *b = it->second.get();
+	const HitBall *b = it->second->urto.get();
 	for (int k = 0; k < 3; k++) {
 		s.pos[k] = (&b->m_d.m_pos.x)[k];
 		s.vel[k] = (&b->m_d.m_vel.x)[k];
@@ -847,7 +980,7 @@ void scrivi_palla(Mondo *m, int id, const float pos[3], const float vel[3], cons
 	const auto it = m->palline.find(id);
 	if (it == m->palline.end())
 		return;
-	HitBall *b = it->second.get();
+	HitBall *b = it->second->urto.get();
 	b->m_d.m_pos = Vertex3Ds(pos[0], pos[1], pos[2]);
 	b->m_d.m_vel = Vertex3Ds(vel[0], vel[1], vel[2]);
 	b->m_angularmomentum = Vertex3Ds(angmom[0], angmom[1], angmom[2]);
@@ -857,140 +990,19 @@ void scrivi_palla(Mondo *m, int id, const float pos[3], const float vel[3], cons
 void solido(Mondo *m, int p, bool v)
 {
 	if (Parte *q = parte_di(m, p))
-		for (HitObject *h : q->urti)
+		for (HitObject *h : q->hitable->lista)
 			h->m_enabled = v;
 }
 
-uint32_t tempo_ms(const Mondo *m) { return m->motore.m_time_msec; }
-uint64_t giri(const Mondo *m) { return m->giri; }
+uint32_t tempo_ms(const Mondo *m)
+{
+	return (uint32_t)tempo_simulato(m);
+}
+
+uint64_t giri(const Mondo *m) { return m->passi; }
 int quanti(const Mondo *m) { return (int)m->statici.size(); }
 
 } // namespace mondo_vpx
-
-namespace {
-
-// speed limiter of the table script: our code, same effect as our GDScript engine (FisicaVPX._limita)
-void limita(Mondo *m, float mx)
-{
-	for (HitBall *b : m->motore.m_vballs) {
-		Vertex3Ds &v = b->m_d.m_vel;
-		if (std::lround(v.x) != 0 && v.y != 0.f) {
-			const float fx = fabsf(mx / v.x), fy = fabsf(mx / v.y);
-			if (fx < 1.f) { v.x *= fx; v.y *= fx; }
-			if (fy < 1.f) { v.x *= fy; v.y *= fy; }
-		}
-	}
-}
-
-// PhysicsEngine::PhysicsSimulateCycle of VPX (GPLv3+), without the debug counters, C_DYNAMIC (off in VPX) and Embree
-void simula_ciclo(Mondo *m, float dtime)
-{
-	PhysicsEngine &pe = m->motore;
-	std::vector<HitBall *> &vballs = pe.m_vballs;
-	int StaticCnts = STATICCNTS;
-	m->albero_dinamico.Update();
-	while (dtime > 0.f) {
-		m->giri++;
-		float hittime = dtime;
-		for (HitFlipper *f : m->vflippers) {
-			const float fliphit = f->GetHitTime();
-			if ((fliphit > 0.f) && (fliphit <= hittime))
-				hittime = fliphit;
-		}
-		pe.m_recordContacts = true;
-		pe.m_contacts.clear();
-		for (size_t i = 0; i < vballs.size(); i++) {
-			HitBall *const pball = vballs[i];
-			if (!pball->m_d.m_lockedInKicker) {
-				pball->m_coll.m_hittime = hittime;
-				pball->m_coll.m_obj = nullptr;
-				if (m->piano_implicito)
-					DoHitTest(pball, &m->piano, pball->m_coll);
-				DoHitTest(pball, &m->vetro, pball->m_coll);
-				if (rand_mt_01() < 0.5f) {
-					m->albero_dinamico.HitTestBall(pball, pball->m_coll);
-					m->albero_statico.HitTestBall(pball, pball->m_coll);
-				} else {
-					m->albero_statico.HitTestBall(pball, pball->m_coll);
-					m->albero_dinamico.HitTestBall(pball, pball->m_coll);
-				}
-				const float htz = pball->m_coll.m_hittime;
-				if (htz < 0.f)
-					pball->m_coll.m_obj = nullptr;
-				if (pball->m_coll.m_obj && htz <= hittime) {
-					hittime = htz;
-					if (hittime < STATICTIME) {
-						if (--StaticCnts < 0) {
-							StaticCnts = 0;
-							hittime = STATICTIME;
-						}
-					}
-				}
-			}
-		}
-		pe.m_recordContacts = false;
-		if (hittime > STATICTIME)
-			StaticCnts = STATICCNTS;
-		for (size_t i = 0; i < m->mover.size(); i++)
-			m->mover[i]->UpdateDisplacements(hittime);
-		for (size_t i = 0; i < vballs.size(); i++) {
-			HitBall *const pball = vballs[i];
-			if (pball->m_coll.m_obj && pball->m_coll.m_hittime <= hittime) {
-				HitObject *const pho = pball->m_coll.m_obj;
-				m->attiva = pball;
-				pho->Collide(pball->m_coll);
-				pball->m_coll.m_obj = nullptr;
-				if (i >= vballs.size() || vballs[i] != pball) { // the script removed the ball
-					--i;
-					continue;
-				}
-			}
-		}
-		if (pe.GetPhysicProfile() == PhysicProfile::V10_9) {
-			for (HitBall *const pball : vballs)
-				pball->m_contactDeltaV.SetZero();
-			const bool forward = rand_mt_01() < 0.5f;
-			for (int pass = 0; pass < 2; ++pass)
-				for (size_t i = 0; i < pe.m_contacts.size(); ++i) {
-					CollisionEvent &contact = pe.m_contacts[forward ? i : pe.m_contacts.size() - 1 - i];
-					if ((contact.m_obj->GetType() == eBall) == (pass == 0))
-						contact.m_obj->Contact(contact, hittime);
-				}
-		} else {
-			if (rand_mt_01() < 0.5f)
-				for (size_t i = 0; i < pe.m_contacts.size(); ++i)
-					pe.m_contacts[i].m_obj->Contact(pe.m_contacts[i], hittime);
-			else
-				for (int i = (int)pe.m_contacts.size() - 1; i != -1; --i)
-					pe.m_contacts[i].m_obj->Contact(pe.m_contacts[i], hittime);
-		}
-		pe.m_contacts.clear();
-		// C_BALL_SPIN_HACK
-		for (HitBall *const hitBall : vballs) {
-			if (hitBall->m_coll.m_hitdistance >= (float)PHYS_TOUCH)
-				continue;
-			const Vertex3Ds oldPos0 = hitBall->GetOldPosition(pe.m_time_msec - 90);
-			if (oldPos0.x == FLT_MAX)
-				continue;
-			const Vertex3Ds oldPos1 = hitBall->GetOldPosition(pe.m_time_msec - 80);
-			if (oldPos1.x == FLT_MAX)
-				continue;
-			const Vertex3Ds diff_pos = oldPos0 - hitBall->m_d.m_pos;
-			const float mag = diff_pos.x * diff_pos.x + diff_pos.y * diff_pos.y;
-			const Vertex3Ds diff_pos2 = oldPos1 - hitBall->m_d.m_pos;
-			const float mag2 = diff_pos2.x * diff_pos2.x + diff_pos2.y * diff_pos2.y;
-			const float threshold = (hitBall->m_angularmomentum.x * hitBall->m_angularmomentum.x + hitBall->m_angularmomentum.y * hitBall->m_angularmomentum.y) / std::max(mag, mag2);
-			if (!infNaN(threshold) && threshold > 666.f) {
-				const float damp = clamp(1.0f - (threshold - 666.f) / 10000.f, 0.23f, 1.f);
-				hitBall->m_angularmomentum *= damp;
-			}
-		}
-		dtime -= hittime;
-		pe.m_swapBallCollision = !pe.m_swapBallCollision;
-	}
-}
-
-} // namespace
 
 namespace {
 
@@ -1008,7 +1020,7 @@ void anima_bersaglio(Mondo *m, Bersaglio &b)
 	}
 	if (!b.anima)
 		return;
-	const int adesso = (int)m->motore.m_time_msec;
+	const int adesso = tempo_simulato(m);
 	if (e_drop(b)) {
 		float step = b.d.velocita;
 		if (b.giu_mov)
@@ -1056,18 +1068,17 @@ namespace mondo_vpx {
 
 void avanza_ms(Mondo *m, int n)
 {
-	PhysicsEngine &pe = m->motore;
+	if (m->motore == nullptr)
+		return;
+	attiva(m);
+	const uint64_t inizio = m->motore->GetStartTime();
 	for (int k = 0; k < n; k++) {
-		// timers of the table (here: only the speed limiter of the script) fire first, as VPX FireTimers
-		for (const Limite &l : m->limiti)
-			if ((pe.m_time_msec + 1) % (uint32_t)l.ogni_ms == 0)
-				limita(m, l.massimo);
-		for (size_t i = 0; i < m->mover.size(); i++)
-			m->mover[i]->UpdateVelocities();
-		simula_ciclo(m, (float)PHYS_FACTOR);
-		for (HitBall *const ball : pe.m_vballs)
-			ball->OnPhysicStepProcessed(pe.m_time_msec);
-		pe.m_time_msec++;
+		// one physics millisecond: PhysicsEngine::UpdatePhysics runs exactly one step of PhysicsSimulateCycle
+		// (the target time is just past the next physics frame boundary)
+		const uint64_t bersaglio = inizio + (uint64_t)(m->passi + 1) * PHYSICS_STEPTIME + 1;
+		m->motore->UpdatePhysics(bersaglio);
+		m->passi++;
+		// timers of the table run inside the step (Player::FireTimers); the drop targets animate per millisecond
 		for (Bersaglio &b : m->bersagli)
 			anima_bersaglio(m, b);
 	}

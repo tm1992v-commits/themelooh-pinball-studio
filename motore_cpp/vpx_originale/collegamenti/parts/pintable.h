@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pinball Editor 2D - OUR OWN minimal table stand-in for the ORIGINAL VUPIICS physics engine
+// (physics/PhysicsEngine.cpp, GPLv3+), written only from how that file and the physics files use it: the list
+// of parts whose colliders the engine collects, the table bounds, the cabinet bounds, the playfield/glass
+// geometry and material, the physics profile, the difficulty and our ball/ball event callback.
+#pragma once
+#include <cstdint>
+#include <vector>
+#include "core/ieditable.h"
+#include "math/bbox.h"
+#include "physics/physconst.h"
+#include "physics/cabinet/PlumbHandler.h"
+
+class PinTable : public IEditable
+{
+public:
+   // --- parts: PhysicsEngine::CollectColliders goes through them and calls their IHitable ---
+   std::vector<IEditable *> &GetParts() { return m_parts; }
+   const std::vector<IEditable *> &GetParts() const { return m_parts; }
+   std::vector<IEditable *> m_parts;
+
+   // --- table bounds (bounding box of the colliders given by the bridge: PhysicsEngine::GetBoundingBox) ---
+   FRect3D GetBoundingBox() const { return m_bounds; }
+   FRect3D m_bounds;
+
+   const Settings &GetSettings() const { return m_settings; }
+   Settings m_settings;
+
+   // --- physics profile of the table (PhysicsEngine::ResolvePhysicProfile) ---
+   ItemTypeEnum GetItemType() const override { return eItemTable; }
+   IHitable *GetIHitable() override { return nullptr; }              // the table part contributes no collider
+   const IHitable *GetIHitable() const override { return nullptr; }
+   PhysicProfile m_physicProfile = PhysicProfile::V10_9;
+
+   // PhysicsEngine::UpdatePhysics: maximum catch-up loops per update (0xFFFFFFFF = no limit, as VPX default)
+   uint32_t m_PhysicsMaxLoops = 0xFFFFFFFFu;
+
+   // --- cabinet bounding hit shapes (PhysicsEngine::AddCabinetBoundingHitShapes) ---
+   // PE2D: our tables bring their own cabinet walls and glass plane (the importer writes them as colliders and as
+   // the glass plane). The engine's own four boundary segments are therefore put far outside the playfield, and the
+   // glass heights are derived so that the engine computes exactly the glass plane the bridge was given (vetro()).
+   float m_left = -1000000.f, m_right = 1000000.f;
+   float m_top = 1000000.f, m_bottom = 1000001.f; // difference 1: the ratio to the glass heights gives the tilt
+   float m_glassTopHeight = 210.f, m_glassBottomHeight = 210.f;
+
+   // --- playfield material (PhysicsEngine::AddCabinetBoundingHitShapes -> HitPlane playfield) ---
+   bool m_overridePhysics = false, m_overridePhysicsFlipper = false; // per-part overrides are off (the bake writes the values in use)
+   float m_friction = DEFAULT_TABLE_CONTACTFRICTION, m_elasticity = DEFAULT_TABLE_ELASTICITY;
+   float m_elasticityFalloff = DEFAULT_TABLE_ELASTICITY_FALLOFF, m_scatter = 0.f; // m_scatter in DEGREES (VPX ANGTORAD)
+   float m_fOverrideContactFriction = DEFAULT_TABLE_CONTACTFRICTION, m_fOverrideElasticity = 0.2f;
+   float m_fOverrideElasticityFalloff = 0.f, m_fOverrideScatterAngle = 0.f;
+
+   // --- table difficulty: weights the scatter of the parts (hitball.cpp, hitplunger.cpp) ---
+   float m_globalDifficulty = 0.2f;
+
+   // --- slope of the playfield in degrees (PhysicsEngine::GetFrameAcceleration: nudge pseudo-force) ---
+   float GetPlayfieldSlope() const { return m_playfieldSlope; }
+   float m_playfieldSlope = 6.f;
+
+   // PE2D: ball/ball collision callback forwarded to our world (mondo_vpx), nothing when not set
+   void (*m_eventoPalline)(void *chi, HitBall *a, HitBall *b, float v) = nullptr;
+   void *m_chiPalline = nullptr;
+   void InvokeBallBallCollisionCallback(HitBall *a, HitBall *b, float v)
+   {
+      if (m_eventoPalline)
+         m_eventoPalline(m_chiPalline, a, b, v);
+   }
+};

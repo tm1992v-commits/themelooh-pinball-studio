@@ -13,7 +13,6 @@ uint64_t mwc64x_state = 0x12345678ull;
 
 struct ponte_vpx::Mondo {
 	std::vector<std::unique_ptr<HitObject>> oggetti;
-	PhysicsEngine motore;
 };
 
 namespace {
@@ -35,7 +34,7 @@ int aggiungi(ponte_vpx::Mondo *m, HitObject *h, const int tipo, const eObjType b
 {
 	h->m_ObjType = tipo_vpx(tipo, base);
 	h->m_physicProfile = p109 ? PhysicProfile::V10_9 : PhysicProfile::V10_8;
-	h->m_physics = &m->motore;
+	// hit objects of the GDScript fallback path are tested one by one (HitTest only): no engine behind them
 	h->CalcHitBBox();
 	m->oggetti.emplace_back(h);
 	return (int)m->oggetti.size() - 1;

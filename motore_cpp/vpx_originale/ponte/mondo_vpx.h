@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pinball Editor 2D - the WORLD of the native VPX engine (2026-11-29, plan «MONDO C++»): balls, flippers, playfield,
-// glass, every part collider and the 1 ms physics cycle, all with the ORIGINAL VPX classes (GPL files in ../vpx/,
+// glass, every part collider and the 1 ms physics cycle, all with the ORIGINAL VUPIICS classes (GPL files in ../vpx/,
 // compiled unchanged). Plain C++ types only (no Godot, no VPX headers here), so the Godot class MotoreVPX
 // (src/motore_vpx.cpp) and the VPX code never see each other's headers. Our own code, GPL-3.0-or-later.
-// The cycle follows the algorithm of VPX src/physics/PhysicsEngine.cpp (GPLv3+): PhysicsSimulateCycle and the
-// per-millisecond part of UpdatePhysics; the container around it is ours.
+// The cycle IS the ORIGINAL VUPIICS PhysicsEngine (../vpx/physics/PhysicsEngine.cpp, quadtree.cpp,
+// AsyncDynamicQuadTree.cpp, copied unchanged): our code only builds the table it simulates and steps it one
+// millisecond at a time with PhysicsEngine::UpdatePhysics (fixed steps, the player in CaptureAttract mode).
 #pragma once
 #include <cstdint>
 
@@ -130,10 +131,10 @@ void scrivi_palla(Mondo *m, int palla, const float pos[3], const float vel[3], c
 // script: PART.Collidable = v (every collider of the part, flippers included)
 void solido(Mondo *m, int parte, bool v);
 
-// advances n physics steps of 1 ms
+// advances n physics steps of 1 ms (PhysicsEngine::UpdatePhysics, one step per call)
 void avanza_ms(Mondo *m, int n);
 uint32_t tempo_ms(const Mondo *m);
-uint64_t giri(const Mondo *m);      // statistics: loops of the hit cycle
+uint64_t giri(const Mondo *m);      // statistics: 1 ms physics steps executed
 int quanti(const Mondo *m);         // colliders
 
 } // namespace mondo_vpx

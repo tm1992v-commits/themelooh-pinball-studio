@@ -17,9 +17,9 @@ sources = Glob("src/*.cpp")
 # 2026-11-29: ORIGINAL VPX physics files (GPLv3+, compiled unchanged) with our own replacement headers
 # (vpx_originale/collegamenti/) instead of VPX's stdafx.h; C++20 like VPX. See vpx_originale/LEGGIMI.md.
 vpx_env = env.Clone()
-vpx_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-w"])
+vpx_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
 vpx_env.Prepend(CPPPATH=["vpx_originale/collegamenti", "vpx_originale/vpx", "vpx_originale/ponte", "vpx_originale/terze_parti"])
-for f in ["vpx_originale/ponte/ponte_vpx.cpp", "vpx_originale/ponte/mondo_vpx.cpp", "vpx_originale/vpx/physics/kdtree.cpp", "vpx_originale/vpx/physics/collide.cpp", "vpx_originale/vpx/physics/collideex.cpp", "vpx_originale/vpx/physics/hitball.cpp", "vpx_originale/vpx/physics/hitflipper.cpp", "vpx_originale/vpx/physics/hitplunger.cpp", "vpx_originale/vpx/parts/kicker_fisica.cpp", "vpx_originale/vpx/math/math.cpp", "vpx_originale/ponte/luci_vpx.cpp", "vpx_originale/vpx/utils/bulb.cpp"]:
+for f in ["vpx_originale/ponte/ponte_vpx.cpp", "vpx_originale/ponte/mondo_vpx.cpp", "vpx_originale/vpx/physics/PhysicsEngine.cpp", "vpx_originale/vpx/physics/quadtree.cpp", "vpx_originale/vpx/physics/AsyncDynamicQuadTree.cpp", "vpx_originale/vpx/physics/kdtree.cpp", "vpx_originale/vpx/physics/collide.cpp", "vpx_originale/vpx/physics/collideex.cpp", "vpx_originale/vpx/physics/hitball.cpp", "vpx_originale/vpx/physics/hitflipper.cpp", "vpx_originale/vpx/physics/hitplunger.cpp", "vpx_originale/vpx/parts/kicker_fisica.cpp", "vpx_originale/vpx/math/math.cpp", "vpx_originale/ponte/luci_vpx.cpp", "vpx_originale/vpx/utils/bulb.cpp"]:
     sources.append(vpx_env.SharedObject(f))
 dest = os.environ.get("PINBALL_VPX_BIN", "../editor/addons/themelooh_pinball_studio/motore_vpx/bin")
 library = env.SharedLibrary("{}/libpinball_vpx{}{}".format(dest, env["suffix"], env["SHLIBSUFFIX"]), source=sources)
