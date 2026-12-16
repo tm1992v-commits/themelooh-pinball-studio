@@ -20,6 +20,7 @@
 #include "parts/kicker.h"
 #include "meshes/kickerHitMesh.h"
 #include "parts/plunger.h"
+#include "parts/primitive.h"
 #include "parts/spinner.h"
 #include "physics/hitplunger.h"
 #include "parts/hittarget.h"
@@ -1337,6 +1338,93 @@ std::vector<FormaUrto> forme_gomma(const DatiGomma &d)
 	gomma.PhysicSetup(&motore, false); // the ORIGINAL VUPIICS rubber physics setup
 	std::vector<HitObject *> oggetti = gomma.GetHitObjects(false);
 	gomma.PhysicRelease(&motore, false);
+	return leggi_forme(oggetti);
+}
+
+// The primitive hit shapes, built by the ORIGINAL VUPIICS code of the primitive (vpx/parts/primitive_fisica.cpp:
+// Primitive::PhysicSetup with isUI = false, exactly as PhysicsEngine::CollectColliders calls it during a bake; the
+// part's vertices are placed by RecalculateMatrices/TransformVertices, the mesh file vertices come from the pack's
+// GLB already in VPX units and axes as Mesh::LoadGLB leaves them, and a «sides» primitive builds them with
+// CalculateBuiltinOriginal as Primitive::Load does) and read back in the fields VUPIICS Export2D writes in
+// «urti_tutti». No game and no quadtree: the engine is only there because the hit triangles are built for the
+// physics profile of the table. A toy primitive (and one outside the playfield reference space) contributes no
+// shapes, as VUPIICS returns before creating any. The shapes are those the primitive contributes (triangles, their
+// unique edges, every vertex), in creation order.
+std::vector<FormaUrto> forme_primitiva(const DatiPrimitiva &d)
+{
+	PinTable tavolo;
+	std::vector<Material> materiali;
+	riempi_materiali(tavolo, materiali, d.materiali);
+	tavolo.m_physicProfile = d.profilo_109 ? PhysicProfile::V10_9 : PhysicProfile::V10_8;
+	// table playfield material: only the playfield mesh (part named «playfield_mesh») reads it, in SetupHitObject
+	tavolo.m_friction = d.piano_attrito;
+	tavolo.m_elasticity = d.piano_elasticita;
+	tavolo.m_elasticityFalloff = d.piano_calda;
+	tavolo.m_scatter = d.piano_dispersione_gradi;
+	// table bounds: the engine only needs a valid box (nothing of the primitive goes into its quadtree: the shapes
+	// are collected here from the part, as in forme_muro, forme_rampa and forme_gomma)
+	tavolo.m_bounds = FRect3D(0.f, 100.f, 0.f, 100.f, 0.f, 100.f);
+
+	Primitive primitiva;
+	primitiva.m_ptable = &tavolo;
+	primitiva.m_spazio = d.playfield ? VPX::SpaceReference::Playfield : VPX::SpaceReference::Room;
+	primitiva.m_name = d.nome;
+	PrimitiveData &pd = primitiva.m_d;
+	pd.m_Sides = clamp(d.sides, 3, 100); // as VUPIICS Primitive::Load (FID(SIDS))
+	pd.m_vPosition = Vertex3Ds(d.position[0], d.position[1], d.position[2]);
+	pd.m_vSize = Vertex3Ds(d.size[0], d.size[1], d.size[2]);
+	pd.m_aRotAndTra[0] = d.rot1[0];
+	pd.m_aRotAndTra[1] = d.rot1[1];
+	pd.m_aRotAndTra[2] = d.rot1[2];
+	pd.m_aRotAndTra[3] = d.trans[0];
+	pd.m_aRotAndTra[4] = d.trans[1];
+	pd.m_aRotAndTra[5] = d.trans[2];
+	pd.m_aRotAndTra[6] = d.rot2[0];
+	pd.m_aRotAndTra[7] = d.rot2[1];
+	pd.m_aRotAndTra[8] = d.rot2[2];
+	pd.m_szPhysicsMaterial = d.physics_material;
+	pd.m_overwritePhysics = d.overwrite_physics;
+	pd.m_elasticity = d.elasticita;
+	pd.m_elasticityFalloff = d.calo;
+	pd.m_friction = d.attrito;
+	pd.m_scatter = d.dispersione_gradi;
+	pd.m_threshold = d.threshold;
+	pd.m_collision_reductionFactor = d.collision_reduction_factor;
+	pd.m_collidable = d.collidable;
+	pd.m_toy = d.toy;
+	pd.m_hitEvent = d.hit_event;
+	pd.m_drawTexturesInside = d.draw_textures_inside;
+	pd.m_use3DMesh = d.use_mesh;
+	if (d.use_mesh) {
+		const size_t nv = d.vertici.size() / 3;
+		// as VUPIICS DropInvalidMesh: a mesh whose indices point past its vertices has no collision at all
+		bool invalido = d.indici.size() % 3 != 0;
+		for (size_t i = 0; !invalido && i < d.indici.size(); i++)
+			if (d.indici[i] >= nv)
+				invalido = true;
+		if (!invalido) {
+			primitiva.m_mesh.m_vertices.resize(nv);
+			for (size_t i = 0; i < nv; i++) {
+				Vertex3D_NoTex2 &v = primitiva.m_mesh.m_vertices[i];
+				v.x = d.vertici[i * 3];
+				v.y = d.vertici[i * 3 + 1];
+				v.z = d.vertici[i * 3 + 2];
+				v.nx = 0.f;
+				v.ny = 0.f;
+				v.nz = 1.f;
+				v.tu = 0.f;
+				v.tv = 0.f;
+			}
+			primitiva.m_mesh.m_indices = d.indici;
+		}
+	}
+	// as VUPIICS Primitive::Load: a primitive with «sides» gets its vertices here (returns at once for a mesh)
+	primitiva.CalculateBuiltinOriginal();
+	// the ORIGINAL engine, only for its physics profile (VUPIICS: Primitive::PhysicSetup asks it to build HitTriangle)
+	PhysicsEngine motore(&tavolo);
+	primitiva.PhysicSetup(&motore, false); // the ORIGINAL VUPIICS primitive physics setup
+	std::vector<HitObject *> oggetti = primitiva.GetHitObjects(false);
+	primitiva.PhysicRelease(&motore, false);
 	return leggi_forme(oggetti);
 }
 

@@ -380,6 +380,7 @@ motore_cpp/vpx_originale/collegamenti/physics/cabinet/PlumbHandler.h,our code,GP
 motore_cpp/vpx_originale/collegamenti/physics/hitable.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/plugins/MsgPlugin.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/plugins/VPXPlugin.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
+motore_cpp/vpx_originale/collegamenti/progmesh.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/renderer/Export2D.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/renderer/MeshBuffer.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/renderer/typedefs3D.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
@@ -396,6 +397,7 @@ motore_cpp/vpx_originale/ponte/ponte_vpx.cpp,our code,GPL-3.0-or-later,Themelooh
 motore_cpp/vpx_originale/ponte/ponte_vpx.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/terze_parti/sse2neon.h,third-party code,MIT,SSE2NEON Contributors,"MIT notice inside the file, as shipped with VPX",OK
 motore_cpp/vpx_originale/vpx/core/def_fisica.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
+motore_cpp/vpx_originale/vpx/math/Mesh.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/math/MeshUtils.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/math/bbox.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/math/dragpoint.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
@@ -406,6 +408,7 @@ motore_cpp/vpx_originale/vpx/math/matrix.h,VPX code,GPL-3.0-or-later,The Visual 
 motore_cpp/vpx_originale/vpx/math/vector.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/meshes/kickerHitMesh.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/kicker_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
+motore_cpp/vpx_originale/vpx/parts/primitive_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/ramp_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/rubber_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/surface_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK

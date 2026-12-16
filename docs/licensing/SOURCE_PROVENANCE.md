@@ -28,7 +28,7 @@ No source code was copied or translated into these files (checked 2026-11-26). T
 | `tools/converti_motore_vpx.gd` | VPX | tool: rewrites the VPX engine data stored inside a table into the block format (MEM-002); our own data format, no VPX code |
 | `tools/prova_molla.gd` | VPX | test tool: holds and releases the plunger of a table played with the VPX engine and prints the spring image shown; only our own game scenes, no VPX code |
 | `tools/prova_fionde.gd` | VPX | test tool: plays a table with the VPX engine and checks that every slingshot hit starts the drawn animation and the light flash; only our own game scenes, no VPX code |
-| `tools/confronta_forme_vupiics.gd` | VPX | test tool: asks the native engine (original VUPIICS code) for the collision shapes of walls, ramps and rubbers and compares them with the shapes written by a VUPIICS bake on this PC (numbers only, the bake is never copied) |
+| `tools/confronta_forme_vupiics.gd` | VPX | test tool: asks the native engine (original VUPIICS code) for the collision shapes of walls, ramps, rubbers and primitives and compares them with the shapes written by a VUPIICS bake on this PC (numbers only, the bake is never copied) |
 | `tools/prova_ordine_disegno.gd` | VPX | test tool: puts a still ball under raised parts of a table (disc, ramps, covers) and checks from a screenshot whether it is hidden; only our own game scenes, no VPX code |
 | `tools/misure/r16a_colore_luci.py` | VPX | measurement tool (not shipped): compares pictures of the 3D VPX game with the 2D player, numbers only; no VPX code |
 | `tools/misure/r16b_confronto_luci.py` | VPX | measurement tool (not shipped): compares pictures of the 3D VPX game with the 2D player, numbers only; no VPX code |

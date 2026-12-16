@@ -650,11 +650,91 @@ Array MotoreVPX::forme_gomma(const Dictionary &dati)
 	return forme_in_dizionari(forme, (String)dati.get("nome", String()));
 }
 
+// The primitive (VUPIICS «Primitive») hit shapes built by the ORIGINAL VUPIICS code of the primitive, in the same
+// fields of the VUPIICS bake «urti_tutti» as forme_muro. Pure function: no engine or game needed, same input ->
+// same shapes. The mesh vertices of a «use_mesh» primitive arrive already converted to VPX units and axes with the
+// winding reversed, exactly as VUPIICS Mesh::LoadGLB leaves them.
+// dati: { "nome": String, "materiali": { nome: { "elasticita","caduta_elasticita","attrito","dispersione_gradi" } },
+//         "physics_material", "overwrite_physics",
+//         "elasticita","caduta_elasticita","attrito","dispersione_gradi"(gradi), "threshold",
+//         "collidable","hit_event","toy","draw_textures_inside","playfield","profilo_109",
+//         "sides","use_mesh", "collision_reduction_factor",
+//         "pos_x","pos_y","pos_z", "size_x","size_y","size_z",
+//         "rot1_x","rot1_y","rot1_z", "trans_x","trans_y","trans_z", "rot2_x","rot2_y","rot2_z",
+//         "vertici": PackedFloat32Array (3 per vertex), "indici": PackedInt32Array,
+//         "piano": { "attrito","elasticita","caduta_elasticita","dispersione_gradi" } (table playfield material) }
+Array MotoreVPX::forme_primitiva(const Dictionary &dati)
+{
+	mondo_vpx::DatiPrimitiva d;
+	const Dictionary mats = dati.get("materiali", Dictionary());
+	const Array nomi = mats.keys();
+	for (int64_t i = 0; i < nomi.size(); i++) {
+		const String nome = nomi[i];
+		const Dictionary m = mats[nome];
+		mondo_vpx::DatiPrimitiva::MaterialePrimitiva mm;
+		mm.elasticita = (float)(double)m.get("elasticita", 0.0);
+		mm.calo = (float)(double)m.get("caduta_elasticita", 0.0);
+		mm.attrito = (float)(double)m.get("attrito", 0.0);
+		mm.dispersione_gradi = (float)(double)m.get("dispersione_gradi", 0.0);
+		d.materiali.emplace_back(std::string(nome.utf8().get_data()), mm);
+	}
+	d.nome = std::string(((String)dati.get("nome", String())).utf8().get_data());
+	d.physics_material = std::string(((String)dati.get("physics_material", String())).utf8().get_data());
+	d.overwrite_physics = (bool)dati.get("overwrite_physics", false);
+	d.elasticita = (float)(double)dati.get("elasticita", 0.3);
+	d.calo = (float)(double)dati.get("caduta_elasticita", 0.5);
+	d.attrito = (float)(double)dati.get("attrito", 0.3);
+	d.dispersione_gradi = (float)(double)dati.get("dispersione_gradi", 0.0);
+	d.threshold = (float)(double)dati.get("threshold", 2.0);
+	d.collidable = (bool)dati.get("collidable", true);
+	d.hit_event = (bool)dati.get("hit_event", false);
+	d.toy = (bool)dati.get("toy", false);
+	d.draw_textures_inside = (bool)dati.get("draw_textures_inside", false);
+	d.playfield = (bool)dati.get("playfield", true);
+	d.profilo_109 = (bool)dati.get("profilo_109", false);
+	d.sides = (int)dati.get("sides", 4);
+	d.use_mesh = (bool)dati.get("use_mesh", false);
+	d.collision_reduction_factor = (float)(double)dati.get("collision_reduction_factor", 0.0);
+	d.position[0] = (float)(double)dati.get("pos_x", 0.0);
+	d.position[1] = (float)(double)dati.get("pos_y", 0.0);
+	d.position[2] = (float)(double)dati.get("pos_z", 0.0);
+	d.size[0] = (float)(double)dati.get("size_x", 1.0);
+	d.size[1] = (float)(double)dati.get("size_y", 1.0);
+	d.size[2] = (float)(double)dati.get("size_z", 1.0);
+	d.rot1[0] = (float)(double)dati.get("rot1_x", 0.0);
+	d.rot1[1] = (float)(double)dati.get("rot1_y", 0.0);
+	d.rot1[2] = (float)(double)dati.get("rot1_z", 0.0);
+	d.trans[0] = (float)(double)dati.get("trans_x", 0.0);
+	d.trans[1] = (float)(double)dati.get("trans_y", 0.0);
+	d.trans[2] = (float)(double)dati.get("trans_z", 0.0);
+	d.rot2[0] = (float)(double)dati.get("rot2_x", 0.0);
+	d.rot2[1] = (float)(double)dati.get("rot2_y", 0.0);
+	d.rot2[2] = (float)(double)dati.get("rot2_z", 0.0);
+	const PackedFloat32Array vert = (PackedFloat32Array)dati.get("vertici", PackedFloat32Array());
+	d.vertici.reserve((size_t)vert.size());
+	for (int64_t i = 0; i < vert.size(); i++)
+		d.vertici.push_back(vert[i]);
+	const PackedInt32Array ind = (PackedInt32Array)dati.get("indici", PackedInt32Array());
+	d.indici.reserve((size_t)ind.size());
+	for (int64_t i = 0; i < ind.size(); i++)
+		d.indici.push_back((unsigned int)ind[i]);
+	const Dictionary piano = dati.get("piano", Dictionary());
+	d.piano_attrito = (float)(double)piano.get("attrito", 0.025);
+	d.piano_elasticita = (float)(double)piano.get("elasticita", 0.2);
+	d.piano_calda = (float)(double)piano.get("caduta_elasticita", 0.0);
+	d.piano_dispersione_gradi = (float)(double)piano.get("dispersione_gradi", 0.0);
+
+	const std::vector<mondo_vpx::FormaUrto> forme = mondo_vpx::forme_primitiva(d);
+	// the same dictionary as forme_muro writes (fields of VUPIICS Export2D «urti_tutti», index = eObjType)
+	return forme_in_dizionari(forme, (String)dati.get("nome", String()));
+}
+
 void MotoreVPX::_bind_methods()
 {
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_muro", "dati"), &MotoreVPX::forme_muro);
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_rampa", "dati"), &MotoreVPX::forme_rampa);
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_gomma", "dati"), &MotoreVPX::forme_gomma);
+	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_primitiva", "dati"), &MotoreVPX::forme_primitiva);
 	ClassDB::bind_method(D_METHOD("inizia", "p109"), &MotoreVPX::inizia);
 	ClassDB::bind_method(D_METHOD("imposta_eventi", "chiamata"), &MotoreVPX::imposta_eventi);
 	ClassDB::bind_method(D_METHOD("imposta_tavolo", "gravita", "difficolta", "dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);

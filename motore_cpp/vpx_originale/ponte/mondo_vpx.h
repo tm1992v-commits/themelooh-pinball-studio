@@ -212,6 +212,42 @@ struct DatiGomma {
 };
 std::vector<FormaUrto> forme_gomma(const DatiGomma &d);
 
+// PRIMITIVE hit shapes built by the ORIGINAL VUPIICS code (vpx/parts/primitive_fisica.cpp: Primitive::PhysicSetup,
+// which builds the transform matrix with RecalculateMatrices, transforms the mesh vertices with TransformVertices,
+// reduces the mesh when collision_reduction_factor asks for it and creates a HitTriangle, its unique edges
+// (HitLine3D) and a HitPoint for every vertex) from the primitive as our editor/table describes it, WITHOUT a game
+// running: the same shapes the VUPIICS bake writes in «urti_tutti». A mesh primitive («use_mesh») carries its
+// vertices and indices already converted to VPX units and axes (x, y, z per vertex, winding reversed as VUPIICS
+// Mesh::LoadGLB does); a primitive with «sides» builds its vertices with CalculateBuiltinOriginal. A toy primitive
+// (m_toy) or one outside the playfield reference space contributes no shapes, as in VUPIICS.
+struct DatiPrimitiva {
+	struct MaterialePrimitiva { float elasticita = 0.f, calo = 0.f, attrito = 0.f, dispersione_gradi = 0.f; };
+	std::vector<std::pair<std::string, MaterialePrimitiva>> materiali; // table materials by name (PinTable::GetMaterial)
+	std::string nome; // the part name (VUPIICS Primitive::IsPlayfield tests «playfield_mesh»)
+	std::string physics_material;
+	bool overwrite_physics = false;
+	float elasticita = 0.3f, calo = 0.5f, attrito = 0.3f, dispersione_gradi = 0.f; // dispersione in DEGREES (as VPX part)
+	float threshold = 2.f;
+	bool collidable = true, hit_event = false, toy = false, draw_textures_inside = false;
+	bool playfield = true;     // reference space is the playfield (VPX: non-playfield parts have no gameplay colliders)
+	bool profilo_109 = false;  // physics profile of the table (VPX PhysicProfile::V10_9, else V10_8)
+	int sides = 4;             // m_d.m_Sides (clamped 3..100 as VPX loading does)
+	bool use_mesh = false;     // m_d.m_use3DMesh
+	float position[3] = {0.f, 0.f, 0.f};
+	float size[3] = {1.f, 1.f, 1.f};
+	float rot1[3] = {0.f, 0.f, 0.f};  // m_aRotAndTra[0..2], degrees
+	float trans[3] = {0.f, 0.f, 0.f}; // m_aRotAndTra[3..5]
+	float rot2[3] = {0.f, 0.f, 0.f};  // m_aRotAndTra[6..8], degrees
+	float collision_reduction_factor = 0.f;
+	// mesh of a «use_mesh» primitive: 3 floats per vertex (VPX units, as VUPIICS Mesh::LoadGLB gives them), and the
+	// indices with the winding reversed as Mesh::LoadGLB does
+	std::vector<float> vertici;
+	std::vector<unsigned int> indici;
+	// playfield material of the table: only read when the part is the playfield mesh (IsPlayfield), as in VUPIICS
+	float piano_attrito = 0.025f, piano_elasticita = 0.2f, piano_calda = 0.f, piano_dispersione_gradi = 0.f;
+};
+std::vector<FormaUrto> forme_primitiva(const DatiPrimitiva &d);
+
 // advances n physics steps of 1 ms (PhysicsEngine::UpdatePhysics, one step per call)
 void avanza_ms(Mondo *m, int n);
 uint32_t tempo_ms(const Mondo *m);

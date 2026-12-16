@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-## CONFRONTO DELLE FORME D'URTO DEI MURI (Surface), DELLE RAMPE E DELLE GOMME CHIESTE AL MOTORE CON LA COTTURA DI VUPIICS.
+## CONFRONTO DELLE FORME D'URTO DI MURI (Surface), RAMPE, GOMME E PRIMITIVE CHIESTE AL MOTORE CON LA COTTURA DI VUPIICS.
 ## Per ogni pezzo di tipo «surface» in <cottura>/tavolo/parts/ chiama MotoreVPX.forme_muro (che usa il codice
 ## ORIGINALE di VUPIICS: Surface::PhysicSetup + DragPointCurve::GetRgVertex) e confronta le forme ottenute con le
 ## voci di <cottura>/editor2d.json → urti_tutti che hanno quel «parte».
 ## Poi fa lo stesso per ogni pezzo di tipo «ramp» con MotoreVPX.forme_rampa (codice ORIGINALE di VUPIICS:
-## Ramp::PhysicSetup + Ramp::GetRampVertex, con il profilo fisico del tavolo scritto in editor2d.json → fisica).
-## Infine per ogni pezzo di tipo «rubber» con MotoreVPX.forme_gomma (codice ORIGINALE di VUPIICS:
-## Rubber::PhysicSetup + Rubber::GenerateMesh + Rubber::UpdateRubber, con lo stesso profilo fisico).
+## Ramp::PhysicSetup + Ramp::GetRampVertex, con il profilo fisico del tavolo scritto in editor2d.json → fisica),
+## per ogni pezzo di tipo «rubber» con MotoreVPX.forme_gomma (codice ORIGINALE di VUPIICS:
+## Rubber::PhysicSetup + Rubber::GenerateMesh + Rubber::UpdateRubber, con lo stesso profilo fisico) e infine per
+## ogni pezzo di tipo «primitive» con MotoreVPX.forme_primitiva (codice ORIGINALE di VUPIICS: Primitive::PhysicSetup
+## + RecalculateMatrices/TransformVertices + CalculateBuiltinOriginal per le forme a lati; la mesh di un pezzo
+## «use_mesh» si legge dal GLB del pacchetto con GLTFDocument, prendendo i byte degli accessor dallo stato grezzo
+## perché la Mesh generata da Godot comprime i vertici; stessi assi e stesse unità di VUPIICS Mesh::LoadGLB).
 ## Nessun nome di tavolo o di pezzo qui dentro: vale per qualunque cartella di cottura.
 ## Uso: godot --headless --path . res://tools/confronta_forme_vupiics.tscn -- --cottura=CARTELLA
 ## Legge soltanto: non scrive niente.
@@ -138,7 +142,33 @@ func _ready() -> void:
 		for d in esito["dettagli"]:
 			print("    ", d)
 	print("==== FORME GOMME: %d pezzi uguali, %d diversi ====" % [uguali_g, diversi_g])
-	get_tree().quit(0 if diversi == 0 and diversi_r == 0 and diversi_g == 0 else 1)
+	# --- primitive (VPX «Primitive»): stesse forme d'urto, chieste a MotoreVPX.forme_primitiva (codice ORIGINALE di
+	# VUPIICS: Primitive::PhysicSetup con la matrice di RecalculateMatrices, i vertici di TransformVertices e, per le
+	# forme a lati, CalculateBuiltinOriginal) e confrontate con le voci di urti_tutti di quel pezzo ---
+	var nomi_primitive: Array = []
+	for nome in pezzi:
+		if str((pezzi[nome] as Dictionary).get("$type", "")) == "primitive":
+			nomi_primitive.append(nome)
+	nomi_primitive.sort()
+	var uguali_p := 0
+	var diversi_p := 0
+	for nome in nomi_primitive:
+		var parte: Dictionary = pezzi[nome]
+		var dati := _dati_primitive(cartella, nome, parte, profilo, ed)
+		var generate: Array = MotoreVPX.forme_primitiva(dati)
+		var attese: Array = attesi_per_parte.get(nome, [])
+		var esito := _confronta_pezzo(attese, generate)
+		if esito["campi"].is_empty() and esito["scarto"] <= EPS_COORD and esito["attese"] == esito["generate"]:
+			uguali_p += 1
+		else:
+			diversi_p += 1
+		print("%s: attese %d, generate %d, scarto massimo %.6f, campi diversi: %s" % [
+			nome, esito["attese"], esito["generate"], esito["scarto"],
+			"nessuno" if esito["campi"].is_empty() else ", ".join(esito["campi"])])
+		for d in esito["dettagli"]:
+			print("    ", d)
+	print("==== FORME PRIMITIVE: %d pezzi uguali, %d diversi ====" % [uguali_p, diversi_p])
+	get_tree().quit(0 if diversi == 0 and diversi_r == 0 and diversi_g == 0 and diversi_p == 0 else 1)
 
 
 func _testo(v) -> String:
@@ -307,6 +337,191 @@ func _dati_gomma(nome: String, parte: Dictionary, profilo: String) -> Dictionary
 		"playfield": _spazio_playfield(_testo(parte.get("part_group", ""))),
 		"profilo_109": profilo == "10.9",
 	}
+
+
+## i valori del pezzo «primitive» come li legge la fisica di VUPIICS (parts/primitive.h: PrimitiveData); i
+## predefiniti sono quelli della primitiva nuova di VPX (Settings::GetDefaultPropsPrimitive_*)
+func _dati_primitive(cartella: String, nome: String, parte: Dictionary, profilo: String, ed: Dictionary) -> Dictionary:
+	var pos: Dictionary = parte.get("position", {}) if parte.get("position", {}) is Dictionary else {}
+	var dim: Dictionary = parte.get("size", {}) if parte.get("size", {}) is Dictionary else {}
+	var use_mesh := bool(parte.get("use_mesh", false))
+	var vertici := PackedFloat32Array()
+	var indici := PackedInt32Array()
+	if use_mesh:
+		var m := _mesh_da_glb(cartella, nome, parte)
+		vertici = m["vertici"]
+		indici = m["indici"]
+	var fisica: Dictionary = ed.get("fisica", {}) if ed.get("fisica", {}) is Dictionary else {}
+	var piano: Dictionary = fisica.get("piano", {}) if fisica.get("piano", {}) is Dictionary else {}
+	return {
+		"nome": nome,
+		"materiali": materiali,
+		"physics_material": _testo(parte.get("physics_material", "")),
+		"overwrite_physics": bool(parte.get("overwrite_physics", false)),
+		"elasticita": float(parte.get("elasticity", 0.3)),
+		"caduta_elasticita": float(parte.get("elasticity_falloff", 0.5)),
+		"attrito": float(parte.get("friction", 0.3)),
+		"dispersione_gradi": float(parte.get("scatter", 0.0)),
+		"threshold": float(parte.get("threshold", 2.0)),
+		"collidable": bool(parte.get("collidable", true)),
+		"hit_event": bool(parte.get("hitEvent", false)),
+		"toy": bool(parte.get("toy", false)),
+		"draw_textures_inside": bool(parte.get("draw_textures_inside", false)),
+		"playfield": _spazio_playfield(_testo(parte.get("part_group", ""))),
+		"profilo_109": profilo == "10.9",
+		"sides": int(parte.get("sides", 4)),
+		"use_mesh": use_mesh,
+		"collision_reduction_factor": float(parte.get("collision_reduction_factor", 0.0)),
+		"pos_x": float(pos.get("x", 0.0)),
+		"pos_y": float(pos.get("y", 0.0)),
+		"pos_z": float(pos.get("z", 0.0)),
+		"size_x": float(dim.get("x", 100.0)),
+		"size_y": float(dim.get("y", 100.0)),
+		"size_z": float(dim.get("z", 100.0)),
+		"rot1_x": float(parte.get("prim_rot1_x", 0.0)),
+		"rot1_y": float(parte.get("prim_rot1_y", 0.0)),
+		"rot1_z": float(parte.get("prim_rot1_z", 0.0)),
+		"trans_x": float(parte.get("prim_trans_x", 0.0)),
+		"trans_y": float(parte.get("prim_trans_y", 0.0)),
+		"trans_z": float(parte.get("prim_trans_z", 0.0)),
+		"rot2_x": float(parte.get("prim_rot2_x", 0.0)),
+		"rot2_y": float(parte.get("prim_rot2_y", 0.0)),
+		"rot2_z": float(parte.get("prim_rot2_z", 0.0)),
+		"vertici": vertici,
+		"indici": indici,
+		"piano": {
+			"attrito": float(piano.get("attrito", 0.025)),
+			"elasticita": float(piano.get("elasticita", 0.2)),
+			"caduta_elasticita": float(piano.get("caduta_elasticita", 0.0)),
+			"dispersione_gradi": float(piano.get("dispersione_gradi", 0.0)),
+		},
+	}
+
+
+## stesso nome file di VUPIICS JSONSerializer::SanitizeFileName (caratteri non validi -> «_», niente punti o spazi
+## in fondo, «_» se vuoto)
+func _sanitize_file_name(nome: String) -> String:
+	var r := ""
+	for i in nome.length():
+		var c := nome.unicode_at(i)
+		var cattivo := c < 0x20 or c == 47 or c == 92 or c == 58 or c == 42 or c == 63 or c == 34 or c == 60 or c == 62 or c == 124
+		r += "_" if cattivo else char(c)
+	while r != "" and (r.ends_with(".") or r.ends_with(" ")):
+		r = r.substr(0, r.length() - 1)
+	if r == "" or r == "." or r == "..":
+		r = "_"
+	return r
+
+
+## Vertici e indici della mesh di una primitiva, come li lascia VUPIICS Mesh::LoadGLB (math/MeshGLTF.cpp): file GLB
+## del pacchetto (tavolo/<mesh>), primo primitivo a triangoli, posizioni convertite da metri a unità VPX
+## (x, y, z -> x, z, y moltiplicati per 50 / (0.0254 * 1.0625), in float32) e verso dei triangoli invertito.
+## I byte si prendono dallo stato grezzo di GLTFState (JSON, buffer, accessor, bufferView): la Mesh che Godot
+## genera comprime i vertici (posizioni quantizzate) e non darebbe i valori esatti di VUPIICS.
+func _mesh_da_glb(cartella: String, nome: String, parte: Dictionary) -> Dictionary:
+	var vuoto := {"vertici": PackedFloat32Array(), "indici": PackedInt32Array()}
+	var rel := _testo(parte.get("mesh", ""))
+	if rel == "":
+		rel = "meshes/" + _sanitize_file_name(nome) + ".glb"
+	var percorso := cartella.path_join("tavolo").path_join(rel)
+	if not FileAccess.file_exists(percorso):
+		return vuoto
+	var doc := GLTFDocument.new()
+	var st := GLTFState.new()
+	if doc.append_from_file(percorso, st) != OK:
+		return vuoto
+	var j = st.get_json()
+	if not j is Dictionary:
+		return vuoto
+	var accs: Array = j.get("accessors", [])
+	var bvs: Array = j.get("bufferViews", [])
+	var buffers: Array = st.get_buffers()
+	# primo primitivo a triangoli, come VUPIICS Mesh::LoadGLB
+	var prim: Dictionary = {}
+	for m in j.get("meshes", []):
+		if not m is Dictionary:
+			continue
+		for p in m.get("primitives", []):
+			if not p is Dictionary:
+				continue
+			var modo := int(p.get("mode", -1))
+			if prim.is_empty() and (modo == -1 or modo == 4):
+				prim = p
+				break
+		if not prim.is_empty():
+			break
+	if prim.is_empty():
+		return vuoto
+	var attrs: Dictionary = prim.get("attributes", {}) if prim.get("attributes", {}) is Dictionary else {}
+	var pos_idx := int(attrs.get("POSITION", -1))
+	var idx_idx := int(prim.get("indices", -1))
+	if pos_idx < 0 or pos_idx >= accs.size() or idx_idx < 0 or idx_idx >= accs.size():
+		return vuoto
+	# posizioni (componentType FLOAT = 5126)
+	var ap: Dictionary = accs[pos_idx]
+	if int(ap.get("componentType", 0)) != 5126:
+		return vuoto
+	var nv := int(ap.get("count", 0))
+	var bp := int(ap.get("bufferView", -1))
+	if nv <= 0 or bp < 0 or bp >= bvs.size():
+		return vuoto
+	var vp: Dictionary = bvs[bp]
+	var vbuf_i := int(vp.get("buffer", 0))
+	if vbuf_i < 0 or vbuf_i >= buffers.size():
+		return vuoto
+	var vbuf: PackedByteArray = buffers[vbuf_i]
+	var vbase := int(vp.get("byteOffset", 0)) + int(ap.get("byteOffset", 0))
+	var vstride := int(vp.get("byteStride", 0))
+	if vstride <= 0:
+		vstride = 12
+	if vstride < 12 or vbase + (nv - 1) * vstride + 12 > vbuf.size():
+		return vuoto
+	const VPU_PER_METRO := 50.0 / (0.0254 * 1.0625)
+	var vertici := PackedFloat32Array()
+	vertici.resize(nv * 3)
+	for i in nv:
+		var o := vbase + i * vstride
+		var gx := vbuf.decode_float(o)
+		var gy := vbuf.decode_float(o + 4)
+		var gz := vbuf.decode_float(o + 8)
+		vertici[i * 3 + 0] = gx * VPU_PER_METRO
+		vertici[i * 3 + 1] = gz * VPU_PER_METRO
+		vertici[i * 3 + 2] = gy * VPU_PER_METRO
+	# indici (byte, unsigned short o unsigned int), con il verso invertito come VUPIICS Mesh::LoadGLB
+	var ai: Dictionary = accs[idx_idx]
+	var ni := int(ai.get("count", 0))
+	var bi := int(ai.get("bufferView", -1))
+	if ni % 3 != 0 or bi < 0 or bi >= bvs.size():
+		return vuoto
+	var vi: Dictionary = bvs[bi]
+	var ct := int(ai.get("componentType", 0))
+	var csize := 1 if ct == 5121 else (2 if ct == 5123 else (4 if ct == 5125 else 0))
+	var ibuf_i := int(vi.get("buffer", 0))
+	if csize == 0 or ibuf_i < 0 or ibuf_i >= buffers.size():
+		return vuoto
+	var ibuf: PackedByteArray = buffers[ibuf_i]
+	var ibase := int(vi.get("byteOffset", 0)) + int(ai.get("byteOffset", 0))
+	var istride := int(vi.get("byteStride", 0))
+	if istride <= 0:
+		istride = csize
+	if istride < csize or ibase + (ni - 1) * istride + csize > ibuf.size():
+		return vuoto
+	var indici := PackedInt32Array()
+	indici.resize(ni)
+	for t in ni / 3:
+		var tri := [0, 0, 0]
+		for k in 3:
+			var o := ibase + (t * 3 + k) * istride
+			if ct == 5121:
+				tri[k] = ibuf[o]
+			elif ct == 5123:
+				tri[k] = ibuf.decode_u16(o)
+			else:
+				tri[k] = ibuf.decode_u32(o)
+		indici[t * 3 + 0] = tri[0]
+		indici[t * 3 + 1] = tri[2]
+		indici[t * 3 + 2] = tri[1]
+	return {"vertici": vertici, "indici": indici}
 
 
 ## confronto tollerante di due numeri/strutture numeriche: 0 se coincidono a meno di EPS_COORD

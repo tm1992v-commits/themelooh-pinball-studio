@@ -173,3 +173,67 @@ with the same number of shapes, the same types/roles/values and the same triangl
 fields identical. Walls unchanged (106/0) and ramps unchanged (54/33); `test_motore` 203 OK, 0 FALLITI.
 Not verified: the 10.9 profile path for the rubbers (every bake on disk is 10.8), and rubbers with non-zero rotations
 (no reference piece has them, so the rotation path of `UpdateRubber` is compiled but not compared with a bake).
+
+## Primitive hit shapes built by the original VUPIICS code (F2d, 16/12/2026)
+
+The editor now builds the hit shapes of a primitive (VPX piece «Primitive», mesh or «sides») BY ITSELF with the same
+VUPIICS code that builds them during a bake. `Primitive::PhysicSetup` returns at once for a toy primitive or one
+outside the playfield reference space; otherwise it computes the transform matrix with `RecalculateMatrices`
+(scale * rotation * translation, with the part rotation, the part translation and the object rotation), transforms
+the mesh vertices with `TransformVertices`, and either reduces the mesh (when the collision reduction factor asks for
+fewer vertices than the mesh has) or walks its triangles: for every triangle a `HitTriangle` (skipped when
+degenerate), for every unique edge a `HitLine3D` (`AddHitEdge`) and, for every vertex, a `HitPoint`; materials, events,
+threshold and enabled flag are set by `SetupHitObject` (own values, table physics material or, for the part named
+«playfield_mesh», the table playfield material). A primitive without a mesh builds its vertices and indices with
+`CalculateBuiltinOriginal` from its `sides` value (as `Primitive::Load` does).
+Files copied/extracted (all GPLv3+, line 1 `// license:GPLv3+`; `diff` against VUPIICS is empty):
+
+| File | Content |
+|---|---|
+| `vpx/parts/primitive_fisica.cpp` | EXTRACT of VUPIICS `src/parts/primitive.cpp`, copied unchanged: lines 170-391 the Physics region (`PhysicUpdate`, `PhysicSetup`, `PhysicRelease`, `AddHitEdge`, `SetupHitObject`, `RecalculateMatrices`), 400-417 `TransformVertices`, 524-714 `CalculateBuiltinOriginal`. Verified byte for byte against the original |
+| `vpx/math/Mesh.h` | VUPIICS `src/math/Mesh.h`, copied WHOLE unchanged (the mesh container the primitive physics reads: `m_vertices` of `Vertex3D_NoTex2`, `m_indices`, `NumVertices`, `NumIndices`). `Mesh.cpp` is not needed: the physics only reads the two vectors, filled by the bridge |
+
+Our own stand-ins (GPL-3.0-or-later), written only from how the GPL file uses them: `collegamenti/parts/primitive.h`
+(the primitive part: `PrimitiveData` with the fields the physics reads — sides, position, size, the nine rotation and
+translation values, physics material and values, threshold, collision reduction factor, toy, draw textures inside,
+collidable, hit event, use mesh — the original `Mesh`, the transformed `m_vertices`, the reference space and
+`IsPlayfield`, the same test as VUPIICS on the name «playfield_mesh» ignoring case) and `collegamenti/progmesh.h`, our
+OWN substitute for the third-party progressive mesh reduction (ProgMesh, in VUPIICS `third-party/include/`, not a GPL
+file so it is not copied here): it implements the classic edge collapse reduction (cost = edge length * curvature of
+the faces around the edge) with the same interface `ProgressiveMesh`, `PermuteVertices`, `ReMapIndices`, deterministic
+(lowest original vertex index wins a tie).
+
+Mesh vertices: the pack stores a mesh primitive as a GLB file under `meshes/`. The tool reads it with Godot
+`GLTFDocument` and passes the vertices and indices in the dictionary. The `Mesh` that Godot's importer GENERATES does
+not give the exact values: it returns the indices in the opposite winding and, when the file has normals or texture
+coordinates, it stores the vertices in its compressed vertex format, quantizing the positions (measured on a
+reference mesh: 657 vertices, every position changed by up to 1e-5 relative). Cause found and avoided: the tool takes
+the raw bytes of the GLB from the parsed state (`GLTFState`: JSON, buffers, accessors, buffer views) and applies the
+same rule as VUPIICS `Mesh::LoadGLB`: first triangle primitive, positions converted from meters to VPX units with
+`50 / (0.0254 * 1.0625)` in double precision then cast to float32, axes `(x, y, z) -> (x, z, y)`, triangle winding
+reversed. Measured on the reference mesh: the bytes of the 657 vertices and 2094 indices are IDENTICAL to an
+independent implementation of the VUPIICS rule on the GLB bytes.
+
+Bridge: `ponte/mondo_vpx.cpp` → `forme_primitiva(const DatiPrimitiva&)`: fills a temporary `Primitive` (mesh vectors,
+fields, materials, the table playfield material), calls the ORIGINAL `Primitive::CalculateBuiltinOriginal()` (as
+`Primitive::Load` does) and `Primitive::PhysicSetup(nullptr-equivalent engine, false)`, then reads the shapes back
+through the same helper `leggi_forme` that `forme_muro`, `forme_rampa` and `forme_gomma` use (the read-back of VUPIICS
+`renderer/Export2D.cpp` «urti_tutti» fields). A mesh whose indices point past its vertices is dropped without shapes,
+as VUPIICS `Primitive::DropInvalidMesh`. Godot face: `MotoreVPX::forme_primitiva(dati: Dictionary) -> Array` (static,
+`src/motore_vpx.cpp`), no game needed. The default values of a new primitive are the VPX ones
+(`Settings::GetDefaultPropsPrimitive_*`).
+`editor/tools/confronta_forme_vupiics.gd` now compares the `primitive` parts too (same output as walls, ramps and
+rubbers, plus its own final line `==== FORME PRIMITIVE: N pezzi uguali, M diversi ====`); the physics profile comes
+from `editor2d.json` → `fisica.profilo_fisico` and the playfield material from `editor2d.json` → `fisica.piano`.
+
+Result on a reference bake of a third-party table (kept off this repository) (133 primitives): 132 of them are toy
+pieces and contribute no shape on either side; the one collidable mesh piece has 2701 shapes (698 triangles, 1346
+edges, 657 vertices) on both sides, same types/roles/values and same geometry, maximum coordinate difference 0.000061
+VPU (float32 rounding), all fields identical: `133 pezzi uguali, 0 diversi`. Walls unchanged (106/0), ramps unchanged
+(54/33) and rubbers unchanged (35/0); `test_motore` 203 OK, 0 FALLITI.
+Not verified with a reference bake (no piece of the reference bake uses them; checked only by construction and by
+hand on simple inputs): the `sides` path (`CalculateBuiltinOriginal`), the collision reduction path (factor > 0),
+the playfield mesh branch, primitives outside the playfield reference space and the 10.9 physics profile. The
+reduction path is our own substitute: for a mesh with a reduction factor > 0 the reduced mesh is a valid reduction of
+the same shape but its vertex order and collapse choices are not VUPIICS's third-party algorithm.
+
