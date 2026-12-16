@@ -18,6 +18,13 @@ const CELLA := 32.0
 
 var profilo := U.Profilo.V10_8
 var gravita := Vector3(0, 0, -U.GRAVITYCONST)
+## F3 (16/12/2026): pendenza del piano di gioco in gradi e forza della gravità (VPU/VPT²) come le scrive la cottura di
+## VUPIICS in editor2d.json → fisica («pendenza_gradi», «gravita_forza»). Con quelle due il motore C++ chiama
+## PhysicsEngine::SetGravity come VUPIICS (gravità identica bit a bit). Vuote (ha_pendenza_forza = false) solo per i
+## dati vecchi, scritti prima di F3: lì pendenza e forza si ricavano dal vettore gravità, a 1 ulp da VUPIICS.
+var pendenza_gradi := NAN
+var gravita_forza := NAN
+var ha_pendenza_forza := false
 var accel_mobile := Vector3.ZERO        # spinte del mobile (nudge): per ora zero
 var difficolta := 0.5
 var hard_scatter := 0.0                 # radianti (DefaultScatter del tavolo)
@@ -668,7 +675,7 @@ func _prepara_mondo() -> bool:
 		return false
 	mondo = ClassDB.instantiate("MotoreVPX")
 	mondo.inizia(profilo == U.Profilo.V10_9)
-	mondo.imposta_tavolo(gravita, difficolta, hard_scatter, piano_implicito)
+	mondo.imposta_tavolo(gravita, pendenza_gradi, gravita_forza, ha_pendenza_forza, difficolta, hard_scatter, piano_implicito)
 	mondo.piano(piano.normal, piano.d, _mat(piano))
 	mondo.vetro(vetro.normal, vetro.d, _mat(vetro))
 	_id_statico = {}

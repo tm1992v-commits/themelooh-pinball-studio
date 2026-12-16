@@ -288,16 +288,40 @@ void distruggi(Mondo *m)
 
 void imposta_evento(Mondo *m, Evento e, void *utente) { m->evento = e; m->utente = utente; }
 
-void imposta_tavolo(Mondo *m, const float g[3], float difficolta, float dura, bool piano_implicito)
+void imposta_tavolo(Mondo *m, const float g[3], float pendenza_gradi, float gravita_forza, bool ha_pendenza_forza,
+	float difficolta, float dura, bool piano_implicito)
 {
-	// gravity: VPX sets it with PhysicsEngine::SetGravity(slopeDeg, strength) (x is always 0)
-	const float gy = g[1], gz = g[2];
-	m->gravita_forza = sqrtf(gy * gy + gz * gz);
-	m->gravita_pendenza = RADTOANG(atan2f(gy, -gz));
+	// gravity: VUPIICS sets it with PhysicsEngine::SetGravity(slopeDeg, strength) (core/player.cpp:654-657: the slope
+	// is lerp(minSlope, maxSlope, difficulty) and the strength the table gravity or the override one). Those two
+	// numbers are in the bake (editor2d.json -> fisica: «pendenza_gradi», «gravita_forza»): when they are there they
+	// are used AS THEY ARE, so the engine computes the very same gravity vector as VUPIICS, bit for bit.
+	// Only for OLD bakes, written before F3 (16/12/2026), which carry neither field: the strength and the slope are
+	// rebuilt from the gravity vector with sqrtf/atan2f. That is NOT VUPIICS's computation and gives a gravity 1 ulp
+	// different from VUPIICS (measured on the reference bakes: (0, 0.18630826, -1.7726047) instead of VUPIICS's
+	// (0, 0.18630825, -1.7726046)), so it stays only for those old data, where nothing better exists.
+	if (ha_pendenza_forza) {
+		m->gravita_pendenza = pendenza_gradi;
+		m->gravita_forza = gravita_forza;
+	} else {
+		const float gy = g[1], gz = g[2];
+		m->gravita_forza = sqrtf(gy * gy + gz * gz);
+		m->gravita_pendenza = RADTOANG(atan2f(gy, -gz));
+	}
 	m->tavolo.m_playfieldSlope = m->gravita_pendenza;
 	m->tavolo.m_globalDifficulty = difficolta;
 	c_hardScatter = dura;
 	m->piano_implicito = piano_implicito;
+}
+
+bool gravita_mondo(const Mondo *m, float g[3])
+{
+	if (m->motore == nullptr)
+		return false;
+	const Vertex3Ds &v = m->motore->GetGravity(); // PhysicsEngine::GetGravity: the vector SetGravity computed
+	g[0] = v.x;
+	g[1] = v.y;
+	g[2] = v.z;
+	return true;
 }
 
 void imposta_seme(uint64_t seme) { mwc64x_state = seme; }
@@ -308,7 +332,7 @@ void piano(Mondo *m, const float n[3], float d, const Materiale &mat)
 {
 	(void)n;
 	(void)d;
-	m->tavolo.m_overridePhysics = false;
+	m->tavolo.m_overridePhysics = 0;
 	m->tavolo.m_friction = mat.attrito;
 	m->tavolo.m_elasticity = mat.elasticita;
 	m->tavolo.m_elasticityFalloff = mat.calo;
@@ -1426,6 +1450,57 @@ std::vector<FormaUrto> forme_primitiva(const DatiPrimitiva &d)
 	std::vector<HitObject *> oggetti = primitiva.GetHitObjects(false);
 	primitiva.PhysicRelease(&motore, false);
 	return leggi_forme(oggetti);
+}
+
+// The physics settings of the TABLE, computed by VUPIICS itself, WITHOUT a game or a bake running (F3, 16/12/2026).
+// The table is filled with the fields of the table JSON (utils/JSONSerializer.cpp) and the two lines VUPIICS runs
+// when it starts playing are executed on it (core/player.cpp:654-657): the slope is lerp(minSlope, maxSlope,
+// difficulty) and PhysicsEngine::SetGravity computes the gravity vector from the slope and the strength. The playfield
+// material is what PhysicsEngine::AddCabinetBoundingHitShapes puts on the playfield plane (PhysicsEngine.cpp:314-317)
+// and what VUPIICS Export2D.cpp:6077-6078 writes in the bake's «fisica.piano».
+FisicaTavolo fisica_tavolo(const DatiTavolo &d)
+{
+	// the table as the VPX engine sees it: the members core/player.cpp:526-538 and 654-657 read
+	PinTable tavolo;
+	// a valid box: the engine only needs one (nothing of this table goes into its quadtree)
+	tavolo.m_bounds = FRect3D(0.f, 100.f, 0.f, 100.f, 0.f, 100.f);
+	tavolo.m_angletiltMin = d.angle_tilt_min;
+	tavolo.m_angletiltMax = d.angle_tilt_max;
+	tavolo.m_globalDifficulty = d.difficulty;
+	tavolo.m_Gravity = d.gravity;
+	tavolo.m_friction = d.friction;
+	tavolo.m_elasticity = d.elasticity;
+	tavolo.m_elasticityFalloff = d.elasticity_falloff;
+	tavolo.m_scatter = d.scatter;
+	tavolo.m_overridePhysics = d.override_physics;
+	tavolo.m_fOverrideMinSlope = d.override_min_slope;
+	tavolo.m_fOverrideMaxSlope = d.override_max_slope;
+	tavolo.m_fOverrideGravityConstant = d.override_gravity_constant;
+	tavolo.m_fOverrideContactFriction = d.override_contact_friction;
+	tavolo.m_fOverrideElasticity = d.override_elasticity;
+	tavolo.m_fOverrideElasticityFalloff = d.override_elasticity_falloff;
+	tavolo.m_fOverrideScatterAngle = d.override_scatter_angle;
+	// the ORIGINAL VUPIICS engine: its SetGravity is the one that computes the gravity vector of the table
+	PhysicsEngine motore(&tavolo);
+	// VUPIICS core/player.cpp:654-657, unchanged:
+	const float minSlope = (tavolo.m_overridePhysics ? tavolo.m_fOverrideMinSlope : tavolo.m_angletiltMin);
+	const float maxSlope = (tavolo.m_overridePhysics ? tavolo.m_fOverrideMaxSlope : tavolo.m_angletiltMax);
+	const float slope = lerp(minSlope, maxSlope, tavolo.m_globalDifficulty);
+	motore.SetGravity(slope, tavolo.m_overridePhysics ? tavolo.m_fOverrideGravityConstant : tavolo.m_Gravity);
+	FisicaTavolo r;
+	r.pendenza_gradi = slope;
+	r.gravita_forza = tavolo.m_overridePhysics ? tavolo.m_fOverrideGravityConstant : tavolo.m_Gravity;
+	const Vertex3Ds &g = motore.GetGravity();
+	r.gravita[0] = g.x;
+	r.gravita[1] = g.y;
+	r.gravita[2] = g.z;
+	// the playfield plane of the engine (PhysicsEngine.cpp:314-317): the same values VUPIICS exports in the bake
+	// (Export2D.cpp:6077-6078), the scatter in DEGREES as the table has it
+	r.attrito = tavolo.m_overridePhysics ? tavolo.m_fOverrideContactFriction : tavolo.m_friction;
+	r.elasticita = tavolo.m_overridePhysics ? tavolo.m_fOverrideElasticity : tavolo.m_elasticity;
+	r.caduta_elasticita = tavolo.m_overridePhysics ? tavolo.m_fOverrideElasticityFalloff : tavolo.m_elasticityFalloff;
+	r.dispersione_gradi = tavolo.m_overridePhysics ? tavolo.m_fOverrideScatterAngle : tavolo.m_scatter;
+	return r;
 }
 
 } // namespace mondo_vpx

@@ -55,10 +55,25 @@ void MotoreVPX::inizia(bool p109)
 
 void MotoreVPX::imposta_eventi(const Callable &c) { chiamata = c; }
 
-void MotoreVPX::imposta_tavolo(Vector3 g, double difficolta, double dura, bool piano_implicito)
+void MotoreVPX::imposta_tavolo(Vector3 g, double pendenza_gradi, double gravita_forza, bool ha_pendenza_forza, double difficolta,
+	double dura, bool piano_implicito)
 {
 	const float gv[3] = {(float)g.x, (float)g.y, (float)g.z};
-	mondo_vpx::imposta_tavolo(mondo, gv, (float)difficolta, (float)dura, piano_implicito);
+	mondo_vpx::imposta_tavolo(mondo, gv, (float)pendenza_gradi, (float)gravita_forza, ha_pendenza_forza, (float)difficolta, (float)dura,
+		piano_implicito);
+}
+
+PackedFloat32Array MotoreVPX::gravita_mondo() const
+{
+	float g[3] = {0.f, 0.f, 0.f};
+	PackedFloat32Array r;
+	if (!mondo || !mondo_vpx::gravita_mondo(mondo, g))
+		return r;
+	r.resize(3);
+	r.set(0, g[0]);
+	r.set(1, g[1]);
+	r.set(2, g[2]);
+	return r;
 }
 
 void MotoreVPX::imposta_seme(int64_t seme) { mondo_vpx::imposta_seme((uint64_t)seme); }
@@ -729,15 +744,78 @@ Array MotoreVPX::forme_primitiva(const Dictionary &dati)
 	return forme_in_dizionari(forme, (String)dati.get("nome", String()));
 }
 
+// --- PHYSICS SETTINGS OF THE TABLE computed by the ORIGINAL VUPIICS code (vpx_originale/ponte/mondo_vpx.cpp:
+// fisica_tavolo). The input is the table with the field names of the VUPIICS table JSON (utils/JSONSerializer.cpp);
+// the output has the same fields and names as the bake's «fisica» section. Pure function: no engine, no Mondo.
+Dictionary MotoreVPX::fisica_tavolo(const Dictionary &dati)
+{
+	mondo_vpx::DatiTavolo d;
+	// the table JSON fields; when a field is missing the VPX default of a new table stays (DatiTavolo)
+	if (dati.has("angle_tilt_min"))
+		d.angle_tilt_min = (float)(double)dati["angle_tilt_min"];
+	if (dati.has("angle_tilt_max"))
+		d.angle_tilt_max = (float)(double)dati["angle_tilt_max"];
+	if (dati.has("difficulty"))
+		d.difficulty = (float)(double)dati["difficulty"];
+	if (dati.has("gravity"))
+		d.gravity = (float)(double)dati["gravity"];
+	if (dati.has("friction"))
+		d.friction = (float)(double)dati["friction"];
+	if (dati.has("elasticity"))
+		d.elasticity = (float)(double)dati["elasticity"];
+	if (dati.has("elasticity_falloff"))
+		d.elasticity_falloff = (float)(double)dati["elasticity_falloff"];
+	if (dati.has("scatter"))
+		d.scatter = (float)(double)dati["scatter"];
+	if (dati.has("override_physics"))
+		d.override_physics = (int)(int64_t)dati["override_physics"];
+	// the override-physics set (VUPIICS core/player.cpp:526-538 takes it from the player settings)
+	if (dati.has("override_min_slope"))
+		d.override_min_slope = (float)(double)dati["override_min_slope"];
+	if (dati.has("override_max_slope"))
+		d.override_max_slope = (float)(double)dati["override_max_slope"];
+	if (dati.has("override_gravity_constant"))
+		d.override_gravity_constant = (float)(double)dati["override_gravity_constant"];
+	if (dati.has("override_contact_friction"))
+		d.override_contact_friction = (float)(double)dati["override_contact_friction"];
+	if (dati.has("override_elasticity"))
+		d.override_elasticity = (float)(double)dati["override_elasticity"];
+	if (dati.has("override_elasticity_falloff"))
+		d.override_elasticity_falloff = (float)(double)dati["override_elasticity_falloff"];
+	if (dati.has("override_scatter_angle"))
+		d.override_scatter_angle = (float)(double)dati["override_scatter_angle"];
+
+	const mondo_vpx::FisicaTavolo f = mondo_vpx::fisica_tavolo(d);
+	// same fields and names as the bake's «fisica» section (renderer/Export2D.cpp «WriteEditorInfo»)
+	Dictionary r;
+	r["pendenza_gradi"] = (double)f.pendenza_gradi;
+	r["gravita_forza"] = (double)f.gravita_forza;
+	Array g;
+	g.push_back((double)f.gravita[0]);
+	g.push_back((double)f.gravita[1]);
+	g.push_back((double)f.gravita[2]);
+	r["gravita"] = g;
+	Dictionary piano;
+	piano["attrito"] = (double)f.attrito;
+	piano["elasticita"] = (double)f.elasticita;
+	piano["caduta_elasticita"] = (double)f.caduta_elasticita;
+	piano["dispersione_gradi"] = (double)f.dispersione_gradi;
+	r["piano"] = piano;
+	return r;
+}
+
 void MotoreVPX::_bind_methods()
 {
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_muro", "dati"), &MotoreVPX::forme_muro);
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_rampa", "dati"), &MotoreVPX::forme_rampa);
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_gomma", "dati"), &MotoreVPX::forme_gomma);
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_primitiva", "dati"), &MotoreVPX::forme_primitiva);
+	ClassDB::bind_static_method("MotoreVPX", D_METHOD("fisica_tavolo", "dati"), &MotoreVPX::fisica_tavolo);
 	ClassDB::bind_method(D_METHOD("inizia", "p109"), &MotoreVPX::inizia);
 	ClassDB::bind_method(D_METHOD("imposta_eventi", "chiamata"), &MotoreVPX::imposta_eventi);
-	ClassDB::bind_method(D_METHOD("imposta_tavolo", "gravita", "difficolta", "dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);
+	ClassDB::bind_method(D_METHOD("imposta_tavolo", "gravita", "pendenza_gradi", "gravita_forza", "ha_pendenza_forza", "difficolta",
+		"dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);
+	ClassDB::bind_method(D_METHOD("gravita_mondo"), &MotoreVPX::gravita_mondo);
 	ClassDB::bind_method(D_METHOD("imposta_seme", "seme"), &MotoreVPX::imposta_seme);
 	ClassDB::bind_method(D_METHOD("piano", "n", "d", "mat"), &MotoreVPX::piano);
 	ClassDB::bind_method(D_METHOD("vetro", "n", "d", "mat"), &MotoreVPX::vetro);

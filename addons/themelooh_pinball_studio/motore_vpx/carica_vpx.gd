@@ -102,6 +102,13 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0) -> Dictionary
 	f.profilo = U.Profilo.V10_9 if str(fis.get("profilo_fisico", "10.8")) == "10.9" else U.Profilo.V10_8
 	var g: Array = fis.get("gravita", [0, 0, -U.GRAVITYCONST])
 	f.gravita = Vector3(float(g[0]), float(g[1]), float(g[2]))
+	# F3 (16/12/2026): pendenza (gradi) e forza della gravità come le ha usate VUPIICS (editor2d.json → fisica). Ci sono
+	# in tutte le cotture da F3 in poi: il mondo C++ le passa a PhysicsEngine::SetGravity come VUPIICS, senza rifarle dal
+	# vettore gravità (che le sbaglierebbe di 1 ulp). Mancano solo nei dati vecchi, scritti prima.
+	if fis.has("pendenza_gradi") and fis.has("gravita_forza"):
+		f.pendenza_gradi = float(fis["pendenza_gradi"])
+		f.gravita_forza = float(fis["gravita_forza"])
+		f.ha_pendenza_forza = true
 	f.difficolta = float(fis.get("difficolta", 0.5))
 	f.hard_scatter = deg_to_rad(float(fis.get("dispersione_dura_gradi", 0.0)))
 	f.piano_implicito = bool(fis.get("piano_implicito", true))

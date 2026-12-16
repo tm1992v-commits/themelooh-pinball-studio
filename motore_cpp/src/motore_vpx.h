@@ -44,6 +44,14 @@ public:
 	// hit shapes of a PRIMITIVE built by the ORIGINAL VUPIICS code (motore_cpp/vpx_originale/vpx/parts/
 	// primitive_fisica.cpp), same fields as forme_muro. Pure function, no engine needed.
 	static Array forme_primitiva(const Dictionary &dati);
+	// PHYSICS SETTINGS OF THE TABLE computed by the ORIGINAL VUPIICS code, from the table fields with the names of
+	// the VUPIICS table JSON (angle_tilt_min, angle_tilt_max, difficulty, gravity, friction, elasticity,
+	// elasticity_falloff, scatter, override_physics and the override fields override_min_slope, override_max_slope,
+	// override_gravity_constant, override_contact_friction, override_elasticity, override_elasticity_falloff,
+	// override_scatter_angle). Returns the same fields and names as the bake's «fisica»: pendenza_gradi,
+	// gravita_forza, gravita [x, y, z] (PhysicsEngine::SetGravity) and piano { attrito, elasticita,
+	// caduta_elasticita, dispersione_gradi }. Pure function, no engine needed: same table -> same numbers.
+	static Dictionary fisica_tavolo(const Dictionary &dati);
 
 protected:
 	static void _bind_methods();
@@ -54,7 +62,15 @@ public:
 
 	void inizia(bool p109);
 	void imposta_eventi(const Callable &c);
-	void imposta_tavolo(Vector3 gravita, double difficolta, double dispersione_dura, bool piano_implicito);
+	// pendenza_gradi and gravita_forza: the slope (degrees) and the gravity strength (VPU/VPT²) the bake carries
+	// (editor2d.json -> fisica); they go straight to PhysicsEngine::SetGravity as VUPIICS does. ha_pendenza_forza =
+	// false ONLY for old bakes without them: gravita (the gravity vector) is then all we have, and the slope and
+	// strength are rebuilt from it (1 ulp away from VUPIICS, see mondo_vpx.h).
+	void imposta_tavolo(Vector3 gravita, double pendenza_gradi, double gravita_forza, bool ha_pendenza_forza, double difficolta,
+		double dispersione_dura, bool piano_implicito);
+	// gravity vector of the ORIGINAL engine of the built world (PhysicsEngine::GetGravity): empty if not prepared.
+	// Used to check a world built from a bake against the bake's «fisica.gravita» bit for bit.
+	PackedFloat32Array gravita_mondo() const;
 	void imposta_seme(int64_t seme);
 	void piano(Vector3 n, double d, PackedFloat32Array mat);
 	void vetro(Vector3 n, double d, PackedFloat32Array mat);

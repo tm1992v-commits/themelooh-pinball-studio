@@ -237,3 +237,46 @@ the playfield mesh branch, primitives outside the playfield reference space and 
 reduction path is our own substitute: for a mesh with a reduction factor > 0 the reduced mesh is a valid reduction of
 the same shape but its vertex order and collapse choices are not VUPIICS's third-party algorithm.
 
+## Table physics settings computed by the original VUPIICS code (F3, 16/12/2026)
+
+Two things VUPIICS does with the table settings are now done by the same code here: the gravity of the playfield and
+the material of the playfield plane.
+
+**Gravity.** VUPIICS does not compute gravity from a vector: when it starts playing a table it takes the slope
+`slope = lerp(minSlope, maxSlope, difficulty)` (the table tilt range, or the override set when `m_overridePhysics` is
+set) and the gravity strength of the table (or the override one) and calls
+`PhysicsEngine::SetGravity(slope, strength)` (`core/player.cpp:654-657`); the engine then computes
+`(0, sin(slope) * strength, -cos(slope) * strength)` in single precision.
+Our bridge used to do the opposite: it received the gravity VECTOR of the bake and rebuilt the strength with `sqrtf`
+and the slope with `atan2f` before calling `SetGravity`. That round trip is not exact: measured on two reference bakes
+the gravity was 1 ulp away from VUPIICS's, `(0, 0.18630826, -1.7726047)` instead of `(0, 0.18630825, -1.7726046)`.
+Now `imposta_tavolo()` takes `pendenza_gradi` and `gravita_forza` from the bake (`editor2d.json` -> `fisica`) and hands
+them to `SetGravity` as they are, so the engine computes the very same three floats as VUPIICS. The old rebuild is
+kept ONLY for tables whose data were written before F3 and carry neither field (it is marked as such in the code).
+`MotoreVPX::gravita_mondo()` reads the gravity of the built engine back (`PhysicsEngine::GetGravity`) for the checks.
+
+**Table physics of a table drawn in TPS.** `MotoreVPX.fisica_tavolo(dati: Dictionary) -> Dictionary`
+(`ponte/mondo_vpx.cpp`: `fisica_tavolo`) is a pure function (no engine, no game): it fills a temporary `PinTable` with
+the table fields under the names of the VUPIICS table JSON (`angle_tilt_min`, `angle_tilt_max`, `difficulty`, `gravity`,
+`friction`, `elasticity`, `elasticity_falloff`, `scatter`, `override_physics`, plus the override set
+`override_min_slope`, `override_max_slope`, `override_gravity_constant`, `override_contact_friction`,
+`override_elasticity`, `override_elasticity_falloff`, `override_scatter_angle`; the VUPIICS table format has no override
+fields, VUPIICS reads that set from the player settings), runs the two lines of `core/player.cpp:654-657` on it,
+calls the ORIGINAL `PhysicsEngine::SetGravity` and reads the gravity vector back with `PhysicsEngine::GetGravity`.
+The playfield material is what `PhysicsEngine::AddCabinetBoundingHitShapes` puts on the playfield plane
+(`PhysicsEngine.cpp:314-317`) and what `Export2D.cpp:6077-6078` writes in the bake. The result has the same fields and
+names as the `fisica` section of a bake: `pendenza_gradi`, `gravita_forza`, `gravita` (three numbers) and `piano`
+(`attrito`, `elasticita`, `caduta_elasticita`, `dispersione_gradi`).
+The new fields of the table stand-in (`collegamenti/parts/pintable.h`: `m_angletiltMin`, `m_angletiltMax`, `m_Gravity`,
+`m_fOverrideMinSlope`, `m_fOverrideMaxSlope`, `m_fOverrideGravityConstant`, and `m_overridePhysics` now `int` as in
+VUPIICS) are read by the bridge only.
+Tool: `editor/tools/confronta_fisica_vupiics.gd` compares, for every `--cottura=` given, `fisica_tavolo(table.json)`
+with `editor2d.json` -> `fisica` bit for bit (the 32 bits of every float32), and prints the three floats of the gravity
+of the world built from that bake in hexadecimal, next to the old rebuild. Result on the two reference bakes: every
+number identical bit for bit, the world's gravity `(0, 0x3e3ec797, 0xbfe2e4b5)` = `(0, 0.18630825, -1.7726046)` as in
+the bake; the old rebuild gave `(0, 0x3e3ec798, 0xbfe2e4b6)`. `test_motore` unchanged (203 OK, 0 failed: its tables
+carry only the gravity vector, so they still take the old rebuild), wall/ramp/rubber/primitive shapes unchanged
+(106/0, 54/33, 35/0, 133/0).
+Not verified: the override-physics path of `fisica_tavolo` (no reference bake on disk has `override_physics` set, so
+it is checked only by construction) and the `override_*` field names (ours: VUPIICS has no such fields in the table
+format).

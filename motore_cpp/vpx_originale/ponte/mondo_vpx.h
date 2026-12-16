@@ -52,8 +52,19 @@ struct Mondo;
 Mondo *crea(bool p109);
 void distruggi(Mondo *m);
 void imposta_evento(Mondo *m, Evento e, void *utente);
-// gravity (VPU/VPT²), table difficulty (scatter weighting) and hard scatter (radians, VPX c_hardScatter)
-void imposta_tavolo(Mondo *m, const float gravita[3], float difficolta, float dispersione_dura, bool piano_implicito);
+// The table settings VUPIICS uses when it starts playing (core/player.cpp:654-657): the playfield slope in degrees
+// and the gravity strength (VPU/VPT²), which go straight into PhysicsEngine::SetGravity(slope, strength). A VUPIICS
+// bake carries both (editor2d.json -> fisica: «pendenza_gradi», «gravita_forza»): when they are there
+// (ha_pendenza_forza) they are used AS THEY ARE, bit for bit what VUPIICS gives.
+// `gravita` (the gravity vector of the bake) is read ONLY for OLD bakes that carry neither field: the strength and the
+// slope are then rebuilt from it with sqrtf/atan2f, which is NOT how VUPIICS computes the gravity and gives a
+// gravity 1 ulp different from VUPIICS (measured: (0, 0.18630826, -1.7726047) instead of (0, 0.18630825, -1.7726046)).
+// difficolta = table difficulty (scatter weighting), dispersione_dura = hard scatter (radians, VPX c_hardScatter).
+void imposta_tavolo(Mondo *m, const float gravita[3], float pendenza_gradi, float gravita_forza, bool ha_pendenza_forza,
+   float difficolta, float dispersione_dura, bool piano_implicito);
+// gravity vector of the ORIGINAL engine of a built world (PhysicsEngine::GetGravity), false if the world is not
+// prepared yet: used to check a world built from a bake against the bake's «fisica.gravita» bit for bit
+bool gravita_mondo(const Mondo *m, float g[3]);
 void imposta_seme(uint64_t seme); // state of the VPX random generator (mwc64x), shared by the whole library
 void piano(Mondo *m, const float normale[3], float d, const Materiale &mat);
 void vetro(Mondo *m, const float normale[3], float d, const Materiale &mat);
@@ -247,6 +258,36 @@ struct DatiPrimitiva {
 	float piano_attrito = 0.025f, piano_elasticita = 0.2f, piano_calda = 0.f, piano_dispersione_gradi = 0.f;
 };
 std::vector<FormaUrto> forme_primitiva(const DatiPrimitiva &d);
+
+// PHYSICS SETTINGS OF THE TABLE as VUPIICS computes them (F3, 2026-12-16), WITHOUT a game running: the slope
+// (core/player.cpp:654-656, lerp of the two tilt angles by the table difficulty), the gravity strength, the gravity
+// vector (PhysicsEngine::SetGravity, the ORIGINAL engine code) and the playfield material (PhysicsEngine.cpp:314-317,
+// the same values Export2D.cpp:6077-6078 writes in the bake's «fisica.piano»). The input carries the table fields with
+// the names of the VUPIICS table JSON (utils/JSONSerializer.cpp: «angle_tilt_min», «angle_tilt_max», «difficulty»,
+// «gravity», «friction», «elasticity», «elasticity_falloff», «scatter», «override_physics»). The override-physics set
+// (VUPIICS core/player.cpp:526-538 reads it from the player settings; the table JSON of VUPIICS has no such fields)
+// is passed with its own names: «override_min_slope», «override_max_slope», «override_gravity_constant»,
+// «override_contact_friction», «override_elasticity», «override_elasticity_falloff», «override_scatter_angle».
+struct DatiTavolo {
+	// the members of the VUPIICS PinTable the two lines above read; the defaults are the VPX ones of a new table
+	// (physics/physconst.h: DEFAULT_TABLE_* and GRAVITYCONST = 1.81751, 0.97 * it = the table gravity of VPX)
+	float angle_tilt_min = 4.5f, angle_tilt_max = 6.f; // degrees (PinTable defaults)
+	float difficulty = 0.2f;                           // m_globalDifficulty
+	float gravity = 0.97f * 1.81751f;                  // m_Gravity (VPU/VPT²)
+	float friction = 0.075f, elasticity = 0.25f;       // DEFAULT_TABLE_CONTACTFRICTION, DEFAULT_TABLE_ELASTICITY
+	float elasticity_falloff = 0.f, scatter = 0.f;     // table scatter in DEGREES
+	int override_physics = 0; // 0 = the table values; 1..n = override set (as VUPIICS m_overridePhysics)
+	float override_min_slope = 6.f, override_max_slope = 6.f, override_gravity_constant = 0.97f * 1.81751f;
+	float override_contact_friction = 0.075f, override_elasticity = 0.2f;
+	float override_elasticity_falloff = 0.f, override_scatter_angle = 0.f; // degrees
+};
+struct FisicaTavolo {
+	float pendenza_gradi = 0.f;         // playfield slope in degrees
+	float gravita_forza = 0.f;          // gravity strength (VPU/VPT²)
+	float gravita[3] = {0.f, 0.f, 0.f}; // PhysicsEngine::SetGravity(pendenza_gradi, gravita_forza)
+	float attrito = 0.f, elasticita = 0.f, caduta_elasticita = 0.f, dispersione_gradi = 0.f; // playfield material
+};
+FisicaTavolo fisica_tavolo(const DatiTavolo &d);
 
 // advances n physics steps of 1 ms (PhysicsEngine::UpdatePhysics, one step per call)
 void avanza_ms(Mondo *m, int n);

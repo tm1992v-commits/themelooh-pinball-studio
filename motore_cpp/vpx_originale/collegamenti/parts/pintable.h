@@ -71,8 +71,15 @@ public:
    float m_top = 1000000.f, m_bottom = 1000001.f; // difference 1: the ratio to the glass heights gives the tilt
    float m_glassTopHeight = 210.f, m_glassBottomHeight = 210.f;
 
+   // --- table physics settings (the members VUPIICS core/player.cpp:526-538 and 654-657 read: slope range and
+   // difficulty, gravity, the override-physics set). PE2D (F3, 2026-12-16): only the bridge reads them
+   // (ponte/mondo_vpx.cpp: fisica_tavolo); the numbers in use go straight to PhysicsEngine::SetGravity, as VUPIICS does.
+   float m_angletiltMax = 6.0f, m_angletiltMin = 4.5f; // degrees, as the VUPIICS PinTable defaults
+   int m_overridePhysics = 0; // 0 = the table values, 1..n = one of the override-physics sets (VUPIICS: int, same name)
+   float m_fOverrideGravityConstant = 0.97f * GRAVITYCONST, m_fOverrideMinSlope = 6.f, m_fOverrideMaxSlope = 6.f;
+   float m_Gravity = 0.97f * GRAVITYCONST; // gravity strength (VPU/VPT²) when override_physics is 0
    // --- playfield material (PhysicsEngine::AddCabinetBoundingHitShapes -> HitPlane playfield) ---
-   bool m_overridePhysics = false, m_overridePhysicsFlipper = false; // per-part overrides are off (the bake writes the values in use)
+   bool m_overridePhysicsFlipper = false; // per-part overrides are off (the bake writes the values in use)
    float m_friction = DEFAULT_TABLE_CONTACTFRICTION, m_elasticity = DEFAULT_TABLE_ELASTICITY;
    float m_elasticityFalloff = DEFAULT_TABLE_ELASTICITY_FALLOFF, m_scatter = 0.f; // m_scatter in DEGREES (VPX ANGTORAD)
    float m_fOverrideContactFriction = DEFAULT_TABLE_CONTACTFRICTION, m_fOverrideElasticity = 0.2f;
