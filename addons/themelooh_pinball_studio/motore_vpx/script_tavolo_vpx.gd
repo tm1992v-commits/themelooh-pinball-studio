@@ -12,7 +12,20 @@ class_name ScriptTavoloVPX
 extends RefCounted
 
 ## S2b6: costanti dell'API di script di VPX (nome in minuscolo -> valore), vedi costanti_vpx.gd.
-const COSTANTI_VPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/costanti_vpx.gd")
+## 16/12 sera: il file viene da `vpinball.idl`, che in VPX NON ha intestazione GPL (VUPIICS
+## docs/vpx/VPX_NON_GPL_COMPONENTS.md): resta SOLO privato (escluso dalla copia pubblica) e si carica se c'è.
+const PERCORSO_COSTANTI_VPX := "res://addons/themelooh_pinball_studio/motore_vpx/costanti_vpx.gd"
+static var _costanti_vpx = null
+
+
+static func costanti_vpx() -> Dictionary:
+	if _costanti_vpx == null:
+		_costanti_vpx = {}
+		if ResourceLoader.exists(PERCORSO_COSTANTI_VPX):
+			var sc = load(PERCORSO_COSTANTI_VPX)
+			if sc != null:
+				_costanti_vpx = sc.VALORI
+	return _costanti_vpx
 
 ## Membri di ITableGlobal (VUPIICS src/core/vpinball.idl), in minuscolo.
 const GLOBALI := [
@@ -594,10 +607,10 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 		# (in VUPIICS GetIDsOfNames di ScriptGlobalTable). Esistenza e lettura rispondono col valore, in permissiva e
 		# in severa, e NON si contano in uso. Una variabile dello script con lo stesso nome ha la precedenza (VBScript
 		# la trova prima e non chiede nulla all'oggetto globale).
-		if (modo == 3 or modo == 0) and COSTANTI_VPX.VALORI.has(m):
+		if (modo == 3 or modo == 0) and costanti_vpx().has(m):
 			if modo == 3:
 				return [true]
-			return [true, int(COSTANTI_VPX.VALORI[m])]
+			return [true, int(costanti_vpx()[m])]
 		if m == "tpsballscount" or m == "tpsballat":
 			if modo == 3:
 				return [true]

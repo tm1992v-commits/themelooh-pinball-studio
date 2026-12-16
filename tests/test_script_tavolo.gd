@@ -568,9 +568,12 @@ End Sub
 ## S2b6: le costanti dell'API di script di VPX (147) sono nomi dell'oggetto globale con il loro valore, in
 ## permissiva e in severa, e NON si contano in uso; una variabile dello script con lo stesso nome ha la precedenza.
 func _prova_costanti_vpx() -> void:
-	_prova("costanti: CostantiVPX.VALORI ha 147 voci",
-		ScriptTavoloVPX.COSTANTI_VPX.VALORI.size() == 147,
-		str(ScriptTavoloVPX.COSTANTI_VPX.VALORI.size()))
+	if not ResourceLoader.exists(ScriptTavoloVPX.PERCORSO_COSTANTI_VPX):
+		print("SALTATA costanti: file privato costanti_vpx.gd assente (copia pubblica)")
+		return
+	_prova("costanti: costanti_vpx() ha 147 voci",
+		ScriptTavoloVPX.costanti_vpx().size() == 147,
+		str(ScriptTavoloVPX.costanti_vpx().size()))
 	var pack := RADICE.path_join("pack_costanti")
 	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
 	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
