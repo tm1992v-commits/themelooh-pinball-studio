@@ -2,17 +2,25 @@
 extends Node
 ## BANCO DEL MOTORE VPX IN GODOT (0.36-dev, 28/11/2026, D-031): rigioca nel motore riscritto (motore_vpx/) gli stessi
 ## tiri giocati da VPX (misura2d.json) e dice quanto la pallina si discosta, punto per punto.
-## Uso: godot --headless --path PE2D_SOSPESO_editor_con_toppe res://tools/banco_vpx.tscn -- --cottura=CARTELLA --misura=FILE [--pack=PERCORSO|nessuno] [--solo=nome] [--seme=N] [--senza_pause]
+## Uso: godot --headless --path PE2D_SOSPESO_editor_con_toppe res://tools/banco_vpx.tscn -- --cottura=CARTELLA --misura=FILE [--pack=PERCORSO|nessuno] [--solo=nome] [--seme=N] [--senza_pause] [--script_vpx=CARTELLA[,ALTRA]]
 ## Senza --pack il pack (script.vbs + parts/) si cerca da solo col contenuto della cottura (TrovaPack.cerca); --pack=nessuno lo spegne.
 ## Solo i tiri della pallina che non dipendono dallo script (rotola, bumper, fionde, rampe) e non le palette (prossimo passo).
+## S2c1b: con --script_vpx=CARTELLA accende lo script vero del pack (ScriptTavoloVPX + PonteScriptFisica) e fa scattare i
+## timer come VUPIICS (FireTimers(0) prima di ogni ms di fisica): senza l'opzione il banco fa esattamente quello di prima.
 
 const CercaPack := preload("res://addons/themelooh_pinball_studio/motore_vpx/trova_pack.gd")
+const ScriptTavoloVPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_tavolo_vpx.gd")
+const PonteScriptFisica := preload("res://addons/themelooh_pinball_studio/motore_vpx/ponte_script_fisica.gd")
 
 # BANCO_CASO=1: quanti numeri del caso (mwc64x) consuma il NOSTRO motore a ogni ms, contro quanti ne consuma VUPIICS
 var banco_caso := false
 var caso_uguali := 0
 var caso_diversi := 0
 var caso_primo := -1
+
+# S2c1b: script vero del pack (null se --script_vpx non è dato) e ponte con la fisica
+var script_tavolo = null
+var ponte = null
 
 func _arg(nome: String, pred := "") -> String:
 	for a in OS.get_cmdline_user_args():
@@ -53,6 +61,10 @@ func _ready() -> void:
 	f.limiti_velocita = sv["limiti_velocita"]
 	f.imposta_regole_pezzi(sv["regole_pezzi"])
 	print("SCRIPT: limiti ", sv["limiti_velocita"], " | regole dei pezzi ", sv["regole_pezzi"].size())
+	# S2c1b: --script_vpx=CARTELLA accende lo script vero del pack (come tools/prova_script_tavolo.gd)
+	var cartelle_sx := _arg("script_vpx")
+	if cartelle_sx != "":
+		_accendi_script(f, pack, cartelle_sx)
 	var mis = JSON.parse_string(FileAccess.get_file_as_string(_arg("misura")))
 	var solo := _arg("solo")
 	var info_p: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string(_arg("cottura").path_join("editor2d.json"))) as Dictionary).get("pallina", {})
@@ -81,7 +93,7 @@ func _ready() -> void:
 		if pause and solo == "":
 			f.palline.clear()
 			if inizio_vpx > f.tempo_ms:
-				f.avanza_ms(inizio_vpx - f.tempo_ms)
+				_avanza_pausa(f, inizio_vpx - f.tempo_ms)
 		if solo != "" and not nome.contains(solo):
 			continue
 		if str(p.get("tipo", "")) == "paletta":
@@ -201,7 +213,7 @@ func _ready() -> void:
 					print("T ", cms, " ", b.pos, " ", b.vel, " test ", f.conta_test, " us ", Time.get_ticks_usec() - t1)
 				if OS.has_environment("BANCO_TRACCIA") and cms >= 76:
 					for _q in cms - ms:
-						f.avanza_ms(1)
+						_un_ms(f)
 						print("  ms ", f.tempo_ms, " test ", f.conta_test, " us ", Time.get_ticks_usec() - t1, " ", b.pos)
 				else:
 					_avanza(f, caso, ms, cms - ms)
@@ -266,18 +278,38 @@ func _ready() -> void:
 		if pz:
 			print("    pezzo %s: angolo, scarto medio %.1f° | giri VPX %.2f nostri %.2f" % [pz.parte, err_ang / maxf(1, nerr), giri_vpx, giri_nostri])
 	print("MEDIA DEI TIRI: %.1f VPU (%.1f mm) su %d tiri" % [somma / maxf(1, n_tiri), somma / maxf(1, n_tiri) / 1.8527, n_tiri])
+	if script_tavolo != null:
+		_stampa_script()
 	get_tree().quit()
 
-## Avanza di n ms dal ms «da_ms» del tiro; se la misura ha lo stato del caso di VPX, lo rimette prima di ogni ms
+## Avanza di n ms dal ms «da_ms» del tiro; se la misura ha lo stato del caso di VPX, lo rimette prima di ogni ms.
+## Con lo script acceso (--script_vpx) si avanza sempre 1 ms alla volta con i timer prima di ognuno (S2c1b).
 func _avanza(f: FisicaVPX, caso: Dictionary, da_ms: int, n: int) -> void:
-	if caso.is_empty() or f.mondo == null:
+	if script_tavolo == null and (caso.is_empty() or f.mondo == null):
 		f.avanza_ms(n)
 		return
 	for k in n:
 		_passo(f, caso, da_ms + k + 1)
 
+## Un passo di fisica di 1 ms: con lo script acceso PRIMA scattano i timer, poi (se c'è) si rimette lo stato del caso
+## di VPX e si simula il ms. In VUPIICS (PhysicsEngine.cpp 577-584) FireTimers(0) viene prima di MeasureBeforeCycle.
+func _un_ms(f: FisicaVPX) -> void:
+	if script_tavolo != null:
+		script_tavolo.scatta_timer(f.tempo_ms)
+	f.avanza_ms(1)
+
+## Avanza la pausa fra un tiro e l'altro (senza pallina): con lo script acceso 1 ms alla volta con i timer.
+func _avanza_pausa(f: FisicaVPX, n: int) -> void:
+	if script_tavolo == null:
+		f.avanza_ms(n)
+		return
+	for _k in n:
+		_un_ms(f)
+
 ## Un ms con lo stato del caso di VPX; con BANCO_CASO=1 conta i numeri mwc64x nostri e di VUPIICS
 func _passo(f: FisicaVPX, caso: Dictionary, el: int) -> void:
+	if script_tavolo != null:
+		script_tavolo.scatta_timer(f.tempo_ms)
 	if f.mondo != null and caso.has(el):
 		f.mondo.imposta_seme(caso[el])
 	if not banco_caso or f.mondo == null:
@@ -370,3 +402,71 @@ func _prova_paletta(f: FisicaVPX, p: Dictionary) -> void:
 	print("%-22s angolo: scarto medio %.2f°, max %.2f° | arriva su: VPX %d ms, nostro %d ms" % [nome, err / maxf(1, n), err_max, t_su_vpx - int(p["premuto_ms"]), t_su_noi - int(p["premuto_ms"])])
 	if banco_caso:
 		print("    caso per ms: uguali %d / diversi %d, primo ms diverso %s" % [caso_uguali, caso_diversi, str(caso_primo) if caso_primo >= 0 else "nessuno"])
+
+
+## S2c1b: accende lo script vero del pack come tools/prova_script_tavolo.gd (MotoreVPX + ScriptTavoloVPX.carica/avvia)
+## e lo collega alla fisica col ponte (PonteScriptFisica.collega). cartelle_txt = cartelle separate da virgola.
+func _accendi_script(f: FisicaVPX, pack: String, cartelle_txt: String) -> void:
+	var cartelle: Array = []
+	for c in cartelle_txt.split(",", false):
+		if c.strip_edges() != "":
+			cartelle.append(c.strip_edges())
+	print("SCRIPT TAVOLO: pack %s | script_vpx %s" % [pack if pack != "" else "(nessuno)", ", ".join(cartelle)])
+	if pack == "":
+		print("SCRIPT TAVOLO: ERRORE, serve --pack=... per caricare lo script del pack")
+		return
+	if not ClassDB.class_exists("MotoreVPX"):
+		print("SCRIPT TAVOLO: ERRORE, classe nativa MotoreVPX non caricata")
+		return
+	var motore = ClassDB.instantiate("MotoreVPX")
+	if not motore.script_carica(""):
+		print("SCRIPT TAVOLO: ERRORE, libreria VBScript non caricata")
+		return
+	var st := ScriptTavoloVPX.new()
+	if not st.carica(motore, pack, cartelle):
+		var r0: Dictionary = st.rapporto()
+		print("SCRIPT TAVOLO: CARICAMENTO ERRORE: %s" % str(r0["errori"]))
+		return
+	var avvio: bool = st.avvia()
+	var r: Dictionary = st.rapporto()
+	print("SCRIPT TAVOLO: avvio %s | esito %s | pezzi %d — raccolte %d — file letti %d — uscita %d — errori %d — errori_script %d — init_chiamate %d" % [
+		"OK" if avvio else "ERRORE", "OK" if bool(r["ok"]) else "ERRORE",
+		int(r["pezzi"]), int(r["raccolte"]), (r["file_letti"] as Array).size(),
+		(r["uscita"] as Array).size(), (r["errori"] as Array).size(),
+		int(r.get("errori_script", 0)), int(r.get("init_chiamate", 0))])
+	script_tavolo = st
+	ponte = PonteScriptFisica.new()
+	ponte.collega(st, f)
+	print("SCRIPT TAVOLO: collegato alla fisica (PonteScriptFisica)")
+
+
+## S2c1b: in fondo al banco, il consuntivo dello script: errori, Sub chiamate, timer scattati, uso.
+func _stampa_script() -> void:
+	var r: Dictionary = script_tavolo.rapporto()
+	var errori: Array = r["errori"]
+	print("SCRIPT TAVOLO: errori di script %d, voci di errore %d" % [int(r.get("errori_script", 0)), errori.size()])
+	for i in mini(20, errori.size()):
+		print("  ERRORE  %s" % str(errori[i]))
+	if errori.size() > 20:
+		print("  ... altri %d errori" % (errori.size() - 20))
+	print("SCRIPT TAVOLO: timer scattati %d" % int(r.get("timer_scattati", 0)))
+	var subs: Dictionary = r["eventi_chiamati"]
+	print("SCRIPT TAVOLO: Sub chiamate: %d distinte — le 40 piu frequenti:" % subs.size())
+	for voce in _top(subs, 40):
+		print("  %6d  %s" % [int(voce[1]), str(voce[0])])
+	var uso: Dictionary = r["uso"]
+	print("SCRIPT TAVOLO: uso: %d voci distinte — le 40 piu frequenti:" % uso.size())
+	for voce in _top(uso, 40):
+		print("  %6d  %s" % [int(voce[1]), str(voce[0])])
+
+
+## Voci di un dizionario {chiave: conteggio} ordinate per conteggio decrescente (a parità, per nome).
+func _top(d: Dictionary, quanti: int) -> Array:
+	var voci: Array = []
+	for k in d:
+		voci.append([str(k), int(d[k])])
+	voci.sort_custom(func(a, b):
+		if int(a[1]) != int(b[1]):
+			return int(a[1]) > int(b[1])
+		return str(a[0]) < str(b[0]))
+	return voci.slice(0, quanti)
