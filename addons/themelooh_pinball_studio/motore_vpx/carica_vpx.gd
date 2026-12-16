@@ -7,6 +7,16 @@
 class_name CaricaVPX
 
 const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd")
+## C5 (17/12/2026): unità in cui è scritta la fisica della cottura, come le dichiara Export2D.cpp 6066
+## (`fisica.unita.vpu_per_mm = 50.0 / 26.9875`). Il motore lavora già in VPU e VPT = 10 ms: qui si controlla che il
+## dato esportato coincida con le nostre costanti, senza inventare conversioni.
+const VPU_PER_MM := 50.0 / 26.9875
+const UNITA_LUNGHEZZA := "VPU"
+const UNITA_TEMPO := "VPT=10ms"
+## Campi di fisica.molle (Export2D.cpp 6110-6115) → proprietà della molla (Plunger) che MollaVPX legge.
+const MOLLE_CAMPI := {"velocita_lancio": "FireSpeed", "forza_meccanica": "MechStrength", "corsa": "Stroke",
+	"riposo": "ParkPosition", "trasferimento": "MomentumXfer", "dispersione_velocita": "ScatterVelocity",
+	"automatica": "AutoPlunger"}
 
 const RUOLI := {"primitiva": U.Tipo.PRIMITIVE, "bersaglio": U.Tipo.HIT_TARGET, "sensore": U.Tipo.TRIGGER,
 	"kicker": U.Tipo.KICKER, "spinner": U.Tipo.SPINNER, "cancello": U.Tipo.GATE, "paletta": U.Tipo.FLIPPER,
@@ -85,7 +95,7 @@ static func da_motore(m, seme := 0) -> Dictionary:
 		return {}
 	return _costruisci(js, (m.get("urti", []) as Array) if int(m.get("formato", 0)) == 2 else [], seme)
 
-## Restituisce {"fisica": FisicaVPX, "saltati": {tipo: n}, "oggetti": n}
+## Restituisce {"fisica": FisicaVPX, "saltati": {tipo: n}, "oggetti": n, "avvisi": [testo…]}
 static func da_file(percorso: String, seme := 0) -> Dictionary:
 	var js = JSON.parse_string(FileAccess.get_file_as_string(percorso))
 	if not js is Dictionary:
@@ -101,9 +111,36 @@ static func da_info(js: Dictionary, seme := 0, fondo_aperto := false) -> Diction
 ## di VPX, altrimenti la pallina si fermerebbe lì invece di cadere nello scarico. Per le cotture di VPX resta chiuso.
 static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto := false) -> Dictionary:
 	var f := FisicaVPX.new(seme)
+	var avvisi: Array = []
 	var fis: Dictionary = js.get("fisica", {})
 	f.profilo = U.Profilo.V10_9 if str(fis.get("profilo_fisico", "10.8")) == "10.9" else U.Profilo.V10_8
-	var g: Array = fis.get("gravita", [0, 0, -U.GRAVITYCONST])
+	# C2 (17/12/2026): pallina.massa (Export2D.cpp 6050-6058, da HitBallData::m_mass). Le cotture vecchie non ce l'hanno:
+	# resta la massa 1.0 di prima, con un avviso.
+	var pall: Dictionary = js["pallina"] if js.get("pallina") is Dictionary else {}
+	if pall.has("massa"):
+		f.massa_pallina = float(pall["massa"])
+	else:
+		_avvisa(avvisi, "cottura senza pallina/massa: la pallina resta di massa 1.0 (comportamento di prima)")
+	# C5 (17/12/2026): unità dichiarate dalla cottura (Export2D.cpp 6066): si leggono e si controllano contro le costanti
+	# VPU / VPT=10ms / 50/26.9875 VPU per mm; il motore non cambia unità da sé.
+	if fis.get("unita") is Dictionary:
+		var un: Dictionary = fis["unita"]
+		f.unita = un.duplicate()
+		_controlla_unita(un, avvisi)
+	else:
+		_avvisa(avvisi, "cottura senza fisica/unita: restano VPU, VPT=10ms e 50/26.9875 VPU/mm (comportamento di prima)")
+	# C6 (17/12/2026): gravita_terra (Export2D.cpp 6069, GRAVITYCONST di physconst.h 45 = 1.81751f): si controlla contro la
+	# nostra costante (la cottura la scrive come float32, quindi la differenza ammessa è quella float32→double).
+	if fis.has("gravita_terra"):
+		var gt := float(fis["gravita_terra"])
+		if absf(gt - U.GRAVITYCONST) <= 1.0e-5:
+			f.gravita_terra = gt
+		else:
+			_avvisa(avvisi, "fisica/gravita_terra = %.10f non coincide con GRAVITYCONST = %.10f del motore: resta %.10f" % [
+				gt, U.GRAVITYCONST, U.GRAVITYCONST])
+	else:
+		_avvisa(avvisi, "cottura senza fisica/gravita_terra: resta GRAVITYCONST = %.10f (comportamento di prima)" % U.GRAVITYCONST)
+	var g: Array = fis.get("gravita", [0, 0, -f.gravita_terra])
 	f.gravita = Vector3(float(g[0]), float(g[1]), float(g[2]))
 	# F3 (16/12/2026): pendenza (gradi) e forza della gravità come le ha usate VUPIICS (editor2d.json → fisica). Ci sono
 	# in tutte le cotture da F3 in poi: il mondo C++ le passa a PhysicsEngine::SetGravity come VUPIICS, senza rifarle dal
@@ -145,11 +182,27 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 		f.aggiungi(ls)
 	# forze dei bumper e delle fionde
 	var bumper := {}
-	for bb in fis.get("bumper", []):
-		bumper[str(bb.get("parte", ""))] = bb
+	if fis.get("bumper") is Array:
+		for bb in fis["bumper"]:
+			if bb is Dictionary:
+				bumper[str(bb.get("parte", ""))] = bb
+	else:
+		for e in js.get("elementi", []):
+			if e is Dictionary and str(e.get("tipo", "")) == "bumper":
+				_avvisa(avvisi, "cottura senza fisica/bumper: dispersione e spinta dei bumper non disponibili (comportamento di prima)")
+				break
 	var fionde := {}
-	for fi in fis.get("fionde", []):
-		fionde[str(fi.get("parte", ""))] = fi
+	if fis.get("fionde") is Array:
+		for fi in fis["fionde"]:
+			if fi is Dictionary:
+				fionde[str(fi.get("parte", ""))] = fi
+	# C1 (17/12/2026): molle (Export2D.cpp 6110-6115) per nome del pezzo
+	var molle_fis := {}
+	var ha_molle_fis: bool = fis.get("molle") is Array
+	if ha_molle_fis:
+		for mm in fis["molle"]:
+			if mm is Dictionary:
+				molle_fis[str(mm.get("parte", ""))] = mm
 	var pal := {}
 	for pd in fis.get("palette", []):
 		pal[str(pd.get("parte", ""))] = pd
@@ -171,7 +224,17 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 		for u in urti_blocco:
 			var tu := str(u.get("tipo", ""))
 			if tu == "molla" and props.has(str(u.get("parte", ""))):
-				var m := PezziVPX.MollaVPX.new(props[u["parte"]], u.get("box", [0, 0, 0, 0, 0, 50]), f)
+				var parte_molla := str(u.get("parte", ""))
+				var d_molla: Dictionary = props[parte_molla]
+				if ha_molle_fis:
+					var fe: Dictionary = molle_fis.get(parte_molla, {})
+					if fe.is_empty():
+						_avvisa(avvisi, "fisica/molle senza la molla «%s»: uso elementi[].proprieta (comportamento di prima)" % parte_molla)
+					else:
+						d_molla = _molla_da_cottura(d_molla, fe, parte_molla, avvisi)
+				else:
+					_avvisa(avvisi, "cottura senza fisica/molle: la molla «%s» si ricava da elementi[].proprieta (comportamento di prima)" % parte_molla)
+				var m := PezziVPX.MollaVPX.new(d_molla, u.get("box", [0, 0, 0, 0, 0, 50]), f)
 				m.parte = str(u["parte"])
 				m.enabled = bool(u.get("attivo", true))
 				m.friction = float(u.get("attrito", 0.3))
@@ -208,7 +271,7 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 				o = BucaVPX.new(Vector2(pk[0], pk[1]), float(pk[2]), float(bxk[2]), float(bxk[5]), props.get(str(u.get("parte", "")), {}))
 				f.buche.append(o)
 			else:
-				o = _crea(u, f, bumper, fionde)
+				o = _crea(u, f, bumper, fionde, avvisi)
 			if o == null:
 				var t := str(u.get("tipo", ""))
 				saltati[t] = int(saltati.get(t, 0)) + 1
@@ -219,6 +282,12 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 			o.elasticity_falloff = float(u.get("caduta_elasticita", 0.0))
 			o.friction = float(u.get("attrito", 0.3))
 			o.scatter = deg_to_rad(float(u.get("dispersione_gradi", 0.0)))
+			# C3 (17/12/2026): per i bumper la dispersione sta in fisica/bumper[].dispersione_gradi (Export2D.cpp 6101):
+			# è quella del pezzo usata da VUPIICS, quindi vince su urti_tutti (dove è la stessa cosa ricopiata).
+			if o is U.BumperHitCircle:
+				var db: Dictionary = bumper.get(o.parte, {})
+				if db.has("dispersione_gradi"):
+					o.scatter = deg_to_rad(float(db["dispersione_gradi"]))
 			o.threshold = float(u.get("soglia", 0.0))
 			o.fe = bool(u.get("eventi", true))   # m_fe (cotture dal 29/11; prima: sempre sì)
 			if str(u.get("ruolo", "")) == "bersaglio":
@@ -236,12 +305,41 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 			cancelli[o.parte].blockseg = o
 	var n_oggetti := f.urti.size()
 	f.prepara()
-	return {"fisica": f, "saltati": saltati, "oggetti": n_oggetti}
+	f.avvisi = avvisi
+	return {"fisica": f, "saltati": saltati, "oggetti": n_oggetti, "avvisi": avvisi}
+
+static func _avvisa(avvisi: Array, testo: String) -> void:
+	if not testo in avvisi:
+		avvisi.append(testo)
+
+## C5: confronta le unità della cottura con le costanti del motore. Non si converte niente: se non coincidono lo si dice.
+static func _controlla_unita(un: Dictionary, avvisi: Array) -> void:
+	if str(un.get("lunghezza", "")) != UNITA_LUNGHEZZA:
+		_avvisa(avvisi, "fisica/unita/lunghezza = «%s» non è «%s»: il motore resta in VPU" % [str(un.get("lunghezza", "")), UNITA_LUNGHEZZA])
+	if str(un.get("tempo", "")) != UNITA_TEMPO:
+		_avvisa(avvisi, "fisica/unita/tempo = «%s» non è «%s»: il motore resta in VPT = 10 ms" % [str(un.get("tempo", "")), UNITA_TEMPO])
+	if un.has("vpu_per_mm"):
+		var v := float(un["vpu_per_mm"])
+		if absf(v - VPU_PER_MM) > 1.0e-6:
+			_avvisa(avvisi, "fisica/unita/vpu_per_mm = %.10f non coincide con 50/26.9875 = %.10f del motore" % [v, VPU_PER_MM])
+	else:
+		_avvisa(avvisi, "fisica/unita senza vpu_per_mm: resta 50/26.9875 = %.10f (comportamento di prima)" % VPU_PER_MM)
+
+## C1: mette i valori di fisica/molle (Export2D.cpp 6110-6115) sopra le proprietà di elementi[].proprieta, che restano
+## per i campi che la cottura non scrive in fisica/molle (X, Y, Width, PullSpeed, MechPlunger).
+static func _molla_da_cottura(base: Dictionary, fe: Dictionary, parte: String, avvisi: Array) -> Dictionary:
+	var d := base.duplicate()
+	for k in MOLLE_CAMPI:
+		if fe.has(k):
+			d[MOLLE_CAMPI[k]] = bool(fe[k]) if str(k) == "automatica" else float(fe[k])
+		else:
+			_avvisa(avvisi, "fisica/molle[%s] senza «%s»: uso il valore di elementi[].proprieta (comportamento di prima)" % [parte, str(k)])
+	return d
 
 static func _v3(a: Array, i: int) -> Vector3:
 	return Vector3(float(a[i]), float(a[i + 1]), float(a[i + 2]))
 
-static func _crea(u: Dictionary, f: FisicaVPX, bumper: Dictionary, fionde: Dictionary) -> U.Urto:
+static func _crea(u: Dictionary, f: FisicaVPX, bumper: Dictionary, fionde: Dictionary, avvisi: Array) -> U.Urto:
 	var t := str(u.get("tipo", ""))
 	var p = u.get("p", [])
 	var box: Array = u.get("box", [0, 0, 0, 0, 0, 0])
@@ -251,8 +349,16 @@ static func _crea(u: Dictionary, f: FisicaVPX, bumper: Dictionary, fionde: Dicti
 		"linea":
 			return U.LineSeg.new(Vector2(p[0], p[1]), Vector2(p[2], p[3]), zl, zh)
 		"fionda":
-			var s := U.LineSegSlingshot.new(Vector2(p[0], p[1]), Vector2(p[2], p[3]), zl, zh)
-			var d: Dictionary = fionde.get(str(u.get("parte", "")), {})
+			# C4 (17/12/2026): i punti della fionda stanno in fisica/fionde[].p (Export2D.cpp 6105-6106, v1/v2 della
+			# LineSegSlingshot): è la fonte del pezzo; urti_tutti resta per le cotture vecchie senza questo campo.
+			var nome_f := str(u.get("parte", ""))
+			var d: Dictionary = fionde.get(nome_f, {})
+			var pp: Array = p
+			if d.get("p") is Array and (d["p"] as Array).size() == 4:
+				pp = d["p"]
+			else:
+				_avvisa(avvisi, "fisica/fionde senza «p» per «%s»: uso i punti di urti_tutti (comportamento di prima)" % nome_f)
+			var s := U.LineSegSlingshot.new(Vector2(pp[0], pp[1]), Vector2(pp[2], pp[3]), zl, zh)
 			s.forza = float(d.get("forza", 0.0))
 			s.soglia_fionda = float(d.get("soglia", 0.0))
 			return s
@@ -274,9 +380,12 @@ static func _crea(u: Dictionary, f: FisicaVPX, bumper: Dictionary, fionde: Dicti
 		"cerchio":
 			var nome := str(u.get("parte", ""))
 			if bumper.has(nome):
+				var db: Dictionary = bumper[nome]
+				if not db.has("dispersione_gradi"):
+					_avvisa(avvisi, "fisica/bumper senza «dispersione_gradi» per «%s»: uso urti_tutti (comportamento di prima)" % nome)
 				var b := U.BumperHitCircle.new(Vector2(p[0], p[1]), float(p[2]), zl, zh)
-				b.forza = float(bumper[nome].get("forza", 0.0))
-				b.soglia = float(bumper[nome].get("soglia", 0.0))
+				b.forza = float(db.get("forza", 0.0))
+				b.soglia = float(db.get("soglia", 0.0))
 				return b
 			return U.HitCircle.new(Vector2(p[0], p[1]), float(p[2]), zl, zh)
 		"sensore":

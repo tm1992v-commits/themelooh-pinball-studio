@@ -99,6 +99,10 @@ func _ready() -> void:
 		r = CaricaVPX.da_info(dati, 0, _disegnato) if not dati.is_empty() else {"fisica": null, "errore": "dati del motore VPX mancanti"}
 	m.call("motore")
 	fisica = r.get("fisica")
+	# C1-C6 (17/12/2026): avvisi del caricamento della cottura (campi mancanti nelle cotture vecchie, dati che non
+	# coincidono con le costanti del motore): si leggono nel diario, non si tengono in silenzio.
+	for a in r.get("avvisi", []):
+		push_warning("TavoloVPX: " + str(a))
 	_palline_senza_collisioni = fisica != null
 	super._ready()
 	m.call("pezzi godot")
@@ -174,7 +178,7 @@ func _nuova_pallina(pos: Vector2) -> Pallina:
 		if _molla and pos == _lancio_pos:
 			p = Vector2((_molla.x + _molla.x2) * 0.5, _molla.pos - 25.5)
 			z = _molla.bb_min.z + 25.0
-		_registra_palla(b, fisica.nuova_pallina(Vector3(p.x, p.y, z), Vector3.ZERO, r_pallina / MM, 1.0))
+		_registra_palla(b, fisica.nuova_pallina(Vector3(p.x, p.y, z), Vector3.ZERO, r_pallina / MM, fisica.massa_pallina))
 	return b
 
 ## La Pallina di Godot (disegno e regole) non ha collisioni proprie: la sua posizione arriva dal motore VPX.
@@ -608,14 +612,14 @@ func _nasce_da_ritorno(r: Dictionary) -> void:
 		# VPX: CreateSizedBallWithMass (kicker.cpp riga 587: pallina al centro della buca, 0,1 sopra il piano, presa
 		# subito con «m_hitflag = true: avoid capture leaving kicker») e poi KickXYZ (riga 645): angolo in gradi con
 		# 0 = verso −Y, velocità in unità VPX per 10 ms, inclinazione in gradi.
-		vb = k.crea_pallina(r_pallina / MM, 1.0)
+		vb = k.crea_pallina(r_pallina / MM, fisica.massa_pallina)
 		if vb != null:
 			_registra_palla(b, vb)
 			var kk: Array = [_kick_angolo(r), _kick_forza(r), _kick_inclinazione(r)]
 			k.kick(float(kk[0]), float(kk[1]), float(kk[2]))
 	else:
 		# buca che nell'editor non c'è e nessuna buca VPX: pallina creata dal motore e calciata a mano
-		vb = fisica.nuova_pallina(Vector3(a_vpx(pos).x, a_vpx(pos).y, 25.0), Vector3.ZERO, r_pallina / MM, 1.0)
+		vb = fisica.nuova_pallina(Vector3(a_vpx(pos).x, a_vpx(pos).y, 25.0), Vector3.ZERO, r_pallina / MM, fisica.massa_pallina)
 		_registra_palla(b, vb)
 		var a := deg_to_rad(float(r.get("angolo", 0.0)))
 		var inc := deg_to_rad(float(r.get("inclinazione", 0.0)))

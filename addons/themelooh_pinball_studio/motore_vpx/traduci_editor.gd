@@ -185,6 +185,7 @@ const RAMPA_TIPO_1FILO := 5    # RampType1Wire (riga 676)
 # I = 2/5 m r² è 5/7 della gravità piena, come in VUPIICS physics/hitball.cpp). Qui si inverte tenendo la
 # forza predefinita di VUPIICS: la pendenza è quella che dà la stessa accelerazione di rotolamento
 #   gravita (mm/s²) = 5/7 · sin(pendenza) · forza (VPU/VPT²) · MM / VPT².
+const GRAVITA_TERRA := 1.81751             # physics/physconst.h 45: GRAVITYCONST (fisica.gravita_terra della cottura)
 const GRAVITA_VPX := 0.97 * 1.81751        # physics/physconst.h 16 e 45: DEFAULT_TABLE_GRAVITY × GRAVITYCONST
 const ROTOLAMENTO_SFERA := 5.0 / 7.0       # hitball.cpp / fisica_vpx.gd 193 (sfera piena)
 
@@ -740,6 +741,9 @@ static func dati_motore(tavolo: Dictionary) -> Dictionary:
 	fis["molle"] = []
 	for p in lanciatore(tavolo):
 		(fis["molle"] as Array).append(_fisica_molla(p))
+	# C5-C6 (17/12/2026): come Export2D.cpp 6066 e 6069, anche i tavoli disegnati dichiarano le unità e GRAVITYCONST
+	fis["unita"] = {"lunghezza": "VPU", "tempo": "VPT=10ms", "vpu_per_mm": VPU_PER_MM}
+	fis["gravita_terra"] = GRAVITA_TERRA
 	var bordi := [0.0, 0.0, 952.0, 2162.0]
 	var dim = tavolo.get("dimensioni", null)
 	if dim is Vector2:

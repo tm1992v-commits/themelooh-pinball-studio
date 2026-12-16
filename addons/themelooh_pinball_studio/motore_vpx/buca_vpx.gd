@@ -161,10 +161,13 @@ func kick(angolo: float, velocita: float, inclinazione := 0.0, dx := 0.0, dy := 
 	b.locked_in_kicker = false
 	palla_presa = null
 
-## CreateBall / CreateSizedBallWithMass: nuova pallina ferma nella buca (presa subito, senza evento)
-func crea_pallina(raggio := 25.0, massa := 1.0):
+## CreateBall / CreateSizedBallWithMass: nuova pallina ferma nella buca (presa subito, senza evento).
+## massa < 0: usa la massa della pallina letta dalla cottura (fisica.massa_pallina, 1.0 se non c'è).
+func crea_pallina(raggio := 25.0, massa := -1.0):
 	if fisica == null:
 		return null
+	if massa < 0.0:
+		massa = fisica.massa_pallina
 	if fisica.mondo != null:
 		return fisica.buca_mondo(self, "crea", [raggio, massa])
 	var b = fisica.nuova_pallina(Vector3(center.x, center.y, bb_min.z + 0.1), Vector3.ZERO, raggio, massa)

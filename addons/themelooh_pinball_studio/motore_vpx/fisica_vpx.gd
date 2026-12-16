@@ -28,6 +28,18 @@ var ha_pendenza_forza := false
 var accel_mobile := Vector3.ZERO        # spinte del mobile (nudge): per ora zero
 var difficolta := 0.5
 var hard_scatter := 0.0                 # radianti (DefaultScatter del tavolo)
+## C2 (17/12/2026): massa della pallina dalla cottura (editor2d.json → pallina.massa, da VPX HitBallData::m_mass).
+## Prima era sempre 1.0 nel codice; le cotture vecchie senza il campo restano a 1.0 con un avviso (carica_vpx.gd).
+var massa_pallina := 1.0
+## C5 (17/12/2026): unità dichiarate dalla cottura (editor2d.json → fisica.unita), solo per controllo: il motore lavora
+## già in VPU e VPT = 10 ms; se non coincidono con le costanti, carica_vpx.gd lo scrive negli avvisi.
+var unita := {}
+## C6 (17/12/2026): GRAVITYCONST della cottura (editor2d.json → fisica.gravita_terra), controllata contro la nostra
+## costante U.GRAVITYCONST; serve anche come gravità predefinita se una cottura vecchia non ha il vettore «gravita».
+var gravita_terra := U.GRAVITYCONST
+## Avvisi del caricamento (campi mancanti nelle cotture vecchie, valori che non coincidono con le costanti): il gioco
+## e le prove li leggono qui (e CaricaVPX li rimette anche nel risultato di da_info/da_motore).
+var avvisi: Array = []
 var scambia_palline := false
 var tempo_ms := 0
 
@@ -369,13 +381,14 @@ func prepara() -> void:
 	_timbro = PackedInt32Array()
 	_timbro.resize(urti.size())
 
-func nuova_pallina(p: Vector3, v := Vector3.ZERO, raggio := 25.0, massa := 1.0) -> PallaVPX:
+## massa < 0: usa la massa della pallina letta dalla cottura (massa_pallina, 1.0 se la cottura non ce l'ha).
+func nuova_pallina(p: Vector3, v := Vector3.ZERO, raggio := 25.0, massa := -1.0) -> PallaVPX:
 	var b := PallaVPX.new()
 	b.fisica = self
 	b.pos = p
 	b.vel = v
 	b.radius = raggio
-	b.mass = massa
+	b.mass = massa if massa >= 0.0 else massa_pallina
 	b.id = _prossimo_id
 	_prossimo_id += 1
 	palline.append(b)
