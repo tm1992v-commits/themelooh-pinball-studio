@@ -57,13 +57,16 @@ func _ready() -> void:
 			print("PACK: %s (trovato da solo, %d/%d pezzi)" % [pack, tp["coperti"], tp["totale"]])
 		else:
 			print("PACK: nessuno (%s)" % tp["motivo"])
-	var sv := ScriptVPX.analizza(pack)
-	f.limiti_velocita = sv["limiti_velocita"]
-	f.imposta_regole_pezzi(sv["regole_pezzi"])
-	print("SCRIPT: limiti ", sv["limiti_velocita"], " | regole dei pezzi ", sv["regole_pezzi"].size())
 	# S2c1b: --script_vpx=CARTELLA accende lo script vero del pack (come tools/prova_script_tavolo.gd)
 	var cartelle_sx := _arg("script_vpx")
-	if cartelle_sx != "":
+	var sv := ScriptVPX.analizza(pack)
+	if cartelle_sx == "":
+		f.limiti_velocita = sv["limiti_velocita"]
+		f.imposta_regole_pezzi(sv["regole_pezzi"])
+		print("SCRIPT: limiti ", sv["limiti_velocita"], " | regole dei pezzi ", sv["regole_pezzi"].size())
+	else:
+		# S2c2b1: con lo script vero acceso le regole vecchie ricavate dallo script NON si applicano.
+		print("SCRIPT: regole vecchie NON applicate (script vero acceso): limiti %d, regole dei pezzi %d" % [(sv["limiti_velocita"] as Array).size(), (sv["regole_pezzi"] as Array).size()])
 		_accendi_script(f, pack, cartelle_sx)
 	var mis = JSON.parse_string(FileAccess.get_file_as_string(_arg("misura")))
 	var solo := _arg("solo")
@@ -427,6 +430,9 @@ func _accendi_script(f: FisicaVPX, pack: String, cartelle_txt: String) -> void:
 		var r0: Dictionary = st.rapporto()
 		print("SCRIPT TAVOLO: CARICAMENTO ERRORE: %s" % str(r0["errori"]))
 		return
+	# S2c2b1: la fisica si collega PRIMA di avvia(): in Table1_Init lo script crea gia' palline (CapKicker1).
+	ponte = PonteScriptFisica.new()
+	ponte.collega(st, f)
 	var avvio: bool = st.avvia()
 	var r: Dictionary = st.rapporto()
 	print("SCRIPT TAVOLO: avvio %s | esito %s | pezzi %d — raccolte %d — file letti %d — uscita %d — errori %d — errori_script %d — init_chiamate %d" % [
@@ -435,8 +441,6 @@ func _accendi_script(f: FisicaVPX, pack: String, cartelle_txt: String) -> void:
 		(r["uscita"] as Array).size(), (r["errori"] as Array).size(),
 		int(r.get("errori_script", 0)), int(r.get("init_chiamate", 0))])
 	script_tavolo = st
-	ponte = PonteScriptFisica.new()
-	ponte.collega(st, f)
 	print("SCRIPT TAVOLO: collegato alla fisica (PonteScriptFisica)")
 
 

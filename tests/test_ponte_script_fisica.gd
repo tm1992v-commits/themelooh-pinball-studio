@@ -93,6 +93,8 @@ func _ready() -> void:
 	_prova_timer_spegne()
 	_prova_timer_cambia_intervallo()
 	_prova_pallina()
+	_prova_fisica_comandi()
+	_prova_fisica_muro()
 	_cancella(RADICE)
 	print("==== PONTE SCRIPT FISICA: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -466,3 +468,154 @@ func _cancella(dir: String) -> void:
 	for sub in d.get_directories():
 		_cancella(dir.path_join(sub))
 	DirAccess.remove_absolute(dir)
+
+
+## S2c2b1: lo script comanda la fisica vera (CreateBall/Kick/DestroyBall/IsDropped/RotateToEnd).
+func _js_base() -> Dictionary:
+	return {
+		"formato_editor": 3,
+		"pallina": {"raggio": 25.0, "massa": 1.0},
+		"tavolo": {"bordi": [0.0, 0.0, 1200.0, 2000.0]},
+		"fisica": {
+			"profilo_fisico": "10.8", "gravita": [0.0, 0.0, 0.0],
+			"gravita_terra": 1.8175100088119507,
+			"unita": {"lunghezza": "VPU", "tempo": "VPT=10ms", "vpu_per_mm": 50.0 / 26.9875},
+			"molle": [], "bumper": [], "fionde": [], "palette": [],
+			"piano": {"attrito": 0.0, "elasticita": 0.0, "caduta_elasticita": 0.0, "dispersione_gradi": 0.0},
+			"vetro": [400.0, 400.0], "difficolta": 0.5, "dispersione_dura_gradi": 0.0, "piano_implicito": true,
+		},
+		"materiali": [], "elementi": [], "urti_tutti": [],
+	}
+
+
+func _prepara_fisica(nome_pack: String, script_vbs: String, pezzi: Dictionary, fisica_js: Dictionary) -> Array:
+	var pack := RADICE.path_join(nome_pack)
+	var cot := RADICE.path_join(nome_pack + "_cottura")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	DirAccess.make_dir_recursive_absolute(pack.path_join("collections"))
+	DirAccess.make_dir_recursive_absolute(cot)
+	var js := _js_base()
+	for k in fisica_js:
+		if k == "fisica":
+			for kk in (fisica_js[k] as Dictionary):
+				js["fisica"][kk] = fisica_js[k][kk]
+		elif k == "formato_editor":
+			js[k] = fisica_js[k]
+		else:
+			js[k] = fisica_js[k]
+	var parti: Array = []
+	for pnome in pezzi:
+		parti.append(str(pnome))
+		var pz: Dictionary = pezzi[pnome]
+		_scritti(pack.path_join("parts").path_join(str(pnome) + ".json"), JSON.stringify({"$type": str(pz["tipo"])}))
+		(js["elementi"] as Array).append({"nome": str(pnome), "tipo": str(pz.get("tipo_cot", pz["tipo"])), "proprieta": pz["prop"]})
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1", "parts": parti, "collections": []}))
+	_scritti(pack.path_join("script.vbs"), script_vbs)
+	_scritti(cot.path_join("editor2d.json"), JSON.stringify(js))
+	var r := CaricaVPX.da_info(js, 0)
+	var fisica: FisicaVPX = r["fisica"]
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	var caricato: bool = st.carica(motore, pack, [], cot)
+	var ponte = Ponte.new()
+	ponte.collega(st, fisica)
+	var avviato: bool = caricato and st.avvia()
+	return [st, fisica, ponte, caricato, avviato]
+
+
+func _buca_js() -> Dictionary:
+	return {"tipo": "sensore", "ruolo": "kicker", "parte": "Kicker1", "p": [100.0, 200.0, 25.0],
+		"box": [75.0, 175.0, 0.0, 125.0, 225.0, 40.0], "attivo": true, "eventi": true}
+
+
+func _muro_js() -> Dictionary:
+	return {"tipo": "linea", "ruolo": "", "parte": "Muro1", "p": [500.0, 100.0, 500.0, 300.0],
+		"box": [499.0, 100.0, 0.0, 501.0, 300.0, 50.0], "attivo": true, "elasticita": 0.3, "attrito": 0.0,
+		"dispersione_gradi": 0.0, "soglia": 0.0}
+
+
+func _prova_fisica_comandi() -> void:
+	var script := """Option Explicit
+Dim b
+Sub Tavolo1_Init
+	Set b = Kicker1.CreateBall
+	Kicker1.Kick 90, 10
+	Paletta1.RotateToEnd
+End Sub
+Sub TPalle_Timer
+	TPalle.TimerEnabled = False
+	Debug.Print "n=" & (UBound(GetBalls) + 1)
+End Sub
+Sub TDrop_Timer
+	TDrop.TimerEnabled = False
+	Target1.IsDropped = 1
+End Sub
+Sub TDestroy_Timer
+	TDestroy.TimerEnabled = False
+	Set b = Kicker1.CreateBall
+End Sub
+Sub TDestroy2_Timer
+	TDestroy2.TimerEnabled = False
+	Kicker1.DestroyBall
+End Sub
+"""
+	var pezzi := {
+		"Kicker1": {"tipo": "kicker", "prop": {"Name": "Kicker1", "Enabled": true, "Legacy": true, "FallThrough": false, "HitAccuracy": 0.7, "Scatter": 0.0, "TimerEnabled": false, "TimerInterval": 100}},
+		"Muro1": {"tipo": "surface", "tipo_cot": "muro", "prop": {"Name": "Muro1", "CanDrop": false, "Collidable": true, "IsDropped": false, "TimerEnabled": false, "TimerInterval": 100}},
+		"Target1": {"tipo": "hittarget", "tipo_cot": "bersaglio", "prop": {"Name": "Target1", "DrawStyle": 2, "DropSpeed": 0.5, "RaiseDelay": 100, "HasHitEvent": true, "IsDropped": false, "Visible": true, "TimerEnabled": false, "TimerInterval": 100}},
+		"Paletta1": {"tipo": "flipper", "tipo_cot": "paletta", "prop": {"Name": "Paletta1", "TimerEnabled": false, "TimerInterval": 100}},
+		"TPalle": {"tipo": "timer", "prop": {"Name": "TPalle", "Enabled": true, "Interval": 10}},
+		"TDrop": {"tipo": "timer", "prop": {"Name": "TDrop", "Enabled": true, "Interval": 20}},
+		"TDestroy": {"tipo": "timer", "prop": {"Name": "TDestroy", "Enabled": true, "Interval": 30}},
+		"TDestroy2": {"tipo": "timer", "prop": {"Name": "TDestroy2", "Enabled": true, "Interval": 40}},
+	}
+	var fjs := {"fisica": {"palette": [{"parte": "Paletta1", "centro": [150.0, 600.0], "raggio_base": 20.0, "raggio_punta": 10.0, "lunghezza": 100.0, "angolo_inizio": 120.0, "angolo_fine": 60.0, "forza": 3600.0, "ritorno": 0.07, "massa": 1.0, "salita_bobina": 0.0, "smorzamento_fine": 0.75, "angolo_smorzamento": 10.0, "elasticita": 0.7, "caduta_elasticita": 0.5, "attrito": 0.25, "dispersione_gradi": 0.0}]},
+		"urti_tutti": [_buca_js(), _muro_js(), {"tipo": "linea", "ruolo": "bersaglio", "parte": "Target1", "p": [800.0, 100.0, 800.0, 200.0],
+			"box": [799.0, 100.0, 0.0, 801.0, 200.0, 50.0], "attivo": true, "eventi": true, "elasticita": 0.3, "attrito": 0.1, "dispersione_gradi": 0.0, "soglia": 0.0},
+			{"tipo": "paletta", "parte": "Paletta1", "box": [40.0, 500.0, 0.0, 260.0, 700.0, 50.0], "attivo": true, "elasticita": 0.7, "caduta_elasticita": 0.5, "attrito": 0.25, "dispersione_gradi": 0.0, "soglia": 0.0}]}
+	var r := _prepara_fisica("pack_fisco", script, pezzi, fjs)
+	var st = r[0]
+	var fisica: FisicaVPX = r[1]
+	_prova("fisica: carica() e avvia() veri", bool(r[3]) and bool(r[4]), str(st.rapporto()["errori"]))
+	_prova("fisica: CreateBall in buca -> pallina in FisicaVPX", fisica.palline.size() == 1, str(fisica.palline.size()))
+	var b = fisica.palline[0] if fisica.palline.size() > 0 else null
+	_prova("fisica: pallina creata con raggio 25 massa 1", b != null and is_equal_approx(b.radius, 25.0) and is_equal_approx(b.mass, 1.0))
+	_prova("fisica: Kick 90,10 -> velocita (10,0,0) come kicker.cpp", b != null and absf(b.vel.x - 10.0) < 0.001 and absf(b.vel.y) < 0.001 and absf(b.vel.z) < 0.001, str(b.vel) if b else "no")
+	var pt = fisica.palette[0] if fisica.palette.size() > 0 else null
+	_prova("fisica: RotateToEnd -> paletta premuta", pt != null and pt.sol_state, str(pt.sol_state) if pt else "no")
+	var u0: int = (st.rapporto()["uscita"] as Array).size()
+	st.scatta_timer(10)
+	var u: Array = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("fisica: pallina creata presente in GetBalls (n=1)", u.has("n=1"), str(u))
+	st.scatta_timer(20)
+	var bz = fisica.bersaglio("Target1")
+	_prova("fisica: Target1.IsDropped = 1 -> bersaglio giu nella fisica", bz != null and bz.is_dropped, str(bz.is_dropped) if bz else "no")
+	st.scatta_timer(30)
+	_prova("fisica: seconda CreateBall in buca -> seconda pallina (2)", fisica.palline.size() == 2, str(fisica.palline.size()))
+	st.scatta_timer(40)
+	_prova("fisica: DestroyBall -> pallina tolta (resta 1)", fisica.palline.size() == 1, str(fisica.palline.size()))
+	if pt != null:
+		fisica.avanza_ms(100)
+	_prova("fisica: paletta si alza (angolo verso fine)", pt != null and pt.angle_cur < pt.angle_start - 0.05, str(pt.angle_cur) if pt else "no")
+	_prova("fisica: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty(), str(st.rapporto()["errori"]))
+
+
+func _prova_fisica_muro() -> void:
+	var pezzi := {"Muro1": {"tipo": "surface", "tipo_cot": "muro", "prop": {"Name": "Muro1", "CanDrop": false, "Collidable": true, "IsDropped": false, "TimerEnabled": false, "TimerInterval": 100}}}
+	var script0 := "Sub Tavolo1_Init\n\tMuro1.Collidable = 0\nEnd Sub\n"
+	var r0 := _prepara_fisica("pack_muro0", script0, pezzi, {"urti_tutti": [_muro_js()]})
+	var st0 = r0[0]
+	var f0: FisicaVPX = r0[1]
+	_prova("muro: carica() e avvia() veri (Collidable=0)", bool(r0[3]) and bool(r0[4]), str(st0.rapporto()["errori"]))
+	var b0 = f0.nuova_pallina(Vector3(300, 200, 25), Vector3(20, 0, 0), 25, 1)
+	f0.avanza_ms(120)
+	_prova("muro: Collidable=False -> il muro NON ferma la pallina", b0.pos.x > 520.0, str(b0.pos))
+	var script1 := "Sub Tavolo1_Init\n\tMuro1.Collidable = 1\nEnd Sub\n"
+	var r1 := _prepara_fisica("pack_muro1", script1, pezzi, {"urti_tutti": [_muro_js()]})
+	var st1 = r1[0]
+	var f1: FisicaVPX = r1[1]
+	_prova("muro: carica() e avvia() veri (Collidable=1)", bool(r1[3]) and bool(r1[4]), str(st1.rapporto()["errori"]))
+	var b1 = f1.nuova_pallina(Vector3(300, 200, 25), Vector3(20, 0, 0), 25, 1)
+	f1.avanza_ms(120)
+	_prova("muro: con Collidable=True il muro ferma e rimbalza la pallina", b1.pos.x < 480.0 and b1.vel.x < 0.0, str(b1.pos) + " " + str(b1.vel))
+	_prova("muro: nessun errore dallo script", (st0.rapporto()["errori"] as Array).is_empty() and (st1.rapporto()["errori"] as Array).is_empty(), str(st0.rapporto()["errori"]) + str(st1.rapporto()["errori"]))

@@ -98,6 +98,11 @@ var _palline_parte := {}    # PallaVPX -> parte (int)
 var _parte_palline := {}    # parte (int) -> PallaVPX
 var _ball_memoria := {}     # parte (int) -> {proprietà: valore}
 var _palla_attiva = null
+## S2c2b1: stato dei pezzi comandati dallo script e portati nella fisica (Collidable/IsDropped/CanDrop/Enabled), letto
+## la prima volta dai valori della cottura come VUPIICS legge m_d del pezzo.
+var _stati_pezzi := {}
+## VPX src/physics/physconst.h 58: Kicker::CreateBall → CreateSizedBall(DEFAULT_BALL_SIZE, 1.0).
+const DEFAULT_BALL_SIZE := 25.0
 const PALLINA_GRAFICHE := {
 	"color": 0xFFFFFF, "image": "", "frontdecal": "", "decalmode": false, "bulbintensityscale": 1.0,
 	"reflectionenabled": true, "playfieldreflectionscale": 1.0, "forcereflection": false, "visible": true,
@@ -228,6 +233,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "") -> bool
 	_parte_palline.clear()
 	_ball_memoria.clear()
 	_palla_attiva = null
+	_stati_pezzi.clear()
 	_timer.clear()
 	_timers_attivi.clear()
 	_tempo_ms = 0
@@ -261,11 +267,13 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "") -> bool
 			return false
 		var jcot: Dictionary = dcot
 		var tav_cot = jcot.get("tavolo", {})
-		if tav_cot is Dictionary and (tav_cot as Dictionary).get("proprieta", {}) is Dictionary:
-			for k in ((tav_cot as Dictionary)["proprieta"] as Dictionary):
-				var kl := str(k).to_lower()
-				if not _valori_tavolo.has(kl):
-					_valori_tavolo[kl] = (tav_cot as Dictionary)["proprieta"][k]
+		if tav_cot is Dictionary:
+			var tp_cot = (tav_cot as Dictionary).get("proprieta", {})
+			if tp_cot is Dictionary:
+				for k in (tp_cot as Dictionary):
+					var kl := str(k).to_lower()
+					if not _valori_tavolo.has(kl):
+						_valori_tavolo[kl] = (tp_cot as Dictionary)[k]
 		var elenco_el = jcot.get("elementi", [])
 		if elenco_el is Array:
 			for el in elenco_el:
@@ -780,6 +788,10 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 					return [true, int(st["raw"])]
 				if m == "timerenabled" and bool(st.get("noto_enabled", false)):
 					return [true, bool(st["enabled"])]
+		# S2c2b1: comandi dello script su buche, bersagli, muri/rampe, palette -> fisica vera.
+		var rf = _azione_fisica(parte, p, m, modo, args)
+		if rf != null:
+			return rf
 		if modo == 1:
 			if m == "name":
 				return [true]
@@ -1143,3 +1155,249 @@ func rapporto() -> Dictionary:
 		"senza_valori": _senza_valori.duplicate(),
 		"avvisi": _avvisi.duplicate(),
 	}
+
+
+# ------------------------------------------------------------------------------------------------- S2c2b1: comandi alla fisica
+func _azione_fisica(parte: int, p: Dictionary, m: String, modo: int, args: Array):
+	if _fisica == null:
+		return null
+	var tipo := str(p.get("tipo", "")).to_lower()
+	match tipo:
+		"kicker":
+			return _azione_kicker(parte, str(p.get("nome", "")), m, modo, args)
+		"hittarget":
+			return _azione_bersaglio(parte, str(p.get("nome", "")), m, modo, args)
+		"surface", "wall":
+			return _azione_superficie(parte, str(p.get("nome", "")), m, modo, args, true)
+		"ramp":
+			return _azione_superficie(parte, str(p.get("nome", "")), m, modo, args, false)
+		"flipper":
+			return _azione_flipper(parte, str(p.get("nome", "")), m, modo, args)
+	return null
+
+func _val_bool_pezzo(parte: int, chiave: String):
+	var vals: Dictionary = _pezzi.get(parte, {}).get("valori", {})
+	if not vals.has(chiave):
+		return null
+	return _vero(vals[chiave])
+
+func _stato_pezzo(parte: int) -> Dictionary:
+	if not _stati_pezzi.has(parte):
+		_stati_pezzi[parte] = {
+			"collidable": _val_bool_pezzo(parte, "collidable"),
+			"isdropped": _val_bool_pezzo(parte, "isdropped"),
+			"droppable": _val_bool_pezzo(parte, "candrop"),
+			"enabled": _val_bool_pezzo(parte, "enabled"),
+		}
+	return _stati_pezzi[parte]
+
+func _argomenti_mancanti(nome: String, metodo: String) -> Array:
+	_errore("%s.%s: argomenti mancanti" % [nome, metodo])
+	return [false]
+
+func _azione_kicker(parte: int, nome: String, m: String, modo: int, args: Array):
+	match m:
+		"createball":
+			if modo != 2 and modo != 0: return null
+			return _buca_crea(nome, DEFAULT_BALL_SIZE, 1.0)
+		"createsizedball":
+			if modo != 2 and modo != 0: return null
+			if args.is_empty(): return _argomenti_mancanti(nome, "CreateSizedBall")
+			return _buca_crea(nome, float(args[0]), 1.0)
+		"createsizedballwithmass":
+			if modo != 2 and modo != 0: return null
+			if args.size() < 2: return _argomenti_mancanti(nome, "CreateSizedBallWithMass")
+			return _buca_crea(nome, float(args[0]), float(args[1]))
+		"kick":
+			if modo != 2 and modo != 0: return null
+			if args.size() < 2: return _argomenti_mancanti(nome, "Kick")
+			var inc := float(args[2]) if args.size() > 2 else 0.0
+			return _buca_calcia(nome, float(args[0]), float(args[1]), inc, 0.0, 0.0, 0.0)
+		"kickxyz":
+			if modo != 2 and modo != 0: return null
+			if args.size() < 6: return _argomenti_mancanti(nome, "KickXYZ")
+			return _buca_calcia(nome, float(args[0]), float(args[1]), float(args[2]), float(args[3]), float(args[4]), float(args[5]))
+		"kickz":
+			if modo != 2 and modo != 0: return null
+			if args.size() < 4: return _argomenti_mancanti(nome, "KickZ")
+			return _buca_calcia(nome, float(args[0]), float(args[1]), float(args[2]), 0.0, 0.0, float(args[3]))
+		"destroyball":
+			if modo != 2 and modo != 0: return null
+			return _buca_distruggi(nome)
+		"ballcntover":
+			if modo != 2 and modo != 0: return null
+			return _buca_ball_cnt(nome)
+		"lastcapturedball":
+			if modo == 0 or modo == 2: return _buca_ultima_presa(nome)
+			return null
+		"enabled":
+			var st := _stato_pezzo(parte)
+			if modo == 0 or modo == 2:
+				if st["enabled"] == null: return null
+				return [true, bool(st["enabled"])]
+			if modo == 1:
+				var v := _vero(args[0] if args.size() > 0 else false)
+				st["enabled"] = v
+				if not _fisica.ha_parte(nome):
+					_errore("fisica: buca mancante per il pezzo «%s» (Enabled)" % nome)
+					return [true]
+				_fisica.solido(nome, v)
+				return [true]
+	return null
+
+func _buca_crea(nome: String, raggio: float, massa: float) -> Array:
+	var k = _fisica.buca(nome)
+	if k == null:
+		_errore("fisica: buca mancante per il pezzo «%s» (CreateBall)" % nome)
+		return [true, null]
+	var b = k.crea_pallina(raggio, massa)
+	if b == null:
+		_errore("fisica: pallina non creata nella buca «%s»" % nome)
+		return [true, null]
+	_sincronizza_palline()
+	if not _palline_parte.has(b): return [true, null]
+	return [true, {"parte": int(_palline_parte[b])}]
+
+func _buca_calcia(nome: String, angolo: float, velocita: float, inclinazione: float, dx: float, dy: float, dz: float) -> Array:
+	var k = _fisica.buca(nome)
+	if k == null:
+		_errore("fisica: buca mancante per il pezzo «%s» (Kick)" % nome)
+		return [true]
+	k.kick(angolo, velocita, inclinazione, dx, dy, dz)
+	return [true]
+
+func _buca_distruggi(nome: String) -> Array:
+	var k = _fisica.buca(nome)
+	if k == null:
+		_errore("fisica: buca mancante per il pezzo «%s» (DestroyBall)" % nome)
+		return [true, 0]
+	var n: int = int(k.distruggi_pallina())
+	_sincronizza_palline()
+	return [true, n]
+
+func _buca_ultima_presa(nome: String) -> Array:
+	var k = _fisica.buca(nome)
+	if k == null:
+		_errore("fisica: buca mancante per il pezzo «%s» (LastCapturedBall)" % nome)
+		return [true, null]
+	var b = k.ultima_presa
+	if b == null:
+		_errore("LastCapturedBall: nessuna pallina presa da «%s»" % nome)
+		return [false]
+	if not _palline_vive().has(b):
+		_errore("LastCapturedBall: la pallina presa da «%s» è già stata distrutta" % nome)
+		return [false]
+	_sincronizza_palline()
+	if not _palline_parte.has(b): return [false]
+	return [true, {"parte": int(_palline_parte[b])}]
+
+func _buca_ball_cnt(nome: String) -> Array:
+	var k = _fisica.buca(nome)
+	if k == null:
+		_errore("fisica: buca mancante per il pezzo «%s» (BallCntOver)" % nome)
+		return [true, 0]
+	var cnt := 0
+	var ch = k.chiave()
+	for b in _palline_vive():
+		var dentro := false
+		var vo = b.get("vol_objs")
+		if vo is Array and (vo as Array).has(ch): dentro = true
+		if not dentro and k.palla_presa == b: dentro = true
+		if dentro:
+			cnt += 1
+			_palla_attiva = b
+	return [true, cnt]
+
+func _azione_bersaglio(parte: int, nome: String, m: String, modo: int, args: Array):
+	if m == "isdropped":
+		var bz = _fisica.bersaglio(nome)
+		if bz == null:
+			_errore("fisica: bersaglio mancante per il pezzo «%s» (IsDropped)" % nome)
+			return null
+		if modo == 0 or modo == 2: return [true, bool(bz.is_dropped)]
+		if modo == 1:
+			bz.imposta_giu(_vero(args[0] if args.size() > 0 else false))
+			return [true]
+		return null
+	if m == "collidable":
+		var st := _stato_pezzo(parte)
+		if modo == 0 or modo == 2:
+			if st["collidable"] != null: return [true, bool(st["collidable"])]
+			return null
+		if modo == 1:
+			if not _fisica.ha_parte(nome):
+				_errore("fisica: bersaglio «%s» senza forme d'urto (Collidable)" % nome)
+				return [true]
+			var v := _vero(args[0] if args.size() > 0 else false)
+			st["collidable"] = v
+			_fisica.solido(nome, v)
+			return [true]
+		return null
+	return null
+
+func _azione_superficie(parte: int, nome: String, m: String, modo: int, args: Array, e_superficie: bool):
+	if m == "isdropped" and e_superficie:
+		var st := _stato_pezzo(parte)
+		if modo == 0 or modo == 2:
+			if st["isdropped"] != null: return [true, bool(st["isdropped"])]
+			return null
+		if modo == 1:
+			if not _fisica.ha_parte(nome):
+				_errore("fisica: superficie «%s» senza forme d'urto (IsDropped)" % nome)
+				return [true]
+			if st["droppable"] == null:
+				_errore("superficie «%s»: manca il dato CanDrop nella cottura (IsDropped)" % nome)
+				return [true]
+			if not bool(st["droppable"]):
+				_errore("superficie «%s»: IsDropped con CanDrop falso (E_FAIL come surface.cpp)" % nome)
+				return [false]
+			if st["collidable"] == null:
+				_errore("superficie «%s»: manca il dato Collidable nella cottura (IsDropped)" % nome)
+				return [true]
+			var v := _vero(args[0] if args.size() > 0 else false)
+			if st["isdropped"] == null or bool(st["isdropped"]) != v:
+				st["isdropped"] = v
+				_fisica.solido(nome, (not v) and bool(st["collidable"]))
+			return [true]
+		return null
+	if m == "collidable":
+		var st2 := _stato_pezzo(parte)
+		if modo == 0 or modo == 2:
+			if st2["collidable"] != null: return [true, bool(st2["collidable"])]
+			return null
+		if modo == 1:
+			if not _fisica.ha_parte(nome):
+				_errore("fisica: pezzo «%s» senza forme d'urto (Collidable)" % nome)
+				return [true]
+			var v2 := _vero(args[0] if args.size() > 0 else false)
+			if e_superficie:
+				if st2["droppable"] == null or st2["isdropped"] == null:
+					_errore("superficie «%s»: manca un dato nella cottura (Collidable)" % nome)
+					return [true]
+				st2["collidable"] = v2
+				var acceso: bool = v2
+				if bool(st2["droppable"]) and bool(st2["isdropped"]): acceso = false
+				_fisica.solido(nome, acceso)
+			else:
+				st2["collidable"] = v2
+				_fisica.solido(nome, v2)
+			return [true]
+		return null
+	return null
+
+func _azione_flipper(parte: int, nome: String, m: String, modo: int, args: Array):
+	if not (modo == 2 or modo == 0) or (m != "rotatetoend" and m != "rotatetostart"):
+		return null
+	var pt = _paletta_di(nome)
+	if pt == null:
+		_errore("fisica: paletta mancante per il pezzo «%s» (%s)" % [nome, m])
+		return [true]
+	_fisica.premi_paletta(pt, m == "rotatetoend")
+	return [true]
+
+func _paletta_di(nome: String):
+	if _fisica == null: return null
+	var l := nome.to_lower()
+	for pt in _fisica.palette:
+		if str(pt.parte).to_lower() == l: return pt
+	return null

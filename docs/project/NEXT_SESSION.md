@@ -27,7 +27,10 @@ Done and verified on the PC (tests + bench; the bench average stays at 0.5 mm ag
   list, format number. Still unread: see "Next actions".
 
 ## Next actions (in order)
-1. **S2c2b1 (in progress):** the script commands the physics – kicker CreateBall/Kick/DestroyBall, target and wall
+1. **S2c2b1 (code done 2026-12-17, accuracy open):** script commands now reach the physics (tests pass, no crash; a ball
+   removed by the script is freed after the physics step, like VPX `m_vballDelete`). Open: with the script on, 5 bench
+   shots differ from VPX (average 26.7 VPU vs 1.0 without the script); find the first diverging millisecond.
+   Original goal: the script commands the physics – kicker CreateBall/Kick/DestroyBall, target and wall
    `IsDropped`/`Collidable`, flipper `RotateToEnd`/`RotateToStart`; old rules guessed from the script switched off
    when the real script runs. Proof: bench shots through script-driven parts identical to VUPIICS.
 2. **S2c2b2:** gates, plunger (`PullBack`/`Fire`), lights, turntable and magnets driven by the real script, then

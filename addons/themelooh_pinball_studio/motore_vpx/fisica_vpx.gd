@@ -349,6 +349,23 @@ func paletta(nome: String):
 			return p
 	return null
 
+## S2c2b1: vero se il pezzo ha forme d'urto nel motore (GDScript o mondo C++). Serve allo script per accorgersi di un
+## pezzo senza fisica invece di comandare a vuoto.
+func ha_parte(nome: String) -> bool:
+	var k := nome.to_lower()
+	return _per_parte.has(k) or _parti_per_nome.has(k)
+
+## S2c2b1: RotateToEnd/RotateToStart dello script (Flipper::RotateToEnd/Start: SetSolenoidState del FlipperMover).
+## Come `azione_mondo` per cancelli e molla: oltre allo stato della PalettaVPX lo scrive subito nel mondo C++.
+func premi_paletta(p, su: bool) -> void:
+	if p == null:
+		return
+	p.premi(su)
+	if mondo != null:
+		var i := palette.find(p)
+		if i >= 0:
+			mondo.premi(i, su)
+
 ## Prepara la griglia: va chiamata dopo aver aggiunto gli oggetti statici
 func prepara() -> void:
 	if _prepara_mondo():

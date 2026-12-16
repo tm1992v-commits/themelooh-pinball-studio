@@ -124,6 +124,11 @@ struct Mondo {
 	std::vector<Bersaglio> bersagli;
 	std::unique_ptr<Parte> fuori;       // the colliders with no part (cabinet borders, unnamed walls)
 	std::unordered_map<int, std::unique_ptr<Palla>> palline;
+	// S2c2b1: palline tolte DENTRO un passo fisico (DestroyBall dallo script in un evento): staccate subito dal motore
+	// (RemoveCollider, come VPX Player::DestroyBall -> PhysicRelease) ma la memoria si libera a fine avanza_ms, come
+	// m_vballDelete di VUPIICS (player.cpp 1767 e 2866-2873): il motore puo' ancora usare il puntatore nel passo in corso.
+	std::vector<std::unique_ptr<Palla>> palline_morte;
+	int in_avanza = 0;
 	std::unordered_map<const HitBall *, int> id_palla;
 	int prossima_palla = 1;
 	std::vector<Limite> limiti;
@@ -983,6 +988,8 @@ void togli_palla(Mondo *m, int id)
 			k->m_lastCapturedBall = nullptr;
 	}
 	m->id_palla.erase(pb);
+	if (m->in_avanza > 0)
+		m->palline_morte.push_back(std::move(it->second));
 	m->palline.erase(it);
 }
 
@@ -1191,6 +1198,7 @@ void avanza_ms(Mondo *m, int n)
 		return;
 	attiva(m);
 	const uint64_t inizio = m->motore->GetStartTime();
+	m->in_avanza++;
 	for (int k = 0; k < n; k++) {
 		// one physics millisecond: PhysicsEngine::UpdatePhysics runs exactly one step of PhysicsSimulateCycle
 		// (the target time is just past the next physics frame boundary)
@@ -1201,6 +1209,9 @@ void avanza_ms(Mondo *m, int n)
 		for (Bersaglio &b : m->bersagli)
 			anima_bersaglio(m, b);
 	}
+	m->in_avanza--;
+	if (m->in_avanza == 0)
+		m->palline_morte.clear(); // libera la memoria delle palline tolte durante il passo (VPX: fine fotogramma)
 }
 
 // The wall (Surface) hit shapes, built by the ORIGINAL VUPIICS code of the wall (vpx/parts/surface_fisica.cpp:
