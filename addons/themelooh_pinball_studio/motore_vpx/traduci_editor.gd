@@ -29,6 +29,10 @@
 ##  - `passa_pallina` = vero → nessun pezzo (come oggi);
 ##  - predefiniti fisici = quelli di VUPIICS (`core/Settings_properties.inl`, DefaultPropsWall e DefaultPropsRubber):
 ##    muro 0.3 / 0.0 / 0.3 / 0°, soglia 2, alto 50 VPU; gomma 0.8 / 0.3 / 0.6 / 5°, spessore 8, alta e colpita a 25 VPU.
+## F4b (18/12/2026): anche i PEZZI CHE SI MUOVONO diventano pezzi di VUPIICS (per ora palette → flipper, bumper →
+## bumper, fionde → surface con «slingshot», lancio → plunger), con gli stessi campi del JSON dei pezzi di VUPIICS e i
+## suoi predefiniti; `dati_motore(tavolo)` mette insieme i dati di una cottura (`urti_tutti`, `fisica` con palette,
+## bumper, fionde e molle, `tavolo.bordi`, `elementi`) così che `CaricaVPX` costruisca il mondo come per un tavolo cotto.
 ## Nessun nome di tavolo o di pezzo qui dentro: vale per qualunque tavolo disegnato in TPS.
 class_name TraduciEditor
 
@@ -51,6 +55,53 @@ const GOMMA_DISPERSIONE_GRADI := 5.0
 const GOMMA_SPESSORE := 8
 const GOMMA_ALTEZZA := 25.0
 const GOMMA_ALTEZZA_COLPITA := 25.0
+
+# --- F4b (18/12/2026): predefiniti dei PEZZI CHE SI MUOVONO (core/Settings_properties.inl + physics/collide.h) ---
+# paletta (Flipper): Settings_properties.inl righe 1022-1049 (DefaultPropsFlipper)
+const PALETTA_ANGOLO_RIPOSO := 121.0
+const PALETTA_ANGOLO_ALZATA := 70.0
+const PALETTA_RAGGIO_BASE := 21.5
+const PALETTA_RAGGIO_PUNTA := 13.0
+const PALETTA_LUNGHEZZA := 130.0
+const PALETTA_FORZA := 2200.0
+const PALETTA_SMORZAMENTO_FINE := 0.75
+const PALETTA_ANGOLO_SMORZAMENTO := 6.0
+const PALETTA_RITORNO := 0.058
+const PALETTA_MASSA := 1.0
+const PALETTA_ELASTICITA := 0.8
+const PALETTA_CALO := 0.43
+const PALETTA_ATTRITO := 0.6
+const PALETTA_DISPERSIONE_GRADI := 0.0
+const PALETTA_SALITA := 3.0
+const PALETTA_ALTEZZA := 50.0
+# bumper: Settings_properties.inl righe 946-962; elasticità e attrito sono i predefiniti di HitObject
+# (physics/collide.h righe 141-144: 0.3 / 0.0 / 0.3 / 0) perché Bumper::PhysicSetup non li cambia
+const BUMPER_RAGGIO := 45.0
+const BUMPER_FORZA := 15.0
+const BUMPER_SOGLIA := 1.0
+const BUMPER_DISPERSIONE_GRADI := 0.0
+const BUMPER_ALTEZZA := 90.0
+const BUMPER_ELASTICITA := 0.3
+const BUMPER_ATTRITO := 0.3
+const BUMPER_FORZA_EDITOR := 760.0     # mm/s: tavolo_fisico.gd `fis("spinta_bumper", 760.0)`
+# molla (Plunger): Settings_properties.inl righe 1163-1191; PLUNGERHEIGHT = 50 (physics/hitplunger.cpp 43)
+const MOLLA_ALTEZZA := 20.0
+const MOLLA_LARGHEZZA := 25.0
+const MOLLA_CORSA := 80.0
+const MOLLA_POSIZIONE_RIPOSO := 0.5 / 3.0
+const MOLLA_VELOCITA_LANCIO := 80.0
+const MOLLA_FORZA_MECCANICA := 85.0
+const MOLLA_TRASFERIMENTO := 1.0
+const MOLLA_DISPERSIONE_VELOCITA := 0.0
+const MOLLA_VELOCITA_TIRO := 5.0
+const MOLLA_ALTEZZA_URTO := 50.0
+# fionda (slingshot): DefaultPropsWall.SlingshotForce, riga 1313; soglia riga 1304
+const FIONDA_FORZA := 80.0
+# unità e pallina
+const MM := 26.9875 / 50.0              # 1 unità di VPX in mm (physconst.h; = 1 / VPU_PER_MM)
+const VPT := 0.01                       # 1 VPT = 10 ms (forze: VPU per VPT → mm/s = × MM / VPT)
+const PALLINA_RAGGIO := 25.0
+const PALLINA_MASSA := 1.0
 
 # --- quote del disegno dell'editor (mm) ---
 const LAMINA_PREDEFINITA := 1.5       # mezzo spessore della lamina metallo (tavolo_fisico.gd: clamp 0,1..3 mm)
@@ -81,9 +132,9 @@ static func muri(tavolo: Dictionary) -> Array:
 	return out
 
 
-## Le forme d'urto dei muri del tavolo, generate col codice ORIGINALE di VUPIICS (F2) a partire dai pezzi di
+## Le forme d'urto dei SOLI MURI del tavolo, generate col codice ORIGINALE di VUPIICS (F2) a partire dai pezzi di
 ## `muri(tavolo)`, nel formato «urti_tutti» della cottura (stessi campi: parte, tipo, ruolo, p, box, elasticita…).
-static func forme(tavolo: Dictionary) -> Array:
+static func forme_muri(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	if not ClassDB.class_exists("MotoreVPX"):
 		return out
@@ -95,6 +146,455 @@ static func forme(tavolo: Dictionary) -> Array:
 				out.append_array(MotoreVPX.forme_muro(_dati_muro(pezzo)))
 			"rubber":
 				out.append_array(MotoreVPX.forme_gomma(_dati_gomma(pezzo)))
+	return out
+
+
+## TUTTE le forme d'urto del tavolo nel formato «urti_tutti» della cottura: i muri (F4a, col codice originale di
+## VUPIICS), poi le fionde (surface con slingshot, sempre col codice originale), i bumper, le palette e la molla
+## (F4b), con le formule e i riquadri che la cottura di VUPIICS scrive (`Export2D.cpp` 6140-6250).
+static func forme(tavolo: Dictionary) -> Array:
+	var out := forme_muri(tavolo)
+	if ClassDB.class_exists("MotoreVPX"):
+		for p in fionde(tavolo):
+			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+	for p in bumper(tavolo):
+		out.append(_urto_bumper(tavolo, p))
+	for p in palette(tavolo):
+		out.append(_urto_paletta(tavolo, p))
+	for p in lanciatore(tavolo):
+		out.append(_urto_molla(tavolo, p))
+	return out
+
+
+# ================================================================================================================
+# F4b (18/12/2026): I PEZZI CHE SI MUOVONO dell'editor diventano pezzi di VUPIICS.
+# Stessi campi del JSON dei pezzi di VUPIICS (tavolo/parts/*.json) e stessi predefiniti di core/Settings_properties.inl.
+# Le unità sono sempre le VPU (mm × VPU_PER_MM, assi uguali all'editor: y verso il basso); gli angoli sono in GRADI
+# come in VUPIICS (0° = in su, senso orario: `vp = (0, -R)` ruotato di m_angleCur, physics/hitflipper.cpp).
+
+## Le palette del tavolo → pezzi «flipper» di VUPIICS (un pezzo per voce di `tavolo["palette"]`).
+static func palette(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("palette", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		out.append(_pezzo_paletta(tavolo, e, i))
+	return out
+
+
+## I bumper del tavolo → pezzi «bumper» di VUPIICS.
+static func bumper(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("bumper", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		out.append(_pezzo_bumper(tavolo, e, i))
+	return out
+
+
+## Le fionde del tavolo (gruppo `fionde`: terne di punti, lato attivo dal 1° al 3° punto come in
+## `tavolo_fisico._crea_fionda`) → pezzi «surface» di VUPIICS con il tratto 3°→1° marcato `slingshot` (solo la Surface
+## di VUPIICS sa essere fionda: `LineSurface::AddLine` → `LineSegSlingshot`).
+static func fionde(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("fionde", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		var punti: Array = []
+		for q in e.get("punti", []):
+			punti.append(_v2(q))
+		if punti.size() < 3:
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "fionda%d" % i
+		var hb := _quota_livello_mm(tavolo, e) * VPU_PER_MM
+		var ht := hb + MURO_ALTEZZA
+		# la fionda dell'editor è un poligono chiuso di 3 punti: il lato attivo è quello che CHIUDE (da punti[2] a
+		# punti[0]), che è il tratto che parte dal punto d'indice 2 (`slingshot` dei dragpoint di VUPIICS)
+		var fio: Array = []
+		fio.resize(punti.size())
+		fio.fill(false)
+		fio[punti.size() - 1] = true
+		var pez := _pezzo_surface(nome, {"punti": punti, "fionda": fio}, hb, ht, _forza_fionda(e), true)
+		pez["livello"] = int(e.get("livello", 0))
+		out.append(pez)
+	return out
+
+
+## Il lanciatore del tavolo (`tavolo["lancio"]`: `pos` = dove sta la pallina ferma sulla punta, `corsia_x` = dove
+## comincia la corsia) → pezzo «plunger» di VUPIICS. È l'inverso esatto di `importa_vpx.gd` righe 891-898:
+##   VPX → editor: punta = center.y − stroke × MM × (1 − park); pos = (center.x, punta − 14,5); corsia_x = center.x − width × MM − 6
+static func lanciatore(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var l = tavolo.get("lancio", {})
+	if not l is Dictionary or not l.has("pos"):
+		return out
+	var pos := _v2(l.get("pos", Vector2.ZERO))
+	var x := pos.x * VPU_PER_MM
+	# larghezza (mezza: in VUPIICS il plunger occupa da X − Width a X + Width) dall'inverso di corsia_x = pc.x − w − 6
+	var w_mm := MOLLA_LARGHEZZA * MM
+	if l.has("corsia_x"):
+		w_mm = maxf(pos.x - float(l["corsia_x"]) - 6.0, 1.0)
+	var w := w_mm * VPU_PER_MM
+	var punta := (pos.y + 14.5) * VPU_PER_MM
+	var y := punta + MOLLA_CORSA * (1.0 - MOLLA_POSIZIONE_RIPOSO)
+	out.append({
+		"$type": "plunger",
+		"name": "molla",
+		"center": {"x": x, "y": y},
+		"width": w,
+		"stroke": MOLLA_CORSA,
+		"height": MOLLA_ALTEZZA,
+		"park_position": MOLLA_POSIZIONE_RIPOSO,
+		"speed_fire": MOLLA_VELOCITA_LANCIO,
+		"speed_pull": MOLLA_VELOCITA_TIRO,
+		"mech_strength": MOLLA_FORZA_MECCANICA,
+		"momentum_transfer": MOLLA_TRASFERIMENTO,
+		"scatter_velocity": MOLLA_DISPERSIONE_VELOCITA,
+		"auto_plunger": false,
+		"mech_plunger": false,
+		"type": 3,
+		"visible": true,
+		"surface": "",
+		"livello": 0,
+	})
+	return out
+
+
+## I dati che il motore VPX di TPS già usa per costruire il mondo da una cottura (`CaricaVPX` legge `editor2d.json`:
+## «urti_tutti», «fisica», «tavolo», «elementi», «pallina»), qui costruiti dai pezzi disegnati nell'editor.
+## Stesso formato e stessi nomi della cottura di VUPIICS (Export2D.cpp 6036-6250).
+static func dati_motore(tavolo: Dictionary) -> Dictionary:
+	var urti := forme(tavolo)
+	var fis: Dictionary = {}
+	if ClassDB.class_exists("MotoreVPX"):
+		fis = MotoreVPX.fisica_tavolo({})
+	fis["palette"] = []
+	for p in palette(tavolo):
+		(fis["palette"] as Array).append(_fisica_paletta(p))
+	fis["bumper"] = []
+	for p in bumper(tavolo):
+		(fis["bumper"] as Array).append(_fisica_bumper(p))
+	fis["fionde"] = _fisica_fionde(tavolo, urti)
+	fis["molle"] = []
+	for p in lanciatore(tavolo):
+		(fis["molle"] as Array).append(_fisica_molla(p))
+	var bordi := [0.0, 0.0, 952.0, 2162.0]
+	var dim = tavolo.get("dimensioni", null)
+	if dim is Vector2:
+		bordi = [0.0, 0.0, float(dim.x) * VPU_PER_MM, float(dim.y) * VPU_PER_MM]
+	elif tavolo.has("campo"):
+		bordi = [0.0, 0.0, float(tavolo["campo"]) * VPU_PER_MM, 1240.0 * VPU_PER_MM]
+	return {
+		"formato_editor": 3,
+		"pallina": {"raggio": PALLINA_RAGGIO, "massa": PALLINA_MASSA},
+		"fisica": fis,
+		"tavolo": {"bordi": bordi},
+		"urti_tutti": urti,
+		"elementi": elementi(tavolo),
+	}
+
+
+## Le proprietà dei pezzi che il motore rilegge da `elementi` (`proprieta` coi nomi delle proprietà di script di
+## VUPIICS, gli stessi che Export2D.cpp scrive in `elementi`). Per ora la molla (F4b-1); spinner, cancelli, buche e
+## bersagli arrivano con F4b-2.
+static func elementi(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	for p in lanciatore(tavolo):
+		out.append({
+			"nome": str(p["name"]),
+			"tipo": "molla",
+			"proprieta": {
+				"Name": str(p["name"]),
+				"X": float(p["center"]["x"]),
+				"Y": float(p["center"]["y"]),
+				"Width": float(p["width"]),
+				"Stroke": float(p["stroke"]),
+				"Height": float(p["height"]),
+				"ParkPosition": float(p["park_position"]),
+				"FireSpeed": float(p["speed_fire"]),
+				"PullSpeed": float(p["speed_pull"]),
+				"MechStrength": float(p["mech_strength"]),
+				"MomentumXfer": float(p["momentum_transfer"]),
+				"ScatterVelocity": float(p["scatter_velocity"]),
+				"AutoPlunger": bool(p["auto_plunger"]),
+				"MechPlunger": bool(p["mech_plunger"]),
+				"ZAdjust": 0.0,
+				"Visible": bool(p["visible"]),
+				"Surface": "",
+			},
+		})
+	return out
+
+
+# ================================================================================================================
+## Una paletta dell'editor → pezzo «flipper» di VUPIICS (campi del JSON dei pezzi: center, start_angle, end_angle,
+## base_radius, end_radius, flipper_radius_max, strength, return, mass, ramp_up, torque_damping…).
+static func _pezzo_paletta(tavolo: Dictionary, e: Dictionary, indice: int) -> Dictionary:
+	var nome := str(e.get("id", ""))
+	if nome == "":
+		nome = "paletta%d" % indice
+	var perno := _v2(e.get("perno", Vector2.ZERO))
+	var verso := float(e.get("verso", 1.0))
+	# lunghezza = flipper_radius_max: importa_vpx.gd 638 `"lunghezza": clampf(flipper_radius_max * MM, 30, 110)`
+	var lung := float(e.get("lunghezza", 60.0)) * VPU_PER_MM
+	# spessore del perno = base_radius: importa_vpx.gd 639 `"spessore": clampf(base_radius * MM, 6, 16)`
+	var rb := float(e.get("spessore", PALETTA_RAGGIO_BASE * MM)) * VPU_PER_MM
+	var ang := _angoli_paletta(tavolo, e, verso)
+	return {
+		"$type": "flipper",
+		"name": nome,
+		"center": {"x": perno.x * VPU_PER_MM, "y": perno.y * VPU_PER_MM},
+		"start_angle": ang[0],
+		"end_angle": ang[1],
+		"base_radius": rb,
+		"end_radius": PALETTA_RAGGIO_PUNTA,
+		"flipper_radius_max": lung,
+		"flipper_radius_min": 0.0,
+		"mass": PALETTA_MASSA,
+		"strength": PALETTA_FORZA,
+		"return": PALETTA_RITORNO,
+		"ramp_up": PALETTA_SALITA,
+		"torque_damping": PALETTA_SMORZAMENTO_FINE,
+		"torque_damping_angle": PALETTA_ANGOLO_SMORZAMENTO,
+		"elasticity": PALETTA_ELASTICITA,
+		"elasticity_falloff": PALETTA_CALO,
+		"friction": PALETTA_ATTRITO,
+		"scatter": PALETTA_DISPERSIONE_GRADI,
+		"height": PALETTA_ALTEZZA,
+		"visible": true,
+		"enabled": bool(e.get("solido_iniziale", true)),
+		"override_physics": 0,
+		"surface": "",
+		"livello": int(e.get("livello", 0)),
+		"comando": str(e.get("comando", "")),
+	}
+
+
+## Angoli della paletta in GRADI come li vuole VUPIICS. Inverso di MisuraFisicaVPX.rot_da_vpx (editor/fisica_vpx.gd
+## righe 314-318), che fa: `rot = deg(gradi - 90)`, e per `verso < 0` (paletta di destra, lunghezza verso sinistra)
+## toglie un mezzo giro. Quindi: `gradi = deg(rot) + 90 + (180 se verso < 0)`.
+## La rotazione di riposo/alzata dell'editor è quella di `tavolo_fisico.rot_paletta` (righe 2131-2135):
+## `rot_riposo`/`rot_alto` del pezzo se ci sono, altrimenti `paletta_angoli` del tavolo × verso.
+## Se il pezzo porta già gli angoli di VUPIICS (`vpx_angoli`, scritti da importa_vpx.gd riga 642) si usano quelli.
+static func _angoli_paletta(tavolo: Dictionary, e: Dictionary, verso: float) -> Array:
+	if e.get("vpx_angoli") is Vector2:
+		var va: Vector2 = e["vpx_angoli"]
+		return [float(va.x), float(va.y)]
+	var ang = tavolo.get("paletta_angoli", Vector2(0.5, -0.5))
+	var a0 := 0.5
+	var a1 := -0.5
+	if ang is Vector2:
+		a0 = float((ang as Vector2).x)
+		a1 = float((ang as Vector2).y)
+	var riposo := float(e.get("rot_riposo", a0 * verso))
+	var alto := float(e.get("rot_alto", a1 * verso))
+	return [_gradi_da_rotazione(riposo, verso), _gradi_da_rotazione(alto, verso)]
+
+
+static func _gradi_da_rotazione(rot: float, verso: float) -> float:
+	var g := rad_to_deg(rot) + 90.0 + (180.0 if verso < 0.0 else 0.0)
+	return wrapf(g, -180.0, 180.0)
+
+
+## La riga di `fisica.palette` della cottura per questa paletta (Export2D.cpp 6090-6093: parte, centro, raggio_base,
+## raggio_punta, lunghezza, angolo_inizio, angolo_fine, forza, ritorno, massa, elasticita, caduta_elasticita, attrito,
+## dispersione_gradi, salita_bobina, smorzamento_fine, angolo_smorzamento).
+static func _fisica_paletta(p: Dictionary) -> Dictionary:
+	var c: Dictionary = p["center"]
+	return {
+		"parte": str(p["name"]),
+		"centro": [float(c["x"]), float(c["y"])],
+		"raggio_base": float(p["base_radius"]),
+		"raggio_punta": float(p["end_radius"]),
+		"lunghezza": float(p["flipper_radius_max"]),
+		"angolo_inizio": float(p["start_angle"]),
+		"angolo_fine": float(p["end_angle"]),
+		"forza": float(p["strength"]),
+		"ritorno": float(p["return"]),
+		"massa": float(p["mass"]),
+		"elasticita": float(p["elasticity"]),
+		"caduta_elasticita": float(p["elasticity_falloff"]),
+		"attrito": float(p["friction"]),
+		"dispersione_gradi": float(p["scatter"]),
+		"salita_bobina": float(p["ramp_up"]),
+		"smorzamento_fine": float(p["torque_damping"]),
+		"angolo_smorzamento": float(p["torque_damping_angle"]),
+	}
+
+
+## La forma d'urto «paletta» della cottura: solo il riquadro (la geometria la sa PalettaVPX). Il riquadro è quello di
+## `HitFlipper::CalcHitBBox`: centro ± (flipper_radius + end_radius + 0.1) (verificato sulla cottura: RightFlipper del
+static func _urto_paletta(tavolo: Dictionary, p: Dictionary) -> Dictionary:
+	var c: Dictionary = p["center"]
+	var x := float(c["x"])
+	var y := float(c["y"])
+	var r := float(p["flipper_radius_max"]) + float(p["end_radius"]) + 0.1
+	var zl := _quota_livello_mm(tavolo, p) * VPU_PER_MM
+	var zh := zl + float(p["height"])
+	return {
+		"parte": str(p["name"]),
+		"tipo": "paletta",
+		"ruolo": "nulla",
+		"attivo": bool(p["enabled"]),
+		"box": [x - r, y - r, zl, x + r, y + r, zh],
+		"elasticita": float(p["elasticity"]),
+		"caduta_elasticita": float(p["elasticity_falloff"]),
+		"attrito": float(p["friction"]),
+		"dispersione_gradi": float(p["scatter"]),
+		"soglia": 0.0,
+		"eventi": false,
+	}
+
+
+## Un bumper dell'editor → pezzo «bumper» di VUPIICS (campi del JSON dei pezzi).
+static func _pezzo_bumper(tavolo: Dictionary, e: Dictionary, indice: int) -> Dictionary:
+	var nome := str(e.get("id", ""))
+	if nome == "":
+		nome = "bumper%d" % indice
+	var pos := _v2(e.get("pos", Vector2.ZERO))
+	# raggio: importa_vpx.gd 645 `"raggio": clampf(radius * MM, 12, 45)` → radius = raggio × VPU_PER_MM
+	var r := float(e.get("raggio", 26.0)) * VPU_PER_MM
+	return {
+		"$type": "bumper",
+		"name": nome,
+		"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
+		"radius": r,
+		"force": _forza_bumper(tavolo, e),
+		"threshold": BUMPER_SOGLIA,
+		"scatter": BUMPER_DISPERSIONE_GRADI,
+		"height_scale": BUMPER_ALTEZZA,
+		"ring_speed": 0.5,
+		"orientation": 0.0,
+		"collidable": true,
+		"hit_event": true,
+		"cap_visible": true,
+		"base_visible": true,
+		"ring_visible": true,
+		"skirt_visible": true,
+		"surface": "",
+		"livello": int(e.get("livello", 0)),
+	}
+
+
+## Forza del bumper in VPU/VPT (quella che `BumperHitCircle::Collide` aggiunge alla velocità: physics/collideex.cpp 37).
+## L'editor la dà in mm/s nel campo `forza` (scheda bumper) o, se manca, col predefinito del suo motore
+## (`spinta_bumper` 760 mm/s, tavolo_fisico.gd riga 549). 1 VPU/VPT = MM mm per 10 ms = 53,975 mm/s: × VPT / MM
+## (è l'unità di `importa_cottura.gd` 582, `forza = k[1] * 0.53975 * 100`, al contrario).
+static func _forza_bumper(tavolo: Dictionary, e: Dictionary) -> float:
+	var mm_s := BUMPER_FORZA_EDITOR
+	var f = tavolo.get("fisica", {})
+	if f is Dictionary and f.has("spinta_bumper"):
+		mm_s = float(f["spinta_bumper"])
+	if e.has("forza"):
+		mm_s = float(e["forza"])
+	return maxf(mm_s, 0.0) * VPT / MM
+
+
+## La riga di `fisica.bumper` (Export2D.cpp 6098-6100: parte, forza, soglia, dispersione_gradi).
+static func _fisica_bumper(p: Dictionary) -> Dictionary:
+	return {"parte": str(p["name"]), "forza": float(p["force"]), "soglia": 0.0,
+		"dispersione_gradi": float(p["scatter"])}
+
+
+## La forma d'urto «cerchio» del bumper, come `Bumper::PhysicSetup` (parts/bumper.cpp 124-128): cerchio del raggio del
+## pezzo, in quota dalla superficie a superficie + HeightScale (nella cottura: Bumper1 raggio 40, box 110,49…190,49,
+## z 0…65). Elasticità e attrito restano i predefiniti di HitObject (0.3 / 0.3): Bumper::PhysicSetup non li cambia.
+static func _urto_bumper(tavolo: Dictionary, p: Dictionary) -> Dictionary:
+	var c: Dictionary = p["center"]
+	var x := float(c["x"])
+	var y := float(c["y"])
+	var r := float(p["radius"])
+	var zl := _quota_livello_mm(tavolo, p) * VPU_PER_MM
+	var zh := zl + float(p["height_scale"])
+	return {
+		"parte": str(p["name"]),
+		"tipo": "cerchio",
+		"ruolo": "nulla",
+		"attivo": bool(p["collidable"]),
+		"p": [x, y, r],
+		"box": [x - r, y - r, zl, x + r, y + r, zh],
+		"elasticita": BUMPER_ELASTICITA,
+		"caduta_elasticita": 0.0,
+		"attrito": BUMPER_ATTRITO,
+		"dispersione_gradi": float(p["scatter"]),
+		"soglia": 0.0,
+		"eventi": false,
+	}
+
+
+## La forma d'urto «molla» della cottura: il riquadro di `HitPlunger::CalcHitBBox` (physics/hitplunger.cpp 66-75) col
+## pezzo di `Plunger::PhysicSetup` (parts/plunger.cpp 144): da X−Width a X+Width, da Y−Stroke a Y+Height, in quota
+## z … z + PLUNGERHEIGHT (50). Verificato sulla cottura: Plunger (900,73, 2090,07) width 25 stroke 180 height 20 →
+## box [875,63, 1909,97, 0, 925,83, 2110,17, 50].
+static func _urto_molla(tavolo: Dictionary, p: Dictionary) -> Dictionary:
+	var c: Dictionary = p["center"]
+	var x := float(c["x"])
+	var y := float(c["y"])
+	var w := float(p["width"])
+	var zl := _quota_livello_mm(tavolo, p) * VPU_PER_MM
+	return {
+		"parte": str(p["name"]),
+		"tipo": "molla",
+		"ruolo": "nulla",
+		"attivo": true,
+		"box": [x - w - 0.1, y - float(p["stroke"]) - 0.1, zl, x + w + 0.1, y + float(p["height"]) + 0.1, zl + MOLLA_ALTEZZA_URTO],
+		"elasticita": BUMPER_ELASTICITA,
+		"caduta_elasticita": 0.0,
+		"attrito": BUMPER_ATTRITO,
+		"dispersione_gradi": 0.0,
+		"soglia": 0.0,
+		"eventi": false,
+	}
+
+
+## La riga di `fisica.molle` (Export2D.cpp 6110-6115: parte, velocita_lancio, forza_meccanica, corsa, riposo,
+## trasferimento, dispersione_velocita, automatica).
+static func _fisica_molla(p: Dictionary) -> Dictionary:
+	return {
+		"parte": str(p["name"]),
+		"velocita_lancio": float(p["speed_fire"]),
+		"forza_meccanica": float(p["mech_strength"]),
+		"corsa": float(p["stroke"]),
+		"riposo": float(p["park_position"]),
+		"trasferimento": float(p["momentum_transfer"]),
+		"dispersione_velocita": float(p["scatter_velocity"]),
+		"automatica": bool(p["auto_plunger"]),
+	}
+
+
+## Le righe di `fisica.fionde` (Export2D.cpp 6101-6105: parte, p, forza, soglia) per ogni forma «fionda» del tavolo:
+## il motore (`carica_vpx.gd` `_crea`, ramo «fionda») prende forza e soglia da qui, per nome del pezzo.
+static func _fisica_fionde(tavolo: Dictionary, urti: Array) -> Array:
+	var per_nome := {}
+	for p in muri(tavolo):
+		if p is Dictionary and str(p.get("$type", "")) == "surface":
+			per_nome[str(p.get("name", ""))] = [float(p.get("slingshot_force", MURO_FORZA_FIONDA)),
+				float(p.get("slingshot_threshold", MURO_SOGLIA_FIONDA))]
+	for p in fionde(tavolo):
+		if p is Dictionary:
+			per_nome[str(p.get("name", ""))] = [float(p.get("slingshot_force", FIONDA_FORZA)),
+				float(p.get("slingshot_threshold", MURO_SOGLIA_FIONDA))]
+	var out: Array = []
+	for u in urti:
+		if not u is Dictionary or str(u.get("tipo", "")) != "fionda":
+			continue
+		var nome := str(u.get("parte", ""))
+		var v = per_nome.get(nome, [MURO_FORZA_FIONDA, MURO_SOGLIA_FIONDA])
+		out.append({"parte": nome, "p": u.get("p", []), "forza": float(v[0]), "soglia": float(v[1])})
 	return out
 
 
@@ -191,9 +691,12 @@ static func _altezza_piano_mm(tavolo: Dictionary, id_piano: String) -> float:
 
 ## La forza dei tratti-fionda dell'editor (mm/s) → `slingshot_force` di VUPIICS (VPU/VPT), con lo stesso rapporto che
 ## l'importazione usa nel verso opposto (importa_vpx.gd: `slingshot_force × MM × 15` → forza_fionda in mm/s).
+## Vale per i tratti-fionda dei muri (`forza_fionda`) e per il gruppo `fionde` (`forza`, misurata o del pezzo).
 static func _forza_fionda(m: Dictionary) -> float:
 	if m.has("forza_fionda"):
 		return maxf(float(m["forza_fionda"]) * VPU_PER_MM / 15.0, 0.0)
+	if m.has("forza"):
+		return maxf(float(m["forza"]) * VPU_PER_MM / 15.0, 0.0)
 	return MURO_FORZA_FIONDA
 
 
