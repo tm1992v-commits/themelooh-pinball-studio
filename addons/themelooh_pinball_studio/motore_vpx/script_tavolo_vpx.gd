@@ -69,6 +69,18 @@ var _memoria := {}          # "parte:membro" -> valore scritto dallo script
 var _prossima_parte := 2
 var _n_pezzi := 0
 var _n_raccolte := 0
+## S2c2a: fisica vera (passata dal ponte), palline per lo script (parte stabile finché la pallina vive),
+## proprietà ricordate in memoria (grafiche, Name, UserValue) e pallina attiva (ActiveBall, come VPX).
+var _fisica = null
+var _palline_parte := {}    # PallaVPX -> parte (int)
+var _parte_palline := {}    # parte (int) -> PallaVPX
+var _ball_memoria := {}     # parte (int) -> {proprietà: valore}
+var _palla_attiva = null
+const PALLINA_GRAFICHE := {
+	"color": 0xFFFFFF, "image": "", "frontdecal": "", "decalmode": false, "bulbintensityscale": 1.0,
+	"reflectionenabled": true, "playfieldreflectionscale": 1.0, "forcereflection": false, "visible": true,
+}
+const PALLINA_FUNZIONI := "Function GetBalls()\n\tDim tpsn, tpsi, tpsa\n\ttpsn = TpsBallsCount()\n\tIf tpsn <= 0 Then\n\t\tGetBalls = Array()\n\tElse\n\t\tReDim tpsa(tpsn - 1)\n\t\tFor tpsi = 0 To tpsn - 1\n\t\t\tSet tpsa(tpsi) = TpsBallAt(tpsi)\n\t\tNext\n\t\tGetBalls = tpsa\n\tEnd If\nEnd Function\n"
 
 var _uso := {}
 var _errori: Array = []
@@ -104,6 +116,56 @@ func _init() -> void:
 		_globali_set[str(n)] = true
 
 
+## S2c2a: la fisica del tavolo (la passa PonteScriptFisica, non si leggono variabili globali).
+func imposta_fisica(fisica) -> void:
+	_fisica = fisica
+	_palline_parte.clear()
+	_parte_palline.clear()
+	_ball_memoria.clear()
+	_palla_attiva = null
+
+
+## S2c2a: pallina dell'evento in corso (ActiveBall), come m_pactiveball di VPX.
+func imposta_palla_attiva(palla) -> void:
+	if palla != null:
+		_palla_attiva = palla
+
+
+func _palline_vive() -> Array:
+	if _fisica != null and _fisica.palline is Array:
+		return _fisica.palline
+	return []
+
+
+## S2c2a: allinea le parti pallina alle palline vive: una parte nuova per ogni pallina, stabile finché vive;
+## la pallina distrutta libera la sua parte e, se era quella attiva, ActiveBall passa alla prima (Player::DestroyBall).
+func _sincronizza_palline() -> void:
+	var vive := _palline_vive()
+	for b in _palline_parte.keys():
+		if not vive.has(b):
+			var p := int(_palline_parte[b])
+			_palline_parte.erase(b)
+			_parte_palline.erase(p)
+			_ball_memoria.erase(p)
+			if _palla_attiva == b:
+				_palla_attiva = vive[0] if vive.size() > 0 else null
+	for b in vive:
+		if not _palline_parte.has(b):
+			var p2 := _prossima_parte
+			_prossima_parte += 1
+			_palline_parte[b] = p2
+			_parte_palline[p2] = b
+	if _palla_attiva != null and not vive.has(_palla_attiva):
+		_palla_attiva = vive[0] if vive.size() > 0 else null
+
+
+static func _script_definisce(testo: String, nome: String) -> bool:
+	var re := RegEx.new()
+	if re.compile("(?i)(\\b(?:sub|function)\\s+" + nome + "\\b|\\bdim\\b[^\\r\\n]*\\b" + nome + "\\b)") != OK:
+		return false
+	return re.search(testo) != null
+
+
 ## Carica il pack: table.json, raccolte, tutti i pezzi (ordinati per nome), script.vbs. Aggiunge TUTTI gli oggetti al
 ## motore PRIMA che lo script venga eseguito. Restituisce true se il pack è pronto.
 func carica(motore, pack: String, cartelle_script: Array) -> bool:
@@ -132,6 +194,10 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 	_prossima_parte = 2
 	_n_pezzi = 0
 	_n_raccolte = 0
+	_palline_parte.clear()
+	_parte_palline.clear()
+	_ball_memoria.clear()
+	_palla_attiva = null
 	_timer.clear()
 	_timers_attivi.clear()
 	_tempo_ms = 0
@@ -252,6 +318,11 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 	var testo_script := _leggi_testo(f_script)
 	if plugin_attivi:
 		testo_script = _riscrivi_createobject(testo_script)
+	# S2c2a: GetBalls di VUPIICS è un SAFEARRAY; il ponte C++ non passa array, quindi una funzione in coda allo
+	# script costruisce l'array vero chiamando i membri interni TpsBallsCount/TpsBallAt dell'oggetto globale.
+	# Se lo script definisce già un suo GetBalls non si aggiunge niente (resta quello del tavolo).
+	if not _script_definisce(testo_script, "getballs"):
+		testo_script += "\n" + PALLINA_FUNZIONI
 	_testo_script = testo_script
 	_caricato = true
 	return true
@@ -527,6 +598,39 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 			if modo == 3:
 				return [true]
 			return [true, int(COSTANTI_VPX.VALORI[m])]
+		if m == "tpsballscount" or m == "tpsballat":
+			if modo == 3:
+				return [true]
+			_sincronizza_palline()
+			var vive := _palline_vive()
+			if m == "tpsballscount":
+				return [true, vive.size()]
+			var i := -1
+			if args.size() > 0 and args[0] != null:
+				i = int(args[0])
+			if i < 0 or i >= vive.size():
+				return [false]
+			return [true, {"parte": int(_palline_parte[vive[i]])}]
+		if m == "activeball":
+			if modo == 3:
+				return [true]
+			_conta("globale", m, modo)
+			if modo == 1:
+				return [true] if not severo else [false]
+			_sincronizza_palline()
+			if _palla_attiva == null or not _palline_parte.has(_palla_attiva):
+				if severo:
+					return [false]
+				return [true, null]
+			return [true, {"parte": int(_palline_parte[_palla_attiva])}]
+		if m == "getballs":
+			if modo == 3:
+				return [true]
+			_conta("globale", m, modo)
+			# Di norma lo script usa la funzione GetBalls aggiunta in coda (array vero); qui solo il ripiego.
+			if severo:
+				return [false]
+			return [true, null]
 		if modo == 3:
 			# Controllo di esistenza: NON è una chiamata, non si conta.
 			return [_globali_set.has(m)]
@@ -623,10 +727,142 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 		if figlia < 0:
 			return [true, null]
 		return [true, {"parte": figlia}]
+	# ---- palline (S2c2a): una parte per pallina viva. Proprietà fisiche sulla PallaVPX vera di FisicaVPX;
+	# proprietà solo grafiche (e Name/UserValue) ricordate in memoria, come in VUPIICS.
+	if _parte_palline.has(parte):
+		_conta("ball", m, modo)
+		return _membro_pallina(parte, _parte_palline[parte], m, modo, args)
 	# parte sconosciuta
 	if severo:
 		return [false]
 	return [true, null]
+
+
+## S2c2a: lettura/scrittura di un membro della pallina, con le stesse conversioni di VUPIICS (parts/ball.cpp):
+## posizione/velocità in unità VPU, AngVel = angmom / Inertia(), Inertia() = 2/5 r² m (PallaVPX.inerzia()).
+func _membro_pallina(parte: int, palla, m: String, modo: int, args: Array) -> Array:
+	var v = args[0] if args.size() > 0 else null
+	if modo == 1:
+		match m:
+			"x":
+				palla.pos.x = float(v)
+			"y":
+				palla.pos.y = float(v)
+			"z":
+				palla.pos.z = float(v)
+			"velx":
+				palla.vel.x = float(v)
+			"vely":
+				palla.vel.y = float(v)
+			"velz":
+				palla.vel.z = float(v)
+			"angvelx":
+				palla.angmom.x = float(v) * palla.inerzia()
+			"angvely":
+				palla.angmom.y = float(v) * palla.inerzia()
+			"angvelz":
+				palla.angmom.z = float(v) * palla.inerzia()
+			"angmomx":
+				palla.angmom.x = float(v)
+			"angmomy":
+				palla.angmom.y = float(v)
+			"angmomz":
+				palla.angmom.z = float(v)
+			"mass":
+				palla.mass = float(v)
+			"radius":
+				palla.radius = float(v)
+			"id":
+				# VUPIICS put_ID: l'ID non si può cambiare (fallisce se diverso).
+				if int(v) != int(palla.id):
+					return [false]
+				return [true]
+			"name":
+				_memoria_pallina(parte)["name"] = str(v) if v != null else ""
+				return [true]
+			"uservalue":
+				_memoria_pallina(parte)["uservalue"] = v
+				return [true]
+			"color":
+				_memoria_pallina(parte)["color"] = int(v) if v != null else 0
+				return [true]
+			"image":
+				_memoria_pallina(parte)["image"] = str(v) if v != null else ""
+				return [true]
+			"frontdecal":
+				_memoria_pallina(parte)["frontdecal"] = str(v) if v != null else ""
+				return [true]
+			"decalmode", "reflectionenabled", "forcereflection", "visible":
+				_memoria_pallina(parte)[m] = _vero(v)
+				return [true]
+			"bulbintensityscale", "playfieldreflectionscale":
+				_memoria_pallina(parte)[m] = float(v) if v != null else 0.0
+				return [true]
+			_:
+				if severo:
+					return [false]
+				return [true]
+		# proprietà fisica scritta: portarla subito nella pallina vera (e nel mondo C++, se c'è)
+		if _fisica != null and _fisica.has_method("allinea_palline"):
+			_fisica.allinea_palline()
+		return [true]
+	if modo == 0 or modo == 2:
+		match m:
+			"x":
+				return [true, palla.pos.x]
+			"y":
+				return [true, palla.pos.y]
+			"z":
+				return [true, palla.pos.z]
+			"velx":
+				return [true, palla.vel.x]
+			"vely":
+				return [true, palla.vel.y]
+			"velz":
+				return [true, palla.vel.z]
+			"angvelx":
+				return [true, palla.angmom.x / palla.inerzia()]
+			"angvely":
+				return [true, palla.angmom.y / palla.inerzia()]
+			"angvelz":
+				return [true, palla.angmom.z / palla.inerzia()]
+			"angmomx":
+				return [true, palla.angmom.x]
+			"angmomy":
+				return [true, palla.angmom.y]
+			"angmomz":
+				return [true, palla.angmom.z]
+			"mass":
+				return [true, palla.mass]
+			"radius":
+				return [true, palla.radius]
+			"id":
+				return [true, palla.id]
+			"name":
+				var mp: Dictionary = _ball_memoria.get(parte, {})
+				if mp.has("name"):
+					return [true, mp["name"]]
+				return [true, "LiveBall%d" % int(palla.id)]
+			"uservalue":
+				var mpu: Dictionary = _ball_memoria.get(parte, {})
+				if mpu.has("uservalue"):
+					return [true, mpu["uservalue"]]
+				return [true, null]
+			_:
+				if PALLINA_GRAFICHE.has(m):
+					var mg: Dictionary = _ball_memoria.get(parte, {})
+					if mg.has(m):
+						return [true, mg[m]]
+					return [true, PALLINA_GRAFICHE[m]]
+	if severo:
+		return [false]
+	return [true, null]
+
+
+func _memoria_pallina(parte: int) -> Dictionary:
+	if not _ball_memoria.has(parte):
+		_ball_memoria[parte] = {}
+	return _ball_memoria[parte]
 
 
 ## Crea una parte nuova muta per un oggetto dei plugin (radice o figlio a catena), con la sua classe d'origine.

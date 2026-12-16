@@ -92,6 +92,7 @@ func _ready() -> void:
 	_prova_timer_zero()
 	_prova_timer_spegne()
 	_prova_timer_cambia_intervallo()
+	_prova_pallina()
 	_cancella(RADICE)
 	print("==== PONTE SCRIPT FISICA: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -361,6 +362,62 @@ End Sub
 		int(st._timer[int(st._per_nome["timer4"])]["raw"]) == 50,
 		str(st._timer[int(st._per_nome["timer4"])]))
 	_prova("timer ritmo: nessun errore", (rp["errori"] as Array).is_empty(), str(rp["errori"]))
+
+
+## S2c2a: la pallina vista dallo script (ActiveBall, GetBalls, proprietà fisiche su FisicaVPX vera).
+func _prova_pallina() -> void:
+	var script := """Option Explicit
+Sub Muro1_Hit
+	Dim b
+	Set b = ActiveBall
+	Debug.Print "x=" & b.X
+	Debug.Print "vx=" & b.VelX
+	b.VelX = 0
+End Sub
+Sub Muro1_Unhit
+	Debug.Print "ax=" & ActiveBall.X
+End Sub
+Sub TimerP_Timer
+	Debug.Print "ub=" & UBound(GetBalls)
+End Sub
+"""
+	var r := _prepara("pack_pallina", script, {
+		"Muro1": {"$type": "wall"},
+		"TimerP": {"$type": "timer", "timer_enabled": true, "timer_interval": 10}}, {})
+	var st = r[0]
+	var fisica = r[1]
+	_prova("pallina: carica() e avvia() veri", bool(r[3]) and bool(r[4]), str(st.rapporto()["errori"]))
+	var b = fisica.nuova_pallina(Vector3(100, 200, 25), Vector3(5, -3, 0))
+	var u0: int = (st.rapporto()["uscita"] as Array).size()
+	fisica.evento("colpito", "Muro1", b)
+	var u: Array = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("pallina: ActiveBall.X = posizione e ActiveBall.VelX = velocità vera",
+		str(u) == str(["x=100", "vx=5"]), str(u))
+	_prova("pallina: ActiveBall.VelX = 0 arriva alla pallina vera", b.vel.x == 0.0, str(b.vel))
+	u0 = (st.rapporto()["uscita"] as Array).size()
+	fisica.evento("esce", "Muro1", null)
+	u = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("pallina: fuori dall'evento ActiveBall resta l'ultima (come VPX)",
+		str(u) == str(["ax=100"]), str(u))
+	u0 = (st.rapporto()["uscita"] as Array).size()
+	st.scatta_timer(10)
+	u = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("pallina: UBound(GetBalls) = 0 con una pallina", str(u) == str(["ub=0"]), str(u))
+	fisica.nuova_pallina(Vector3(10, 20, 25))
+	u0 = (st.rapporto()["uscita"] as Array).size()
+	st.scatta_timer(20)
+	u = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("pallina: UBound(GetBalls) = 1 con due palline", str(u) == str(["ub=1"]), str(u))
+	fisica.togli_pallina(b)
+	for x in fisica.palline.duplicate():
+		fisica.togli_pallina(x)
+	u0 = (st.rapporto()["uscita"] as Array).size()
+	st.scatta_timer(30)
+	u = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("pallina: nessuna pallina → UBound(GetBalls) = -1 (array vuoto, come VPX)",
+		str(u) == str(["ub=-1"]), str(u))
+	_prova("pallina: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty(),
+		str(st.rapporto()["errori"]))
 
 
 func _scritti(percorso: String, testo: String) -> void:

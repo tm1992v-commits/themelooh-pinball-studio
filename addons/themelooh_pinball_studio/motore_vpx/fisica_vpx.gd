@@ -384,6 +384,11 @@ func nuova_pallina(p: Vector3, v := Vector3.ZERO, raggio := 25.0, massa := 1.0) 
 func togli_pallina(b) -> void:
 	palline.erase(b)
 
+## S2c2a: porta subito nel mondo C++ le palline scritte dallo script (stesso allineamento dell'inizio del passo fisico).
+func allinea_palline() -> void:
+	if mondo != null:
+		_allinea_palline()
+
 # ------------------------------------------------------------------------------------------------- passo
 ## Avanza di n millisecondi (passi fissi di VPX)
 func avanza_ms(n := 1) -> void:

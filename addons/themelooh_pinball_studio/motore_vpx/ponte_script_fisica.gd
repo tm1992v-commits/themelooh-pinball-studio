@@ -32,14 +32,20 @@ var _fisica = null
 func collega(script, fisica) -> void:
 	_script = script
 	_fisica = fisica
+	if script != null and script.has_method("imposta_fisica"):
+		script.imposta_fisica(fisica)
 	if fisica != null:
 		fisica.ascolta_eventi = Callable(self, "_evento")
 
 
-func _evento(tipo: String, parte: String, _palla) -> void:
+func _evento(tipo: String, parte: String, palla) -> void:
 	if _script == null or parte == "":
 		return
 	if not EVENTI.has(tipo):
 		return
+	# S2c2a: come VPX (PhysicsEngine.cpp 769: m_pactiveball = palla dell'urto), durante la chiamata dell'evento la
+	# pallina attiva (ActiveBall) è quella dell'evento; resta poi l'ultima (VPX non la azzera).
+	if palla != null and _script.has_method("imposta_palla_attiva"):
+		_script.imposta_palla_attiva(palla)
 	var e: Array = EVENTI[tipo]
 	_script.chiama_evento(parte, str(e[0]), (e[1] as Array).duplicate())
