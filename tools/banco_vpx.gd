@@ -124,7 +124,7 @@ func _ready() -> void:
 		if str(p.get("tipo", "")) == "paletta":
 			_prova_paletta(f, p)
 			continue
-		if not str(p.get("tipo", "")) in ["palla", "kicker"] or nome.begins_with("magnete:"):
+		if not str(p.get("tipo", "")) in ["palla", "kicker"] or (nome.begins_with("magnete:") and script_tavolo == null): # S2c2b2: con lo script vero i magneti li fa core.vbs come in VPX (il riferimento è registrato con lo script)
 			continue
 		if solo != "" and not nome.contains(solo):
 			continue
