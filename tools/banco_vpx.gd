@@ -22,6 +22,14 @@ var caso_primo := -1
 var script_tavolo = null
 var ponte = null
 
+# S2c2b1c: --traccia stampa per ogni ms posizione/velocità, eventi e COMANDI dello script ricevuti; --traccia_da=N /
+# --traccia_a=M limitano ai ms del tiro (nessuna stampa senza l'opzione).
+var traccia := false
+var traccia_da := -1
+var traccia_a := -1
+var _traccia_in_passo := false
+var _traccia_buf: Array = []
+
 func _arg(nome: String, pred := "") -> String:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--" + nome + "="):
@@ -31,6 +39,9 @@ func _arg(nome: String, pred := "") -> String:
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	banco_caso = OS.has_environment("BANCO_CASO")
+	traccia = OS.get_cmdline_user_args().has("--traccia") or _arg("traccia") != ""
+	traccia_da = int(_arg("traccia_da", "-1"))
+	traccia_a = int(_arg("traccia_a", "-1"))
 	var r := CaricaVPX.da_file(_arg("cottura").path_join("editor2d.json"), int(_arg("seme", "0")))
 	var f: FisicaVPX = r["fisica"]
 	if f == null:
@@ -89,12 +100,18 @@ func _ready() -> void:
 	var orologio_vpx := int(mis.get("attesa_ms", 4000))
 	var pausa_vpx := int(mis.get("pausa_ms", 600))
 	var pause := _arg("senza_pause") == ""
+	# S2c2b1d: con lo script vero il banco tratta le palline come il registratore di VPX (Export2D.cpp MeasureStep
+	# 8274-8366): le palline create dallo script (in Table1_Init) RESTANO nel mondo per tutti i tiri; a ogni tiro si
+	# crea solo la pallina della prova e alla fine si toglie SOLO quella (riga 8358 g_pplayer->DestroyBall(s_misBall)).
+	# Senza script il banco resta quello di sempre (svuota f.palline a ogni tiro) e con --solo salta le pause.
+	var con_script := script_tavolo != null
 	for p in mis["prove"]:
 		var nome := str(p["nome"])
 		var inizio_vpx := orologio_vpx
 		orologio_vpx += durate.get(nome, 1000) + pausa_vpx
-		if pause and solo == "":
-			f.palline.clear()
+		if pause and (solo == "" or con_script):
+			if not con_script:
+				f.palline.clear()
 			if inizio_vpx > f.tempo_ms:
 				_avanza_pausa(f, inizio_vpx - f.tempo_ms)
 		if solo != "" and not nome.contains(solo):
@@ -116,7 +133,8 @@ func _ready() -> void:
 			caso[int(q[0])] = (int(q[1]) << 32) | int(q[2])
 		var fine_ms := int(p.get("tolta_dallo_script_ms", 1 << 30))
 		var c0: Array = cam[0]
-		f.palline.clear()
+		if not con_script:
+			f.palline.clear()
 		f.eventi.clear()
 		var bk = null              # buca: pallina creata nella buca e calciata come lo script in VPX (CreateBall + Kick)
 		var spec_k := {}
@@ -260,6 +278,10 @@ func _ready() -> void:
 		# qui sopra con pt ancora premuto, e premuta resterebbe nei tiri dopo. In VUPIICS: Export2D.cpp riga 8356.
 		if pt:
 			pt.premi(false)
+		# S2c2b1d: con lo script vero si toglie SOLO la pallina della prova (Export2D.cpp riga 8358), come VPX: le
+		# palline create dallo script restano nel mondo. (La pallina tolta dallo script non c'è più: erase è innocuo.)
+		if con_script:
+			f.togli_pallina(b)
 		var us := Time.get_ticks_usec() - t1
 		var medio := err / maxf(1, nerr)
 		somma += medio
@@ -288,7 +310,7 @@ func _ready() -> void:
 ## Avanza di n ms dal ms «da_ms» del tiro; se la misura ha lo stato del caso di VPX, lo rimette prima di ogni ms.
 ## Con lo script acceso (--script_vpx) si avanza sempre 1 ms alla volta con i timer prima di ognuno (S2c1b).
 func _avanza(f: FisicaVPX, caso: Dictionary, da_ms: int, n: int) -> void:
-	if script_tavolo == null and (caso.is_empty() or f.mondo == null):
+	if script_tavolo == null and (caso.is_empty() or f.mondo == null) and not traccia:
 		f.avanza_ms(n)
 		return
 	for k in n:
@@ -297,9 +319,18 @@ func _avanza(f: FisicaVPX, caso: Dictionary, da_ms: int, n: int) -> void:
 ## Un passo di fisica di 1 ms: con lo script acceso PRIMA scattano i timer, poi (se c'è) si rimette lo stato del caso
 ## di VPX e si simula il ms. In VUPIICS (PhysicsEngine.cpp 577-584) FireTimers(0) viene prima di MeasureBeforeCycle.
 func _un_ms(f: FisicaVPX) -> void:
+	var el := f.tempo_ms + 1
+	var mostra := traccia and (traccia_da < 0 or el >= traccia_da) and (traccia_a < 0 or el <= traccia_a)
+	var eventi_prima := f.eventi.size()
+	_traccia_buf.clear()
+	_traccia_in_passo = true
 	if script_tavolo != null:
 		script_tavolo.scatta_timer(f.tempo_ms)
 	f.avanza_ms(1)
+	_traccia_in_passo = false
+	if mostra:
+		_stampa_traccia_ms(f, el, eventi_prima)
+	_traccia_buf.clear()
 
 ## Avanza la pausa fra un tiro e l'altro (senza pallina): con lo script acceso 1 ms alla volta con i timer.
 func _avanza_pausa(f: FisicaVPX, n: int) -> void:
@@ -311,28 +342,80 @@ func _avanza_pausa(f: FisicaVPX, n: int) -> void:
 
 ## Un ms con lo stato del caso di VPX; con BANCO_CASO=1 conta i numeri mwc64x nostri e di VUPIICS
 func _passo(f: FisicaVPX, caso: Dictionary, el: int) -> void:
+	var mostra := traccia and (traccia_da < 0 or el >= traccia_da) and (traccia_a < 0 or el <= traccia_a)
+	var eventi_prima := f.eventi.size()
+	_traccia_buf.clear()
+	_traccia_in_passo = true
 	if script_tavolo != null:
 		script_tavolo.scatta_timer(f.tempo_ms)
 	if f.mondo != null and caso.has(el):
 		f.mondo.imposta_seme(caso[el])
 	if not banco_caso or f.mondo == null:
 		f.avanza_ms(1)
-		return
-	var prima: int = f.mondo.stato_seme()
-	f.avanza_ms(1)
-	var dopo: int = f.mondo.stato_seme()
-	var nostri := _conta_mwc(prima, dopo)
-	var vpx := -1
-	if caso.has(el) and caso.has(el + 1):
-		vpx = _conta_mwc(caso[el], caso[el + 1])
-	print("  CASO ms %d nostro %d vupiics %d" % [el, nostri, vpx])
-	if vpx >= 0:
-		if nostri == vpx:
-			caso_uguali += 1
-		else:
-			caso_diversi += 1
-			if caso_primo < 0:
-				caso_primo = el
+	else:
+		var prima: int = f.mondo.stato_seme()
+		f.avanza_ms(1)
+		var dopo: int = f.mondo.stato_seme()
+		var nostri := _conta_mwc(prima, dopo)
+		var vpx := -1
+		if caso.has(el) and caso.has(el + 1):
+			vpx = _conta_mwc(caso[el], caso[el + 1])
+		print("  CASO ms %d nostro %d vupiics %d" % [el, nostri, vpx])
+		if vpx >= 0:
+			if nostri == vpx:
+				caso_uguali += 1
+			else:
+				caso_diversi += 1
+				if caso_primo < 0:
+					caso_primo = el
+	_traccia_in_passo = false
+	if mostra:
+		_stampa_traccia_ms(f, el, eventi_prima)
+	_traccia_buf.clear()
+
+## S2c2b1c: riga di traccia di un ms (solo con --traccia): palline (posizione, velocità), eventi del ms, comandi dello script.
+func _stampa_traccia_ms(f: FisicaVPX, el: int, eventi_prima: int) -> void:
+	var pall := ""
+	for pk in f.palline:
+		pall += " | palla#%d (%.4f, %.4f, %.4f) v (%.4f, %.4f, %.4f) w (%.4f, %.4f, %.4f) m %.4f r %.2f%s" % [int(pk.id), pk.pos.x, pk.pos.y, pk.pos.z, pk.vel.x, pk.vel.y, pk.vel.z, pk.angmom.x, pk.angmom.y, pk.angmom.z, pk.mass, pk.radius, " presa" if pk.locked_in_kicker else ""]
+	if not f.palette.is_empty():
+		for pv in f.palette:
+			pall += " | pal %s %.4f° v %.4f" % [str(pv.parte), rad_to_deg(pv.angle_cur), rad_to_deg(pv.angle_speed)]
+	var ev: Array = []
+	for i in range(eventi_prima, f.eventi.size()):
+		var e = f.eventi[i]
+		ev.append("%s:%s" % [str(e[0]), str(e[1])])
+	print("TRACCIA ms %d (t=%d)%s | eventi %s" % [el, f.tempo_ms, pall, str(ev)])
+	for c in _traccia_buf:
+		print("    CMD %s" % str(c))
+
+## S2c2b1c: riceve da ScriptTavoloVPX ogni chiamata dello script (nome pezzo, tipo, membro, modo, argomenti, risposta).
+func _traccia_comando(nome: String, tipo: String, membro: String, modo: int, args: Array, r: Array) -> void:
+	var testo := ""
+	var val = args[0] if args.size() > 0 else null
+	match modo:
+		0:
+			testo = "%s[%s].%s letto -> %s" % [nome, tipo, membro, _fmt_traccia(r[1] if r.size() > 1 else null)]
+		1:
+			testo = "%s[%s].%s = %s" % [nome, tipo, membro, _fmt_traccia(val)]
+		2:
+			var aa: Array = []
+			for a in args:
+				aa.append(_fmt_traccia(a))
+			testo = "%s[%s].%s(%s) -> %s" % [nome, tipo, membro, ", ".join(aa), _fmt_traccia(r[1] if r.size() > 1 else (r[0] if r.size() > 0 else null))]
+		_:
+			testo = "%s[%s].%s modo %d args %s -> %s" % [nome, tipo, membro, modo, str(args), str(r)]
+	if _traccia_in_passo:
+		_traccia_buf.append(testo)
+	else:
+		print("TRACCIA avvio | CMD %s" % testo)
+
+func _fmt_traccia(v) -> String:
+	if v == null:
+		return "null"
+	if v is Dictionary and (v as Dictionary).has("parte"):
+		return "{parte:%s}" % str((v as Dictionary)["parte"])
+	return str(v)
 
 ## Quante chiamate di mwc64x portano lo stato «da» in «a» (limite 500; -1 se non ci arriva)
 func _conta_mwc(da: int, a: int) -> int:
@@ -369,7 +452,10 @@ func _prova_paletta(f: FisicaVPX, p: Dictionary) -> void:
 	if pt == null:
 		print("%-22s paletta non trovata" % nome)
 		return
-	f.palline.clear()
+	# S2c2b1d: con lo script vero le palline dello script restano nel mondo anche durante le alzate a vuoto (in VPX
+	# MeasureStep non tocca nessuna pallina nei tiri di tipo «paletta», Export2D.cpp 8274-8302).
+	if script_tavolo == null:
+		f.palline.clear()
 	_riposo(pt)
 	caso_uguali = 0
 	caso_diversi = 0
@@ -433,6 +519,8 @@ func _accendi_script(f: FisicaVPX, pack: String, cartelle_txt: String) -> void:
 	# S2c2b1: la fisica si collega PRIMA di avvia(): in Table1_Init lo script crea gia' palline (CapKicker1).
 	ponte = PonteScriptFisica.new()
 	ponte.collega(st, f)
+	if traccia:
+		st.traccia = Callable(self, "_traccia_comando")
 	var avvio: bool = st.avvia()
 	var r: Dictionary = st.rapporto()
 	print("SCRIPT TAVOLO: avvio %s | esito %s | pezzi %d — raccolte %d — file letti %d — uscita %d — errori %d — errori_script %d — init_chiamate %d" % [

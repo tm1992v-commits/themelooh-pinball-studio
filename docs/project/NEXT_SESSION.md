@@ -29,7 +29,8 @@ Done and verified on the PC (tests + bench; the bench average stays at 0.5 mm ag
 ## Next actions (in order)
 1. **S2c2b1 (code done 2026-12-17, accuracy open):** script commands now reach the physics (tests pass, no crash; a ball
    removed by the script is freed after the physics step, like VPX `m_vballDelete`). Open: with the script on, 5 bench
-   shots differ from VPX (average 26.7 VPU vs 1.0 without the script); find the first diverging millisecond.
+   shots differed from VPX (26.7 VPU). The bench now keeps the balls the script creates, like the VPX recorder
+   (8.0 VPU); `Flipper.CurrentAngle` is live. Open: right-flipper shot splits at ms 60 (no flipper hit with the script).
    Original goal: the script commands the physics – kicker CreateBall/Kick/DestroyBall, target and wall
    `IsDropped`/`Collidable`, flipper `RotateToEnd`/`RotateToStart`; old rules guessed from the script switched off
    when the real script runs. Proof: bench shots through script-driven parts identical to VUPIICS.

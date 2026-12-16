@@ -95,6 +95,7 @@ func _ready() -> void:
 	_prova_pallina()
 	_prova_fisica_comandi()
 	_prova_fisica_muro()
+	_prova_flipper_current_angle()
 	_cancella(RADICE)
 	print("==== PONTE SCRIPT FISICA: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -598,6 +599,73 @@ End Sub
 		fisica.avanza_ms(100)
 	_prova("fisica: paletta si alza (angolo verso fine)", pt != null and pt.angle_cur < pt.angle_start - 0.05, str(pt.angle_cur) if pt else "no")
 	_prova("fisica: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty(), str(st.rapporto()["errori"]))
+
+
+## S2c2b1d: Flipper.CurrentAngle letto dallo script = angolo VIVO in gradi, come Flipper::get_CurrentAngle di VUPIICS
+## (src/parts/flipper.cpp 884-891: RADTOANG(m_flipperMover.m_angleCur)), NON il valore della cottura.
+func _prova_flipper_current_angle() -> void:
+	var script := """Option Explicit
+Dim a0
+Sub Tavolo1_Init
+	a0 = Paletta1.CurrentAngle
+	Debug.Print "a0"
+	Paletta1.RotateToEnd
+End Sub
+Sub T1_Timer
+	T1.TimerEnabled = False
+	If Paletta1.CurrentAngle < a0 - 1 Then
+		Debug.Print "vivo"
+	Else
+		Debug.Print "fermo"
+	End If
+End Sub
+"""
+	# Nella cottura CurrentAngle vale 999: se lo script leggesse il valore della cottura (come faceva prima) a0
+	# sarebbe 999 e la prova sotto fallirebbe.
+	var pezzi := {
+		"Paletta1": {"tipo": "flipper", "tipo_cot": "paletta", "prop": {"Name": "Paletta1", "CurrentAngle": 999.0,
+			"StartAngle": 120.0, "EndAngle": 60.0, "TimerEnabled": false, "TimerInterval": 100}},
+		"T1": {"tipo": "timer", "prop": {"Name": "T1", "Enabled": true, "Interval": 20}},
+	}
+	var fjs := {"fisica": {"palette": [{"parte": "Paletta1", "centro": [150.0, 600.0], "raggio_base": 20.0,
+		"raggio_punta": 10.0, "lunghezza": 100.0, "angolo_inizio": 120.0, "angolo_fine": 60.0, "forza": 3600.0,
+		"ritorno": 0.07, "massa": 1.0, "salita_bobina": 0.0, "smorzamento_fine": 0.75, "angolo_smorzamento": 10.0,
+		"elasticita": 0.7, "caduta_elasticita": 0.5, "attrito": 0.25, "dispersione_gradi": 0.0}]},
+		"urti_tutti": [{"tipo": "paletta", "parte": "Paletta1", "box": [40.0, 500.0, 0.0, 260.0, 700.0, 50.0],
+			"attivo": true, "elasticita": 0.7, "caduta_elasticita": 0.5, "attrito": 0.25, "dispersione_gradi": 0.0,
+			"soglia": 0.0}]}
+	var r := _prepara_fisica("pack_flipper_ang", script, pezzi, fjs)
+	var st = r[0]
+	var fisica: FisicaVPX = r[1]
+	_prova("flipper angolo: carica() e avvia() veri", bool(r[3]) and bool(r[4]), str(st.rapporto()["errori"]))
+	var pt = fisica.palette[0] if fisica.palette.size() > 0 else null
+	var parte: int = int(st._per_nome.get("paletta1", -1))
+	var v0: Array = st._chiamata(parte, "CurrentAngle", 0, [])
+	var a0 := float(v0[1]) if v0.size() > 1 and v0[1] != null else -1.0
+	_prova("flipper angolo: a riposo CurrentAngle = StartAngle vivo (120°), non il valore della cottura (999)",
+		pt != null and absf(a0 - 120.0) < 0.01, str(a0))
+	_prova("flipper angolo: a riposo CurrentAngle = RADTOANG(angle_cur) della paletta vera (gradi)",
+		pt != null and a0 == ScriptTavoloVPX._radtoang(pt.angle_cur), "%s contro %s" % [str(a0), str(ScriptTavoloVPX._radtoang(pt.angle_cur))])
+	# La paletta si alza (RotateToEnd in Init) e si fanno 30 ms di fisica: l'angolo vivo è sceso verso EndAngle.
+	if pt != null:
+		fisica.avanza_ms(30)
+	var v1: Array = st._chiamata(parte, "CurrentAngle", 0, [])
+	var a1 := float(v1[1]) if v1.size() > 1 and v1[1] != null else -1.0
+	_prova("flipper angolo: dopo 30 ms di paletta alzata CurrentAngle è l'angolo VIVO (sceso di oltre 1°)",
+		pt != null and a1 < a0 - 1.0, "%s da %s" % [str(a1), str(a0)])
+	_prova("flipper angolo: CurrentAngle dopo 30 ms = RADTOANG(angle_cur) della paletta vera",
+		pt != null and a1 == ScriptTavoloVPX._radtoang(pt.angle_cur), "%s contro %s" % [str(a1), str(ScriptTavoloVPX._radtoang(pt.angle_cur))])
+	# Dallo script (timer T1 a 20 ms): la lettura attraverso il motore VBScript vede lo stesso angolo vivo.
+	st.scatta_timer(20)
+	var u: Array = st.rapporto()["uscita"]
+	_prova("flipper angolo: lo script legge CurrentAngle vivo (Init, poi «vivo» col timer a 20 ms)",
+		str(u) == str(["a0", "vivo"]), str(u))
+	# Paletta senza fisica (m_phitflipper nullo in VPX): risponde m_d.m_StartAngle, cioè il valore della cottura.
+	var v2: Array = st._chiamata(parte, "CurrentAngle", 0, [])
+	_prova("flipper angolo: nessuna scrittura di CurrentAngle in memoria (la lettura non sporca lo stato)",
+		not st._memoria.has("%d:currentangle" % parte), str(st._memoria.keys()))
+	_prova("flipper angolo: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty(),
+		str(st.rapporto()["errori"]))
 
 
 func _prova_fisica_muro() -> void:

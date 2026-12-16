@@ -688,9 +688,33 @@ func _timer_state_change(parte: int, abilita: bool) -> void:
 		_timers_attivi.erase(parte)
 
 
+## PROVE (--traccia del banco): se valida, riceve OGNI chiamata dello script con nome/parte, membro, modo, argomenti e
+## risposta. Non impostata = nessun effetto.
+var traccia: Callable = Callable()
+
 ## Risposta al motore VBScript per ogni membro richiesto dallo script.
 ## modo: 0 lettura, 1 scrittura (valore in args[0]), 2 metodo, 3 «esiste questo nome?» (solo globale).
 func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
+	var r: Array = _chiamata_vera(parte, membro, modo, args)
+	if traccia.is_valid() and modo != 3:
+		var nome := "globale"
+		var tipo := "globale"
+		if _pezzi.has(parte):
+			nome = str(_pezzi[parte]["nome"])
+			tipo = str(_pezzi[parte]["tipo"])
+		elif _raccolte.has(parte):
+			nome = str(_raccolte[parte]["nome"])
+			tipo = str(_raccolte[parte]["tipo"])
+		elif _parte_palline.has(parte):
+			nome = "ball#%d" % parte
+			tipo = "ball"
+		elif _plugin.has(parte):
+			nome = "plugin#%d" % parte
+			tipo = "plugin:" + str(_plugin[parte]["classe"])
+		traccia.call(nome, tipo, membro, modo, args, r)
+	return r
+
+func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array:
 	var m := membro.to_lower()
 	# ---- oggetto globale (parte 0)
 	if parte == 0:
@@ -1385,7 +1409,22 @@ func _azione_superficie(parte: int, nome: String, m: String, modo: int, args: Ar
 		return null
 	return null
 
+## RADTOANG di VUPIICS (core/def.h 404: `(x) * (float)(180.0/M_PI)`) in virgola singola come VPX: i gradi che
+## l'API di script dà leggendo un angolo (es. Flipper.CurrentAngle).
+static func _radtoang(rad: float) -> float:
+	var c2 := PackedFloat32Array([180.0 / PI])[0]
+	var r := PackedFloat32Array([rad])[0]
+	return PackedFloat32Array([r * c2])[0]
+
 func _azione_flipper(parte: int, nome: String, m: String, modo: int, args: Array):
+	# Flipper::get_CurrentAngle (VUPIICS src/parts/flipper.cpp 884-891): se la paletta ha il suo oggetto fisico
+	# (m_phitflipper) risponde `RADTOANG(m_flipperMover.m_angleCur)`, cioè l'angolo VIVO in gradi; se non ce l'ha
+	# risponde m_d.m_StartAngle (= il valore della cottura: qui si scende nel comportamento di sempre).
+	if m == "currentangle" and (modo == 0 or modo == 2):
+		var pv = _paletta_di(nome)
+		if pv == null:
+			return null
+		return [true, _radtoang(pv.angle_cur)]
 	if not (modo == 2 or modo == 0) or (m != "rotatetoend" and m != "rotatetostart"):
 		return null
 	var pt = _paletta_di(nome)
