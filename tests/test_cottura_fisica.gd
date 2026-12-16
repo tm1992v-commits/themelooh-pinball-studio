@@ -2,6 +2,9 @@
 ## PROVE C1-C6 (17/12/2026): il motore legge i dati di FISICA della cottura (editor2d.json):
 ## C1 fisica/molle, C2 pallina/massa, C3 fisica/bumper/dispersione_gradi, C4 fisica/fionde/p,
 ## C5 fisica/unita (controllo contro le costanti), C6 fisica/gravita_terra (controllo contro GRAVITYCONST).
+## PROVE C7-C9 (17/12/2026): C7 materiali[] (tabella per nome nel motore, `materiale(nome)`), C8 urti[]/attrito,
+## elasticita, dispersione_gradi per il motore vecchio (MisuraFisicaVPX.applica), C9 formato_editor (conosciuto in
+## una costante; sconosciuto o assente → avviso, il resto si carica come oggi).
 ## Per ogni voce: cottura finta col campo → il motore usa quel valore; senza campo → avviso e comportamento di prima.
 ## Avvio: godot --headless --path . res://tests/test_cottura_fisica.tscn
 extends Node
@@ -39,6 +42,12 @@ func _base() -> Dictionary:
 			"fionde": [{"parte": "S1", "p": [10.0, 20.0, 30.0, 40.0], "forza": 80.0, "soglia": 2.0}],
 			"palette": [],
 		},
+		"materiali": [
+			{"nome": "Bumper Green", "colore": [0, 64, 16], "attrito": 0.35, "elasticita": 0.72,
+				"caduta_elasticita": 0.15, "dispersione_gradi": 4.5, "opacity": 0.9, "opacity_attiva": true},
+			{"nome": "Rubber", "colore": [255, 0, 0], "attrito": 0.6, "elasticita": 0.88,
+				"caduta_elasticita": 0.3, "dispersione_gradi": 0.0, "opacity": 1.0, "opacity_attiva": false},
+		],
 		"elementi": [
 			{"nome": "Molla1", "tipo": "molla", "proprieta": {"Name": "Molla1", "X": 900.0, "Y": 2090.0, "Width": 25.0,
 				"Stroke": 80.0, "ParkPosition": 0.1667, "FireSpeed": 80.0, "PullSpeed": 0.5, "MechStrength": 85.0,
@@ -62,6 +71,9 @@ func _ready() -> void:
 	_prova_c4()
 	_prova_c5()
 	_prova_c6()
+	_prova_c7()
+	_prova_c8()
+	_prova_c9()
 	FisicaVPX.solo_gdscript = false
 	print("==== COTTURA FISICA: %d OK, %d FALLITI ====" % [ok, falliti.size()])
 	get_tree().quit(0 if falliti.is_empty() else 1)
@@ -173,3 +185,126 @@ func _prova_c6() -> void:
 	var r3 := CaricaVPX.da_info(js2)
 	_prova("C6 senza fisica/gravita_terra: avviso e costante di prima",
 		_ha(r3["avvisi"], "gravita_terra") and is_equal_approx(r3["fisica"].gravita_terra, 1.81751), str(r3["avvisi"]))
+
+func _prova_c7() -> void:
+	var r := CaricaVPX.da_info(_base())
+	var f: FisicaVPX = r["fisica"]
+	var m: Dictionary = f.materiale("Bumper Green")
+	_prova("C7 materiali: tabella per nome con tutti i 2 materiali della cottura",
+		f.materiali.size() == 2 and f.materiali.has("Bumper Green") and f.materiali.has("Rubber"),
+		str(f.materiali.keys()))
+	_prova("C7 materiale: attrito 0.35, elasticita 0.72, caduta_elasticita 0.15, dispersione_gradi 4.5, colore [0,64,16], opacity 0.9, opacity_attiva vera",
+		is_equal_approx(float(m.get("attrito", -1.0)), 0.35) and is_equal_approx(float(m.get("elasticita", -1.0)), 0.72)
+		and is_equal_approx(float(m.get("caduta_elasticita", -1.0)), 0.15) and is_equal_approx(float(m.get("dispersione_gradi", -1.0)), 4.5)
+		and str(m.get("colore", [])) == str([0, 64, 16]) and is_equal_approx(float(m.get("opacity", -1.0)), 0.9)
+		and bool(m.get("opacity_attiva", false)), str(m))
+	_prova("C7 materiale(nome): nome con maiuscole diverse trovato (VPX GetMaterial), nome assente o vuoto → vuoto",
+		str(f.materiale("bumper green")) == str(m) and f.materiale("Non Esiste").is_empty() and f.materiale("").is_empty(),
+		"bumper green: %s | non esiste: %s" % [str(f.materiale("bumper green")), str(f.materiale("Non Esiste"))])
+	_prova("C7 materiali: nessun avviso con tutti i campi", not _ha(r["avvisi"], "material"), str(r["avvisi"]))
+	var js := _base()
+	js.erase("materiali")
+	var r2 := CaricaVPX.da_info(js)
+	var f2: FisicaVPX = r2["fisica"]
+	_prova("C7 senza materiali: avviso, tabella vuota, il resto si carica come oggi",
+		f2.materiali.is_empty() and f2.materiale("Bumper Green").is_empty() and _ha(r2["avvisi"], "materiali")
+		and (f2.urti.size() + f2._nat_urti.size()) > 0 and is_equal_approx(f2.massa_pallina, 0.42), str(r2["avvisi"]))
+	var js2 := _base()
+	((js2["materiali"] as Array)[0] as Dictionary).erase("opacity")
+	((js2["materiali"] as Array)[0] as Dictionary).erase("opacity_attiva")
+	var r3 := CaricaVPX.da_info(js2)
+	var m3: Dictionary = r3["fisica"].materiale("Bumper Green")
+	_prova("C7 materiale senza opacity/opacity_attiva (cottura vecchia, come mib_v4): avviso e gli altri campi restano letti",
+		_ha(r3["avvisi"], "opacity") and _ha(r3["avvisi"], "opacity_attiva") and not m3.has("opacity")
+		and is_equal_approx(float(m3.get("attrito", -1.0)), 0.35), str(r3["avvisi"]))
+	var js3 := _base()
+	(js3["materiali"] as Array).append({"attrito": 0.1})
+	var r4 := CaricaVPX.da_info(js3)
+	_prova("C7 materiale senza nome: saltato con avviso (la tabella tiene gli altri)",
+		r4["fisica"].materiali.size() == 2 and _ha(r4["avvisi"], "senza nome"), str(r4["avvisi"]))
+	var r5 := CaricaVPX.da_motore(CaricaVPX.impacchetta(_base()))
+	var f5: FisicaVPX = r5["fisica"]
+	_prova("C7 materiali salvati nel tavolo (impacchetta → da_motore): arrivano al motore",
+		f5 != null and f5.materiali.size() == 2 and is_equal_approx(float(f5.materiale("Rubber").get("elasticita", -1.0)), 0.88)
+		and not _ha(r5["avvisi"], "material"), str(r5.get("avvisi", [])))
+
+func _prova_c8() -> void:
+	var desc := {
+		"muri": [
+			{"id": "wall34", "vpx": "Wall34", "tipo": "metallo", "punti": [Vector2(0, 0), Vector2(10, 0)],
+				"fisica_vpx": {"elasticita": 0.3, "calo": 0.0, "attrito": 0.9, "dispersione_gradi": 9.0, "soglia": 2.0, "da": "pezzo"}},
+			{"id": "senza_urti", "vpx": "SenzaUrti", "tipo": "metallo", "punti": [Vector2(0, 10), Vector2(10, 10)],
+				"fisica_vpx": {"elasticita": 0.5, "attrito": 0.4, "dispersione_gradi": 1.0, "da": "pezzo"}},
+		],
+		"rampe": [
+			{"id": "ramp013", "vpx": "Ramp013", "punti": [Vector3(0, 0, 0), Vector3(0, 100, 50)],
+				"fisica_vpx": {"elasticita": 0.9, "attrito": 0.9, "dispersione_gradi": 9.0, "soglia": 2.0, "da": "pezzo"}},
+		],
+		"bumper": [
+			{"id": "bumper1", "vpx": "Bumper1", "pos": Vector2(1, 2), "raggio": 10.0},
+		],
+		"fionde": [
+			{"id": "left", "vpx": "Leftslingshot", "punti": [Vector2(0, 0), Vector2(10, 0), Vector2(0, 10)]},
+		],
+	}
+	var info := {
+		"pallina": {"raggio": 25.0},
+		"fisica": {},
+		"urti": [
+			{"parte": "Wall34", "tipo": "linea", "z": [0.0, 50.0], "p": [0.0, 0.0, 10.0, 0.0],
+				"attrito": 0.1, "elasticita": 0.3, "dispersione_gradi": 5.0},
+			{"parte": "Ramp013", "tipo": "linea", "z": [90.0, 150.0], "p": [0.0, 0.0, 10.0, 0.0],
+				"attrito": 0.15, "elasticita": 0.3, "dispersione_gradi": 5.0},
+			{"parte": "Bumper1", "tipo": "cerchio", "z": [0.0, 65.0], "p": [100.0, 150.0, 40.0],
+				"attrito": 0.3, "elasticita": 0.3, "dispersione_gradi": 10.0},
+			{"parte": "Leftslingshot", "tipo": "fionda", "z": [0.0, 50.0], "p": [0.0, 0.0, 10.0, 0.0],
+				"attrito": 0.25, "elasticita": 0.95, "dispersione_gradi": 5.0, "caduta_elasticita": 0.85},
+		],
+	}
+	var rr := MisuraFisicaVPX.applica(desc, "/cartella_che_non_esiste_c8", info)
+	var w: Dictionary = desc["muri"][0]
+	var wv: Dictionary = w.get("fisica_vpx", {})
+	_prova("C8 urti/muri: attrito 0.1, elasticita 0.3, dispersione 5° della cottura (non 0.9/9 del pack), soglia resta",
+		is_equal_approx(float(wv.get("attrito", -1.0)), 0.1) and is_equal_approx(float(wv.get("elasticita", -1.0)), 0.3)
+		and is_equal_approx(float(wv.get("dispersione_gradi", -1.0)), 5.0) and str(wv.get("da", "")) == "urti"
+		and is_equal_approx(float(wv.get("soglia", -1.0)), 2.0), str(wv))
+	var rv: Dictionary = desc["rampe"][0].get("fisica_vpx", {})
+	_prova("C8 urti/rampe: attrito 0.15, elasticita 0.3, dispersione 5°, soglia 2.0 del pezzo resta",
+		is_equal_approx(float(rv.get("attrito", -1.0)), 0.15) and is_equal_approx(float(rv.get("elasticita", -1.0)), 0.3)
+		and is_equal_approx(float(rv.get("dispersione_gradi", -1.0)), 5.0) and is_equal_approx(float(rv.get("soglia", -1.0)), 2.0), str(rv))
+	var b: Dictionary = desc["bumper"][0]
+	var bv: Dictionary = b.get("fisica_vpx", {})
+	_prova("C8 urti/bumper: rimbalzo 0.3 (non il fisso 0.85 del motore vecchio), attrito 0.3, dispersione 10°, raggio 40",
+		is_equal_approx(float(b.get("rimbalzo", -1.0)), 0.3) and is_equal_approx(float(bv.get("attrito", -1.0)), 0.3)
+		and is_equal_approx(float(bv.get("dispersione_gradi", -1.0)), 10.0) and is_equal_approx(float(b.get("raggio", 0.0)), 40.0 * MisuraFisicaVPX.MM),
+		str(b))
+	var fv: Dictionary = desc["fionde"][0].get("fisica_vpx", {})
+	_prova("C8 urti/fionde: attrito 0.25, elasticita 0.95, dispersione 5°, calo 0.85",
+		is_equal_approx(float(fv.get("attrito", -1.0)), 0.25) and is_equal_approx(float(fv.get("elasticita", -1.0)), 0.95)
+		and is_equal_approx(float(fv.get("dispersione_gradi", -1.0)), 5.0) and is_equal_approx(float(fv.get("calo", -1.0)), 0.85), str(fv))
+	var sv: Dictionary = desc["muri"][1].get("fisica_vpx", {})
+	_prova("C8 pezzo assente da urti: resta com'era (nessun valore inventato)",
+		is_equal_approx(float(sv.get("attrito", -1.0)), 0.4) and is_equal_approx(float(sv.get("elasticita", -1.0)), 0.5)
+		and str(sv.get("da", "")) == "pezzo", str(sv))
+	_prova("C8 conteggio pezzi aggiornati da urti = 4", int(rr.get("fisica_urti", -1)) == 4, str(rr))
+
+func _prova_c9() -> void:
+	var r := CaricaVPX.da_info(_base())
+	_prova("C9 formato_editor 3: conosciuto, nessun avviso", not _ha(r["avvisi"], "formato_editor"), str(r["avvisi"]))
+	_prova("C9 formati conosciuti nella costante (1, 2, 3)", CaricaVPX.FORMATI_EDITOR == [1, 2, 3], str(CaricaVPX.FORMATI_EDITOR))
+	var js := _base()
+	js["formato_editor"] = 99
+	var r2 := CaricaVPX.da_info(js)
+	_prova("C9 formato_editor 99 sconosciuto: avviso, il resto si carica come oggi",
+		_ha(r2["avvisi"], "formato_editor") and (r2["fisica"].urti.size() + r2["fisica"]._nat_urti.size()) > 0
+		and is_equal_approx(r2["fisica"].massa_pallina, 0.42), str(r2["avvisi"]))
+	var js2 := _base()
+	js2.erase("formato_editor")
+	var r3 := CaricaVPX.da_info(js2)
+	_prova("C9 formato_editor assente: avviso, il resto si carica come oggi",
+		_ha(r3["avvisi"], "formato_editor") and (r3["fisica"].urti.size() + r3["fisica"]._nat_urti.size()) > 0, str(r3["avvisi"]))
+	for n in [1, 2]:
+		var jsn := _base()
+		jsn["formato_editor"] = n
+		_prova("C9 formato_editor %d (cottura vecchia): conosciuto, nessun avviso" % n,
+			not _ha(CaricaVPX.da_info(jsn)["avvisi"], "formato_editor"))

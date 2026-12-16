@@ -17,6 +17,13 @@ const UNITA_TEMPO := "VPT=10ms"
 const MOLLE_CAMPI := {"velocita_lancio": "FireSpeed", "forza_meccanica": "MechStrength", "corsa": "Stroke",
 	"riposo": "ParkPosition", "trasferimento": "MomentumXfer", "dispersione_velocita": "ScatterVelocity",
 	"automatica": "AutoPlunger"}
+## C9 (17/12/2026): formati di editor2d.json conosciuti da TPS (Export2D.cpp 6049: `j["formato_editor"] = 3`; il 1 e
+## il 2 sono le cotture più vecchie). Uno sconosciuto o assente NON ferma il caricamento: avviso e il resto si carica.
+const FORMATI_EDITOR := [1, 2, 3]
+## C7 (17/12/2026): campi di materiali[] (Export2D.cpp 6036-6044 `DumpMaterials`), oltre a «nome». Nelle cotture
+## elasticità 0, calo 0, dispersione 0, opacity 1, opacity_attiva false) e lo si dice negli avvisi.
+const MATERIALE_CAMPI := ["colore", "attrito", "elasticita", "caduta_elasticita", "dispersione_gradi", "opacity",
+	"opacity_attiva"]
 
 const RUOLI := {"primitiva": U.Tipo.PRIMITIVE, "bersaglio": U.Tipo.HIT_TARGET, "sensore": U.Tipo.TRIGGER,
 	"kicker": U.Tipo.KICKER, "spinner": U.Tipo.SPINNER, "cancello": U.Tipo.GATE, "paletta": U.Tipo.FLIPPER,
@@ -112,6 +119,10 @@ static func da_info(js: Dictionary, seme := 0, fondo_aperto := false) -> Diction
 static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto := false) -> Dictionary:
 	var f := FisicaVPX.new(seme)
 	var avvisi: Array = []
+	# C9 (17/12/2026): numero di formato della cottura (Export2D.cpp 6049). Sconosciuto o assente: avviso, non errore.
+	_controlla_formato(js, avvisi)
+	# C7 (17/12/2026): materiali del tavolo (Export2D.cpp 6036-6044, scritti in `materiali` a 6310): tabella per nome.
+	_legge_materiali(js, f, avvisi)
 	var fis: Dictionary = js.get("fisica", {})
 	f.profilo = U.Profilo.V10_9 if str(fis.get("profilo_fisico", "10.8")) == "10.9" else U.Profilo.V10_8
 	# C2 (17/12/2026): pallina.massa (Export2D.cpp 6050-6058, da HitBallData::m_mass). Le cotture vecchie non ce l'hanno:
@@ -311,6 +322,48 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 static func _avvisa(avvisi: Array, testo: String) -> void:
 	if not testo in avvisi:
 		avvisi.append(testo)
+
+## C9: il numero di formato di editor2d.json (Export2D.cpp 6049) deve essere fra quelli conosciuti (FORMATI_EDITOR).
+## Se manca o è sconosciuto si avvisa soltanto: il resto della cottura si carica come oggi.
+static func _controlla_formato(js: Dictionary, avvisi: Array) -> void:
+	if not js.has("formato_editor"):
+		_avvisa(avvisi, "cottura senza formato_editor: il resto si carica come oggi (formati conosciuti: %s)" % str(FORMATI_EDITOR))
+		return
+	var v = js["formato_editor"]
+	if not (v is int or v is float) or float(v) != floorf(float(v)) or not int(v) in FORMATI_EDITOR:
+		_avvisa(avvisi, "formato_editor = %s sconosciuto (formati conosciuti: %s): il resto si carica come oggi" % [str(v), str(FORMATI_EDITOR)])
+
+## C7: materiali del tavolo (Export2D.cpp 6036-6044): elenco di {nome, colore, attrito, elasticita, caduta_elasticita,
+## dispersione_gradi, opacity, opacity_attiva} → f.materiali[nome]. Si tengono tutti i campi esportati; le voci senza
+## nome si saltano e i campi mancanti (cotture vecchie) si dicono negli avvisi, senza inventare valori.
+static func _legge_materiali(js: Dictionary, f: FisicaVPX, avvisi: Array) -> void:
+	if not js.has("materiali"):
+		_avvisa(avvisi, "cottura senza materiali: la tabella dei materiali resta vuota (comportamento di prima)")
+		return
+	if not js["materiali"] is Array:
+		_avvisa(avvisi, "materiali non è un elenco: la tabella dei materiali resta vuota (comportamento di prima)")
+		return
+	var mancanti := {}
+	var senza_nome := 0
+	for m in js["materiali"]:
+		if not m is Dictionary:
+			senza_nome += 1
+			continue
+		var nome := str(m.get("nome", ""))
+		if nome == "":
+			senza_nome += 1
+			continue
+		var d: Dictionary = m.duplicate()
+		for k in MATERIALE_CAMPI:
+			if not d.has(k):
+				mancanti[k] = int(mancanti.get(k, 0)) + 1
+		f.materiali[nome] = d
+	if senza_nome > 0:
+		_avvisa(avvisi, "materiali[]: %d voci senza nome (saltate)" % senza_nome)
+	for k in MATERIALE_CAMPI:
+		if mancanti.has(k):
+			_avvisa(avvisi, "materiali[]: %d voci senza «%s»: per quel campo restano i predefiniti di VPX (comportamento di prima)" % [
+				int(mancanti[k]), k])
 
 ## C5: confronta le unità della cottura con le costanti del motore. Non si converte niente: se non coincidono lo si dice.
 static func _controlla_unita(un: Dictionary, avvisi: Array) -> void:

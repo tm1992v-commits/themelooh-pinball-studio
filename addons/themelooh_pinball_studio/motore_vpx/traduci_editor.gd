@@ -757,6 +757,8 @@ static func dati_motore(tavolo: Dictionary) -> Dictionary:
 		"tavolo": {"bordi": bordi},
 		"urti_tutti": urti,
 		"elementi": elementi(tavolo),
+		# C7 (17/12/2026): il tavolo disegnato non ha materiali da cottura (il campo ci vuole, come lo scrive VUPIICS)
+		"materiali": [],
 	}
 
 

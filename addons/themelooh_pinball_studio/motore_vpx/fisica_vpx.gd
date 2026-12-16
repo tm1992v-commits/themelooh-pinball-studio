@@ -37,6 +37,12 @@ var unita := {}
 ## C6 (17/12/2026): GRAVITYCONST della cottura (editor2d.json → fisica.gravita_terra), controllata contro la nostra
 ## costante U.GRAVITYCONST; serve anche come gravità predefinita se una cottura vecchia non ha il vettore «gravita».
 var gravita_terra := U.GRAVITYCONST
+## C7 (17/12/2026): materiali del tavolo (editor2d.json → «materiali», Export2D.cpp 6036-6044 `DumpMaterials`):
+## nome → {nome, colore, attrito, elasticita, caduta_elasticita, dispersione_gradi, opacity, opacity_attiva}, come
+## li esporta VUPIICS. Servono quando lo script cambia il materiale di un pezzo (`put_Material`/`put_PhysicsMaterial`):
+## in VPX il pezzo prende attrito/elasticità/calo/dispersione del suo materiale fisico (`src/parts/*.cpp`
+## `SetupHitObject`; `PinTable::GetMaterial` non distingue maiuscole/minuscole). La tabella si legge con `materiale()`.
+var materiali: Dictionary = {}
 ## Avvisi del caricamento (campi mancanti nelle cotture vecchie, valori che non coincidono con le costanti): il gioco
 ## e le prove li leggono qui (e CaricaVPX li rimette anche nel risultato di da_info/da_motore).
 var avvisi: Array = []
@@ -115,6 +121,19 @@ func rand_01() -> float:
 
 func rand_m11() -> float:
 	return _rng.randf() * 2.0 - 1.0
+
+## C7: i dati del materiale `nome` della cottura ({} se non c'è). Come `PinTable::GetMaterial` di VPX
+## (parts/pintable.cpp 5173-5197, utils/hash.h 49-56) il nome si cerca senza distinzione maiuscole/minuscole: lo
+## script può scrivere il nome in minuscolo. Qui, a differenza di VPX (che per un nome vuoto o mancante dà il
+## materiale «dummy» con tutti 0), si restituisce {} e chi lo applica decide (vedi il rapporto C7-C9).
+func materiale(nome: String) -> Dictionary:
+	if materiali.has(nome):
+		return materiali[nome]
+	var n := nome.to_lower()
+	for k in materiali:
+		if str(k).to_lower() == n:
+			return materiali[k]
+	return {}
 
 func evento(tipo: String, parte: String, palla) -> void:
 	eventi.append([tipo, parte, palla])

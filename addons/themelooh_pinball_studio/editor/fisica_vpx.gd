@@ -195,7 +195,51 @@ static func applica(desc: Dictionary, cartella: String, info: Dictionary) -> Dic
 			desc["fisica"] = {}
 		desc["fisica"]["rampa_gravita"] = snappedf(5.0 / 7.0 * absf(float(gv[2])) * MM / (VPT * VPT), 1.0)
 		r["rampa_gravita"] = desc["fisica"]["rampa_gravita"]
-	# 1a) bumper: raggio dell'urto vero (cerchio di VPX all'altezza della pallina), non quello del cappello disegnato
+	# C8 (17/12/2026): fisica dei pezzi dalla lista vecchia «urti» della cottura (Export2D.cpp 6120-6145: elasticita,
+	# attrito, dispersione_gradi, caduta_elasticita di ogni oggetto d'urto modificabile). Sono i valori VERI con cui
+	# VPX gioca (materiale già applicato al pezzo), non quelli ricavati dal pack. Per nome del pezzo: di un pezzo con
+	# più oggetti d'urto si prende il primo valore presente di ogni campo.
+	var fis_urti := {}
+	for u in info.get("urti", []):
+		if not u is Dictionary:
+			continue
+		var nome_u := str(u.get("parte", ""))
+		if nome_u == "":
+			continue
+		var du: Dictionary = fis_urti.get(nome_u, {})
+		for k in ["attrito", "elasticita", "dispersione_gradi", "caduta_elasticita"]:
+			if u.has(k) and not du.has(k):
+				du[k] = float(u[k])
+		fis_urti[nome_u] = du
+	# Mette i valori di «urti» sul pezzo dell'editor (campo `fisica_vpx`, lo stesso che legge già il motore vecchio
+	# per l'attrito delle rampe e che TraduciEditor usa): aggiorna i campi presenti, senza toccare gli altri (soglia,
+	# calo del pack, …). Vero se il pezzo è stato trovato in «urti».
+	var applica_urti := func(e) -> bool:
+		if not e is Dictionary:
+			return false
+		var nome_p := str(e.get("vpx", ""))
+		if nome_p == "" or not fis_urti.has(nome_p):
+			return false
+		var fu: Dictionary = fis_urti[nome_p]
+		var fv: Dictionary = (e["fisica_vpx"] as Dictionary).duplicate() if e.get("fisica_vpx") is Dictionary else {}
+		if fu.has("elasticita"):
+			fv["elasticita"] = float(fu["elasticita"])
+		if fu.has("caduta_elasticita"):
+			fv["calo"] = float(fu["caduta_elasticita"])
+		if fu.has("attrito"):
+			fv["attrito"] = float(fu["attrito"])
+		if fu.has("dispersione_gradi"):
+			fv["dispersione_gradi"] = float(fu["dispersione_gradi"])
+		fv["da"] = "urti"
+		e["fisica_vpx"] = fv
+		return true
+	var aggiornati := 0
+	for chiave in ["muri", "rampe", "elastici", "fionde", "bersagli"]:
+		for e in desc.get(chiave, []):
+			if applica_urti.call(e):
+				aggiornati += 1
+	# 1a) bumper: raggio dell'urto vero (cerchio di VPX all'altezza della pallina), non quello del cappello disegnato;
+	# e rimbalzo dal materiale vero della cottura (urti), al posto del predefinito fisso 0.85 del motore vecchio.
 	var cerchi := {}
 	for u in info.get("urti", []):
 		if u is Dictionary and str(u.get("tipo", "")) == "cerchio" and float(u["z"][0]) < 50.0:
@@ -206,6 +250,12 @@ static func applica(desc: Dictionary, cartella: String, info: Dictionary) -> Dic
 			e["raggio"] = snappedf(float(c[2]) * MM, 0.01)
 			e["pos"] = Vector2(float(c[0]), float(c[1])) * MM
 			r["bumper_raggio"] = int(r.get("bumper_raggio", 0)) + 1
+		if applica_urti.call(e):
+			aggiornati += 1
+			var fb: Dictionary = fis_urti[str(e.get("vpx", ""))]
+			if fb.has("elasticita"):
+				e["rimbalzo"] = float(fb["elasticita"])
+	r["fisica_urti"] = aggiornati
 	# 1a') muri che in VPX la pallina sul piano non tocca: tutte le loro forme d'urto sono più basse del centro della
 	# pallina (es. una striscia alta 1 unità: ci si passa sopra) o tutte sopra la pallina (pezzo sospeso)
 	var rp := float(info.get("pallina", {}).get("raggio", 25.0))
