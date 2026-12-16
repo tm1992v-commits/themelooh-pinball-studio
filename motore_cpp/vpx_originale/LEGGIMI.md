@@ -120,9 +120,9 @@ VUPIICS `renderer/Export2D.cpp` «urti_tutti» fields). Godot face: `MotoreVPX::
 `editor/tools/confronta_forme_vupiics.gd` now compares the `ramp` parts too (same output as the walls, plus its own
 final line); the physics profile comes from `editor2d.json` → `fisica.profilo_fisico`.
 
-Result on the reference bake MIB (87 ramps, 16 574 shapes): all ramps with the same number of shapes, the same
+Result on a reference bake of a third-party table (kept off this repository) (87 ramps, 16 574 shapes): all ramps with the same number of shapes, the same
 types/roles/values and the same heights (z identical); 54 within 1e-3 VPU, 33 differ only in outline x/y by
-0.001-0.054 VPU (max 0.0535), and one ramp (Ramp013) has one joint fewer because the coplanarity threshold 1e-8 of
+0.001-0.054 VPU (max 0.0535), and one ramp has one joint fewer because the coplanarity threshold 1e-8 of
 `Ramp::CheckJoint` is crossed by the same noise (cross² = 2.7e-9 here).
 Cause (measured, not guessed): `Ramp::GetRampVertex` computes the outline offset with the intersection of the two
 adjacent edge lines shifted by their unit normals, written with the absolute vertex coordinates; that formula loses
