@@ -13,7 +13,9 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
+#include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
@@ -25,8 +27,11 @@ class MotoreVPX : public RefCounted {
 	GDCLASS(MotoreVPX, RefCounted)
 
 	mondo_vpx::Mondo *mondo = nullptr;
+	void *script = nullptr;      // VBScript engine of this object (script_vbs.h), created on first use
 	Callable chiamata;           // events: chiamata.call(parte, dispid, palla, valore)
 	int girati = 0;
+
+	void *motore_script();
 
 	static void evento(void *utente, int parte, int dispid, int palla, float valore);
 
@@ -122,6 +127,15 @@ public:
 	int64_t giri() const;
 	int quanti() const;
 	int triangoli_girati() const { return girati; }
+	// VBScript engine (libwinevbs of VUPIICS, loaded at runtime with dlopen; see vpx_originale/ponte/script_vbs.h).
+	// All strings are UTF-8. On platforms where the library cannot be loaded these answer false / empty.
+	bool script_carica(const String &percorso);
+	bool script_esegui(const String &testo);
+	String script_valuta(const String &espressione);
+	bool script_chiama(const String &sub);
+	PackedStringArray script_uscita();
+	String script_errore();
+	bool script_disponibile();
 };
 
 } // namespace godot

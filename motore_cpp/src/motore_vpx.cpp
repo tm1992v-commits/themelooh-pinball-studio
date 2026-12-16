@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pinball Editor 2D - MotoreVPX (see motore_vpx.h). Our own code, GPL-3.0-or-later.
+#if defined(__linux__) && !defined(__ANDROID__)
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include "script_vbs.h"
+#include <dlfcn.h>
+#endif
 #include "motore_vpx.h"
 #include "mondo_vpx.h"
 
@@ -11,6 +18,11 @@
 using namespace godot;
 
 namespace {
+
+#if defined(__linux__) && !defined(__ANDROID__)
+// Address inside this library, used with dladdr to find the folder of libpinball_vpx...so.
+void ancora_dladdr() {}
+#endif
 
 // material: [elasticity, falloff, friction, scatter (radians), threshold, events (0/1), enabled (0/1)]
 mondo_vpx::Materiale mat_da(const PackedFloat32Array &a)
@@ -35,6 +47,10 @@ MotoreVPX::~MotoreVPX()
 {
 	if (mondo)
 		mondo_vpx::distruggi(mondo);
+#if defined(__linux__) && !defined(__ANDROID__)
+	if (script)
+		sv_distruggi(script);
+#endif
 }
 
 void MotoreVPX::evento(void *utente, int parte, int dispid, int palla, float valore)
@@ -78,6 +94,115 @@ PackedFloat32Array MotoreVPX::gravita_mondo() const
 
 void MotoreVPX::imposta_seme(int64_t seme) { mondo_vpx::imposta_seme((uint64_t)seme); }
 int64_t MotoreVPX::stato_seme() const { return (int64_t)mondo_vpx::stato_seme(); }
+
+bool MotoreVPX::script_carica(const String &percorso)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	String p = percorso;
+	if (p.is_empty()) {
+		// Default: libwinevbs.so.0 next to our own library (bin/ folder).
+		Dl_info info;
+		if (dladdr((void *)&ancora_dladdr, &info) == 0 || info.dli_fname == nullptr)
+			return false;
+		p = String(info.dli_fname).get_base_dir().path_join("libwinevbs.so.0");
+	}
+	return sv_carica(p.utf8().get_data()) != 0;
+#else
+	(void)percorso;
+	return false;
+#endif
+}
+
+bool MotoreVPX::script_disponibile()
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	return script_carica(String());
+#else
+	return false;
+#endif
+}
+
+void *MotoreVPX::motore_script()
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	if (!script) {
+		if (!script_carica(String()))
+			return nullptr;
+		script = sv_crea();
+	}
+	return script;
+#else
+	return nullptr;
+#endif
+}
+
+bool MotoreVPX::script_esegui(const String &testo)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return false;
+	return sv_esegui(m, testo.utf8().get_data()) != 0;
+#else
+	(void)testo;
+	return false;
+#endif
+}
+
+String MotoreVPX::script_valuta(const String &espressione)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return String();
+	char uscita[4096];
+	uscita[0] = 0;
+	if (!sv_valuta(m, espressione.utf8().get_data(), uscita, (int)sizeof(uscita)))
+		return String();
+	return String::utf8(uscita);
+#else
+	(void)espressione;
+	return String();
+#endif
+}
+
+bool MotoreVPX::script_chiama(const String &sub)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return false;
+	return sv_chiama(m, sub.utf8().get_data()) != 0;
+#else
+	(void)sub;
+	return false;
+#endif
+}
+
+PackedStringArray MotoreVPX::script_uscita()
+{
+	PackedStringArray r;
+#if defined(__linux__) && !defined(__ANDROID__)
+	if (!script)
+		return r;
+	const int n = sv_uscita_conta(script);
+	for (int i = 0; i < n; i++)
+		r.push_back(String::utf8(sv_uscita(script, i)));
+	sv_uscita_svuota(script);
+#endif
+	return r;
+}
+
+String MotoreVPX::script_errore()
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	if (!script)
+		return String();
+	return String::utf8(sv_errore(script));
+#else
+	return String();
+#endif
+}
 
 void MotoreVPX::piano(Vector3 n, double d, PackedFloat32Array mat)
 {
@@ -819,6 +944,13 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("gravita_mondo"), &MotoreVPX::gravita_mondo);
 	ClassDB::bind_method(D_METHOD("imposta_seme", "seme"), &MotoreVPX::imposta_seme);
 	ClassDB::bind_method(D_METHOD("stato_seme"), &MotoreVPX::stato_seme);
+	ClassDB::bind_method(D_METHOD("script_carica", "percorso"), &MotoreVPX::script_carica);
+	ClassDB::bind_method(D_METHOD("script_esegui", "testo"), &MotoreVPX::script_esegui);
+	ClassDB::bind_method(D_METHOD("script_valuta", "espressione"), &MotoreVPX::script_valuta);
+	ClassDB::bind_method(D_METHOD("script_chiama", "sub"), &MotoreVPX::script_chiama);
+	ClassDB::bind_method(D_METHOD("script_uscita"), &MotoreVPX::script_uscita);
+	ClassDB::bind_method(D_METHOD("script_errore"), &MotoreVPX::script_errore);
+	ClassDB::bind_method(D_METHOD("script_disponibile"), &MotoreVPX::script_disponibile);
 	ClassDB::bind_method(D_METHOD("piano", "n", "d", "mat"), &MotoreVPX::piano);
 	ClassDB::bind_method(D_METHOD("vetro", "n", "d", "mat"), &MotoreVPX::vetro);
 	ClassDB::bind_method(D_METHOD("limite_velocita", "massimo", "ogni_ms"), &MotoreVPX::limite_velocita);

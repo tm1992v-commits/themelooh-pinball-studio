@@ -31,6 +31,18 @@ if env["arch"] == "x86_64":
 vpx_env.Prepend(CPPPATH=["vpx_originale/collegamenti", "vpx_originale/vpx", "vpx_originale/ponte", "vpx_originale/terze_parti"])
 for f in ["vpx_originale/ponte/ponte_vpx.cpp", "vpx_originale/ponte/mondo_vpx.cpp", "vpx_originale/vpx/physics/PhysicsEngine.cpp", "vpx_originale/vpx/physics/quadtree.cpp", "vpx_originale/vpx/physics/AsyncDynamicQuadTree.cpp", "vpx_originale/vpx/physics/kdtree.cpp", "vpx_originale/vpx/physics/collide.cpp", "vpx_originale/vpx/physics/collideex.cpp", "vpx_originale/vpx/physics/hitball.cpp", "vpx_originale/vpx/physics/hitflipper.cpp", "vpx_originale/vpx/physics/hitplunger.cpp", "vpx_originale/vpx/parts/kicker_fisica.cpp", "vpx_originale/vpx/parts/surface_fisica.cpp", "vpx_originale/vpx/parts/ramp_fisica.cpp", "vpx_originale/vpx/parts/rubber_fisica.cpp", "vpx_originale/vpx/parts/primitive_fisica.cpp", "vpx_originale/vpx/math/math.cpp", "vpx_originale/vpx/math/dragpoint.cpp", "vpx_originale/ponte/luci_vpx.cpp", "vpx_originale/vpx/utils/bulb.cpp"]:
     sources.append(vpx_env.SharedObject(f))
+# 2026-12-16 (S1): VBScript engine of VUPIICS (libwinevbs, LGPL-2.1+) loaded at runtime with dlopen/dlsym, so the
+# library stays out of our binary (it works without the file). Our C bridge is plain C with a few Wine headers
+# for the COM types only; only built on Linux desktop when the libwinevbs sources are present (not in git).
+vbs_include = "terze_parti/libwinevbs/include"
+if env["platform"] == "linux" and os.path.isfile(vbs_include + "/libwinevbs.h"):
+    vbs_env = env.Clone()
+    vbs_env.Replace(CFLAGS=[f for f in env["CFLAGS"] if not str(f).startswith("-std=")] + ["-std=gnu11"])
+    vbs_env.Append(CPPDEFINES=["__LIBWINEVBS__", "__WINESRC__", "WINE_UNICODE_NATIVE", "COBJMACROS", "INITGUID"])
+    vbs_env.Append(CPPPATH=["vpx_originale/ponte", vbs_include, "terze_parti/libwinevbs/wine/include",
+                            "terze_parti/libwinevbs/atl/include"])
+    sources.append(vbs_env.SharedObject("vpx_originale/ponte/script_vbs.c"))
+    env.Append(LIBS=["dl"])
 dest = os.environ.get("PINBALL_VPX_BIN", "../editor/addons/themelooh_pinball_studio/motore_vpx/bin")
 library = env.SharedLibrary("{}/libpinball_vpx{}{}".format(dest, env["suffix"], env["SHLIBSUFFIX"]), source=sources)
 env.NoCache(library)
