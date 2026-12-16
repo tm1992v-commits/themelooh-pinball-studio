@@ -14,4 +14,7 @@ public:
    float m_fElasticityFalloff = 0.f;
    float m_fFriction = 0.f;
    float m_fScatterAngle = 0.f; // degrees, as VPX stores it
+   // PE2D (F2b, ramp): the material opacity flag, read by Ramp::GetCentralCurve (parts/ramp.h) when no explicit
+   // accuracy is given; the ramp physics always passes one, so this is only there for that code to compile.
+   bool m_bOpacityActive = false;
 };

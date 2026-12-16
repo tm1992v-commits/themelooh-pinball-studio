@@ -370,6 +370,7 @@ motore_cpp/vpx_originale/collegamenti/parts/kicker.h,our code,GPL-3.0-or-later,T
 motore_cpp/vpx_originale/collegamenti/parts/pintable.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/plunger.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/primitive.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
+motore_cpp/vpx_originale/collegamenti/parts/ramp.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/spinner.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/surface.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 motore_cpp/vpx_originale/collegamenti/parts/trigger.h,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
@@ -402,6 +403,7 @@ motore_cpp/vpx_originale/vpx/math/matrix.h,VPX code,GPL-3.0-or-later,The Visual 
 motore_cpp/vpx_originale/vpx/math/vector.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/meshes/kickerHitMesh.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/kicker_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
+motore_cpp/vpx_originale/vpx/parts/ramp_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/parts/surface_fisica.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/physics/AsyncDynamicQuadTree.cpp,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK
 motore_cpp/vpx_originale/vpx/physics/AsyncDynamicQuadTree.h,VPX code,GPL-3.0-or-later,The Visual Pinball X developers,"line 1 `// license:GPLv3+`, copied unchanged",OK

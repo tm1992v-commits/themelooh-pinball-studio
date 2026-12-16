@@ -97,3 +97,39 @@ Tool: `editor/tools/confronta_forme_vupiics.gd` compares every `surface` part of
 Result on the reference bake (106 walls, 12 748 shapes): `106 pezzi uguali, 0 diversi`, maximum coordinate difference
 0.000244 VPU (float32 rounding, 1 ulp at coordinates around 2048 VPU), all fields identical; `test_motore` unchanged
 (203 OK, 0 FALLITI).
+
+## Ramp hit shapes built by the original VUPIICS code (F2b, 16/12/2026)
+
+The editor now builds the hit shapes of a ramp BY ITSELF with the same VUPIICS code that builds them during a bake.
+Files copied/extracted (all GPLv3+, line 1 `// license:GPLv3+`; `diff` against VUPIICS is empty):
+
+| File | Content |
+|---|---|
+| `vpx/parts/ramp_fisica.cpp` | EXTRACT of VUPIICS `src/parts/ramp.cpp`, copied unchanged: lines 165-172 `AssignHeightToControlPoint`, 174-347 `GetRampVertex`, 349-388 `GetSurfaceHeight`, 393-763 the Physics region (`PhysicSetup`, `PhysicRelease`, `CheckJoint`, `AddJoint`, `AddJoint2D`, `AddWallLineSeg`, `AddWallQuad`, `SetupHitObject`), 944-953 `IsHabitrail`. Verified byte for byte against the original |
+| `collegamenti/parts/ramp.h` | our stand-in of the ramp part (`RampData`: the BaseProperty fields + heights, widths, wire kind, wall heights; `RampType` with the table format numbers) AND `Ramp::GetCentralCurve`, copied unchanged from VUPIICS `src/parts/ramp.h` (the private template the physics calls for the outline) |
+
+Small additions to our own stand-ins: `Material::m_bOpacityActive` (parts/Material.h), `PinTable::GetDetailLevel()`
+(parts/pintable.h, 10 = VPX default «Detail Level»), `ShowError` (core/stdafx.h: dropped, our engine has no dialog).
+
+Bridge: `ponte/mondo_vpx.cpp` → `forme_rampa(const DatiRampa&)`: fills a temporary `Ramp` (drag points, fields,
+materials), creates a `PhysicsEngine` for the table only because `Ramp::PhysicSetup` asks it for the physics profile
+(10.8: rectangle line segments per wall; 10.9: exact sloped quads), calls the ORIGINAL `Ramp::PhysicSetup(nullptr,
+false)` and reads the shapes back through the same helper `leggi_forme` that `forme_muro` uses now (the read-back of
+VUPIICS `renderer/Export2D.cpp` «urti_tutti» fields). Godot face: `MotoreVPX::forme_rampa(dati: Dictionary) -> Array`
+(static, `src/motore_vpx.cpp`), no engine or game needed.
+`editor/tools/confronta_forme_vupiics.gd` now compares the `ramp` parts too (same output as the walls, plus its own
+final line); the physics profile comes from `editor2d.json` → `fisica.profilo_fisico`.
+
+Result on the reference bake MIB (87 ramps, 16 574 shapes): all ramps with the same number of shapes, the same
+types/roles/values and the same heights (z identical); 54 within 1e-3 VPU, 33 differ only in outline x/y by
+0.001-0.054 VPU (max 0.0535), and one ramp (Ramp013) has one joint fewer because the coplanarity threshold 1e-8 of
+`Ramp::CheckJoint` is crossed by the same noise (cross² = 2.7e-9 here).
+Cause (measured, not guessed): `Ramp::GetRampVertex` computes the outline offset with the intersection of the two
+adjacent edge lines shifted by their unit normals, written with the absolute vertex coordinates; that formula loses
+digits, so a 1-ulp change in one control point moves the outline by up to 0.065 VPU (measured with a float32
+emulation). An independent float32 implementation of the VUPIICS algorithm written in Python reproduces our C++
+output bit for bit on 86 of the 87 ramps (the 87th differs by 0.0008 in one vertex), so our C++ is exactly what the
+VUPIICS formula gives in IEEE-754 single precision; the bake's numbers come from the same formula evaluated with the
+rounding of the VUPIICS binary (Windows compiler), and the miter formula amplifies that rounding to 0.01-0.05 VPU.
+Walls unchanged: 106 uguali, 0 diversi (max 0.000244); `test_motore` 203 OK, 0 FALLITI.
+Not verified: the 10.9 profile path (`AddWallQuad`), because every reference bake on disk is 10.8.

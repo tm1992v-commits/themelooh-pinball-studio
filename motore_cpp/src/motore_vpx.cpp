@@ -461,9 +461,141 @@ Array MotoreVPX::forme_muro(const Dictionary &dati)
 	return out;
 }
 
+// Shapes read back from a part's HitObjects in the fields of the VUPIICS bake «urti_tutti» (renderer/Export2D.cpp
+// format 3): the same Dictionary forme_muro writes, one per shape.
+static Array forme_in_dizionari(const std::vector<mondo_vpx::FormaUrto> &forme, const String &nome_parte)
+{
+	// same names as VUPIICS Export2D writes in «urti_tutti» (index = eObjType)
+	static const char *const TIPI[] = {"nulla", "punto3d", "linea", "fionda", "punto", "cerchio", "paletta", "molla", "spinner", "palla",
+		"poligono", "triangolo", "piano", "filo", "cancello", "testo", "rullo", "sequenza_luci", "primitiva", "bersaglio", "sensore", "kicker"};
+	const int ntipi = (int)(sizeof(TIPI) / sizeof(TIPI[0]));
+	Array out;
+	for (const mondo_vpx::FormaUrto &f : forme) {
+		Dictionary u;
+		u["parte"] = nome_parte;
+		u["tipo"] = String(TIPI[f.tipo >= 0 && f.tipo < ntipi ? f.tipo : 0]);
+		u["attivo"] = f.attivo;
+		Array box;
+		for (int i = 0; i < 6; i++)
+			box.push_back((double)f.box[i]);
+		u["box"] = box;
+		u["elasticita"] = (double)f.elasticita;
+		u["caduta_elasticita"] = (double)f.caduta_elasticita;
+		u["attrito"] = (double)f.attrito;
+		u["dispersione_gradi"] = (double)f.dispersione_gradi;
+		u["soglia"] = (double)f.soglia;
+		u["eventi"] = f.eventi;
+		u["ruolo"] = String(TIPI[f.ruolo >= 0 && f.ruolo < ntipi ? f.ruolo : 0]);
+		switch (f.tipo) {
+			case 2: // eLineSeg
+			case 3: // eLineSegSlingshot
+			case 4: // eJoint
+			case 5: // eCircle
+			case 13: { // e3DLine: flat list of numbers, as Export2D
+				Array p;
+				for (float v : f.p)
+					p.push_back((double)v);
+				u["p"] = p;
+				break;
+			}
+			case 10: { // e3DPoly: array of [x, y, z], plus the normal
+				Array p;
+				for (size_t i = 0; i + 2 < f.p.size(); i += 3) {
+					Array q;
+					q.push_back((double)f.p[i]);
+					q.push_back((double)f.p[i + 1]);
+					q.push_back((double)f.p[i + 2]);
+					p.push_back(q);
+				}
+				u["p"] = p;
+				break;
+			}
+			case 11: { // eTriangle: flat list of 9 numbers, plus the normal
+				Array p;
+				for (float v : f.p)
+					p.push_back((double)v);
+				u["p"] = p;
+				break;
+			}
+			default: break; // ePoint: no «p» field, as Export2D
+		}
+		if (f.normale.size() == 3) {
+			Array n;
+			for (float v : f.normale)
+				n.push_back((double)v);
+			u["normale"] = n;
+		}
+		out.push_back(u);
+	}
+	return out;
+}
+
+// The ramp (VUPIICS «Ramp») hit shapes built by the ORIGINAL VUPIICS code of the ramp, in the same fields of the
+// VUPIICS bake «urti_tutti» as forme_muro. Pure function: no engine or game needed, same input -> same shapes.
+// dati: { "nome": String, "dragpoints": [{ "x","y","z", "liscio" }],
+//         "materiali": { nome: { "elasticita","caduta_elasticita","attrito","dispersione_gradi" } },
+//         "material", "physics_material", "overwrite_physics",
+//         "elasticita","caduta_elasticita","attrito","dispersione_gradi"(gradi), "threshold",
+//         "height_bottom","height_top","width_bottom","width_top", "type"(RampType),
+//         "left_wall_height","right_wall_height", "wire_diameter","wire_distance_x","wire_distance_y",
+//         "collidable","hit_event","playfield","profilo_109" }
+Array MotoreVPX::forme_rampa(const Dictionary &dati)
+{
+	mondo_vpx::DatiRampa d;
+	const Array punti = dati.get("dragpoints", Array());
+	d.punti.reserve((size_t)punti.size());
+	for (int64_t i = 0; i < punti.size(); i++) {
+		const Dictionary p = punti[i];
+		mondo_vpx::DatiRampa::Punto pt;
+		pt.x = (float)(double)p.get("x", 0.0);
+		pt.y = (float)(double)p.get("y", 0.0);
+		pt.z = (float)(double)p.get("z", 0.0);
+		pt.smooth = (bool)p.get("liscio", false);
+		d.punti.push_back(pt);
+	}
+	const Dictionary mats = dati.get("materiali", Dictionary());
+	const Array nomi = mats.keys();
+	for (int64_t i = 0; i < nomi.size(); i++) {
+		const String nome = nomi[i];
+		const Dictionary m = mats[nome];
+		mondo_vpx::DatiRampa::MaterialeRampa mm;
+		mm.elasticita = (float)(double)m.get("elasticita", 0.0);
+		mm.calo = (float)(double)m.get("caduta_elasticita", 0.0);
+		mm.attrito = (float)(double)m.get("attrito", 0.0);
+		mm.dispersione_gradi = (float)(double)m.get("dispersione_gradi", 0.0);
+		d.materiali.emplace_back(std::string(nome.utf8().get_data()), mm);
+	}
+	d.material = std::string(((String)dati.get("material", String())).utf8().get_data());
+	d.physics_material = std::string(((String)dati.get("physics_material", String())).utf8().get_data());
+	d.overwrite_physics = (bool)dati.get("overwrite_physics", false);
+	d.elasticita = (float)(double)dati.get("elasticita", 0.3);
+	d.attrito = (float)(double)dati.get("attrito", 0.3);
+	d.dispersione_gradi = (float)(double)dati.get("dispersione_gradi", 0.0);
+	d.threshold = (float)(double)dati.get("threshold", 2.0);
+	d.height_bottom = (float)(double)dati.get("height_bottom", 0.0);
+	d.height_top = (float)(double)dati.get("height_top", 50.0);
+	d.width_bottom = (float)(double)dati.get("width_bottom", 75.0);
+	d.width_top = (float)(double)dati.get("width_top", 60.0);
+	d.left_wall_height = (float)(double)dati.get("left_wall_height", 62.0);
+	d.right_wall_height = (float)(double)dati.get("right_wall_height", 62.0);
+	d.wire_diameter = (float)(double)dati.get("wire_diameter", 6.0);
+	d.wire_distance_x = (float)(double)dati.get("wire_distance_x", 38.0);
+	d.wire_distance_y = (float)(double)dati.get("wire_distance_y", 88.0);
+	d.type = (int)dati.get("type", 0);
+	d.collidable = (bool)dati.get("collidable", true);
+	d.hit_event = (bool)dati.get("hit_event", false);
+	d.playfield = (bool)dati.get("playfield", true);
+	d.profilo_109 = (bool)dati.get("profilo_109", false);
+
+	const std::vector<mondo_vpx::FormaUrto> forme = mondo_vpx::forme_rampa(d);
+	// the same dictionary as forme_muro writes (fields of VUPIICS Export2D «urti_tutti», index = eObjType)
+	return forme_in_dizionari(forme, (String)dati.get("nome", String()));
+}
+
 void MotoreVPX::_bind_methods()
 {
 	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_muro", "dati"), &MotoreVPX::forme_muro);
+	ClassDB::bind_static_method("MotoreVPX", D_METHOD("forme_rampa", "dati"), &MotoreVPX::forme_rampa);
 	ClassDB::bind_method(D_METHOD("inizia", "p109"), &MotoreVPX::inizia);
 	ClassDB::bind_method(D_METHOD("imposta_eventi", "chiamata"), &MotoreVPX::imposta_eventi);
 	ClassDB::bind_method(D_METHOD("imposta_tavolo", "gravita", "difficolta", "dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);

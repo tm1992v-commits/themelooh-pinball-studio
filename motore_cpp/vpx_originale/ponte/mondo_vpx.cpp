@@ -23,6 +23,7 @@
 #include "parts/spinner.h"
 #include "physics/hitplunger.h"
 #include "parts/hittarget.h"
+#include "parts/ramp.h"
 #include "parts/surface.h"
 #include "parts/trigger.h"
 #include "mondo_vpx.h"
@@ -1066,6 +1067,97 @@ void anima_bersaglio(Mondo *m, Bersaglio &b)
 
 namespace mondo_vpx {
 
+namespace {
+
+// Reads the shapes a part created back in the fields VUPIICS Export2D writes in «urti_tutti» (its format 3 list):
+// type, role, box, material values, the geometry of each kind in the Export2D order. It takes ownership of the
+// objects (the part's PhysicSetup allocates them and they belong to nobody else here) and deletes them.
+std::vector<FormaUrto> leggi_forme(std::vector<HitObject *> &oggetti)
+{
+	std::vector<FormaUrto> out;
+	out.reserve(oggetti.size());
+	for (const HitObject *ho : oggetti) {
+		FormaUrto f;
+		f.tipo = ho->GetType();
+		f.ruolo = (int)ho->m_ObjType;
+		f.attivo = ho->m_enabled;
+		f.eventi = ho->m_fe;
+		f.box[0] = ho->m_hitBBox.left;
+		f.box[1] = ho->m_hitBBox.top;
+		f.box[2] = ho->m_hitBBox.zlow;
+		f.box[3] = ho->m_hitBBox.right;
+		f.box[4] = ho->m_hitBBox.bottom;
+		f.box[5] = ho->m_hitBBox.zhigh;
+		f.elasticita = ho->m_elasticity;
+		f.caduta_elasticita = ho->m_elasticityFalloff;
+		f.attrito = ho->m_friction;
+		f.dispersione_gradi = RADTOANG(ho->m_scatter);
+		f.soglia = ho->m_threshold;
+		// geometry, branch by branch as VUPIICS Export2D writes it in «urti_tutti»
+		switch (ho->GetType()) {
+			case eLineSeg:
+			case eLineSegSlingshot: {
+				const LineSeg *l = static_cast<const LineSeg *>(ho);
+				f.p = {l->v1.x, l->v1.y, l->v2.x, l->v2.y};
+				break;
+			}
+			case eCircle: {
+				const HitCircle *c = static_cast<const HitCircle *>(ho);
+				f.p = {c->center.x, c->center.y, c->radius};
+				break;
+			}
+			case eJoint: {
+				const HitLineZ *z = static_cast<const HitLineZ *>(ho);
+				f.p = {z->m_xy.x, z->m_xy.y};
+				break;
+			}
+			case e3DLine: {
+				const HitLine3D *l = static_cast<const HitLine3D *>(ho);
+				f.p = {l->GetV1().x, l->GetV1().y, l->GetV1().z, l->GetV2().x, l->GetV2().y, l->GetV2().z};
+				break;
+			}
+			case e3DPoly: {
+				const Hit3DPoly *q = static_cast<const Hit3DPoly *>(ho);
+				for (int i = 0; i < q->GetVertexCount(); i++)
+					f.p.insert(f.p.end(), {q->GetVertices()[i].x, q->GetVertices()[i].y, q->GetVertices()[i].z});
+				f.normale = {q->GetNormal().x, q->GetNormal().y, q->GetNormal().z};
+				break;
+			}
+			case eTriangle: {
+				const HitTriangle *q = static_cast<const HitTriangle *>(ho);
+				for (int i = 0; i < 3; i++)
+					f.p.insert(f.p.end(), {q->m_rgv[i].x, q->m_rgv[i].y, q->m_rgv[i].z});
+				f.normale = {q->m_normal.x, q->m_normal.y, q->m_normal.z};
+				break;
+			}
+			default: break; // ePoint: no «p» field, as Export2D
+		}
+		out.push_back(std::move(f));
+	}
+	for (HitObject *ho : oggetti)
+		delete ho;
+	return out;
+}
+
+// the table the shapes belong to: its materials (PinTable::GetMaterial) and their values, as the bake carries them
+template <typename M>
+void riempi_materiali(PinTable &tavolo, std::vector<Material> &materiali, const std::vector<std::pair<std::string, M>> &elenco)
+{
+	materiali.reserve(elenco.size());
+	for (const auto &mm : elenco) {
+		Material mat;
+		mat.m_name = mm.first;
+		mat.m_fElasticity = mm.second.elasticita;
+		mat.m_fElasticityFalloff = mm.second.calo;
+		mat.m_fFriction = mm.second.attrito;
+		mat.m_fScatterAngle = mm.second.dispersione_gradi;
+		materiali.push_back(mat);
+		tavolo.m_materiali.push_back(&materiali.back());
+	}
+}
+
+} // namespace
+
 void avanza_ms(Mondo *m, int n)
 {
 	if (m->motore == nullptr)
@@ -1130,69 +1222,65 @@ std::vector<FormaUrto> forme_muro(const DatiMuro &d)
 	muro.PhysicSetup(nullptr, false); // the ORIGINAL VUPIICS wall physics setup
 	std::vector<HitObject *> oggetti = muro.GetHitObjects(false);
 	muro.PhysicRelease(nullptr, false);
-	std::vector<FormaUrto> out;
-	out.reserve(oggetti.size());
-	for (const HitObject *ho : oggetti) {
-		FormaUrto f;
-		f.tipo = ho->GetType();
-		f.ruolo = (int)ho->m_ObjType;
-		f.attivo = ho->m_enabled;
-		f.eventi = ho->m_fe;
-		f.box[0] = ho->m_hitBBox.left;
-		f.box[1] = ho->m_hitBBox.top;
-		f.box[2] = ho->m_hitBBox.zlow;
-		f.box[3] = ho->m_hitBBox.right;
-		f.box[4] = ho->m_hitBBox.bottom;
-		f.box[5] = ho->m_hitBBox.zhigh;
-		f.elasticita = ho->m_elasticity;
-		f.caduta_elasticita = ho->m_elasticityFalloff;
-		f.attrito = ho->m_friction;
-		f.dispersione_gradi = RADTOANG(ho->m_scatter);
-		f.soglia = ho->m_threshold;
-		// geometry, branch by branch as VUPIICS Export2D writes it in «urti_tutti»
-		switch (ho->GetType()) {
-			case eLineSeg:
-			case eLineSegSlingshot: {
-				const LineSeg *l = static_cast<const LineSeg *>(ho);
-				f.p = {l->v1.x, l->v1.y, l->v2.x, l->v2.y};
-				break;
-			}
-			case eCircle: {
-				const HitCircle *c = static_cast<const HitCircle *>(ho);
-				f.p = {c->center.x, c->center.y, c->radius};
-				break;
-			}
-			case eJoint: {
-				const HitLineZ *z = static_cast<const HitLineZ *>(ho);
-				f.p = {z->m_xy.x, z->m_xy.y};
-				break;
-			}
-			case e3DLine: {
-				const HitLine3D *l = static_cast<const HitLine3D *>(ho);
-				f.p = {l->GetV1().x, l->GetV1().y, l->GetV1().z, l->GetV2().x, l->GetV2().y, l->GetV2().z};
-				break;
-			}
-			case e3DPoly: {
-				const Hit3DPoly *q = static_cast<const Hit3DPoly *>(ho);
-				for (int i = 0; i < q->GetVertexCount(); i++)
-					f.p.insert(f.p.end(), {q->GetVertices()[i].x, q->GetVertices()[i].y, q->GetVertices()[i].z});
-				f.normale = {q->GetNormal().x, q->GetNormal().y, q->GetNormal().z};
-				break;
-			}
-			case eTriangle: {
-				const HitTriangle *q = static_cast<const HitTriangle *>(ho);
-				for (int i = 0; i < 3; i++)
-					f.p.insert(f.p.end(), {q->m_rgv[i].x, q->m_rgv[i].y, q->m_rgv[i].z});
-				f.normale = {q->m_normal.x, q->m_normal.y, q->m_normal.z};
-				break;
-			}
-			default: break; // ePoint: no «p» field, as Export2D
-		}
-		out.push_back(std::move(f));
+	return leggi_forme(oggetti);
+}
+
+// The ramp hit shapes, built by the ORIGINAL VUPIICS code of the ramp (vpx/parts/ramp_fisica.cpp: Ramp::PhysicSetup
+// with isUI = false, exactly as PhysicsEngine::CollectColliders calls it during a bake; the outline comes from
+// Ramp::GetRampVertex) and read back in the fields VUPIICS Export2D writes in «urti_tutti». No game and no
+// quadtree: the engine is only there because the ramp asks it for the physics profile of the table, which selects
+// how its walls are built (10.8: rectangle line segments, 10.9: exact sloped quads). The shapes are those the ramp
+// contributes, in creation order.
+std::vector<FormaUrto> forme_rampa(const DatiRampa &d)
+{
+	PinTable tavolo;
+	std::vector<Material> materiali;
+	riempi_materiali(tavolo, materiali, d.materiali);
+	tavolo.m_physicProfile = d.profilo_109 ? PhysicProfile::V10_9 : PhysicProfile::V10_8;
+	// table bounds: the engine only needs a valid box (nothing of the ramp goes into its quadtree: the shapes are
+	// collected here from the part, as in forme_muro)
+	FRect3D limiti;
+	limiti.left = limiti.top = limiti.zlow = 1e30f;
+	limiti.right = limiti.bottom = limiti.zhigh = -1e30f;
+	for (const DatiRampa::Punto &pt : d.punti) {
+		const FRect3D q(pt.x, pt.x, pt.y, pt.y, pt.z + d.height_bottom, pt.z + d.height_top);
+		limiti.Extend(q);
 	}
-	for (HitObject *ho : oggetti)
-		delete ho;
-	return out;
+	if (limiti.left > limiti.right) // no points: a small valid box
+		limiti = FRect3D(0.f, 100.f, 0.f, 100.f, 0.f, 100.f);
+	tavolo.m_bounds = limiti;
+	Ramp rampa;
+	rampa.m_ptable = &tavolo;
+	rampa.m_spazio = d.playfield ? VPX::SpaceReference::Playfield : VPX::SpaceReference::Room;
+	rampa.m_d.m_szMaterial = d.material;
+	rampa.m_d.m_szPhysicsMaterial = d.physics_material;
+	rampa.m_d.m_overwritePhysics = d.overwrite_physics;
+	rampa.m_d.m_elasticity = d.elasticita;
+	rampa.m_d.m_friction = d.attrito;
+	rampa.m_d.m_scatter = d.dispersione_gradi;
+	rampa.m_d.m_threshold = d.threshold;
+	rampa.m_d.m_collidable = d.collidable;
+	rampa.m_d.m_hitEvent = d.hit_event;
+	rampa.m_d.m_heightbottom = d.height_bottom;
+	rampa.m_d.m_heighttop = d.height_top;
+	rampa.m_d.m_widthbottom = d.width_bottom;
+	rampa.m_d.m_widthtop = d.width_top;
+	rampa.m_d.m_type = (RampType)d.type;
+	rampa.m_d.m_leftwallheight = d.left_wall_height;
+	rampa.m_d.m_rightwallheight = d.right_wall_height;
+	rampa.m_d.m_wireDiameter = d.wire_diameter;
+	rampa.m_d.m_wireDistanceX = d.wire_distance_x;
+	rampa.m_d.m_wireDistanceY = d.wire_distance_y;
+	for (const DatiRampa::Punto &pt : d.punti) {
+		std::unique_ptr<DragPoint> dp = std::make_unique<DragPoint>(&rampa.m_curve, pt.x, pt.y, pt.z, pt.smooth);
+		rampa.m_curve.PushPoint(std::move(dp));
+	}
+	// the ORIGINAL engine, only for its physics profile (VUPIICS: Ramp::PhysicSetup asks the engine for it)
+	PhysicsEngine motore(&tavolo);
+	rampa.PhysicSetup(&motore, false); // the ORIGINAL VUPIICS ramp physics setup
+	std::vector<HitObject *> oggetti = rampa.GetHitObjects(false);
+	rampa.PhysicRelease(&motore, false);
+	return leggi_forme(oggetti);
 }
 
 } // namespace mondo_vpx

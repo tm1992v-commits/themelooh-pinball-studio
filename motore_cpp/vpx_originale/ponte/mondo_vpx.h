@@ -164,6 +164,30 @@ struct FormaUrto {
 };
 std::vector<FormaUrto> forme_muro(const DatiMuro &d);
 
+// RAMP hit shapes built by the ORIGINAL VUPIICS code (vpx/parts/ramp_fisica.cpp: Ramp::PhysicSetup, which asks
+// Ramp::GetRampVertex for the outline) from the ramp as our editor/table describes it, WITHOUT a game running: the
+// same shapes the VUPIICS bake writes in «urti_tutti». The physics profile of the table (VPX PhysicProfile: 10.8 or
+// 10.9) is the one the ramp's walls are built for.
+struct DatiRampa {
+	struct Punto { float x = 0.f, y = 0.f, z = 0.f; bool smooth = false; };
+	struct MaterialeRampa { float elasticita = 0.f, calo = 0.f, attrito = 0.f, dispersione_gradi = 0.f; };
+	std::vector<Punto> punti;
+	std::vector<std::pair<std::string, MaterialeRampa>> materiali; // table materials by name (PinTable::GetMaterial)
+	std::string material, physics_material;
+	bool overwrite_physics = false;
+	float elasticita = 0.3f, attrito = 0.3f, dispersione_gradi = 0.f; // dispersione in DEGREES (as VPX part)
+	float threshold = 2.f;
+	float height_bottom = 0.f, height_top = 50.f;
+	float width_bottom = 75.f, width_top = 60.f;
+	float left_wall_height = 62.f, right_wall_height = 62.f;
+	float wire_diameter = 6.f, wire_distance_x = 38.f, wire_distance_y = 88.f;
+	int type = 0; // RampType of the table format (0 flat, 1 four wire, 2 two wire, 3 three wire left, 4 right, 5 one wire)
+	bool collidable = true, hit_event = false;
+	bool playfield = true;   // reference space is the playfield (VPX: non-playfield ramps have no gameplay colliders)
+	bool profilo_109 = false; // physics profile of the table (VPX PhysicProfile::V10_9, else V10_8)
+};
+std::vector<FormaUrto> forme_rampa(const DatiRampa &d);
+
 // advances n physics steps of 1 ms (PhysicsEngine::UpdatePhysics, one step per call)
 void avanza_ms(Mondo *m, int n);
 uint32_t tempo_ms(const Mondo *m);

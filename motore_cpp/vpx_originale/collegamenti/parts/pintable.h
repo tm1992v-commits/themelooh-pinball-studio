@@ -55,6 +55,11 @@ public:
       return m_dummyMaterial.get();
    }
 
+   // Detail level of the balls and ramps (VPX PinTable::GetDetailLevel = the player setting «Detail Level»,
+   // default 10). PE2D (F2b, ramp): only Ramp::GetCentralCurve reads it, and the physics of the ramp always asks
+   // the curve with an explicit accuracy, so this only makes that code compile.
+   int GetDetailLevel() const { return 10; }
+
    // PhysicsEngine::UpdatePhysics: maximum catch-up loops per update (0xFFFFFFFF = no limit, as VPX default)
    uint32_t m_PhysicsMaxLoops = 0xFFFFFFFFu;
 

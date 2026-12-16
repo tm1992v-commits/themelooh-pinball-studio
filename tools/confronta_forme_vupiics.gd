@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-## CONFRONTO DELLE FORME D'URTO DEI MURI (Surface) CHIESTE AL MOTORE CON LA COTTURA DI VUPIICS.
+## CONFRONTO DELLE FORME D'URTO DEI MURI (Surface) E DELLE RAMPE CHIESTE AL MOTORE CON LA COTTURA DI VUPIICS.
 ## Per ogni pezzo di tipo «surface» in <cottura>/tavolo/parts/ chiama MotoreVPX.forme_muro (che usa il codice
 ## ORIGINALE di VUPIICS: Surface::PhysicSetup + DragPointCurve::GetRgVertex) e confronta le forme ottenute con le
 ## voci di <cottura>/editor2d.json → urti_tutti che hanno quel «parte».
+## Poi fa lo stesso per ogni pezzo di tipo «ramp» con MotoreVPX.forme_rampa (codice ORIGINALE di VUPIICS:
+## Ramp::PhysicSetup + Ramp::GetRampVertex, con il profilo fisico del tavolo scritto in editor2d.json → fisica).
 ## Nessun nome di tavolo o di pezzo qui dentro: vale per qualunque cartella di cottura.
 ## Uso: godot --headless --path . res://tools/confronta_forme_vupiics.tscn -- --cottura=CARTELLA
 ## Legge soltanto: non scrive niente.
@@ -82,7 +84,34 @@ func _ready() -> void:
 		for d in esito["dettagli"]:
 			print("    ", d)
 	print("==== FORME MURI: %d pezzi uguali, %d diversi ====" % [uguali, diversi])
-	get_tree().quit(0 if diversi == 0 else 1)
+	# --- rampe (VPX «Ramp»): stesse forme d'urto, chieste a MotoreVPX.forme_rampa (codice ORIGINALE di VUPIICS:
+	# Ramp::PhysicSetup + Ramp::GetRampVertex) e confrontate con le voci di urti_tutti di quel pezzo ---
+	var fisica: Dictionary = ed.get("fisica", {}) if ed.get("fisica", {}) is Dictionary else {}
+	var profilo := _testo(fisica.get("profilo_fisico", "10.8"))
+	var nomi_rampe: Array = []
+	for nome in pezzi:
+		if str((pezzi[nome] as Dictionary).get("$type", "")) == "ramp":
+			nomi_rampe.append(nome)
+	nomi_rampe.sort()
+	var uguali_r := 0
+	var diversi_r := 0
+	for nome in nomi_rampe:
+		var parte: Dictionary = pezzi[nome]
+		var dati := _dati_rampa(nome, parte, profilo)
+		var generate: Array = MotoreVPX.forme_rampa(dati)
+		var attese: Array = attesi_per_parte.get(nome, [])
+		var esito := _confronta_pezzo(attese, generate)
+		if esito["campi"].is_empty() and esito["scarto"] <= EPS_COORD and esito["attese"] == esito["generate"]:
+			uguali_r += 1
+		else:
+			diversi_r += 1
+		print("%s: attese %d, generate %d, scarto massimo %.6f, campi diversi: %s" % [
+			nome, esito["attese"], esito["generate"], esito["scarto"],
+			"nessuno" if esito["campi"].is_empty() else ", ".join(esito["campi"])])
+		for d in esito["dettagli"]:
+			print("    ", d)
+	print("==== FORME RAMPE: %d pezzi uguali, %d diversi ====" % [uguali_r, diversi_r])
+	get_tree().quit(0 if diversi == 0 and diversi_r == 0 else 1)
 
 
 func _testo(v) -> String:
@@ -167,6 +196,48 @@ func _dati_muro(nome: String, parte: Dictionary) -> Dictionary:
 		"hit_event": bool(parte.get("hitEvent", false)),
 		"droppable": bool(parte.get("droppable", false)),
 		"playfield": _spazio_playfield(_testo(parte.get("part_group", ""))),
+	}
+
+
+func _dati_rampa(nome: String, parte: Dictionary, profilo: String) -> Dictionary:
+	var punti: Array = []
+	for p in parte.get("dragpoints", []):
+		if not p is Dictionary:
+			continue
+		var c = p.get("center", {})
+		var cx: float = float(c.get("x", 0.0)) if c is Dictionary else 0.0
+		var cy: float = float(c.get("y", 0.0)) if c is Dictionary else 0.0
+		punti.append({
+			"x": cx,
+			"y": cy,
+			"z": float(p.get("position_z", 0.0)),
+			"liscio": bool(p.get("smooth", false)),
+		})
+	return {
+		"nome": nome,
+		"dragpoints": punti,
+		"materiali": materiali,
+		"material": _testo(parte.get("material", "")),
+		"physics_material": _testo(parte.get("physics_material", "")),
+		"overwrite_physics": bool(parte.get("overwrite_physics", false)),
+		"elasticita": float(parte.get("elasticity", 0.3)),
+		"attrito": float(parte.get("friction", 0.3)),
+		"dispersione_gradi": float(parte.get("scatter", 0.0)),
+		"threshold": float(parte.get("threshold", 2.0)),
+		"height_bottom": float(parte.get("height_bottom", 0.0)),
+		"height_top": float(parte.get("height_top", 50.0)),
+		"width_bottom": float(parte.get("width_bottom", 75.0)),
+		"width_top": float(parte.get("width_top", 60.0)),
+		"type": int(parte.get("type", 0)),
+		"left_wall_height": float(parte.get("left_wall_height", 62.0)),
+		"right_wall_height": float(parte.get("right_wall_height", 62.0)),
+		"wire_diameter": float(parte.get("radius", 6.0)), # VPX: il diametro del filo si chiama «radius» nei dati
+		"wire_distance_x": float(parte.get("wire_distance_x", 38.0)),
+		"wire_distance_y": float(parte.get("wire_distance_y", 88.0)),
+		"collidable": bool(parte.get("collidable", true)),
+		"hit_event": bool(parte.get("hitEvent", false)),
+		"playfield": _spazio_playfield(_testo(parte.get("part_group", ""))),
+		"profilo_109": profilo == "10.9",
 	}
 
 

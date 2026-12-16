@@ -74,3 +74,7 @@ inline void uSleep(const uint64_t usecToSleep)
    std::this_thread::sleep_for(std::chrono::microseconds(usecToSleep));
 }
 inline void SetThreadName(const std::string &) {}
+// error message of the GPL files (VPX core/def.h: void ShowError(const char* const sz)). PE2D (F2b, ramp): only
+// Ramp::PhysicSetup names it, for a ramp kind the table format does not have; our engine has no dialog, so the
+// message is dropped (as the VPX logs are: utils/Logger.h)
+inline void ShowError(const char *const) {}

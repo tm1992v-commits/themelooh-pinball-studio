@@ -35,6 +35,9 @@ public:
 	// surface_fisica.cpp), in the exact fields of the VUPIICS bake «urti_tutti». Pure function, no engine needed:
 	// same input -> same shapes. See tools/confronta_forme_vupiics.gd.
 	static Array forme_muro(const Dictionary &dati);
+	// hit shapes of a RAMP built by the ORIGINAL VUPIICS code (motore_cpp/vpx_originale/vpx/parts/ramp_fisica.cpp),
+	// same fields as forme_muro. Pure function, no engine needed. See tools/confronta_forme_vupiics.gd.
+	static Array forme_rampa(const Dictionary &dati);
 
 protected:
 	static void _bind_methods();
