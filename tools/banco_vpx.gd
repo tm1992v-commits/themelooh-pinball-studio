@@ -423,7 +423,7 @@ func _accendi_script(f: FisicaVPX, pack: String, cartelle_txt: String) -> void:
 		print("SCRIPT TAVOLO: ERRORE, libreria VBScript non caricata")
 		return
 	var st := ScriptTavoloVPX.new()
-	if not st.carica(motore, pack, cartelle):
+	if not st.carica(motore, pack, cartelle, _arg("cottura")):
 		var r0: Dictionary = st.rapporto()
 		print("SCRIPT TAVOLO: CARICAMENTO ERRORE: %s" % str(r0["errori"]))
 		return

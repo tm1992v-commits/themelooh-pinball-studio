@@ -46,10 +46,13 @@ func _ready() -> void:
 		return
 	_cancella(RADICE)
 	var pack := _crea_pack()
-	_prova_permissiva(pack)
-	_prova_severa(pack)
-	_prova_option_explicit(pack)
-	_prova_gettextfile(pack)
+	var cottura := _crea_cottura()
+	_prova_permissiva(pack, cottura)
+	_prova_severa(pack, cottura)
+	_prova_option_explicit(pack, cottura)
+	_prova_gettextfile(pack, cottura)
+	_prova_cottura()
+	_prova_senza_cottura()
 	_prova_lettura_testi()
 	_prova_errore_alto_e_animate()
 	_prova_ordine_parti_e_raccolte()
@@ -67,10 +70,10 @@ func _ready() -> void:
 	get_tree().quit(0 if falliti == 0 else 1)
 
 
-func _prova_permissiva(pack: String) -> void:
+func _prova_permissiva(pack: String, cottura: String) -> void:
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	_prova("permissiva: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("permissiva: carica() vero", st.carica(motore, pack, [], cottura), str(st.rapporto()["errori"]))
 	_prova("permissiva: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
 	var r: Dictionary = st.rapporto()
 	_prova("permissiva: rapporto ok", bool(r["ok"]), str(r["errori"]))
@@ -81,7 +84,10 @@ func _prova_permissiva(pack: String) -> void:
 	_prova("permissiva: uso globale.playsound:2", int(uso.get("globale.playsound:2", 0)) == 1, str(uso))
 	_prova("permissiva: uso kicker.createball:2", int(uso.get("kicker.createball:2", 0)) == 1, str(uso))
 	_prova("permissiva: uso globale.gettextfile:2", int(uso.get("globale.gettextfile:2", 0)) == 1, str(uso))
-	_prova("permissiva: uso light.timerinterval:0 (dal JSON)", int(uso.get("light.timerinterval:0", 0)) == 1, str(uso))
+	_prova("permissiva: uso light.timerinterval:0 (dalla cottura)", int(uso.get("light.timerinterval:0", 0)) == 1, str(uso))
+	_prova("permissiva: senza_valori vuoto (tutti i pezzi hanno voce in cottura)",
+		(r["senza_valori"] as Array).is_empty(), str(r["senza_valori"]))
+	_prova("permissiva: nessun avviso con la cottura", (r["avvisi"] as Array).is_empty(), str(r["avvisi"]))
 	_prova("permissiva: uso light.state:1 e light.state:0",
 		int(uso.get("light.state:1", 0)) == 1 and int(uso.get("light.state:0", 0)) == 1, str(uso))
 	_prova("permissiva: uso light.name:0 (For Each x.Name)", int(uso.get("light.name:0", 0)) == 1, str(uso))
@@ -93,11 +99,11 @@ func _prova_permissiva(pack: String) -> void:
 		not uso.is_empty(), str(uso))
 
 
-func _prova_severa(pack: String) -> void:
+func _prova_severa(pack: String, cottura: String) -> void:
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
 	st.severo = true
-	_prova("severa: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("severa: carica() vero", st.carica(motore, pack, [], cottura), str(st.rapporto()["errori"]))
 	_prova("severa: avvia() falso (PlaySound non gestito)", not st.avvia())
 	var r: Dictionary = st.rapporto()
 	_prova("severa: rapporto non ok e con errori", not bool(r["ok"]) and not (r["errori"] as Array).is_empty(), str(r))
@@ -110,10 +116,10 @@ func _prova_severa(pack: String) -> void:
 		str(r["uscita"]) == str(["aiuto", "50", "1", "Light1"]), str(r["uscita"]))
 
 
-func _prova_option_explicit(pack: String) -> void:
+func _prova_option_explicit(pack: String, cottura: String) -> void:
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	_prova("option explicit: carica() vero", st.carica(motore, pack, []))
+	_prova("option explicit: carica() vero", st.carica(motore, pack, [], cottura))
 	_prova("option explicit: avvia() vero (permissiva)", st.avvia(), str(st.rapporto()["errori"]))
 	# Una variabile di script (non globale) NON deve passare dall'oggetto globale: il nome sconosciuto risponde false
 	# al controllo di esistenza (modo 3) e VBScript la crea come variabile di script.
@@ -145,10 +151,10 @@ func _prova_option_explicit(pack: String) -> void:
 	_prova("Option Explicit: errore che nomina la riga 3", e2.contains("riga 3"), e2)
 
 
-func _prova_gettextfile(pack: String) -> void:
+func _prova_gettextfile(pack: String, cottura: String) -> void:
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	_prova("gettextfile: carica() vero", st.carica(motore, pack, []))
+	_prova("gettextfile: carica() vero", st.carica(motore, pack, [], cottura))
 	# Lettura di un file che non esiste: "" e nota negli errori del rapporto.
 	var ok_esegui: bool = motore.script_esegui("Debug.Print Len(GetTextFile(\"nonEsiste.vbs\"))")
 	var uscita: PackedStringArray = motore.script_uscita()
@@ -161,6 +167,97 @@ func _prova_gettextfile(pack: String) -> void:
 			nota = true
 	_prova("gettextfile mancante: annotato negli errori", nota, str(r["errori"]))
 	_prova("gettextfile mancante: rapporto non ok", not bool(r["ok"]), str(r))
+
+
+## S2c2a2: valori delle proprietà dalla cottura di VUPIICS (editor2d.json): Table1.Width dal tavolo, valore del
+## pezzo dalla cottura, valore presente solo nel pack NON letto (permissivo + uso, o errore in severa), scrittura
+## dello script che vince sulla cottura, senza_valori per pezzi/elementi senza voce corrispondente.
+func _prova_cottura() -> void:
+	var pack := RADICE.path_join("pack_cottura")
+	var cot := RADICE.path_join("cottura_cottura")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	DirAccess.make_dir_recursive_absolute(cot)
+	_scritti(pack.path_join("table.json"), JSON.stringify({"$type": "table", "name": "Table1", "parts": ["Muro1", "Solo1"]}))
+	# «solo_pack» sta SOLO nel JSON del pack: non deve essere letto (S1 tolta).
+	_scritti(pack.path_join("parts").path_join("Muro1.json"),
+		JSON.stringify({"$type": "wall", "solo_pack": 42}))
+	_scritti(pack.path_join("parts").path_join("Solo1.json"), JSON.stringify({"$type": "wall"}))
+	var script := """Option Explicit
+Sub Table1_Init
+	Debug.Print "w=" & Table1.Width
+	Debug.Print "c=" & Muro1.DaCottura
+	Debug.Print "p=[" & Muro1.SoloPack & "]"
+	Muro1.DaCottura = 7
+	Debug.Print "dopo=" & Muro1.DaCottura
+End Sub
+"""
+	_scritti(pack.path_join("script.vbs"), script)
+	_scritti(cot.path_join("editor2d.json"), JSON.stringify({
+		"tavolo": {"proprieta": {"Name": "Table1", "Width": 952.0, "Height": 2115.0}},
+		"elementi": [
+			{"nome": "Muro1", "tipo": "muro", "proprieta": {
+				"Name": "Muro1", "DaCottura": 321, "TimerEnabled": false, "TimerInterval": 100}},
+			# elemento della cottura che nel pack non c'è: va segnalato in senza_valori (anche Solo1 manca in cottura)
+			{"nome": "Fantasmino", "tipo": "muro", "proprieta": {"Name": "Fantasmino"}},
+		],
+	}))
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("cottura: carica() vero", st.carica(motore, pack, [], cot), str(st.rapporto()["errori"]))
+	_prova("cottura: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
+	var r: Dictionary = st.rapporto()
+	_prova("cottura: Table1.Width (952) e Muro1.DaCottura (321) dalla cottura, SoloPack permissivo vuoto",
+		str(r["uscita"]) == str(["w=952", "c=321", "p=[]", "dopo=7"]), str(r["uscita"]))
+	var uso: Dictionary = r["uso"]
+	_prova("cottura: uso table.width:0 = 1", int(uso.get("table.width:0", 0)) == 1, str(uso))
+	_prova("cottura: uso wall.solopack:0 = 1 (valore solo nel pack: permissivo)",
+		int(uso.get("wall.solopack:0", 0)) == 1, str(uso))
+	_prova("cottura: scrittura dello script vince sulla cottura (wall.dacottura:1 = 1, letto 7)",
+		int(uso.get("wall.dacottura:1", 0)) == 1, str(uso))
+	var sv: Array = r["senza_valori"]
+	_prova("cottura: senza_valori elenca Solo1 (pack senza cottura) e Fantasmino (cottura senza pack)",
+		sv.has("Solo1") and sv.has("Fantasmino") and not sv.has("Muro1"), str(sv))
+	_prova("cottura: nessun errore e nessun avviso",
+		(r["errori"] as Array).is_empty() and (r["avvisi"] as Array).is_empty(),
+		"%s / %s" % [str(r["errori"]), str(r["avvisi"])])
+	# In severa il valore solo nel pack NON è letto: errore alla riga di SoloPack (riga 5).
+	var motore2 = ClassDB.instantiate("MotoreVPX")
+	var st2 := ScriptTavoloVPX.new()
+	st2.severo = true
+	_prova("cottura severa: carica() vero", st2.carica(motore2, pack, [], cot), str(st2.rapporto()["errori"]))
+	_prova("cottura severa: avvia() falso (SoloPack non esiste in cottura)", not st2.avvia())
+	var e2 := ""
+	var r2: Dictionary = st2.rapporto()
+	if not (r2["errori"] as Array).is_empty():
+		e2 = str((r2["errori"] as Array)[0])
+	_prova("cottura severa: errore che nomina la riga 5 (SoloPack)", e2.contains("riga 5"), e2)
+
+
+## S2c2a2: senza cottura nessun valore iniziale (tutto permissivo, contato in uso) e avviso nel rapporto;
+## anche i timer senza valore dalla cottura non rispondono con un valore iniziale.
+func _prova_senza_cottura() -> void:
+	var pack := RADICE.path_join("pack_senza_cottura")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"$type": "table", "name": "Table1", "parts": ["Muro1"]}))
+	_scritti(pack.path_join("parts").path_join("Muro1.json"), JSON.stringify({"$type": "wall"}))
+	_scritti(pack.path_join("script.vbs"), """Sub Table1_Init
+	Debug.Print "w=[" & Table1.Width & "]"
+	Debug.Print "t=[" & Muro1.TimerInterval & "]"
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("senza cottura: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("senza cottura: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
+	var r: Dictionary = st.rapporto()
+	_prova("senza cottura: valori dei pezzi assenti (permissivo vuoto)",
+		str(r["uscita"]) == str(["w=[]", "t=[]"]), str(r["uscita"]))
+	var uso: Dictionary = r["uso"]
+	_prova("senza cottura: uso table.width:0 e wall.timerinterval:0 contati",
+		int(uso.get("table.width:0", 0)) == 1 and int(uso.get("wall.timerinterval:0", 0)) == 1, str(uso))
+	_prova("senza cottura: avviso «senza cottura: valori dei pezzi assenti»",
+		(r["avvisi"] as Array).has("senza cottura: valori dei pezzi assenti"), str(r["avvisi"]))
+	_prova("senza cottura: nessun errore", (r["errori"] as Array).is_empty(), str(r["errori"]))
 
 
 func _prova_lettura_testi() -> void:
@@ -635,8 +732,7 @@ func _crea_pack() -> String:
 	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
 	DirAccess.make_dir_recursive_absolute(pack.path_join("collections"))
 	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
-	_scritti(pack.path_join("parts").path_join("Light1.json"),
-		JSON.stringify({"$type": "light", "timer_interval": 50}))
+	_scritti(pack.path_join("parts").path_join("Light1.json"), JSON.stringify({"$type": "light"}))
 	_scritti(pack.path_join("parts").path_join("Kicker1.json"), JSON.stringify({"$type": "kicker"}))
 	_scritti(pack.path_join("parts").path_join("Trigger1.json"), JSON.stringify({"$type": "trigger"}))
 	_scritti(pack.path_join("collections").path_join("Luci.json"),
@@ -644,6 +740,25 @@ func _crea_pack() -> String:
 	_scritti(pack.path_join("aiuto.vbs"), "Sub Aiuto : Debug.Print \"aiuto\" : End Sub\n")
 	_scritti(pack.path_join("script.vbs"), SCRIPT_VBS)
 	return pack
+
+
+## S2c2a2: cottura finta della forma vera (editor2d.json) per il pack principale: i valori che prima stavano nel
+## pack (Light1 timer_interval 50).
+func _crea_cottura() -> String:
+	var cot := RADICE.path_join("cottura")
+	DirAccess.make_dir_recursive_absolute(cot)
+	_scritti(cot.path_join("editor2d.json"), JSON.stringify({
+		"tavolo": {"proprieta": {"Name": "Tavolo1", "Width": 952.0, "Height": 2115.0}},
+		"elementi": [
+			{"nome": "Light1", "tipo": "luce", "proprieta": {
+				"Name": "Light1", "TimerEnabled": false, "TimerInterval": 50}},
+			{"nome": "Kicker1", "tipo": "kicker", "proprieta": {
+				"Name": "Kicker1", "TimerEnabled": false, "TimerInterval": 100}},
+			{"nome": "Trigger1", "tipo": "sensore", "proprieta": {
+				"Name": "Trigger1", "TimerEnabled": false, "TimerInterval": 100}},
+		],
+	}))
+	return cot
 
 
 func _scritti(percorso: String, testo: String) -> void:

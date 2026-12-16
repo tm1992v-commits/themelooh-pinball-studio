@@ -98,12 +98,15 @@ func _ready() -> void:
 	get_tree().quit(0 if falliti == 0 else 1)
 
 
-## Prepara pack finto + script + fisica vera (senza prepara(): nessun oggetto d'urto) e li collega col ponte.
-## dati_parti: nome pezzo -> contenuto del suo JSON. Restituisce [st, fisica, ponte, caricato, avviato].
+## Prepara pack finto + script + cottura finta (editor2d.json della forma vera) + fisica vera (senza prepara():
+## nessun oggetto d'urto) e li collega col ponte. dati_parti: nome pezzo -> contenuto del suo JSON.
+## Restituisce [st, fisica, ponte, caricato, avviato].
 func _prepara(nome_pack: String, script_vbs: String, dati_parti: Dictionary, raccolte: Dictionary) -> Array:
 	var pack := RADICE.path_join(nome_pack)
+	var cot := RADICE.path_join(nome_pack + "_cottura")
 	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
 	DirAccess.make_dir_recursive_absolute(pack.path_join("collections"))
+	DirAccess.make_dir_recursive_absolute(cot)
 	var parti: Array = []
 	for p in dati_parti:
 		parti.append(str(p))
@@ -113,8 +116,36 @@ func _prepara(nome_pack: String, script_vbs: String, dati_parti: Dictionary, rac
 	_scritti(pack.path_join("table.json"), JSON.stringify({
 		"name": "Tavolo1", "parts": parti, "collections": elenco_r,
 	}))
+	# S2c2a2: il JSON del pack tiene SOLO il tipo; i valori (timer compresi) stanno nella cottura, forma vera
+	# (tavolo.proprieta + elementi[{nome, tipo, proprieta}]). Per i Timer di VPX si usano gli alias Enabled/Interval
+	# del loro oggetto di script (PROPS_Timer di VUPIICS); per gli altri pezzi TimerEnabled/TimerInterval.
+	var elementi: Array = []
 	for p in dati_parti:
-		_scritti(pack.path_join("parts").path_join(str(p) + ".json"), JSON.stringify(dati_parti[p]))
+		var dati: Dictionary = dati_parti[p]
+		var tipo := str(dati.get("$type", "parte"))
+		var prop: Dictionary = {"Name": str(p)}
+		if tipo == "timer":
+			prop["Enabled"] = false
+			prop["Interval"] = 100
+		else:
+			prop["TimerEnabled"] = false
+			prop["TimerInterval"] = 100
+		for k in dati:
+			var chiave := str(k)
+			if chiave == "$type":
+				continue
+			if chiave == "timer_enabled":
+				prop["Enabled" if tipo == "timer" else "TimerEnabled"] = dati[k]
+			elif chiave == "timer_interval":
+				prop["Interval" if tipo == "timer" else "TimerInterval"] = dati[k]
+			else:
+				prop[chiave] = dati[k]
+		_scritti(pack.path_join("parts").path_join(str(p) + ".json"), JSON.stringify({"$type": tipo}))
+		elementi.append({"nome": str(p), "tipo": tipo, "proprieta": prop})
+	_scritti(cot.path_join("editor2d.json"), JSON.stringify({
+		"tavolo": {"proprieta": {"Name": "Tavolo1", "Width": 952.0, "Height": 2115.0}},
+		"elementi": elementi,
+	}))
 	for nome_r in raccolte:
 		var d: Dictionary = {"$type": "collection", "parts": raccolte[nome_r]["parts"],
 			"fire_events": bool(raccolte[nome_r].get("fire_events", false)),
@@ -123,7 +154,7 @@ func _prepara(nome_pack: String, script_vbs: String, dati_parti: Dictionary, rac
 	_scritti(pack.path_join("script.vbs"), script_vbs)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	var caricato: bool = st.carica(motore, pack, [])
+	var caricato: bool = st.carica(motore, pack, [], cot)
 	var avviato: bool = caricato and st.avvia()
 	var fisica := FisicaVPX.new()
 	var ponte = Ponte.new()

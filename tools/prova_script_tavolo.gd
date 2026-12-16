@@ -4,9 +4,10 @@
 ## (ScriptTavoloVPX), esegue script.vbs, chiama <Tavolo>_Init e stampa l'esito, i primi 10 errori e le 40 voci di
 ## «uso» più frequenti (quali membri lo script usa davvero: serve a S2c). Scrive il rapporto completo in
 ## user://prova_script_tavolo.json.
-## Uso: godot --headless --path . res://tools/prova_script_tavolo.tscn -- --pack=DIR --script_vpx=CARTELLA[,ALTRA] [--severo] [--senza_plugin]
+## Uso: godot --headless --path . res://tools/prova_script_tavolo.tscn -- --pack=DIR --script_vpx=CARTELLA[,ALTRA] [--cottura=DIR] [--severo] [--senza_plugin]
 ##   --pack           cartella del pack (script.vbs + table.json + parts/ + collections/)
 ##   --script_vpx     cartella (o cartelle separate da virgola) da cui leggere i file chiesti da GetTextFile
+##   --cottura        cartella della cottura di VUPIICS (con editor2d.json): valori delle proprietà dei pezzi
 ##   --severo         i membri non gestiti falliscono (errore con la riga) invece di rispondere vuoto
 ##   --senza_plugin   plugin spenti come in VUPIICS di base: NESSUNA riscrittura CreateObject → CreatePluginObject
 extends Node
@@ -16,6 +17,7 @@ const ScriptTavoloVPX := preload("res://addons/themelooh_pinball_studio/motore_v
 func _ready() -> void:
 	var pack := Parametri.arg("pack")
 	var sx := Parametri.arg("script_vpx")
+	var cottura := Parametri.arg("cottura")
 	var severo: bool = Parametri.argomenti.has("severo")
 	var senza_plugin: bool = Parametri.argomenti.has("senza_plugin")
 	if pack == "" or not FileAccess.file_exists(pack.path_join("script.vbs")):
@@ -42,9 +44,10 @@ func _ready() -> void:
 	print("=== PROVA SCRIPT TAVOLO ===")
 	print("pack: %s" % pack)
 	print("script_vpx: %s" % (", ".join(cartelle) if not cartelle.is_empty() else "(nessuna)"))
+	print("cottura: %s" % (cottura if cottura != "" else "(nessuna)"))
 	print("modalita: %s" % ("SEVERA" if severo else "permissiva"))
 	print("plugin: %s" % ("spenti (--senza_plugin)" if senza_plugin else "attivi"))
-	if not st.carica(motore, pack, cartelle):
+	if not st.carica(motore, pack, cartelle, cottura):
 		var r0: Dictionary = st.rapporto()
 		print("CARICAMENTO: ERRORE")
 		for e in r0["errori"]:

@@ -5,9 +5,11 @@
 ## nell'ordine di table.json (parts / collections), POI esegue script.vbs e, anche se ha dato errore, chiama
 ## <nome tavolo>_Init e per ogni pezzo <Nome>_Init (+ <Nome>_Animate per TIPI_ANIMATE), come player.cpp 1001-1013.
 ## I pezzi NON sono ancora collegati alla fisica (S2c): le proprietà scritte si
-## ricordano, quelle mai scritte si leggono dal JSON del pezzo, e tutto il resto risponde in modo PERMISSIVO contando
-## l'uso in «uso» (per sapere quali membri servono davvero a S2c). Con severo = true il resto risponde [false] e lo
-## script si ferma con l'errore che nomina la riga.
+## ricordano, quelle mai scritte si leggono dai valori che la cottura di VUPIICS esporta in editor2d.json (S2c2a2:
+## tavolo.proprieta e elementi[{nome, tipo, proprieta}]), e tutto il resto risponde in modo PERMISSIVO contando l'uso
+## in «uso» (per sapere quali membri servono davvero a S2c). Con severo = true il resto risponde [false] e lo script si
+## ferma con l'errore che nomina la riga. Il JSON del pack NON è più fonte di valori (S1 tolta): serve solo per
+## script.vbs, ordine dei pezzi, tipi e raccolte.
 class_name ScriptTavoloVPX
 extends RefCounted
 
@@ -73,7 +75,14 @@ var _caricato := false
 var _avvio_ok := false
 
 var _globali_set := {}
-var _pezzi := {}            # parte (int) -> {"nome", "tipo", "dati", "norm"}
+## S2c2a2: valori delle proprietà dalla cottura di VUPIICS (editor2d.json, cartella data a carica()).
+var _cottura := ""
+var _valori_tavolo := {}    # nome proprietà minuscolo -> valore (tavolo.proprieta)
+var _valori_pezzi := {}     # nome pezzo minuscolo -> {nome proprietà minuscolo: valore}
+var _nomi_elementi := {}    # nome minuscolo -> nome come scritto nella cottura
+var _senza_valori: Array = []   # nomi dei pezzi/elementi senza voce corrispondente (pack ↔ cottura)
+var _avvisi: Array = []
+var _pezzi := {}            # parte (int) -> {"nome", "tipo", "dati", "valori"}
 var _raccolte := {}         # parte (int) -> {"nome", "tipo", "parti": [parte...]}
 var _plugin := {}           # parte (int) -> {"classe"} (oggetti muti dei plugin, S2b4)
 var _oggetti_plugin: Array = []   # classi dei plugin create dallo script, in ordine di prima creazione
@@ -180,11 +189,14 @@ static func _script_definisce(testo: String, nome: String) -> bool:
 
 
 ## Carica il pack: table.json, raccolte, tutti i pezzi (ordinati per nome), script.vbs. Aggiunge TUTTI gli oggetti al
-## motore PRIMA che lo script venga eseguito. Restituisce true se il pack è pronto.
-func carica(motore, pack: String, cartelle_script: Array) -> bool:
+## motore PRIMA che lo script venga eseguito. cottura = cartella con editor2d.json di VUPIICS: da lì vengono i valori
+## iniziali delle proprietà (vuota = nessun valore iniziale, tutto permissivo e avviso nel rapporto).
+## Restituisce true se il pack è pronto.
+func carica(motore, pack: String, cartelle_script: Array, cottura := "") -> bool:
 	_motore = motore
 	_pack = str(pack)
 	_cartelle_script = cartelle_script.duplicate()
+	_cottura = str(cottura)
 	_caricato = false
 	_avvio_ok = false
 	_errori.clear()
@@ -192,6 +204,11 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 	_uso.clear()
 	_file_letti.clear()
 	_file_mancanti.clear()
+	_valori_tavolo.clear()
+	_valori_pezzi.clear()
+	_nomi_elementi.clear()
+	_senza_valori.clear()
+	_avvisi.clear()
 	_pezzi.clear()
 	_raccolte.clear()
 	_plugin.clear()
@@ -229,6 +246,44 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 	if _pack == "" or not DirAccess.dir_exists_absolute(_pack):
 		_errore("cartella del pack non trovata: %s" % _pack)
 		return false
+	# ---- cottura di VUPIICS: editor2d.json (valori delle proprietà come VPX li dà allo script)
+	if _cottura != "":
+		if not DirAccess.dir_exists_absolute(_cottura):
+			_errore("cartella della cottura non trovata: %s" % _cottura)
+			return false
+		var f_cot := _cottura.path_join("editor2d.json")
+		if not FileAccess.file_exists(f_cot):
+			_errore("manca editor2d.json in %s" % _cottura)
+			return false
+		var dcot = JSON.parse_string(_leggi_testo(f_cot))
+		if not (dcot is Dictionary):
+			_errore("editor2d.json non valido")
+			return false
+		var jcot: Dictionary = dcot
+		var tav_cot = jcot.get("tavolo", {})
+		if tav_cot is Dictionary and (tav_cot as Dictionary).get("proprieta", {}) is Dictionary:
+			for k in ((tav_cot as Dictionary)["proprieta"] as Dictionary):
+				var kl := str(k).to_lower()
+				if not _valori_tavolo.has(kl):
+					_valori_tavolo[kl] = (tav_cot as Dictionary)["proprieta"][k]
+		var elenco_el = jcot.get("elementi", [])
+		if elenco_el is Array:
+			for el in elenco_el:
+				if not (el is Dictionary):
+					continue
+				var nome_el := str((el as Dictionary).get("nome", ""))
+				if nome_el == "":
+					continue
+				var nl := nome_el.to_lower()
+				var pr_el: Dictionary = {}
+				var ap = (el as Dictionary).get("proprieta", {})
+				if ap is Dictionary:
+					for k in (ap as Dictionary):
+						var kl2 := str(k).to_lower()
+						if not pr_el.has(kl2):
+							pr_el[kl2] = (ap as Dictionary)[k]
+				_valori_pezzi[nl] = pr_el
+				_nomi_elementi[nl] = nome_el
 	# ---- tavolo (parte 1)
 	var f_tav := _pack.path_join("table.json")
 	if not FileAccess.file_exists(f_tav):
@@ -294,6 +349,20 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 		_per_nome[nome_p.to_lower()] = parte_p
 		_ordine_pezzi.append(parte_p)
 		_n_pezzi += 1
+	# ---- senza cottura: nessun valore iniziale (tutto permissivo); con cottura: pezzi/elementi senza voce uguale
+	if _cottura == "":
+		_avvisi.append("senza cottura: valori dei pezzi assenti")
+	else:
+		var nomi_pack := {}
+		for parte_p in _ordine_pezzi:
+			var nome_pk := str(_pezzi[parte_p]["nome"])
+			var npk := nome_pk.to_lower()
+			nomi_pack[npk] = true
+			if not _valori_pezzi.has(npk):
+				_senza_valori.append(nome_pk)
+		for ne in _nomi_elementi:
+			if not nomi_pack.has(ne):
+				_senza_valori.append(str(_nomi_elementi[ne]))
 	# ---- liste delle raccolte: nomi -> parte
 	for parte_r in nomi_raccolte:
 		var r: Dictionary = _raccolte[parte_r]
@@ -367,21 +436,33 @@ static func _riscrivi_createobject(testo: String) -> String:
 
 func _registra_parte(parte: int, nome: String, dati: Dictionary) -> void:
 	var tipo := str(dati.get("$type", "parte"))
-	var norm := {}
-	for k in dati:
-		var nk := _norm(str(k))
-		if not norm.has(nk):
-			norm[nk] = dati[k]
-	_pezzi[parte] = {"nome": nome, "tipo": tipo, "dati": dati, "norm": norm}
-	# S2c1a: timer del pezzo dai campi del JSON (predefiniti VUPIICS: spento, 100 ms), HitTimer::HitTimer
+	# S2c2a2: i valori vengono SOLO dalla cottura (tavolo.proprieta per la parte 1, elementi per i pezzi);
+	# il JSON del pack non è più fonte di valori.
+	var vals: Dictionary = _valori_tavolo if parte == 1 else _valori_pezzi.get(nome.to_lower(), {})
+	_pezzi[parte] = {"nome": nome, "tipo": tipo, "dati": dati, "valori": vals}
+	# S2c1a + S2c2a2: timer del pezzo dai valori della cottura (stessi nomi della cottura: TimerEnabled/TimerInterval;
+	# i Timer di VPX espongono anche gli alias Enabled/Interval, timer.h 78-81). Predefiniti HitTimer: spento, 100 ms.
+	# Un timer senza valore dalla cottura resta «non noto»: la lettura dallo script va in permissivo/severo.
 	var intv := 100
-	if norm.has("timerinterval"):
-		intv = int(norm["timerinterval"])
 	var acceso := false
-	if norm.has("timerenabled"):
-		acceso = _vero(norm["timerenabled"])
+	var noto_intv := false
+	var noto_acc := false
+	var t_timer := tipo.to_lower() == "timer"
+	if vals.has("timerinterval"):
+		intv = int(vals["timerinterval"])
+		noto_intv = true
+	elif t_timer and vals.has("interval"):
+		intv = int(vals["interval"])
+		noto_intv = true
+	if vals.has("timerenabled"):
+		acceso = _vero(vals["timerenabled"])
+		noto_acc = true
+	elif t_timer and vals.has("enabled"):
+		acceso = _vero(vals["enabled"])
+		noto_acc = true
 	var eff := _interval_eff(intv)
-	_timer[parte] = {"enabled": acceso, "raw": intv, "interval": eff, "nextfire": eff}
+	_timer[parte] = {"enabled": acceso, "raw": intv, "interval": eff, "nextfire": eff,
+		"noto_interval": noto_intv, "noto_enabled": noto_acc}
 	if acceso:
 		_timers_attivi.append(parte)
 
@@ -568,6 +649,7 @@ func _timer_set_interval(parte: int, valore: int) -> void:
 func _timer_interval(parte: int, nuovo: int) -> void:
 	var st: Dictionary = _timer[parte]
 	st["raw"] = nuovo
+	st["noto_interval"] = true
 	_timer_set_interval(parte, nuovo)
 
 
@@ -577,6 +659,7 @@ func _timer_enabled(parte: int, abilita: bool) -> void:
 	if abilita != bool(st["enabled"]):
 		_timer_state_change(parte, abilita)
 	st["enabled"] = abilita
+	st["noto_enabled"] = true
 
 
 ## Player::TimerStateChange (player.cpp 1838-1868): durante uno scatto si differisce; accendere riazzera il prossimo
@@ -691,9 +774,12 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 					_timer_enabled(parte, ab)
 				return [true]
 			if modo == 0 or modo == 2:
-				if m == "timerinterval":
+				# S2c2a2: il timer risponde col suo stato solo se il valore è noto (dalla cottura o scritto dallo
+				# script); altrimenti si scende nel comportamento permissivo/severo come ogni altra proprietà.
+				if m == "timerinterval" and bool(st.get("noto_interval", false)):
 					return [true, int(st["raw"])]
-				return [true, bool(st["enabled"])]
+				if m == "timerenabled" and bool(st.get("noto_enabled", false)):
+					return [true, bool(st["enabled"])]
 		if modo == 1:
 			if m == "name":
 				return [true]
@@ -705,10 +791,9 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 			var chiave := "%d:%s" % [parte, m]
 			if _memoria.has(chiave):
 				return [true, _memoria[chiave]]
-			var norm: Dictionary = p["norm"]
-			var nk := _norm(m)
-			if norm.has(nk):
-				return [true, norm[nk]]
+			var vals: Dictionary = p.get("valori", {})
+			if vals.has(m):
+				return [true, vals[m]]
 		# metodi, proprietà sconosciute: permissivo o severo
 		if severo:
 			return [false]
@@ -1040,7 +1125,7 @@ func _errore(testo: String) -> void:
 
 
 ## Rapporto completo: {"ok", "errori", "errori_script", "init_chiamate", "uscita", "uso", "pezzi", "raccolte",
-## "file_letti", "oggetti_plugin", "eventi_chiamati", "timer_scattati"}.
+## "file_letti", "oggetti_plugin", "eventi_chiamati", "timer_scattati", "senza_valori", "avvisi"}.
 func rapporto() -> Dictionary:
 	return {
 		"ok": _avvio_ok and _errori.is_empty(),
@@ -1055,4 +1140,6 @@ func rapporto() -> Dictionary:
 		"oggetti_plugin": _oggetti_plugin.duplicate(),
 		"eventi_chiamati": _eventi_chiamati.duplicate(),
 		"timer_scattati": timer_scattati,
+		"senza_valori": _senza_valori.duplicate(),
+		"avvisi": _avvisi.duplicate(),
 	}
