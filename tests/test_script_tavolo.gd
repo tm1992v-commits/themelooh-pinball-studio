@@ -61,6 +61,7 @@ func _ready() -> void:
 	_prova_plugin_spenti()
 	_prova_plugin_severa_catena()
 	_prova_plugin_limite()
+	_prova_costanti_vpx()
 	_cancella(RADICE)
 	print("==== SCRIPT TAVOLO: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -562,6 +563,68 @@ End Sub
 		"%s / %s" % [str(r["errori_script"]), str(r["init_chiamate"])])
 	_prova("plugin limite: uso plugin.flexdmd.flexdmd.qualcosa:0 = 10050",
 		int((r["uso"] as Dictionary).get("plugin.flexdmd.flexdmd.qualcosa:0", 0)) == 10050, str((r["uso"] as Dictionary).get("plugin.flexdmd.flexdmd.qualcosa:0", 0)))
+
+
+## S2b6: le costanti dell'API di script di VPX (147) sono nomi dell'oggetto globale con il loro valore, in
+## permissiva e in severa, e NON si contano in uso; una variabile dello script con lo stesso nome ha la precedenza.
+func _prova_costanti_vpx() -> void:
+	_prova("costanti: CostantiVPX.VALORI ha 147 voci",
+		ScriptTavoloVPX.COSTANTI_VPX.VALORI.size() == 147,
+		str(ScriptTavoloVPX.COSTANTI_VPX.VALORI.size()))
+	var pack := RADICE.path_join("pack_costanti")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Debug.Print SeqRandom
+	Debug.Print LightStateBlinking
+	Debug.Print LightStateOn
+End Sub
+""")
+	for severo in [false, true]:
+		var etichetta := "severa" if severo else "permissiva"
+		var motore = ClassDB.instantiate("MotoreVPX")
+		var st := ScriptTavoloVPX.new()
+		st.severo = severo
+		_prova("costanti %s: carica() vero" % etichetta, st.carica(motore, pack, []),
+			str(st.rapporto()["errori"]))
+		_prova("costanti %s: avvia() vero" % etichetta, st.avvia(), str(st.rapporto()["errori"]))
+		var r: Dictionary = st.rapporto()
+		_prova("costanti %s: uscita [1003, 2, 1]" % etichetta,
+			str(r["uscita"]) == str(["1003", "2", "1"]), str(r["uscita"]))
+		_prova("costanti %s: rapporto ok, nessun errore" % etichetta,
+			bool(r["ok"]) and (r["errori"] as Array).is_empty(), str(r["errori"]))
+		var uso: Dictionary = r["uso"]
+		var voci_costanti := ""
+		for k in uso:
+			if str(k).to_lower().contains("seqrandom") or str(k).to_lower().contains("lightstate"):
+				voci_costanti += str(k) + " "
+		_prova("costanti %s: nessuna voce di costanti in uso" % etichetta, voci_costanti == "",
+			voci_costanti + str(uso))
+	# Variabile dello script con lo stesso nome: VBScript la trova prima dell'oggetto globale.
+	var pack_var := RADICE.path_join("pack_costanti_var")
+	DirAccess.make_dir_recursive_absolute(pack_var.path_join("parts"))
+	_scritti(pack_var.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack_var.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Dim SeqRandom
+	SeqRandom = 5
+	Debug.Print SeqRandom
+End Sub
+""")
+	var motore2 = ClassDB.instantiate("MotoreVPX")
+	var st2 := ScriptTavoloVPX.new()
+	_prova("costanti variabile: carica() vero", st2.carica(motore2, pack_var, []),
+		str(st2.rapporto()["errori"]))
+	_prova("costanti variabile: avvia() vero", st2.avvia(), str(st2.rapporto()["errori"]))
+	var r2: Dictionary = st2.rapporto()
+	_prova("costanti variabile: uscita [5] (la variabile dello script vince)", str(r2["uscita"]) == str(["5"]),
+		str(r2["uscita"]))
+	var toccato := false
+	for k in (r2["uso"] as Dictionary):
+		if str(k).to_lower().contains("seqrandom"):
+			toccato = true
+	_prova("costanti variabile: nessuna voce globale.seqrandom in uso", not toccato, str(r2["uso"]))
 
 
 func _crea_pack() -> String:

@@ -11,6 +11,9 @@
 class_name ScriptTavoloVPX
 extends RefCounted
 
+## S2b6: costanti dell'API di script di VPX (nome in minuscolo -> valore), vedi costanti_vpx.gd.
+const COSTANTI_VPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/costanti_vpx.gd")
+
 ## Membri di ITableGlobal (VUPIICS src/core/vpinball.idl), in minuscolo.
 const GLOBALI := [
 	"activeball", "activetable", "addcreditkey", "addobject", "beginmodal", "candrop", "centertiltkey", "closeserial",
@@ -342,6 +345,14 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 	var m := membro.to_lower()
 	# ---- oggetto globale (parte 0)
 	if parte == 0:
+		# S2b6: le costanti dell'API di script di VPX (SeqRandom, LightStateOn, ...) sono nomi dell'oggetto globale
+		# (in VUPIICS GetIDsOfNames di ScriptGlobalTable). Esistenza e lettura rispondono col valore, in permissiva e
+		# in severa, e NON si contano in uso. Una variabile dello script con lo stesso nome ha la precedenza (VBScript
+		# la trova prima e non chiede nulla all'oggetto globale).
+		if (modo == 3 or modo == 0) and COSTANTI_VPX.VALORI.has(m):
+			if modo == 3:
+				return [true]
+			return [true, int(COSTANTI_VPX.VALORI[m])]
 		if modo == 3:
 			# Controllo di esistenza: NON è una chiamata, non si conta.
 			return [_globali_set.has(m)]
