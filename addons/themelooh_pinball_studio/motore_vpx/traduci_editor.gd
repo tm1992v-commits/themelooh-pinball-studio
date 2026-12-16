@@ -29,9 +29,10 @@
 ##  - `passa_pallina` = vero → nessun pezzo (come oggi);
 ##  - predefiniti fisici = quelli di VUPIICS (`core/Settings_properties.inl`, DefaultPropsWall e DefaultPropsRubber):
 ##    muro 0.3 / 0.0 / 0.3 / 0°, soglia 2, alto 50 VPU; gomma 0.8 / 0.3 / 0.6 / 5°, spessore 8, alta e colpita a 25 VPU.
-## F4b (18/12/2026): anche i PEZZI CHE SI MUOVONO diventano pezzi di VUPIICS (per ora palette → flipper, bumper →
-## bumper, fionde → surface con «slingshot», lancio → plunger), con gli stessi campi del JSON dei pezzi di VUPIICS e i
-## suoi predefiniti; `dati_motore(tavolo)` mette insieme i dati di una cottura (`urti_tutti`, `fisica` con palette,
+## F4b (18/12/2026, 19/12/2026): anche i PEZZI CHE SI MUOVONO diventano pezzi di VUPIICS (palette → flipper, bumper,
+## fionde → surface con «slingshot», lancio → plunger, buche e kickback → kicker, spinner, cancelli e muri
+## `senso_unico` → gate a senso unico, porte → surface spegnibile o gate a due sensi, bersagli → hittarget, sensori →
+## trigger), con gli stessi campi del JSON dei pezzi di VUPIICS e i suoi predefiniti; `dati_motore(tavolo)` mette insieme i dati di una cottura (`urti_tutti`, `fisica` con palette,
 ## bumper, fionde e molle, `tavolo.bordi`, `elementi`) così che `CaricaVPX` costruisca il mondo come per un tavolo cotto.
 ## Nessun nome di tavolo o di pezzo qui dentro: vale per qualunque tavolo disegnato in TPS.
 class_name TraduciEditor
@@ -102,6 +103,45 @@ const MM := 26.9875 / 50.0              # 1 unità di VPX in mm (physconst.h; = 
 const VPT := 0.01                       # 1 VPT = 10 ms (forze: VPU per VPT → mm/s = × MM / VPT)
 const PALLINA_RAGGIO := 25.0
 const PALLINA_MASSA := 1.0
+# --- F4b-2 (19/12/2026): predefiniti degli altri pezzi (core/Settings_properties.inl) ---
+# spinner: righe 1280-1293
+const SPINNER_ALTEZZA := 60.0
+const SPINNER_SMORZAMENTO := 0.9879        # AntiFriction
+const SPINNER_ELASTICITA := 0.3
+const SPINNER_MOSTRA_STAFFE := true
+# cancello/porta a barra (gate): righe 1052-1069; GateType 1 = GateWireW (vpinball_standalone_i.h 721-726)
+const CANCELLO_ALTEZZA := 50.0
+const CANCELLO_ANGOLO_MIN := 0.0
+const CANCELLO_ANGOLO_MAX := 90.0
+const CANCELLO_SMORZAMENTO := 0.985        # AntiFriction
+const CANCELLO_GRAVITA := 0.25             # GravityFactor
+const CANCELLO_ELASTICITA := 0.3
+const CANCELLO_ATTRITO := 0.02
+const CANCELLO_STAFFE := true
+const CANCELLO_TIPO := 1
+# buca/kickback (kicker): righe 1100-1111; KickType 0 = KickerInvisible
+const BUCA_ACCURATEZZA := 0.5
+const BUCA_ALTEZZA := 35.0
+const BUCA_DISPERSIONE := 0.0
+const BUCA_LEGACY := true
+const BUCA_RIDUZIONE_LEGACY := 0.6        # parts/kicker.cpp 100: il cerchio d'urto è più piccolo del disegno
+const BUCA_RIDUZIONE_SCARICO := 0.75
+# bersaglio: righe 1073-1096; TargetType 4 = HitTargetRectangle, 2 = DropTargetSimple (vpinball_standalone_i.h 711-720)
+const BERSAGLIO_SCALA := 32.0
+const BERSAGLIO_ELASTICITA := 0.35
+const BERSAGLIO_CALO := 0.5
+const BERSAGLIO_ATTRITO := 0.2
+const BERSAGLIO_DISPERSIONE := 5.0
+const BERSAGLIO_SOGLIA := 2.0
+const BERSAGLIO_VELOCITA_GIU := 0.2
+const BERSAGLIO_RITARDO_ALZATA := 100
+const BERSAGLIO_TIPO_FISSO := 4
+const BERSAGLIO_TIPO_ABBATTIBILE := 2
+# sensore (trigger): righe 1377-1390; TriggerShape 1 = TriggerWireA (vpinball_standalone_i.h 662-671)
+const SENSORE_ALTEZZA := 50.0
+const SENSORE_FORMA := 1
+# spessore della "pelle" di VPX (physics/physconst.h riga 57: PHYS_SKIN = 25, il raggio della pallina)
+const PELLE := 25.0
 
 # --- quote del disegno dell'editor (mm) ---
 const LAMINA_PREDEFINITA := 1.5       # mezzo spessore della lamina metallo (tavolo_fisico.gd: clamp 0,1..3 mm)
@@ -157,12 +197,26 @@ static func forme(tavolo: Dictionary) -> Array:
 	if ClassDB.class_exists("MotoreVPX"):
 		for p in fionde(tavolo):
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+		for p in porte_surface(tavolo):
+			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
 	for p in bumper(tavolo):
 		out.append(_urto_bumper(tavolo, p))
 	for p in palette(tavolo):
 		out.append(_urto_paletta(tavolo, p))
 	for p in lanciatore(tavolo):
 		out.append(_urto_molla(tavolo, p))
+	for p in buche(tavolo):
+		out.append(_urti_kicker(tavolo, p))
+	for p in kickback(tavolo):
+		out.append(_urti_kicker(tavolo, p))
+	for p in spinner(tavolo):
+		out.append_array(_urti_spinner(tavolo, p))
+	for p in cancelli(tavolo):
+		out.append_array(_urti_gate(tavolo, p))
+	for p in bersagli(tavolo):
+		out.append_array(_urti_bersaglio(tavolo, p))
+	for p in sensori(tavolo):
+		out.append_array(_urti_sensore(tavolo, p))
 	return out
 
 
@@ -313,6 +367,52 @@ static func dati_motore(tavolo: Dictionary) -> Dictionary:
 ## bersagli arrivano con F4b-2.
 static func elementi(tavolo: Dictionary) -> Array:
 	var out: Array = []
+	for p in spinner(tavolo):
+		out.append({"nome": str(p["name"]), "tipo": "spinner", "proprieta": {
+			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
+			"Length": float(p["length"]), "Height": float(p["height"]), "Rotation": float(p["rotation"]),
+			"AngleMin": float(p["angle_min"]), "AngleMax": float(p["angle_max"]),
+			"Damping": float(p["damping"]), "Elasticity": float(p["elasticity"]),
+			"ShowBracket": bool(p["show_bracket"]), "Visible": bool(p["visible"]), "Surface": ""}})
+	for p in cancelli(tavolo):
+		out.append({"nome": str(p["name"]), "tipo": "cancello", "proprieta": {
+			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
+			"Length": float(p["length"]), "Height": float(p["height"]), "Rotation": float(p["rotation"]),
+			"CloseAngle": float(p["angle_min"]), "OpenAngle": float(p["angle_max"]),
+			"Damping": float(p["damping"]), "GravityFactor": float(p["gravity_factor"]),
+			"TwoWay": bool(p["two_way"]), "Collidable": bool(p["collidable"]),
+			"DrawStyle": int(p["type"]), "Elasticity": float(p["elasticity"]),
+			"Friction": float(p["friction"]), "Scatter": float(p["scatter"]),
+			"ShowBracket": bool(p["show_bracket"]), "Visible": bool(p["visible"]), "Surface": ""}})
+	for p in buche(tavolo) + kickback(tavolo):
+		out.append({"nome": str(p["name"]), "tipo": "kicker", "proprieta": {
+			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
+			"Radius": float(p["radius"]), "Orientation": float(p["orientation"]),
+			"HitHeight": float(p["hit_height"]), "HitAccuracy": float(p["hit_accuracy"]),
+			"FallThrough": bool(p["fall_through"]), "Legacy": bool(p["legacy"]),
+			"Enabled": bool(p["enabled"]), "Scatter": float(p["scatter"]),
+			"DrawStyle": int(p["type"]), "Surface": "", "Material": ""}})
+	for p in bersagli(tavolo):
+		out.append({"nome": str(p["name"]), "tipo": "bersaglio", "proprieta": {
+			"Name": str(p["name"]), "X": float(p["position"]["x"]), "Y": float(p["position"]["y"]),
+			"Z": float(p["position"]["z"]),
+			"ScaleX": float(p["size"]["x"]), "ScaleY": float(p["size"]["y"]), "ScaleZ": float(p["size"]["z"]),
+			"Orientation": float(p["orientation"]), "DrawStyle": int(p["target_type"]),
+			"DropSpeed": float(p["drop_speed"]), "RaiseDelay": int(p["raise_delay"]),
+			"IsDropped": bool(p["is_dropped"]), "Visible": bool(p["visible"]),
+			"HasHitEvent": bool(p["hit_event"]), "Threshold": float(p["threshold"]),
+			"HitThreshold": float(p["threshold"]), "Collidable": bool(p["collidable"]),
+			"LegacyMode": bool(p["legacy_mode"]), "OverwritePhysics": bool(p["overwrite_physics"]),
+			"Elasticity": float(p["elasticity"]), "ElasticityFalloff": float(p["elasticity_falloff"]),
+			"Friction": float(p["friction"]), "Scatter": float(p["scatter"]),
+			"PhysicsMaterial": "", "Material": "", "Surface": ""}})
+	for p in sensori(tavolo):
+		out.append({"nome": str(p["name"]), "tipo": "sensore", "proprieta": {
+			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
+			"Radius": float(p["radius"]), "HitHeight": float(p["hit_height"]),
+			"TriggerShape": int(p["shape"]), "Rotation": float(p["rotation"]),
+			"Enabled": bool(p["enabled"]), "Visible": bool(p["visible"]),
+			"WireThickness": float(p["wire_thickness"]), "Surface": ""}})
 	for p in lanciatore(tavolo):
 		out.append({
 			"nome": str(p["name"]),
@@ -337,6 +437,584 @@ static func elementi(tavolo: Dictionary) -> Array:
 				"Surface": "",
 			},
 		})
+	return out
+
+
+# ================================================================================================================
+# F4b-2 (19/12/2026): buche e kickback (kicker), spinner, cancelli / porte / muri a senso unico (gate), bersagli
+# (hittarget), sensori (trigger).
+
+## Le buche del tavolo → pezzi «kicker» di VUPIICS (il cilindro che prende la pallina).
+static func buche(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("buche", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if e is Dictionary:
+			out.append(_pezzo_kicker(tavolo, e, i, "buca"))
+	return out
+
+
+## I kickback del tavolo (recupero nella corsia esterna) → pezzi «kicker» con la bocca verso l'alto: in VPX il
+## kickback non è un tipo di pezzo, è un kicker che lo script calcia (`Kick 0, forza`).
+static func kickback(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("kickback", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if e is Dictionary:
+			out.append(_pezzo_kicker(tavolo, e, i, "kickback"))
+	return out
+
+
+## Gli spinner del tavolo → pezzi «spinner» di VUPIICS.
+static func spinner(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("spinner", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "spinner%d" % i
+		var pos := _v2(e.get("pos", Vector2.ZERO))
+		out.append({
+			"$type": "spinner",
+			"name": nome,
+			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
+			# larghezza ← Length: importa_vpx.gd 702 `"larghezza": clampf(length * MM, 20, 70)`
+			"length": float(e.get("larghezza", 38.0)) * VPU_PER_MM,
+			"height": SPINNER_ALTEZZA,
+			# angolo ← Rotation: importa_vpx.gd 702 `"angolo": deg_to_rad(rotation)`
+			"rotation": rad_to_deg(float(e.get("angolo", 0.0))),
+			"angle_min": 0.0,
+			"angle_max": 0.0,
+			"damping": SPINNER_SMORZAMENTO,
+			"elasticity": SPINNER_ELASTICITA,
+			"show_bracket": SPINNER_MOSTRA_STAFFE,
+			"visible": true,
+			"surface": "",
+			"livello": int(e.get("livello", 0)),
+		})
+	return out
+
+
+## I cancelli del tavolo (la pallina passa in un verso solo) → gate a senso unico (`two_way` falso), più un gate per
+## ogni tratto dei muri `senso_unico` di F4a e per ogni porta a barra (`porte` con `stile` = «barra»).
+static func cancelli(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("cancelli", [])
+	if elenco is Array:
+		for i in elenco.size():
+			var e = elenco[i]
+			if not e is Dictionary:
+				continue
+			var nome := str(e.get("id", ""))
+			if nome == "":
+				nome = "cancello%d" % i
+			out.append(_pezzo_gate(nome, _v2(e.get("pos", Vector2.ZERO)),
+				float(e.get("larghezza", 46.0)) * VPU_PER_MM, rad_to_deg(float(e.get("angolo", 0.0))),
+				false, int(e.get("livello", 0))))
+	# muri `senso_unico`: un gate per ogni tratto (in VUPIICS il senso unico si fa col gate, non col muro)
+	for m in tavolo.get("muri", []):
+		if not m is Dictionary or not bool(m.get("senso_unico", false)) or bool(m.get("passa_pallina", false)):
+			continue
+		var geo := _geometria(m)
+		var punti: Array = geo["punti"]
+		var chiuso: bool = geo["chiuso"]
+		var quanti := punti.size() if chiuso else punti.size() - 1
+		var base := str(m.get("id", "muro"))
+		for k in quanti:
+			var a: Vector2 = punti[k]
+			var b: Vector2 = punti[(k + 1) % punti.size()]
+			if a.distance_to(b) < EPS_PUNTI:
+				continue
+			out.append(_pezzo_gate("%s#%d" % [base, k], (a + b) * 0.5, a.distance_to(b) * VPU_PER_MM,
+				rad_to_deg((b - a).angle()), false, int(m.get("livello", 0))))
+	# porte a barra (ruotano sulla cerniera): gate a due sensi
+	for e in tavolo.get("porte", []):
+		if not e is Dictionary or str(e.get("stile", "porta")) != "barra":
+			continue
+		var punti: Array = []
+		for q in e.get("punti", []):
+			punti.append(_v2(q))
+		if punti.size() < 2:
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "barra"
+		var a2: Vector2 = punti[0]
+		var b2: Vector2 = punti[punti.size() - 1]
+		out.append(_pezzo_gate(nome, (a2 + b2) * 0.5, a2.distance_to(b2) * VPU_PER_MM,
+			rad_to_deg((b2 - a2).angle()), true, int(e.get("livello", 0))))
+	return out
+
+
+## Le porte dell'editor che restano muri (stile «porta»: spariscono quando sono aperte) → pezzi «surface» di VUPIICS
+## con `collidable` = not `aperta` (in VPX lo script fa `Wall.Collidable = 0/1`).
+static func porte_surface(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("porte", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary or str(e.get("stile", "porta")) == "barra":
+			continue
+		var punti: Array = []
+		for q in e.get("punti", []):
+			punti.append(_v2(q))
+		if punti.size() < 2:
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "porta%d" % i
+		var hb := _quota_livello_mm(tavolo, e) * VPU_PER_MM
+		var ht := hb + MURO_ALTEZZA
+		var lamina := clampf(float(e.get("lamina", LAMINA_PREDEFINITA)), LAMINA_MIN, LAMINA_MAX)
+		var seg: Array = []
+		seg.resize(punti.size())
+		seg.fill(false)
+		var pol := _banda_metallo(punti, seg, lamina)
+		if (pol["punti"] as Array).size() < 3:
+			continue
+		var pez := _pezzo_surface(nome, pol, hb, ht, MURO_FORZA_FIONDA, not bool(e.get("aperta", false)))
+		pez["livello"] = int(e.get("livello", 0))
+		out.append(pez)
+	return out
+
+
+## I bersagli del tavolo (fissi e abbattibili) → pezzi «hittarget» di VUPIICS.
+static func bersagli(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("bersagli", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		out.append(_pezzo_bersaglio(tavolo, e, i))
+	return out
+
+
+## I sensori del tavolo (rettangolo `pos` + `dim`) → pezzi «trigger» di VUPIICS a filo (TriggerWireA) col rettangolo
+## come curva di 4 punti: in VPX il trigger è un poligono, e i 4 segmenti + il poligono sono le sue forme d'urto.
+static func sensori(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("sensori", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "sensore%d" % i
+		var pos := _v2(e.get("pos", Vector2.ZERO))
+		var dim := _v2(e.get("dim", Vector2(36, 8)))
+		var hx := absf(dim.x) * 0.5
+		var hy := absf(dim.y) * 0.5
+		# 4 punti del rettangolo nel giro canonico di VUPIICS (NormalizeWindingOrder: antiorario)
+		var punti: Array = [Vector2(pos.x - hx, pos.y - hy), Vector2(pos.x + hx, pos.y - hy),
+			Vector2(pos.x + hx, pos.y + hy), Vector2(pos.x - hx, pos.y + hy)]
+		var canon := _canonico(punti, [false, false, false, false])
+		var drag: Array = []
+		for q in canon["punti"]:
+			drag.append({"center": {"x": (q as Vector2).x * VPU_PER_MM, "y": (q as Vector2).y * VPU_PER_MM},
+				"position_z": 0.0, "smooth": false, "slingshot": false})
+		out.append({
+			"$type": "trigger",
+			"name": nome,
+			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
+			"radius": 0.0,
+			"hit_height": SENSORE_ALTEZZA,
+			"rotation": 0.0,
+			"shape": SENSORE_FORMA,
+			"dragpoints": drag,
+			"enabled": true,
+			"visible": not bool(e.get("invisibile", false)),
+			"wire_thickness": 0.0,
+			"surface": "",
+			"livello": int(e.get("livello", 0)),
+			"quota": float(e.get("quota", 0.0)),
+		})
+	return out
+
+
+# ================================================================================================================
+## Buca o kickback → pezzo «kicker» di VUPIICS. `radius` è il raggio del pezzo (come `Radius` della cottura) e
+## `radius_urto` quello del cerchio d'urto, ridotto come in `parts/kicker.cpp` righe 100-101.
+static func _pezzo_kicker(tavolo: Dictionary, e: Dictionary, indice: int, prefisso: String) -> Dictionary:
+	var nome := str(e.get("id", ""))
+	if nome == "":
+		nome = "%s%d" % [prefisso, indice]
+	var pos := _v2(e.get("pos", Vector2.ZERO))
+	var raggio_mm := float(e.get("raggio", 14.0))
+	var dir := _v2(e.get("uscita_dir", Vector2(0, -1)))
+	var scarico := prefisso == "buca" and str(e.get("tipo", "tiene")) == "scarico"
+	if prefisso == "kickback":
+		# il kickback dell'editor è un rettangolo (`dim`): il kicker di VPX è un cerchio che lo contiene
+		var dim := _v2(e.get("dim", Vector2(40, 12)))
+		raggio_mm = maxf(absf(dim.x), absf(dim.y)) * 0.5
+		dir = Vector2(0, -1)          # `_crea_kickback`: rimanda la pallina in su
+	var r := raggio_mm * VPU_PER_MM
+	# orientamento del calcio: inverso di importa_vpx.gd 669 (`uscita_dir = (sin a, −cos a)`)
+	var orient := rad_to_deg(atan2(dir.x, -dir.y)) if dir != Vector2.ZERO else 0.0
+	var riduzione := BUCA_RIDUZIONE_SCARICO if scarico else BUCA_RIDUZIONE_LEGACY
+	return {
+		"$type": "kicker",
+		"name": nome,
+		"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
+		"radius": r,
+		"radius_urto": r * riduzione,
+		"orientation": orient,
+		"hit_height": BUCA_ALTEZZA,
+		"hit_accuracy": BUCA_ACCURATEZZA,
+		"fall_through": scarico,
+		"legacy": BUCA_LEGACY,
+		"enabled": true,
+		"scatter": BUCA_DISPERSIONE,
+		"type": 0,
+		"surface": "",
+		"livello": int(e.get("livello", 0)),
+		"uscita_vel": float(e.get("uscita_vel", 0.0)),
+	}
+
+
+## Un gate di VUPIICS (cancello a senso unico, muro `senso_unico`, porta a barra). `lung` in VPU, `rot_gradi` in
+## gradi (0° = asse lungo +x, come `tangent = (cos rotation, sin rotation)` di parts/gate.cpp 232).
+static func _pezzo_gate(nome: String, centro: Vector2, lung: float, rot_gradi: float, due_sensi: bool, livello: int) -> Dictionary:
+	return {
+		"$type": "gate",
+		"name": nome,
+		"center": {"x": centro.x * VPU_PER_MM, "y": centro.y * VPU_PER_MM},
+		"length": lung,
+		"height": CANCELLO_ALTEZZA,
+		"rotation": rot_gradi,
+		"angle_min": CANCELLO_ANGOLO_MIN,
+		"angle_max": CANCELLO_ANGOLO_MAX,
+		"two_way": due_sensi,
+		"damping": CANCELLO_SMORZAMENTO,
+		"gravity_factor": CANCELLO_GRAVITA,
+		"elasticity": CANCELLO_ELASTICITA,
+		"friction": CANCELLO_ATTRITO,
+		"scatter": 0.0,
+		"collidable": true,
+		"show_bracket": CANCELLO_STAFFE,
+		"type": CANCELLO_TIPO,
+		"visible": true,
+		"surface": "",
+		"livello": livello,
+	}
+
+
+## Un bersaglio dell'editor → pezzo «hittarget» di VUPIICS. Faccia: l'editor conta i colpi dal lato +y del rettangolo
+## (`tavola_fisico.normale_bersaglio`: «la faccia che guarda verso le palette»). In VUPIICS il piano d'urto dei
+## bersagli abbattibili sta a y = +0,18·ScaleY col la normale verso +y (`hittarget.cpp` 268-313, verificato su una
+## cottura: Target15, rot_z −90°, i triangoli con eventi stanno a +8,18 VPU dal punto, normale +y) e la mesh sta
+## intorno a y = 0: la faccia di VPX è dunque il +y locale, come quella dell'editor. Perciò `orientation` = angolo,
+## senza giri aggiuntivi (è l'inverso esatto di `importa_vpx.gd` 681: `angolo = deg_to_rad(rot_z)`).
+## `size.x` ← `dim.x` (`importa_vpx.gd` 681: `dim.x = clamp(size.x × MM, 12, 40)`); lo spessore `dim.y` l'importatore
+## non lo rilegge (lo scrive sempre 8 mm), quindi ScaleY e ScaleZ restano i predefiniti di VUPIICS (32).
+static func _pezzo_bersaglio(tavolo: Dictionary, e: Dictionary, indice: int) -> Dictionary:
+	var nome := str(e.get("id", ""))
+	if nome == "":
+		nome = "bersaglio%d" % indice
+	var pos := _v2(e.get("pos", Vector2.ZERO))
+	var dim := _v2(e.get("dim", Vector2(24, 8)))
+	var abbattibile := bool(e.get("abbattibile", false))
+	var sx := maxf(absf(dim.x), 1.0) * VPU_PER_MM
+	var ang := rad_to_deg(float(e.get("angolo", 0.0)))
+	return {
+		"$type": "hittarget",
+		"name": nome,
+		"position": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM, "z": 0.0},
+		"size": {"x": sx, "y": BERSAGLIO_SCALA, "z": BERSAGLIO_SCALA},
+		"orientation": ang,
+		"target_type": BERSAGLIO_TIPO_ABBATTIBILE if abbattibile else BERSAGLIO_TIPO_FISSO,
+		# `rimbalzo` dell'editor (se c'è) è l'elasticità del bersaglio; gli altri valori sono i predefiniti di VUPIICS
+		"elasticity": float(e.get("rimbalzo", BERSAGLIO_ELASTICITA)),
+		"elasticity_falloff": BERSAGLIO_CALO,
+		"friction": BERSAGLIO_ATTRITO,
+		"scatter": BERSAGLIO_DISPERSIONE,
+		"threshold": BERSAGLIO_SOGLIA,
+		"hit_event": true,
+		"legacy_mode": false,
+		"is_dropped": false,
+		"drop_speed": BERSAGLIO_VELOCITA_GIU,
+		"raise_delay": BERSAGLIO_RITARDO_ALZATA,
+		"collidable": true,
+		"visible": not bool(e.get("invisibile", false)),
+		"overwrite_physics": true,
+		"surface": "",
+		"livello": int(e.get("livello", 0)),
+	}
+
+
+# ================================================================================================================
+## Le forme d'urto (formato «urti_tutti») dei pezzi di F4b-2.
+static func _urti_kicker(tavolo: Dictionary, p: Dictionary) -> Dictionary:
+	var c: Dictionary = p["center"]
+	var x := float(c["x"])
+	var y := float(c["y"])
+	var r := float(p["radius_urto"])
+	var zl := _quota_livello_mm(tavolo, p) * VPU_PER_MM
+	return {
+		"parte": str(p["name"]),
+		"tipo": "sensore",
+		"ruolo": "kicker",
+		"attivo": bool(p["enabled"]),
+		"p": [x, y, r],
+		"box": [x - r, y - r, zl, x + r, y + r, zl + float(p["hit_height"])],
+		"elasticita": 0.3,
+		"caduta_elasticita": 0.0,
+		"attrito": 0.3,
+		"dispersione_gradi": float(p["scatter"]),
+		"soglia": 0.0,
+		"eventi": false,
+	}
+
+
+static func _urti_spinner(tavolo: Dictionary, p: Dictionary) -> Array:
+	var out: Array = []
+	var c: Dictionary = p["center"]
+	var cx := float(c["x"])
+	var cy := float(c["y"])
+	var lung := float(p["length"])
+	var ra := deg_to_rad(float(p["rotation"]))
+	var t := Vector2(cos(ra), sin(ra))
+	# riquadro dei due segmenti d'asse estesi di PHYS_SKIN (physics/collideex.cpp 911-946), quota 0..2·PHYS_SKIN
+	var half := lung * 0.5 + PELLE
+	var a := Vector2(cx, cy) - t * half
+	var b := Vector2(cx, cy) + t * half
+	var zl := _quota_livello_mm(tavolo, p) * VPU_PER_MM
+	out.append({
+		"parte": str(p["name"]), "tipo": "spinner", "ruolo": "nulla", "attivo": true,
+		"box": [minf(a.x, b.x), minf(a.y, b.y), zl, maxf(a.x, b.x), maxf(a.y, b.y), zl + 2.0 * PELLE],
+		"elasticita": float(p["elasticity"]), "caduta_elasticita": 0.0, "attrito": 0.3,
+		"dispersione_gradi": 0.0, "soglia": 0.0, "eventi": false,
+	})
+	if bool(p["show_bracket"]):
+		# le due staffe (parts/spinner.cpp 185-199): cerchi di raggio length·0,075 ai capi dell'asse
+		var hs := lung * 0.5 + lung * 0.1875
+		var rz := lung * 0.075
+		for sgn: float in [-1.0, 1.0]:
+			var q := Vector2(cx, cy) + t * (hs * sgn)
+			out.append({
+				"parte": str(p["name"]), "tipo": "cerchio", "ruolo": "nulla", "attivo": true,
+				"p": [q.x, q.y, rz],
+				"box": [q.x - rz, q.y - rz, zl + float(p["height"]), q.x + rz, q.y + rz, zl + float(p["height"]) + 30.0],
+				"elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.3, "dispersione_gradi": 0.0,
+				"soglia": 0.0, "eventi": false,
+			})
+	return out
+
+
+static func _urti_gate(tavolo: Dictionary, p: Dictionary) -> Array:
+	var out: Array = []
+	var c: Dictionary = p["center"]
+	var cx := float(c["x"])
+	var cy := float(c["y"])
+	var lung := float(p["length"])
+	var ra := deg_to_rad(float(p["rotation"]))
+	var t := Vector2(cos(ra), sin(ra))
+	# riquadro del segmento d'asse esteso di PHYS_SKIN (physics/collideex.cpp 181-200), quota 0..2·PHYS_SKIN
+	var half := lung * 0.5
+	var hs := half + PELLE
+	var a := Vector2(cx, cy) - t * hs
+	var b := Vector2(cx, cy) + t * hs
+	var zl := _quota_livello_mm(tavolo, p) * VPU_PER_MM
+	var zh := zl + 2.0 * PELLE
+	out.append({
+		"parte": str(p["name"]), "tipo": "cancello", "ruolo": "nulla", "attivo": bool(p["collidable"]),
+		"box": [minf(a.x, b.x), minf(a.y, b.y), zl, maxf(a.x, b.x), maxf(a.y, b.y), zh],
+		"elasticita": float(p["elasticity"]), "caduta_elasticita": 0.0, "attrito": float(p["friction"]),
+		"dispersione_gradi": float(p["scatter"]), "soglia": 0.0, "eventi": true,
+	})
+	if not bool(p["two_way"]):
+		# il segmento rigido del senso unico: da centro + (half+25)·tangente a centro − (half+25)·tangente
+		# (parts/gate.cpp 268-278); il motore lo attacca al cancello come «blockseg» (carica_vpx.gd 229-231)
+		out.append({
+			"parte": str(p["name"]), "tipo": "linea", "ruolo": "nulla", "attivo": bool(p["collidable"]),
+			"p": [b.x, b.y, a.x, a.y],
+			"box": [minf(a.x, b.x), minf(a.y, b.y), zl, maxf(a.x, b.x), maxf(a.y, b.y), zh],
+			"elasticita": float(p["elasticity"]), "caduta_elasticita": 0.0, "attrito": float(p["friction"]),
+			"dispersione_gradi": float(p["scatter"]), "soglia": 0.0, "eventi": false,
+		})
+	if bool(p["show_bracket"]):
+		# staffe (parts/gate.cpp 280-288): due cerchi di raggio 0,01 ai capi, in quota 0..Height
+		for sgn: float in [-1.0, 1.0]:
+			var q := Vector2(cx, cy) + t * (half * sgn)
+			out.append({
+				"parte": str(p["name"]), "tipo": "cerchio", "ruolo": "nulla", "attivo": true,
+				"p": [q.x, q.y, 0.01],
+				"box": [q.x - 0.01, q.y - 0.01, zl, q.x + 0.01, q.y + 0.01, zl + float(p["height"])],
+				"elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.3, "dispersione_gradi": 0.0,
+				"soglia": 0.0, "eventi": false,
+			})
+	return out
+
+
+## Le forme d'urto di un bersaglio: i triangoli, gli spigoli e i vertici della mesh del suo tipo, scalati per `size`,
+## ruotati di `orientation` e spostati su `position`, come `HitTarget::PhysicSetup` (parts/hittarget.cpp 219-345).
+## Per i bersagli abbattibili c'è in più il piano d'urto davanti (quello che manda l'evento e li fa cadere).
+static func _urti_bersaglio(tavolo: Dictionary, p: Dictionary) -> Array:
+	var out: Array = []
+	var pos: Dictionary = p["position"]
+	var sz: Dictionary = p["size"]
+	var px := float(pos["x"])
+	var py := float(pos["y"])
+	var pz := float(pos["z"]) + _quota_livello_mm(tavolo, p) * VPU_PER_MM
+	var sx := float(sz["x"])
+	var sy := float(sz["y"])
+	var szz := float(sz["z"])
+	var ra := deg_to_rad(float(p["orientation"]))
+	var cs := cos(ra)
+	var sn := sin(ra)
+	var tt := int(p["target_type"])
+	var abbattibile := tt == 1 or tt == 2 or tt == 7
+	var elast := float(p["elasticity"])
+	var calo := float(p["elasticity_falloff"])
+	var attr := float(p["friction"])
+	var disp := float(p["scatter"])
+	var soglia := float(p["threshold"])
+	var con_eventi := bool(p["hit_event"]) and bool(p["collidable"])
+	var v: Array = _vertici_mesh(_vertici_bersaglio(abbattibile), sx, sy, szz, cs, sn, px, py, pz)
+	var ind: Array = _indici_bersaglio(abbattibile)
+	var spigoli := {}
+	# i triangoli del corpo: eventi solo se il bersaglio è in modo «legacy» (hittarget.cpp 250-260, 325-343)
+	_aggiungi_triangoli(out, p["name"], v, ind, bool(p["legacy_mode"]) and con_eventi, elast, calo, attr, disp, soglia, spigoli)
+	# i vertici (HitPoint di ogni vertice della mesh)
+	for q in v:
+		out.append({"parte": str(p["name"]), "tipo": "punto3d", "ruolo": "bersaglio",
+			"attivo": bool(p["collidable"]), "box": [q.x, q.y, q.z, q.x, q.y, q.z],
+			"elasticita": elast, "caduta_elasticita": calo, "attrito": attr, "dispersione_gradi": disp,
+			"soglia": soglia, "eventi": bool(p["legacy_mode"]) and con_eventi})
+	if abbattibile and not bool(p["legacy_mode"]):
+		# il piano d'urto davanti (hittarget.cpp 268-313): i suoi vertici hanno y + 0,18 × ScaleY
+		var pv: Array = []
+		var piano := BersagliMeshVPX.PIANO_VERT
+		var n: int = piano.size() / 3
+		for i in n:
+			var x: float = float(piano[i * 3]) * sx
+			var y: float = (float(piano[i * 3 + 1]) + float(BersagliMeshVPX.PIANO_OFFSET)) * sy
+			var z: float = float(piano[i * 3 + 2]) * szz
+			pv.append(Vector3(x * cs - y * sn + px, x * sn + y * cs + py, z + pz))
+		_aggiungi_triangoli(out, p["name"], pv, BersagliMeshVPX.PIANO_IND, con_eventi, elast, calo, attr, disp, soglia, spigoli)
+		for q in pv:
+			out.append({"parte": str(p["name"]), "tipo": "punto3d", "ruolo": "bersaglio",
+				"attivo": bool(p["collidable"]), "box": [q.x, q.y, q.z, q.x, q.y, q.z],
+				"elasticita": elast, "caduta_elasticita": calo, "attrito": attr, "dispersione_gradi": disp,
+				"soglia": soglia, "eventi": con_eventi})
+	return out
+
+
+static func _vertici_bersaglio(abbattibile: bool) -> Array:
+	return BersagliMeshVPX.DROP_VERT if abbattibile else BersagliMeshVPX.RETTANGOLO_VERT
+
+
+static func _indici_bersaglio(abbattibile: bool) -> Array:
+	return BersagliMeshVPX.DROP_IND if abbattibile else BersagliMeshVPX.RETTANGOLO_IND
+
+
+## Vertici della mesh scalati per (sx, sy, sz), ruotati di ra con (cs, sn) e spostati su (px, py, pz), come
+## `HitTarget::TransformVertices` (hittarget.cpp 426-445).
+static func _vertici_mesh(vert: Array, sx: float, sy: float, sz: float, cs: float, sn: float, px: float, py: float, pz: float) -> Array:
+	var out: Array = []
+	for i in range(0, vert.size(), 3):
+		var x: float = float(vert[i]) * sx
+		var y: float = float(vert[i + 1]) * sy
+		var z: float = float(vert[i + 2]) * sz
+		out.append(Vector3(x * cs - y * sn + px, x * sn + y * cs + py, z + pz))
+	return out
+
+
+## I triangoli (tipo «triangolo», nel verso di VPX: i0, i2, i1) e i loro spigoli (tipo «filo», una volta sola per
+## coppia di vertici, come `addedEdges` di hittarget.cpp 354-360).
+static func _aggiungi_triangoli(out: Array, nome: String, v: Array, ind: Array, eventi: bool,
+		elast: float, calo: float, attr: float, disp: float, soglia: float, spigoli: Dictionary) -> void:
+	var i := 0
+	while i + 2 < ind.size():
+		var i0: int = int(ind[i])
+		var i1: int = int(ind[i + 1])
+		var i2: int = int(ind[i + 2])
+		i += 3
+		if i0 >= v.size() or i1 >= v.size() or i2 >= v.size():
+			continue
+		var A: Vector3 = v[i0]
+		var B: Vector3 = v[i2]
+		var C: Vector3 = v[i1]
+		var nrm := (C - A).cross(B - A)
+		if nrm.length_squared() < 1e-12:
+			continue                      # triangolo degenere (HitTriangle::IsDegenerate)
+		nrm = nrm.normalized()
+		out.append({"parte": nome, "tipo": "triangolo", "ruolo": "bersaglio", "attivo": true,
+			"p": [A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z],
+			"normale": [nrm.x, nrm.y, nrm.z],
+			"box": [minf(A.x, minf(B.x, C.x)), minf(A.y, minf(B.y, C.y)), minf(A.z, minf(B.z, C.z)),
+				maxf(A.x, maxf(B.x, C.x)), maxf(A.y, maxf(B.y, C.y)), maxf(A.z, maxf(B.z, C.z))],
+			"elasticita": elast, "caduta_elasticita": calo, "attrito": attr, "dispersione_gradi": disp,
+			"soglia": soglia, "eventi": eventi})
+		for coppia in [[i0, i1, A, B], [i1, i2, B, C], [i2, i0, C, A]]:
+			var ka: int = mini(int(coppia[0]), int(coppia[1]))
+			var kb: int = maxi(int(coppia[0]), int(coppia[1]))
+			var k := "%d|%d" % [ka, kb]
+			if spigoli.has(k):
+				continue
+			spigoli[k] = true
+			var P: Vector3 = coppia[2]
+			var Q: Vector3 = coppia[3]
+			out.append({"parte": nome, "tipo": "filo", "ruolo": "bersaglio", "attivo": true,
+				"p": [P.x, P.y, P.z, Q.x, Q.y, Q.z],
+				"box": [minf(P.x, Q.x), minf(P.y, Q.y), minf(P.z, Q.z), maxf(P.x, Q.x), maxf(P.y, Q.y), maxf(P.z, Q.z)],
+				"elasticita": elast, "caduta_elasticita": calo, "attrito": attr, "dispersione_gradi": disp,
+				"soglia": soglia, "eventi": eventi})
+
+
+## Le forme d'urto di un sensore: un segmento per lato del rettangolo (in quota 0…HitHeight−8) e il poligono in cima
+## (a 2·PHYS_SKIN), come `Trigger::PhysicSetup` (parts/trigger.cpp 167-205).
+static func _urti_sensore(tavolo: Dictionary, p: Dictionary) -> Array:
+	var out: Array = []
+	var drag: Array = p.get("dragpoints", [])
+	var pts: Array = []
+	for d in drag:
+		if d is Dictionary:
+			var c: Dictionary = d.get("center", {})
+			pts.append(Vector2(float(c.get("x", 0.0)), float(c.get("y", 0.0))))
+	if pts.size() < 3:
+		return out
+	var zl := _quota_livello_mm(tavolo, p) * VPU_PER_MM + float(p.get("quota", 0.0)) * VPU_PER_MM
+	var zh := zl + maxf(float(p["hit_height"]) - 8.0, 0.0)
+	var zp := zl + 2.0 * PELLE
+	var n := pts.size()
+	for i in n:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % n]
+		out.append({"parte": str(p["name"]), "tipo": "sensore", "ruolo": "sensore", "attivo": true,
+			"p": [a.x, a.y, b.x, b.y],
+			"box": [minf(a.x, b.x), minf(a.y, b.y), zl, maxf(a.x, b.x), maxf(a.y, b.y), zh],
+			"elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.3, "dispersione_gradi": 0.0,
+			"soglia": 0.0, "eventi": false})
+	var pol: Array = []
+	var bmin := Vector3(1e30, 1e30, zp)
+	var bmax := Vector3(-1e30, -1e30, zp)
+	for q in pts:
+		pol.append([q.x, q.y, zp])
+		bmin = Vector3(minf(bmin.x, q.x), minf(bmin.y, q.y), zp)
+		bmax = Vector3(maxf(bmax.x, q.x), maxf(bmax.y, q.y), zp)
+	out.append({"parte": str(p["name"]), "tipo": "poligono", "ruolo": "sensore", "attivo": true, "p": pol,
+		"box": [bmin.x, bmin.y, bmin.z, bmax.x, bmax.y, bmax.z],
+		"elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.3, "dispersione_gradi": 0.0,
+		"soglia": 0.0, "eventi": false})
 	return out
 
 

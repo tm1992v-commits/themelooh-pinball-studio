@@ -40,6 +40,8 @@ func _ready() -> void:
 		_prova_benchmark()
 		_prova_pezzi_campi()
 		_prova_mondo_pezzi()
+		_prova_pezzi_campi2()
+		_prova_mondo_pezzi2()
 		_prova_benchmark_motore()
 	print("==== TRADUCI: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -690,3 +692,246 @@ func _prova_benchmark_motore() -> void:
 			b.pos.x, b.pos.y, b.vel.length() * VS_MM])
 		_prova("benchmark %s: mondo C++ e 3 s di simulazione senza errori (%s, oggetti %d)" % [nome, f.perche_gdscript, int(r.get("oggetti", 0))],
 			f.mondo != null and errore == "" and (r.get("saltati", {}) as Dictionary).is_empty())
+
+
+# ================================================================================================================
+# F4b-2 (19/12/2026): BUCHE e KICKBACK (kicker), SPINNER, CANCELLI / PORTE / MURI A SENSO UNICO (gate), BERSAGLI
+# (hittarget) e SENSORI (trigger) diventano pezzi di VUPIICS.
+func _tavolo_pezzi2() -> Dictionary:
+	var t := _scatola()
+	t["buche"] = [{"id": "buca_1", "pos": Vector2(250, 300), "raggio": 14.0, "tipo": "tiene", "tempo": 1.0,
+		"uscita_dir": Vector2(0, -1), "uscita_vel": 650.0, "uscita": Vector2(250, 300)}]
+	t["kickback"] = [{"id": "kick_1", "pos": Vector2(120, 600), "dim": Vector2(40, 12)}]
+	t["spinner"] = [{"id": "spinner_1", "pos": Vector2(250, 400), "angolo": 0.5, "larghezza": 40.0}]
+	t["cancelli"] = [{"id": "canc_1", "pos": Vector2(250, 500), "angolo": 0.0, "larghezza": 46.0}]
+	t["muri"] = (t["muri"] as Array) + [{"id": "muro_su", "tipo": "metallo", "senso_unico": true, "altezza": 25.0,
+		"punti": PackedVector2Array([Vector2(100, 300), Vector2(400, 300)])}]
+	t["porte"] = [
+		{"id": "porta_1", "punti": PackedVector2Array([Vector2(150, 650), Vector2(350, 650)]), "aperta": true},
+		{"id": "barra_1", "stile": "barra", "punti": PackedVector2Array([Vector2(200, 200), Vector2(300, 200)]), "aperta": false}]
+	t["bersagli"] = [
+		{"id": "bers_1", "pos": Vector2(200, 550), "angolo": 0.0, "dim": Vector2(24, 8), "abbattibile": false},
+		{"id": "bers_2", "pos": Vector2(300, 550), "angolo": 0.0, "dim": Vector2(24, 8), "abbattibile": true}]
+	t["sensori"] = [{"id": "sens_1", "pos": Vector2(250, 200), "dim": Vector2(42, 8), "dir": Vector2(0, 1)}]
+	return t
+
+
+func _prova_pezzi_campi2() -> void:
+	var tav := _tavolo_pezzi2()
+
+	# --- buche e kickback → kicker
+	var bk := TraduciEditor.buche(tav)
+	var k: Dictionary = bk[0] if bk.size() > 0 else {}
+	_prova("buca: 1 pezzo kicker col centro in VPU, raggio 14 mm e cerchio d'urto 0,6× (kicker.cpp 100)",
+		bk.size() == 1 and str(k.get("$type", "")) == "kicker"
+		and absf(float(k["center"]["x"]) - 250.0 * S) < 1e-3
+		and absf(float(k.get("radius", 0.0)) - 14.0 * S) < 1e-3
+		and absf(float(k.get("radius_urto", 0.0)) - 14.0 * S * 0.6) < 1e-3, str(k))
+	_prova("buca: predefiniti VUPIICS (hit_height 35, hit_accuracy 0,5, legacy, non fall_through, enabled) e orientamento dal verso d'uscita",
+		is_equal_approx(float(k.get("hit_height", 0.0)), 35.0) and is_equal_approx(float(k.get("hit_accuracy", 0.0)), 0.5)
+		and bool(k.get("legacy", false)) and not bool(k.get("fall_through", true)) and bool(k.get("enabled", false))
+		and absf(float(k.get("orientation", 99.0))) < 1e-3, str(k.get("orientation", "")))
+	var bsc: Dictionary = TraduciEditor.buche({"buche": [{"id": "drain", "pos": Vector2(0, 0), "raggio": 16.0,
+		"tipo": "scarico"}]})[0]
+	_prova("buca «scarico» (drain): fall_through vero e cerchio d'urto 0,75× (kicker.cpp 100)",
+		bool(bsc.get("fall_through", false)) and absf(float(bsc.get("radius_urto", 0.0)) - 16.0 * S * 0.75) < 1e-3)
+	var kb := TraduciEditor.kickback(tav)
+	var kk: Dictionary = kb[0] if kb.size() > 0 else {}
+	_prova("kickback: 1 kicker col raggio dal rettangolo (40×12 mm → 20 mm) e la bocca in su (orientation 0)",
+		kb.size() == 1 and str(kk.get("$type", "")) == "kicker" and absf(float(kk.get("radius", 0.0)) - 20.0 * S) < 1e-3
+		and absf(float(kk.get("orientation", 99.0))) < 1e-3, str(kk.get("radius", "")))
+
+	# --- spinner
+	var sp := TraduciEditor.spinner(tav)
+	var s1: Dictionary = sp[0] if sp.size() > 0 else {}
+	_prova("spinner: 1 pezzo spinner (larghezza 40 mm → 74,11 VPU, rotazione deg(0,5) = 28,648°)",
+		sp.size() == 1 and str(s1.get("$type", "")) == "spinner"
+		and absf(float(s1.get("length", 0.0)) - 40.0 * S) < 1e-3
+		and absf(float(s1.get("rotation", 0.0)) - rad_to_deg(0.5)) < 1e-3, str(s1.get("rotation", "")))
+	_prova("spinner: predefiniti VUPIICS (height 60, damping 0,9879, elasticity 0,3, angle_min/max 0, staffe)",
+		is_equal_approx(float(s1.get("height", 0.0)), 60.0) and is_equal_approx(float(s1.get("damping", 0.0)), 0.9879)
+		and is_equal_approx(float(s1.get("elasticity", 0.0)), 0.3)
+		and is_equal_approx(float(s1.get("angle_min", -1.0)), 0.0) and is_equal_approx(float(s1.get("angle_max", -1.0)), 0.0)
+		and bool(s1.get("show_bracket", false)))
+
+	# --- cancelli / muri a senso unico / porte → gate; porta → surface spegnibile
+	var ga := TraduciEditor.cancelli(tav)
+	var gc: Dictionary = ga[0] if ga.size() > 0 else {}
+	_prova("cancello: gate a senso unico lungo 46 mm, angolo 0, predefiniti VUPIICS (h 50, 0…90°, damping 0,985, gravità 0,25, 0,3 / 0,02, tipo 1)",
+		str(gc.get("$type", "")) == "gate" and not bool(gc.get("two_way", true))
+		and absf(float(gc.get("length", 0.0)) - 46.0 * S) < 1e-3
+		and is_equal_approx(float(gc.get("height", 0.0)), 50.0) and is_equal_approx(float(gc.get("angle_max", 0.0)), 90.0)
+		and is_equal_approx(float(gc.get("damping", 0.0)), 0.985) and is_equal_approx(float(gc.get("gravity_factor", 0.0)), 0.25)
+		and is_equal_approx(float(gc.get("elasticity", 0.0)), 0.3) and is_equal_approx(float(gc.get("friction", 0.0)), 0.02)
+		and int(gc.get("type", 0)) == 1, str(gc))
+	var gs: Dictionary = {}
+	var gb: Dictionary = {}
+	for p in ga:
+		if str(p.get("name", "")) == "muro_su#0":
+			gs = p
+		if str(p.get("name", "")) == "barra_1":
+			gb = p
+	_prova("muro `senso_unico`: 1 gate lungo 300 mm (nome muro_su#0), a senso unico",
+		not gs.is_empty() and not bool(gs.get("two_way", true)) and absf(float(gs.get("length", 0.0)) - 300.0 * S) < 1e-3, str(gs))
+	_prova("porta a barra: gate a DUE sensi lungo 100 mm (barra_1)", not gb.is_empty() and bool(gb.get("two_way", false))
+		and absf(float(gb.get("length", 0.0)) - 100.0 * S) < 1e-3, str(gb))
+	var ps := TraduciEditor.porte_surface(tav)
+	var p1: Dictionary = ps[0] if ps.size() > 0 else {}
+	_prova("porta «porta»: surface col `collidable` = not `aperta` (aperta → spenta)",
+		ps.size() == 1 and str(p1.get("$type", "")) == "surface" and not bool(p1.get("collidable", true)), str(p1.get("collidable", "")))
+
+	# --- bersagli → hittarget
+	var bz := TraduciEditor.bersagli(tav)
+	var b1: Dictionary = bz[0] if bz.size() > 0 else {}
+	var b2: Dictionary = bz[1] if bz.size() > 1 else {}
+	_prova("bersaglio fisso: HitTargetRectangle (4), larghezza 24 mm → 44,47 VPU, ScaleY/Z 32 di predefinito",
+		str(b1.get("$type", "")) == "hittarget" and int(b1.get("target_type", 1)) == 4
+		and absf(float(b1["size"]["x"]) - 24.0 * S) < 1e-3 and is_equal_approx(float(b1["size"]["y"]), 32.0)
+		and is_equal_approx(float(b1["size"]["z"]), 32.0), str(b1.get("size", "")))
+	_prova("bersaglio: orientation = angolo (0°), l'inverso esatto di importa_vpx.gd 681; la faccia di VPX (piano d'urto a +y) guarda dove la disegna l'editor",
+		absf(float(b1.get("orientation", 99.0))) < 1e-3 and absf(float(b1["position"]["x"]) - 200.0 * S) < 1e-3
+		and absf(float(b1["position"]["y"]) - 550.0 * S) < 1e-3, str(b1.get("orientation", "")))
+	_prova("bersaglio abbattibile: DropTargetSimple (2)", int(b2.get("target_type", 0)) == 2, str(b2.get("target_type", "")))
+	_prova("bersaglio: predefiniti VUPIICS (0,35 / 0,5 / 0,2 / 5°, soglia 2, drop_speed 0,2, raise_delay 100, hit_event)",
+		is_equal_approx(float(b1.get("elasticity", 0.0)), 0.35) and is_equal_approx(float(b1.get("elasticity_falloff", 0.0)), 0.5)
+		and is_equal_approx(float(b1.get("friction", 0.0)), 0.2) and is_equal_approx(float(b1.get("scatter", 0.0)), 5.0)
+		and is_equal_approx(float(b1.get("threshold", 0.0)), 2.0) and is_equal_approx(float(b1.get("drop_speed", 0.0)), 0.2)
+		and int(b1.get("raise_delay", 0)) == 100 and bool(b1.get("hit_event", false)), str(b1.get("elasticity", "")))
+	var bz_rim: Dictionary = TraduciEditor.bersagli({"bersagli": [{"id": "b", "pos": Vector2(0, 0), "angolo": 0.0, "dim": Vector2(20, 8),
+		"abbattibile": false, "rimbalzo": 0.6}]})[0]
+	_prova("bersaglio con `rimbalzo` dell'editor: diventa l'elasticità del pezzo (0,6)",
+		is_equal_approx(float(bz_rim.get("elasticity", 0.0)), 0.6), str(bz_rim.get("elasticity", "")))
+
+	# --- sensori → trigger
+	var sn := TraduciEditor.sensori(tav)
+	var sn1: Dictionary = sn[0] if sn.size() > 0 else {}
+	_prova("sensore: 1 trigger a filo (TriggerWireA = 1) col rettangolo di 4 punti in VPU, hit_height 50",
+		sn.size() == 1 and str(sn1.get("$type", "")) == "trigger" and int(sn1.get("shape", 0)) == 1
+		and (sn1.get("dragpoints", []) as Array).size() == 4 and is_equal_approx(float(sn1.get("hit_height", 0.0)), 50.0)
+		and absf(float(sn1["center"]["x"]) - 250.0 * S) < 1e-3, str(sn1.get("shape", "")))
+
+	# --- dati motore: forme ed elementi di ogni tipo
+	var js := TraduciEditor.dati_motore(tav)
+	var cu := _conta(js.get("urti_tutti", []))
+	print("  pezzi 2: urti_tutti %d forme (%s)" % [(js.get("urti_tutti", []) as Array).size(), _testo_conta(cu)])
+	_prova("dati_motore: forme di ogni tipo (spinner 1 + 2 staffe, cancello 3 + 3 linee, sensore 4 + 2 kicker 2, poligono, triangoli e fili dei 2 bersagli, cerchio del kicker)",
+		int(cu.get("spinner", 0)) == 1 and int(cu.get("cancello", 0)) == 3 and int(cu.get("sensore", 0)) == 4 + 2
+		and int(cu.get("poligono", 0)) >= 1 + 1 and int(cu.get("triangolo", 0)) > 100 and int(cu.get("filo", 0)) > 100
+		and int(cu.get("punto3d", 0)) >= 161, _testo_conta(cu))
+	var tipi := {}
+	for e in js.get("elementi", []):
+		tipi[str(e.get("tipo", ""))] = int(tipi.get(str(e.get("tipo", "")), 0)) + 1
+	_prova("dati_motore: elementi per ogni tipo (spinner 1, cancello 3, kicker 2, bersaglio 2, sensore 1)",
+		int(tipi.get("spinner", 0)) == 1 and int(tipi.get("cancello", 0)) == 3 and int(tipi.get("kicker", 0)) == 2
+		and int(tipi.get("bersaglio", 0)) == 2 and int(tipi.get("sensore", 0)) == 1, str(tipi))
+	var eb: Dictionary = {}
+	for e in js.get("elementi", []):
+		if str(e.get("tipo", "")) == "bersaglio" and str(e.get("nome", "")) == "bers_1":
+			eb = e.get("proprieta", {})
+	_prova("dati_motore: elementi del bersaglio con i campi che legge BersagliVPX (DrawStyle 4, Visible, IsDropped, DropSpeed, RaiseDelay, HasHitEvent) + X,Y,Scale",
+		int(eb.get("DrawStyle", 0)) == 4 and bool(eb.get("Visible", false)) and not bool(eb.get("IsDropped", true))
+		and is_equal_approx(float(eb.get("DropSpeed", 0.0)), 0.2) and int(eb.get("RaiseDelay", 0)) == 100
+		and bool(eb.get("HasHitEvent", false)) and absf(float(eb.get("X", 0.0)) - 200.0 * S) < 1e-3
+		and absf(float(eb.get("ScaleX", 0.0)) - 24.0 * S) < 1e-3, str(eb))
+
+
+func _prova_mondo_pezzi2() -> void:
+	# ---- 1) buca: la pallina ci cade dentro, arriva l'evento e resta presa
+	var t1 := _scatola()
+	t1["buche"] = [{"id": "buca_1", "pos": Vector2(250, 300), "raggio": 14.0, "tipo": "tiene", "tempo": 1.0,
+		"uscita_dir": Vector2(0, -1), "uscita_vel": 650.0, "uscita": Vector2(250, 300)}]
+	var f1: FisicaVPX = _mondo_dati(t1)["fisica"]
+	var b1: PallaVPX = f1.nuova_pallina(Vector3(250.0 * S, 260.0 * S, VS_PALLINA))
+	var entra := false
+	for t in 1500:
+		f1.avanza_ms(1)
+		for e in f1.eventi:
+			if str(e[0]) == "entra" and str(e[1]) == "buca_1":
+				entra = true
+		f1.eventi.clear()
+		if entra:
+			break
+	print("  buca: evento entra %s, pallina presa %s, ferma a (%.2f, %.2f) VPU (buca a %.2f, %.2f), velocità %.2f mm/s" % [
+		str(entra), str(b1.locked_in_kicker), b1.pos.x, b1.pos.y, 250.0 * S, 300.0 * S, b1.vel.length() * VS_MM])
+	for t in 500:
+		f1.avanza_ms(1)
+	f1.eventi.clear()
+	print("  buca: dopo altri 500 ms la pallina è ancora a (%.2f, %.2f) VPU, presa %s, velocità %.2f mm/s" % [
+		b1.pos.x, b1.pos.y, str(b1.locked_in_kicker), b1.vel.length() * VS_MM])
+	_prova("buca: la pallina ci entra (evento entra), resta presa e ferma nel centro",
+		entra and b1.locked_in_kicker and b1.vel.length() * VS_MM < 50.0
+		and absf(b1.pos.x - 250.0 * S) < 1.0 and absf(b1.pos.y - 300.0 * S) < 1.0)
+
+	# ---- 2) spinner colpito → gira
+	var t2 := _scatola()
+	t2["spinner"] = [{"id": "spinner_1", "pos": Vector2(250, 400), "angolo": 0.0, "larghezza": 40.0}]
+	var f2: FisicaVPX = _mondo_dati(t2)["fisica"]
+	var b2: PallaVPX = f2.nuova_pallina(Vector3(250.0 * S, 370.0 * S, VS_PALLINA), Vector3(0.0, 300.0 * S / 100.0, 0.0))
+	var giri_max := 0.0
+	var vel_dopo_sp := 0.0
+	for t in 600:
+		f2.avanza_ms(1)
+		if f2.spinner.size() > 0:
+			giri_max = maxf(giri_max, absf(float(f2.spinner[0].anglespeed)))
+		vel_dopo_sp = maxf(vel_dopo_sp, b2.vel.length() * VS_MM)
+	print("  spinner: velocità angolare massima %.4f rad/VPT (%.1f rad/s), pallina a %.1f mm/s" % [
+		giri_max, giri_max / 0.01, vel_dopo_sp])
+	_prova("spinner colpito: gira (velocità angolare %.4f > 0)" % giri_max, giri_max > 0.001)
+
+	# ---- 3) gate a senso unico: ferma la pallina che scende, fa passare quella che sale
+	var t3 := _scatola()
+	t3["cancelli"] = [{"id": "canc_1", "pos": Vector2(250, 400), "angolo": 0.0, "larghezza": 46.0}]
+	var y_gate := 400.0 * S
+	var f3: FisicaVPX = _mondo_dati(t3)["fisica"]
+	var b3: PallaVPX = f3.nuova_pallina(Vector3(250.0 * S, 360.0 * S, VS_PALLINA), Vector3(0.0, 400.0 * S / 100.0, 0.0))
+	var max_y := b3.pos.y
+	for t in 600:
+		f3.avanza_ms(1)
+		max_y = maxf(max_y, b3.pos.y)
+	var fermata := max_y < y_gate - 10.0
+	var f4: FisicaVPX = _mondo_dati(t3)["fisica"]
+	var b4: PallaVPX = f4.nuova_pallina(Vector3(250.0 * S, 440.0 * S, VS_PALLINA), Vector3(0.0, -600.0 * S / 100.0, 0.0))
+	var min_y := b4.pos.y
+	for t in 400:
+		f4.avanza_ms(1)
+		min_y = minf(min_y, b4.pos.y)
+	print("  gate a senso unico: pallina che scende → y massima %.2f VPU (gate a %.2f, fermata %s); pallina che sale → y minima %.2f VPU (passata %s)" % [
+		max_y, y_gate, str(fermata), min_y, str(min_y < y_gate - 25.0)])
+	_prova("gate a senso unico: la pallina che scende è fermata, quella che sale passa",
+		fermata and min_y < y_gate - 25.0)
+
+	# ---- 4) bersaglio abbattibile colpito → abbattuto
+	var t5 := _scatola()
+	t5["bersagli"] = [{"id": "bers_2", "pos": Vector2(250, 400), "angolo": 0.0, "dim": Vector2(24, 8), "abbattibile": true}]
+	var f5: FisicaVPX = _mondo_dati(t5)["fisica"]
+	var b5: PallaVPX = f5.nuova_pallina(Vector3(250.0 * S, 440.0 * S, VS_PALLINA), Vector3(0.0, -400.0 * S / 100.0, 0.0))
+	var colpito := false
+	for t in 1200:
+		f5.avanza_ms(1)
+		for e in f5.eventi:
+			if str(e[0]) == "colpito" and str(e[1]) == "bers_2":
+				colpito = true
+		f5.eventi.clear()
+	var bz = f5.bersagli.get("bers_2", null)
+	print("  bersaglio abbattibile: colpito %s, abbattuto %s, discesa %.1f VPU, pallina a (%.2f, %.2f) VPU" % [
+		str(colpito), str(bz.is_dropped if bz != null else false), float(bz.offset) if bz != null else 0.0, b5.pos.x, b5.pos.y])
+	_prova("bersaglio abbattibile: colpito (evento) e abbattuto (IsDropped)", colpito and bz != null and bz.is_dropped)
+
+	# ---- 5) sensore attraversato → entra ed esce
+	var t6 := _scatola()
+	t6["sensori"] = [{"id": "sens_1", "pos": Vector2(250, 400), "dim": Vector2(42, 8), "dir": Vector2(0, 1)}]
+	var f6: FisicaVPX = _mondo_dati(t6)["fisica"]
+	var b6: PallaVPX = f6.nuova_pallina(Vector3(250.0 * S, 360.0 * S, VS_PALLINA), Vector3(0.0, 300.0 * S / 100.0, 0.0))
+	var visto_entra := false
+	var visto_esce := false
+	for t in 800:
+		f6.avanza_ms(1)
+		for e in f6.eventi:
+			if str(e[1]) == "sens_1":
+				if str(e[0]) == "entra":
+					visto_entra = true
+				elif str(e[0]) == "esce":
+					visto_esce = true
+		f6.eventi.clear()
+	print("  sensore: entra %s, esce %s, pallina a (%.2f, %.2f) VPU" % [str(visto_entra), str(visto_esce), b6.pos.x, b6.pos.y])
+	_prova("sensore attraversato: eventi entra ed esce", visto_entra and visto_esce)
