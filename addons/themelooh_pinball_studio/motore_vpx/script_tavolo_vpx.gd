@@ -80,6 +80,24 @@ var _ordine_pezzi: Array = []   # parti (int) dei pezzi, nell'ordine di table.js
 var _init_chiamate := 0
 var _errori_script := 0
 
+## S2c1a: timer per pezzo (come VUPIICS HitTimer + IEditable, ieditable.cpp 175-197, hittimer.cpp):
+## parte (int) -> {"enabled", "raw" (m_timerInterval, grezzo), "interval" (HitTimer m_interval), "nextfire"}.
+var _timer := {}
+var _timers_attivi: Array = []      # m_vht: parti dei timer accesi, in ordine
+var _tempo_ms := 0                  # g_pplayer->m_time_msec: il tempo dell'ultimo scatta_timer
+var _defer_timer_changes := false   # m_deferTimerChanges
+var _changed_timer: Array = []      # m_changed_vht: [[parte, abilitato], ...]
+## S2c1a: eventi (come VUPIICS EventProxy::FireVoidGroupEvent + IEditable::TimerSetup):
+## parte (int) -> {"raccolte": [{"nome", "indice"}], "singolo": bool}
+var _eventi_pezzo := {}
+var _eventi_chiamati := {}          # nome Sub -> quante volte chiamata
+var timer_scattati := 0
+
+const TIMER_NEXT_INF := 0xFFFFFFFF
+## Eventi che in VUPIICS passano da FireGroupEvent (raccolte con fire_events, poi il pezzo se m_singleEvents).
+## Gli altri (LimitEOS, LimitBOS, Collide) passano da FireVoidEventParm: solo il pezzo.
+const EVENTI_GRUPPO := ["hit", "unhit", "slingshot", "spin", "dropped", "raised", "timer"]
+
 
 func _init() -> void:
 	for n in GLOBALI:
@@ -114,6 +132,14 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 	_prossima_parte = 2
 	_n_pezzi = 0
 	_n_raccolte = 0
+	_timer.clear()
+	_timers_attivi.clear()
+	_tempo_ms = 0
+	_defer_timer_changes = false
+	_changed_timer.clear()
+	_eventi_pezzo.clear()
+	_eventi_chiamati.clear()
+	timer_scattati = 0
 	if _motore == null:
 		_errore("motore mancante")
 		return false
@@ -164,7 +190,9 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 			var nomi_parti: Array = []
 			for x in (d as Dictionary).get("parts", []):
 				nomi_parti.append(str(x))
-			_raccolte[parte_r] = {"nome": nome_r, "tipo": tipo_r, "parti_nomi": nomi_parti, "parti": []}
+			_raccolte[parte_r] = {"nome": nome_r, "tipo": tipo_r, "parti_nomi": nomi_parti, "parti": [],
+				"fire_events": _vero((d as Dictionary).get("fire_events", false)),
+				"stop_single_events": _vero((d as Dictionary).get("stop_single_events", false))}
 			nomi_raccolte.append(parte_r)
 			_n_raccolte += 1
 	# ---- pezzi, nell'ordine di table.json["parts"] (poi i file non elencati, in ordine di nome)
@@ -196,6 +224,23 @@ func carica(motore, pack: String, cartelle_script: Array) -> bool:
 				(r["parti"] as Array).append(int(_per_nome[lm]))
 			else:
 				_errore("raccolta %s: pezzo non trovato: %s" % [r["nome"], nome_m])
+	# ---- IEditable::TimerSetup (ieditable.cpp 211-225): m_singleEvents = true; per ogni raccolta del pezzo:
+	# con fire_events → evento di raccolta con l'indice 0-based in m_parts; con stop_single_events → niente evento
+	# del pezzo (per TUTTE le raccolte del pezzo, anche senza fire_events).
+	_eventi_pezzo = {}
+	for parte_p in _pezzi:
+		_eventi_pezzo[parte_p] = {"raccolte": [], "singolo": true}
+	for parte_r in nomi_raccolte:
+		var rc: Dictionary = _raccolte[parte_r]
+		var indice := 0
+		for parte_p in (rc["parti"] as Array):
+			var ip: int = int(parte_p)
+			if _eventi_pezzo.has(ip):
+				if bool(rc["fire_events"]):
+					(_eventi_pezzo[ip]["raccolte"] as Array).append({"nome": str(rc["nome"]), "indice": indice})
+				if bool(rc["stop_single_events"]):
+					_eventi_pezzo[ip]["singolo"] = false
+			indice += 1
 	# ---- script.vbs
 	var f_script := _pack.path_join("script.vbs")
 	if not FileAccess.file_exists(f_script):
@@ -244,6 +289,17 @@ func _registra_parte(parte: int, nome: String, dati: Dictionary) -> void:
 		if not norm.has(nk):
 			norm[nk] = dati[k]
 	_pezzi[parte] = {"nome": nome, "tipo": tipo, "dati": dati, "norm": norm}
+	# S2c1a: timer del pezzo dai campi del JSON (predefiniti VUPIICS: spento, 100 ms), HitTimer::HitTimer
+	var intv := 100
+	if norm.has("timerinterval"):
+		intv = int(norm["timerinterval"])
+	var acceso := false
+	if norm.has("timerenabled"):
+		acceso = _vero(norm["timerenabled"])
+	var eff := _interval_eff(intv)
+	_timer[parte] = {"enabled": acceso, "raw": intv, "interval": eff, "nextfire": eff}
+	if acceso:
+		_timers_attivi.append(parte)
 
 
 func _json_ordinati(dir: String) -> Array:
@@ -339,6 +395,124 @@ func _raccogli_uscita() -> void:
 		_uscita.append(str(r))
 
 
+## S2c1a: evento della fisica → Sub dello script, come VUPIICS EventProxy::FireVoidGroupEvent:
+## prima le raccolte del pezzo con fire_events (Sub <Raccolta>_<Evento>(indice)), poi il pezzo
+## (<Pezzo>_<Evento>(args)) solo se m_singleEvents. LimitEOS/LimitBOS/Collide vanno solo al pezzo
+## (FireVoidEventParm). Una Sub che non esiste non è un errore (come VUPIICS: niente Invoke).
+func chiama_evento(nome_pezzo: String, evento: String, args: Array = []) -> void:
+	if _motore == null or nome_pezzo == "":
+		return
+	var parte: int = int(_per_nome.get(nome_pezzo.to_lower(), -1))
+	if parte < 0 or not _pezzi.has(parte):
+		return
+	if evento.to_lower() in EVENTI_GRUPPO:
+		var info: Dictionary = _eventi_pezzo.get(parte, {})
+		for r in (info.get("raccolte", []) as Array):
+			_chiama_evento_sub("%s_%s" % [str(r["nome"]), evento], [int(r["indice"])])
+		if bool(info.get("singolo", true)):
+			_chiama_evento_sub("%s_%s" % [str(_pezzi[parte]["nome"]), evento], args.duplicate())
+	else:
+		_chiama_evento_sub("%s_%s" % [str(_pezzi[parte]["nome"]), evento], args.duplicate())
+
+
+func _chiama_evento_sub(nome_sub: String, args: Array) -> void:
+	var ok: bool = _motore.script_chiama_args(nome_sub, args)
+	_raccogli_uscita()
+	if ok:
+		_eventi_chiamati[nome_sub] = int(_eventi_chiamati.get(nome_sub, 0)) + 1
+		return
+	var e: String = _motore.script_errore()
+	if e != "":
+		_n_errore_script()
+		_errore("%s: %s" % [nome_sub, e])
+
+
+## S2c1a: Player::FireTimers(0) (player.cpp 1797-1836): fa girare i timer accesi sul tempo dato (ms di gioco).
+## HitTimer::Update fa scattare al massimo UNA volta per chiamata; i cambi di stato fatti dallo script durante lo
+## scatto (m_deferTimerChanges) si applicano in fondo, come m_changed_vht.
+func scatta_timer(tempo_ms: int) -> void:
+	_tempo_ms = int(tempo_ms)
+	_defer_timer_changes = true
+	var lista := _timers_attivi.duplicate()
+	for parte in lista:
+		if _timer.has(parte):
+			_timer_update(int(parte))
+	_defer_timer_changes = false
+	var cambi := _changed_timer.duplicate()
+	_changed_timer.clear()
+	for c in cambi:
+		var p: int = int(c[0])
+		if bool(c[1]):
+			if not _timers_attivi.has(p):
+				_timers_attivi.append(p)
+		else:
+			_timers_attivi.erase(p)
+
+
+## HitTimer::Update (hittimer.cpp 36-49): se tocca, Fire(); se la Sub NON ha cambiato m_nextfire e l'intervallo è
+## > 0, si salta in avanti fino al tempo dato (senza altri scatti in questa chiamata).
+func _timer_update(parte: int) -> void:
+	var st: Dictionary = _timer[parte]
+	if int(st["interval"]) >= 0 and int(st["nextfire"]) <= _tempo_ms:
+		var curnextfire := int(st["nextfire"])
+		_timer_fire(parte)
+		if curnextfire == int(st["nextfire"]) and int(st["interval"]) > 0:
+			while int(st["nextfire"]) <= _tempo_ms:
+				st["nextfire"] = int(st["nextfire"]) + int(st["interval"])
+
+
+## HitTimer::Fire: FireGroupEvent(Timer) → raccolte _Timer(indice), poi <Pezzo>_Timer.
+func _timer_fire(parte: int) -> void:
+	timer_scattati += 1
+	chiama_evento(str(_pezzi[parte]["nome"]), "Timer", [])
+
+
+## HitTimer::SetInterval (hittimer.cpp 19-23): 0 o più → almeno 1 ms; negativo → almeno -2; m_nextfire = ora + m_interval.
+static func _interval_eff(v: int) -> int:
+	if v >= 0:
+		return maxi(v, 1)
+	return maxi(-2, v)
+
+
+func _timer_set_interval(parte: int, valore: int) -> void:
+	var st: Dictionary = _timer[parte]
+	st["interval"] = _interval_eff(valore)
+	st["nextfire"] = _tempo_ms + int(st["interval"])
+
+
+## IEditable::put_TimerInterval (ieditable.cpp 187-195): si scrive il valore GREZZO e si chiama sempre SetInterval.
+func _timer_interval(parte: int, nuovo: int) -> void:
+	var st: Dictionary = _timer[parte]
+	st["raw"] = nuovo
+	_timer_set_interval(parte, nuovo)
+
+
+## IEditable::put_TimerEnabled (ieditable.cpp 175-185): TimerStateChange solo se il valore cambia.
+func _timer_enabled(parte: int, abilita: bool) -> void:
+	var st: Dictionary = _timer[parte]
+	if abilita != bool(st["enabled"]):
+		_timer_state_change(parte, abilita)
+	st["enabled"] = abilita
+
+
+## Player::TimerStateChange (player.cpp 1838-1868): durante uno scatto si differisce; accendere riazzera il prossimo
+## scatto a ora + intervallo (SetInterval(GetInterval())), spegnere lo rimanda lontano (Defer).
+func _timer_state_change(parte: int, abilita: bool) -> void:
+	var st: Dictionary = _timer[parte]
+	if _defer_timer_changes:
+		if abilita:
+			_timer_set_interval(parte, int(st["interval"]))
+		else:
+			st["nextfire"] = TIMER_NEXT_INF
+		_changed_timer.append([parte, abilita])
+	elif abilita:
+		_timer_set_interval(parte, int(st["interval"]))
+		if not _timers_attivi.has(parte):
+			_timers_attivi.append(parte)
+	else:
+		_timers_attivi.erase(parte)
+
+
 ## Risposta al motore VBScript per ogni membro richiesto dallo script.
 ## modo: 0 lettura, 1 scrittura (valore in args[0]), 2 metodo, 3 «esiste questo nome?» (solo globale).
 func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
@@ -383,6 +557,26 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 	if _pezzi.has(parte):
 		var p: Dictionary = _pezzi[parte]
 		_conta(str(p["tipo"]), m, modo)
+		# S2c1a: TimerInterval/TimerEnabled come IEditable (ieditable.cpp 175-197): TimerInterval si scrive
+		# grezzo e chiama SEMPRE SetInterval; TimerEnabled chiama TimerStateChange solo se il valore cambia.
+		if _timer.has(parte) and (m == "timerinterval" or m == "timerenabled"):
+			var st: Dictionary = _timer[parte]
+			if modo == 1:
+				if m == "timerinterval":
+					var iv := 0
+					if args.size() > 0 and args[0] != null:
+						iv = int(args[0])
+					_timer_interval(parte, iv)
+				else:
+					var ab := false
+					if args.size() > 0:
+						ab = _vero(args[0])
+					_timer_enabled(parte, ab)
+				return [true]
+			if modo == 0 or modo == 2:
+				if m == "timerinterval":
+					return [true, int(st["raw"])]
+				return [true, bool(st["enabled"])]
 		if modo == 1:
 			if m == "name":
 				return [true]
@@ -575,6 +769,17 @@ static func _norm(s: String) -> String:
 	return s.to_lower().replace("_", "")
 
 
+## Valore vero/falso da JSON o dallo script (VBScript: Boolean, -1/0, "True"/"False").
+static func _vero(v) -> bool:
+	if v is bool:
+		return v
+	if v == null:
+		return false
+	if v is String:
+		return (v as String).to_lower() in ["true", "1", "-1"]
+	return int(v) != 0
+
+
 func _conta(tipo: String, membro: String, modo: int) -> void:
 	var k := "%s.%s:%d" % [tipo, membro, modo]
 	_uso[k] = int(_uso.get(k, 0)) + 1
@@ -586,7 +791,7 @@ func _errore(testo: String) -> void:
 
 
 ## Rapporto completo: {"ok", "errori", "errori_script", "init_chiamate", "uscita", "uso", "pezzi", "raccolte",
-## "file_letti", "oggetti_plugin"}.
+## "file_letti", "oggetti_plugin", "eventi_chiamati", "timer_scattati"}.
 func rapporto() -> Dictionary:
 	return {
 		"ok": _avvio_ok and _errori.is_empty(),
@@ -599,4 +804,6 @@ func rapporto() -> Dictionary:
 		"raccolte": _n_raccolte,
 		"file_letti": _file_letti.duplicate(),
 		"oggetti_plugin": _oggetti_plugin.duplicate(),
+		"eventi_chiamati": _eventi_chiamati.duplicate(),
+		"timer_scattati": timer_scattati,
 	}

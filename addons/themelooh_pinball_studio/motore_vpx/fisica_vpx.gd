@@ -44,6 +44,8 @@ var piano: U.HitPlane
 var vetro: U.HitPlane
 var piano_implicito := true             # VPX: piano di gioco come piano infinito se il tavolo non ha una sua mesh
 var eventi: Array = []                  # [tipo, parte, pallina] per il gioco
+## S2c1a: chi ascolta gli eventi appena accaduti (PonteScriptFisica): riceve (tipo, parte, palla) come evento().
+var ascolta_eventi := Callable()
 var _contatti: Array = []
 var _registra_contatti := false
 var _rng := RandomNumberGenerator.new()
@@ -124,6 +126,8 @@ func evento(tipo: String, parte: String, palla) -> void:
 						var g = pezzo(r["pezzo"])
 						if g and g.has_method("apri"):
 							g.apri(r["valore"])
+	if ascolta_eventi.is_valid():
+		ascolta_eventi.call(tipo, parte, palla)
 
 ## G6 (a-2): programma il ritorno di una regola a tempo («per_ms») sul tempo della FISICA, senza timer di Godot.
 func _ritorna(r: Dictionary, valore: bool) -> void:
