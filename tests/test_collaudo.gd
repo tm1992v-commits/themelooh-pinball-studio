@@ -51,6 +51,7 @@ func _esegui() -> void:
 	await _pannello()
 	await _schede_editor()
 	await _luci_attesa()
+	await _prova_dmd_shader()
 	print("\n==== COLLAUDO: %d OK, %d FALLITI ====" % [ok, falliti.size()])
 	for f in falliti:
 		print("  FALLITO: ", f)
@@ -979,3 +980,55 @@ func _pannello() -> void:
 		"tabellone: «Torna allo stile originale» toglie le modifiche dal pannello")
 	ed._apri_menu(false)
 	ed.queue_free()
+
+
+# ================================================================ D1c8: lo shader DMD disegna nel renderer vero
+## D1c8 (18/12/2026): `dmd_vivo.gdshader` COMPILA e DISEGNA (questo collaudo gira con finestra vera: Xvfb + OpenGL/
+## Vulkan su GitHub). Nodo 512x128 con ShaderMaterial e le stesse uniformi del tabellone (profilo 1 Plasma, da
+## `DmdVista.uniformi_dmd` come hud.gd); texture da un fotogramma finto 128x32 LUM32F: metà sinistra accesa (1.0),
+## metà destra spenta (0.0). Controlla: (a) metà accesa arancione-plasma (R>G>B e R>0.5); (b) metà spenta molto più
+## scura; (c) griglia dei punti (variazione di luminosità su una riga di 16 px > 0.05).
+func _prova_dmd_shader() -> void:
+	var DmdVista = load("res://addons/themelooh_pinball_studio/grafica/dmd_vista.gd")
+	var b := PackedByteArray()
+	b.resize(128 * 32 * 4)
+	for y in 32:
+		for x in 64:
+			b.encode_float((y * 128 + x) * 4, 1.0)
+	var v = DmdVista.new()
+	v.aggiorna({"larghezza": 128, "altezza": 32, "formato": 1, "frame_id": 77, "dati": b})
+	var nodo := ColorRect.new()
+	nodo.position = Vector2.ZERO
+	nodo.size = Vector2(512, 128)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://addons/themelooh_pinball_studio/grafica/dmd_vivo.gdshader")
+	DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(1, true, Color(1, 1, 1), 1.0, 128, 32, 0.0, 2, Color(1, 1, 1), 0.0, false))
+	mat.set_shader_parameter("displayTex", v.texture)
+	nodo.material = mat
+	add_child(nodo)
+	for i in 3:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	var log_size := get_viewport().get_visible_rect().size
+	var kx := float(img.get_width()) / log_size.x
+	var ky := float(img.get_height()) / log_size.y
+	var acceso := img.get_pixel(clampi(int(128.0 * kx), 0, img.get_width() - 1), clampi(int(64.0 * ky), 0, img.get_height() - 1))
+	var spento := img.get_pixel(clampi(int(384.0 * kx), 0, img.get_width() - 1), clampi(int(64.0 * ky), 0, img.get_height() - 1))
+	print("     DMD shader: acceso=", acceso, " spento=", spento)
+	_prova(acceso.r > acceso.g and acceso.g > acceso.b and acceso.r > 0.5,
+		"DMD shader: metà accesa plasma (R>G>B, R>0.5): %s" % str(acceso))
+	var lum_acc := acceso.r + acceso.g + acceso.b
+	var lum_spe := spento.r + spento.g + spento.b
+	_prova(lum_spe < lum_acc * 0.5,
+		"DMD shader: metà spenta molto più scura (%.3f contro %.3f)" % [lum_spe, lum_acc])
+	var minl := 10.0
+	var maxl := -1.0
+	for x in range(120, 136):
+		var c := img.get_pixel(clampi(int(float(x) * kx), 0, img.get_width() - 1), clampi(int(64.0 * ky), 0, img.get_height() - 1))
+		var l := c.r + c.g + c.b
+		minl = minf(minl, l)
+		maxl = maxf(maxl, l)
+	_prova(maxl - minl > 0.05, "DMD shader: griglia dei punti (max-min su 16 px = %.3f)" % (maxl - minl))
+	nodo.queue_free()
+	await get_tree().process_frame
