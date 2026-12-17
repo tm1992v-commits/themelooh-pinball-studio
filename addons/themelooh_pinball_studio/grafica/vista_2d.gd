@@ -448,7 +448,7 @@ func _crea_pezzi_script() -> void:
 		if e is Dictionary:
 			_script_parti[str(e.get("nome", "")).to_lower()] = e
 	# F1a: con lo script vero i pezzi dello script si disegnano dallo STATO VIVO (vedi _crea_pezzi_vivi)
-	if tavolo != null and tavolo.script_vero_acceso():
+	if _vivo_script():
 		return
 	for e in desc.get("pezzi_script", []):
 		# 0.37: i pezzi diventati immagini sul piano (AzioniScriptVPX) li disegnano i giocattoli; le immagini del giro no
@@ -587,7 +587,7 @@ func _crea_pezzi_vivi() -> void:
 
 ## Ogni fotogramma: immagine e visibilità SOLO dallo stato vero dello script (valore_pezzo).
 func _aggiorna_pezzi_vivi() -> void:
-	if _vivi.is_empty() or tavolo == null or not tavolo.script_vero_acceso():
+	if _vivi.is_empty() or not _vivo_script():
 		return
 	var st = tavolo.script_tavolo()
 	if st == null or not st.has_method("valore_pezzo"):
@@ -629,13 +629,13 @@ const EST_IMMAGINI := ["png", "webp", "jpg", "jpeg", "bmp"]
 ## F1b: vero se i flasher si disegnano dal vivo (script vero acceso e elenco flasher_vivi salvato nel tavolo). Allora le
 ## decorazioni ferme dei flasher (da_flasher) non si disegnano più, come F1a fa per i pezzi dello script.
 func _flasher_vivi_attivi() -> bool:
-	return tavolo != null and tavolo.script_vero_acceso() and desc.get("flasher_vivi") is Array \
+	return _vivo_script() and desc.get("flasher_vivi") is Array \
 		and not (desc["flasher_vivi"] as Array).is_empty()
 
 func _crea_flasher_vivi() -> void:
 	_fla_vivi = []
 	_fla_img = {}
-	if tavolo == null or not tavolo.script_vero_acceso():
+	if not _vivo_script():
 		return
 	var lista: Array = desc.get("flasher_vivi", []) if desc.get("flasher_vivi") is Array else []
 	if lista.is_empty():
@@ -684,7 +684,7 @@ func _fla_texture(nome: String) -> Texture2D:
 ## Ogni fotogramma: Visible, ImageA, Opacity, IntensityScale, Color, AddBlendMode, ModulateVsAdd dallo stato VERO dello
 ## script (valore_pezzo, con il valore della cottura come predefinito). Niente segnali: si legge ogni fotogramma.
 func _aggiorna_flasher_vivi() -> void:
-	if _fla_vivi.is_empty() or tavolo == null or not tavolo.script_vero_acceso():
+	if _fla_vivi.is_empty() or not _vivo_script():
 		return
 	var st = tavolo.script_tavolo()
 	if st == null or not st.has_method("valore_pezzo"):
@@ -758,8 +758,13 @@ static func stato_mostra(de: Dictionary, r) -> int:
 	return RegiaDati.stato_luce({"luce_modo": de["mostra_modo"], "luce_rif": de.get("mostra_rif", ""),
 		"luce_parte": de.get("mostra_parte", 1), "luce_su": de.get("mostra_su", 3)}, r)
 
+## 18/12 (regressione F1a/F1b trovata dal collaudo su GitHub): VERO se il tavolo è di VPX con lo script vero acceso.
+## Il tavolo dell'editor (TavoloFisico) non ha script_vero_acceso(): chiamarla fermava _crea_giocattoli.
+func _vivo_script() -> bool:
+	return tavolo != null and tavolo.has_method("script_vero_acceso") and tavolo.script_vero_acceso()
+
 func _crea_giocattoli() -> void:
-	var vivo_script: bool = tavolo != null and tavolo.script_vero_acceso()
+	var vivo_script: bool = _vivo_script()
 	for de in desc.get("decorazioni", []):
 		if vivo_script and _nome_parte_script(de) != "":
 			continue                      # F1a: dallo stato vero, non dalle azioni indovinate

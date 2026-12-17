@@ -1609,6 +1609,7 @@ func _ready() -> void:
 			rotti.append(f_scr)
 	_prova("tutti gli script si caricano senza errori %s" % str(rotti), rotti.is_empty())
 	await _prova_mouse()
+	await _prova_giocattoli_vista()
 	print("==== EDITOR: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
 
@@ -3038,3 +3039,63 @@ class _DisegnoProva extends Node2D:
 	var fatto := false
 	func _draw() -> void:
 		fatto = PittorePezzi.contorno_invisibile(self, "bersagli", pezzo, {})
+
+## 18/12: regressione F1a/F1b (vista che chiedeva script_vero_acceso() a un tavolo dell'editor): stessa preparazione
+## dei 7 giocattoli del collaudo, senza finestra. Il collaudo vero (pixel) gira solo con una finestra.
+func _prova_giocattoli_vista() -> void:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.9, 0.2, 0.8))
+	var _img_prova := ProjectSettings.globalize_path("user://editor_giocattoli_immagine.png")
+	img.save_png(_img_prova)
+	var p := ProgettoEditor.new()
+	p.esegui({"comando": "nuovo", "modello": "base", "nome": "Giocattoli"})
+	var rb := p.esegui({"comando": "aggiungi", "tipo": "bumper", "pos": [317, 300]})
+	var r1 := p.esegui({"comando": "aggiungi", "tipo": "decorazioni", "pos": [200, 500]})
+	var r2 := p.esegui({"comando": "aggiungi", "tipo": "decorazioni", "pos": [430, 500]})
+	for r in [r1, r2]:
+		p.esegui({"comando": "immagine", "id": r["id"], "file": _img_prova})
+	p.esegui({"comando": "imposta", "id": r1["id"], "campo": "reagisce", "valore": "bumper"})
+	p.esegui({"comando": "imposta", "id": r1["id"], "campo": "anim", "valore": "salta"})
+	p.esegui({"comando": "imposta", "id": r2["id"], "campo": "sempre", "valore": "gira"})
+	# 0.37 (catalogo B2/B3): una nascosta finché non c'è il multiball, una che ruota di 90° al bumper e resta,
+	# una che si sposta di 40 mm alla fionda e torna dopo 0,3 s
+	var r3 := p.esegui({"comando": "aggiungi", "tipo": "decorazioni", "pos": [200, 650]})
+	var r4 := p.esegui({"comando": "aggiungi", "tipo": "decorazioni", "pos": [430, 650]})
+	var r5 := p.esegui({"comando": "aggiungi", "tipo": "decorazioni", "pos": [317, 750]})
+	var r6 := p.esegui({"comando": "aggiungi", "tipo": "decorazioni", "pos": [317, 850]})
+	# R5 (03/12): un'immagine legata a UN pezzo (reagisce_id). Le fionde dei muri il motore le segnala come
+	# «<id muro>#<n>» (un muro ha più tratti-fionda): la grafica deve riconoscere il pezzo anche con il «#n».
+	var r7 := p.esegui({"comando": "aggiungi", "tipo": "decorazioni", "pos": [317, 950]})
+	for r in [r3, r4, r5, r6, r7]:
+		p.esegui({"comando": "immagine", "id": r["id"], "file": _img_prova})
+	p.esegui({"comando": "imposta", "id": r3["id"], "campo": "mostra_modo", "valore": "multiball"})
+	for kv in [["reagisce", "bumper"], ["anim", "ruota"], ["muovi_angolo", PI / 2.0], ["muovi_tempo", 0.2], ["muovi_resta", 0.0]]:
+		p.esegui({"comando": "imposta", "id": r4["id"], "campo": kv[0], "valore": kv[1]})
+	for kv in [["reagisce", "fionda"], ["anim", "sposta"], ["muovi_spost", [40, 0]], ["muovi_tempo", 0.1], ["muovi_resta", 0.3]]:
+		p.esegui({"comando": "imposta", "id": r5["id"], "campo": kv[0], "valore": kv[1]})
+	# 0.37 (IMP-001): appare per un momento, 0,2 s dopo il bumper, per 0,3 s (come un lampo o una posa della fionda)
+	for kv in [["reagisce", "bumper"], ["anim", "appare"], ["muovi_ritardo", 0.2], ["muovi_tempo", 0.3]]:
+		p.esegui({"comando": "imposta", "id": r6["id"], "campo": kv[0], "valore": kv[1]})
+	# R5: legata alla fionda «muroprova» (il motore la segnala come «muroprova#0»): si sposta di 30 mm
+	for kv in [["reagisce", "fionda"], ["reagisce_id", "muroprova"], ["anim", "sposta"], ["muovi_spost", [30, 0]],
+			["muovi_tempo", 0.1], ["muovi_resta", 0.3]]:
+		p.esegui({"comando": "imposta", "id": r7["id"], "campo": kv[0], "valore": kv[1]})
+	var f := ProjectSettings.globalize_path("user://collaudo_giochi.tavolo")
+	p.salva_prova(f)
+	var d := FileTavolo.leggi(f)
+	d["luci"] = FileTavolo.LUCI_BASE
+	var vp := SubViewport.new()
+	vp.size = Vector2i(360, 760)
+	add_child(vp)
+	var t := TavoloFisico.new(d)
+	vp.add_child(t)
+	var r: RegoleBase = load(str(d.get("regole", FileTavolo.REGOLE_BASE))).new()
+	vp.add_child(r)
+	r.salva_record = false
+	r.collega(t)
+	var vista := Vista2D.new()
+	vp.add_child(vista)
+	vista.prepara(d, t, r)
+	await get_tree().process_frame
+	_prova("vista con tavolo dell'editor: 7 giocattoli creati (senza finestra)", vista._giochi.size() == 7)
+	vp.queue_free()

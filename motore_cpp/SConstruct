@@ -48,7 +48,23 @@ if env["platform"] == "linux" and os.path.isfile(vbs_include + "/libwinevbs.h"):
                             "terze_parti/libwinevbs/atl/include"])
     sources.append(vbs_env.SharedObject("vpx_originale/ponte/script_vbs.c"))
     env.Append(LIBS=["dl"])
+# 2026-12-18 (D1b): FlexDMD plugin of VUPIICS (plugins/flexdmd/, copied unchanged) + the plugin API headers
+# (vpx_originale/plugins/plugins/), pole and unordered_dense/SDL3 headers (vpx_originale/plugins_terze/,
+# vpx_originale/terze_parti/pole/). Compiled from its own environment (NOT vpx_env: our replacement headers in
+# vpx_originale/collegamenti/ must not be seen). Definitions and sources follow VUPIICS make/CMakeLists_plugin_FlexDMD.txt.
+# The plugin is compiled INTO libpinball_vpx (no separate .so); SDL3/SDL3_image are shared libs copied next to it.
 dest = os.environ.get("PINBALL_VPX_BIN", "../editor/addons/themelooh_pinball_studio/motore_vpx/bin")
+fx_env = env.Clone()
+fx_env.Replace(CPPPATH=["vpx_originale/plugins", "vpx_originale/plugins/flexdmd", "vpx_originale/plugins_terze",
+                        "vpx_originale/terze_parti"])
+fx_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
+fx_env.Append(CPPDEFINES=["__forceinline=__attribute__((always_inline)) inline"])
+fx_sources = Glob("vpx_originale/plugins/flexdmd/*.cpp") + Glob("vpx_originale/plugins/flexdmd/*/*.cpp")
+fx_sources.append("vpx_originale/terze_parti/pole/pole.cpp")
+for f in fx_sources:
+    sources.append(fx_env.SharedObject(f))
+if env["platform"] == "linux":
+    env.Append(LIBPATH=[dest], LIBS=["SDL3", "SDL3_image"], LINKFLAGS=["-Wl,-rpath,$$ORIGIN"])
 library = env.SharedLibrary("{}/libpinball_vpx{}{}".format(dest, env["suffix"], env["SHLIBSUFFIX"]), source=sources)
 env.NoCache(library)
 Default(library)
