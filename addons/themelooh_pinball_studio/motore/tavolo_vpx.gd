@@ -18,6 +18,13 @@ extends TavoloFisico
 
 const MM := 0.53975                  # 1 unità di VPX in mm
 const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd")
+## S2c3 (17/12/2026): lo script vero nel gioco (stessi file del banco): ScriptTavoloVPX + PonteScriptFisica.
+const CercaPack := preload("res://addons/themelooh_pinball_studio/motore_vpx/trova_pack.gd")
+const ScriptGioco := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_tavolo_vpx.gd")
+const PonteGioco := preload("res://addons/themelooh_pinball_studio/motore_vpx/ponte_script_fisica.gd")
+## S2c3: azione del gioco → azione di VUPIICS (ScriptTavoloVPX.AZIONI_VPX) di cui si manda il codice allo script.
+const TASTI_DEL_GIOCO := {"paletta_sx": "LeftFlipper", "paletta_dx": "RightFlipper", "lancio": "LaunchBall",
+	"start": "Start", "credito": "Credit1", "spinta": "CenterNudge", "spinta_sx": "LeftNudge", "spinta_dx": "RightNudge"}
 
 var fisica: FisicaVPX = null
 var errore := ""
@@ -31,6 +38,11 @@ var _molla = null                    # PezziVPX.MollaVPX della corsia di lancio
 var _tirata := false
 var _calci := {}                     # buca VPX (minuscolo) -> [angolo, forza, inclinazione] dallo script del tavolo
 var _vpx_di_id := {}                 # id del pezzo nell'editor -> nome VPX (minuscolo): serve a imposta_solido
+## S2c3 (17/12/2026): LO SCRIPT VERO DEL TAVOLO NEL GIOCO. `_script_tavolo` (ScriptTavoloVPX) e `_ponte_script`
+## (PonteScriptFisica) sono null finché lo script non è acceso: senza pack o senza libwinevbs il gioco è quello di prima.
+var _script_tavolo = null
+var _ponte_script = null
+var _tasti_prima := {}               # azione del gioco -> premuta all'ultimo fotogramma (per mandare solo i cambi)
 ## F4d (16/12/2026): il tavolo è DISEGNATO nell'editor (nessuna cottura: i pezzi vengono da TraduciEditor). Due
 ## differenze dall'editor che il motore VPX da solo non ha: il fondo del tavolo è lo scarico (tavolo_fisico.gd: l'area
 ## sotto `dimensioni.y`), non un muro — niente bordo di fondo del cabinet e pallina persa in `_nello_scarico`; e i
@@ -110,17 +122,26 @@ func _ready() -> void:
 		errore = str(r.get("errore", "cottura non leggibile"))
 		push_warning("TavoloVPX: " + errore)
 		return
-	# regole riconosciute dallo script del tavolo: salvate nel tavolo all'importazione (01/12); per i tavoli più
-	# vecchi si rilegge lo script dalla cartella del tavolo VPX, se c'è. Lo script non si esegue mai.
-	var sv: Dictionary = d["vpx_script"] if d.get("vpx_script") is Dictionary else ScriptVPX.analizza(str(d.get("vpx_pack", "")))
-	fisica.limiti_velocita = sv.get("limiti_velocita", [])
-	fisica.imposta_regole_pezzi(sv.get("regole_pezzi", []))
-	# G6 (a-2, 03/12): cambi di stato riconosciuti dallo script che partono da un colpo: le regole con «per_ms» passano
-	# dalla stessa solido() (GDScript e mondo C++); quelle che partono da una routine non si inventano (restano elencate
-	# come non agganciate nel censimento)
-	fisica.imposta_stati_pezzi(sv.get("stati_pezzi", []))
-	_calci = sv.get("calci", {})
-	_carica_ritorni_vpx(sv)
+	# S2c3 (17/12/2026): LO SCRIPT VERO NEL GIOCO. Se il tavolo ha il suo pack e c'è la libreria VBScript, lo script
+	# gira come in VUPIICS (ScriptTavoloVPX + PonteScriptFisica). Allora le regole che l'importazione aveva ricavato
+	# LEGGENDO lo script (limitatore di velocità, regole dei pezzi, stati, calci, ritorni fra buche) e la nostra fisica
+	# dei magneti e del piatto rotante (TOPPE S7) NON si usano: le fa lo script. Senza pack o senza libwinevbs
+	# `_script_tavolo` resta null e vale tutto quello che c'era prima.
+	_accendi_script_vero()
+	if _script_tavolo == null:
+		# regole riconosciute dallo script del tavolo: salvate nel tavolo all'importazione (01/12); per i tavoli più
+		# vecchi si rilegge lo script dalla cartella del tavolo VPX, se c'è.
+		var sv: Dictionary = d["vpx_script"] if d.get("vpx_script") is Dictionary else ScriptVPX.analizza(str(d.get("vpx_pack", "")))
+		fisica.limiti_velocita = sv.get("limiti_velocita", [])
+		fisica.imposta_regole_pezzi(sv.get("regole_pezzi", []))
+		# G6 (a-2, 03/12): cambi di stato riconosciuti dallo script che partono da un colpo: le regole con «per_ms» passano
+		# dalla stessa solido() (GDScript e mondo C++); quelle che partono da una routine non si inventano (restano elencate
+		# come non agganciate nel censimento)
+		fisica.imposta_stati_pezzi(sv.get("stati_pezzi", []))
+		_calci = sv.get("calci", {})
+		_carica_ritorni_vpx(sv)
+	else:
+		_spegni_campi_del_script()
 	for k in d:
 		if d[k] is Array:
 			for e in d[k]:
@@ -157,10 +178,139 @@ func _exit_tree() -> void:
 func descrizione_motore() -> String:
 	if fisica == null:
 		return "motore dell'editor (VPX non caricato: %s)" % errore
-	if fisica.mondo != null:
-		return "VPX in C++ (codice originale di VPX)"
-	var perche := str(fisica.perche_gdscript)
-	return "VPX in GDScript" + (" (%s)" % perche if perche != "" else "")
+	var s := "VPX in C++ (codice originale di VPX)" if fisica.mondo != null \
+		else ("VPX in GDScript" + (" (%s)" % str(fisica.perche_gdscript) if str(fisica.perche_gdscript) != "" else ""))
+	if _script_tavolo != null:
+		s += " + script del tavolo (VBScript, come VUPIICS)"
+	return s
+
+## Vero se nel gioco gira lo script VERO del tavolo (S2c3). Falso = tutto come prima.
+func script_vero_acceso() -> bool:
+	return _script_tavolo != null
+
+## S2c3 (17/12/2026): LO SCRIPT VERO DEL TAVOLO NEL GIOCO. Si accende solo se ci sono TUTTE queste cose:
+##  - il pack del tavolo (cartella con script.vbs, table.json e parts/): quello ricordato nel tavolo, altrimenti cercato
+##    dal contenuto della cottura (TrovaPack, come il banco e l'importazione), altrimenti --vpx_pack= / --vpx_cottura=;
+##  - l'estensione C++ (classe MotoreVPX) e la libreria VBScript (libwinevbs) caricabile;
+##  - i valori delle proprietà dei pezzi: la cartella della cottura con editor2d.json, oppure gli stessi dati dentro il
+##    tavolo (desc["vpx_motore"], le parti «tavolo» ed «elementi»: funziona anche nel gioco esportato, senza cottura).
+## Allora lo script gira come in VUPIICS: carica/avvia come il banco e collegato alla fisica dal ponte. Se manca anche
+## una sola di quelle cose non succede niente: il gioco resta quello di sempre (nessun cambiamento).
+func _accendi_script_vero() -> void:
+	if fisica == null or not ClassDB.class_exists("MotoreVPX"):
+		return
+	var pack := _pack_dello_script()
+	if pack == "":
+		return
+	var cottura := _cartella_cottura()
+	var dati_cottura := _dati_cottura_del_tavolo() if cottura == "" else {}
+	if cottura == "" and dati_cottura.is_empty():
+		return
+	var motore = ClassDB.instantiate("MotoreVPX")
+	if not motore.script_carica(""):
+		return
+	var st = ScriptGioco.new()
+	if not st.carica(motore, pack, _cartelle_script_vpx(pack), cottura, dati_cottura):
+		var r0: Dictionary = st.rapporto()
+		push_warning("TavoloVPX: script del tavolo non caricato: %s" % str(r0.get("errori", [])))
+		return
+	# il ponte si collega PRIMA di avvia(): in <Tavolo>_Init lo script crea già palline (come in VUPIICS)
+	_ponte_script = PonteGioco.new()
+	_ponte_script.collega(st, fisica)
+	var avvio: bool = st.avvia()
+	var r: Dictionary = st.rapporto()
+	_script_tavolo = st
+	print("SCRIPT TAVOLO nel gioco: pack %s | avvio %s | pezzi %d | raccolte %d | file letti %d | errori_script %d | init %d | timer scattati %d" % [
+		pack, "OK" if avvio else "ERRORE", int(r["pezzi"]), int(r["raccolte"]), (r["file_letti"] as Array).size(),
+		int(r.get("errori_script", 0)), int(r.get("init_chiamate", 0)), int(r.get("timer_scattati", 0))])
+
+## S2c3: il pack dello script (script.vbs + table.json + parts/): quello ricordato nel tavolo, poi --vpx_pack=, poi
+## cercato dal contenuto della cottura (TrovaPack.cerca, la stessa regola del banco). "" = nessun pack.
+func _pack_dello_script() -> String:
+	for c in [Parametri.arg("vpx_pack"), str(d.get("vpx_pack", ""))]:
+		if _e_pack(c):
+			return c
+	var cot := _cartella_cottura()
+	if cot == "":
+		cot = Parametri.arg("vpx_cottura")
+	if cot != "" and FileAccess.file_exists(cot.path_join("editor2d.json")):
+		var tp: Dictionary = CercaPack.cerca(cot)
+		if _e_pack(str(tp.get("percorso", ""))):
+			return str(tp["percorso"])
+	return ""
+
+## Un pack di VPX in formato aperto: script.vbs, table.json e la cartella parts/.
+static func _e_pack(dir: String) -> bool:
+	return dir != "" and FileAccess.file_exists(dir.path_join("script.vbs")) \
+		and FileAccess.file_exists(dir.path_join("table.json")) and DirAccess.dir_exists_absolute(dir.path_join("parts"))
+
+## S2c3: la cartella della cottura di VUPIICS (quella con editor2d.json): desc["vpx_cottura"], poi --vpx_cottura=.
+func _cartella_cottura() -> String:
+	for c in [str(d.get("vpx_cottura", "")), Parametri.arg("vpx_cottura")]:
+		if c != "" and FileAccess.file_exists(c.path_join("editor2d.json")):
+			return c
+	return ""
+
+## S2c3: i dati della cottura che lo script usa per i valori iniziali delle proprietà (tavolo.proprieta e
+## elementi[].proprieta), quando la cartella della cottura non c'è: sono gli stessi che il tavolo si porta dentro
+## (CaricaVPX.PARTI_MOTORE: «tavolo», «elementi»). {} se non ci sono.
+func _dati_cottura_del_tavolo() -> Dictionary:
+	var js := CaricaVPX.spacchetta_resto(d.get("vpx_motore"))
+	if js.has("tavolo") or js.has("elementi"):
+		return js
+	return {}
+
+## S2c3: dove cercare gli script comuni di VPX (core.vbs, controller.vbs…) chiesti da GetTextFile, come
+## FileLocator::SearchScript (VUPIICS FileLocator.cpp 414-444): la cartella del tavolo (il pack: lo cerca già
+## ScriptTavoloVPX) con le sue «user» e «scripts», poi --script_vpx=… (le stesse cartelle del banco), poi le cartelle
+## dell'applicazione e dell'utente.
+func _cartelle_script_vpx(pack: String) -> Array:
+	var out: Array = []
+	for c in Parametri.arg("script_vpx").split(",", false):
+		if c.strip_edges() != "":
+			out.append(c.strip_edges())
+	for b in [pack, _cartella_cottura()]:
+		if b != "":
+			out.append(b.path_join("user"))
+			out.append(b.path_join("scripts"))
+	out.append(ProjectSettings.globalize_path("user://scripts"))
+	out.append(ProjectSettings.globalize_path("res://scripts"))
+	return out
+
+## S2c3: con lo script vero acceso, la fisica dei magneti e del piatto rotante la fa lo SCRIPT (i magneti dei tavoli
+## VPX sono la classe VBScript cvpmMagnet di core.vbs, che scrive la velocità della pallina). I campi che
+## l'importazione aveva creato LEGGENDO lo script (editor/meccaniche_script_vpx.gd: tipo «attira» e «gira», marcati
+## «solo_fisica»: TOPPE S7) si tolgono dal gioco. I campi disegnati a mano nell'editor non si toccano.
+func _spegni_campi_del_script() -> void:
+	for id in campi.keys():
+		var cp: Dictionary = campi[id]
+		if not (bool(cp.get("solo_fisica", false)) and str(cp.get("tipo", "")) in ["attira", "gira"]):
+			continue
+		campi.erase(id)
+		campi_accesi.erase(id)
+		_campi_timer.erase(id)
+		_gira.erase(id)
+		_magnete_stato.erase(id)
+		for sid in _campi_da_sensore:
+			(_campi_da_sensore[sid] as Array).erase(id)
+
+## S2c3: i tasti del giocatore → lo script, coi codici di VPX (`0x10000 | id dell'azione`: ScriptTavoloVPX.codice_tasto,
+## come InputManager.cpp 859-862 per le palette e 835-840/876-878 per le altre azioni, 916-919 per i gettoni). Si manda
+## solo quando l'azione si preme o si lascia. Le palette arrivano dal gioco (giocatore, giocatore automatico, palette
+## forzate, tilt); le altre azioni dai comandi, come le legge main.gd. Il gettone (Credit1) serve ai tavoli con
+func _tasti_allo_script(su_sx: bool, su_dx: bool) -> void:
+	var stato := {"paletta_sx": su_sx, "paletta_dx": su_dx, "lancio": Comandi.premuto("lancio"),
+		"start": Comandi.premuto("start"), "credito": Comandi.premuto("credito"),
+		"spinta": Comandi.premuto("spinta"), "spinta_sx": Comandi.premuto("spinta_sx"),
+		"spinta_dx": Comandi.premuto("spinta_dx")}
+	for az in stato:
+		var ora := bool(stato[az])
+		if ora == bool(_tasti_prima.get(az, false)):
+			continue
+		_tasti_prima[az] = ora
+		var k: int = ScriptGioco.codice_tasto(str(TASTI_DEL_GIOCO[az]))
+		if k >= 0:
+			_script_tavolo.tasto(k, ora)
 
 ## mm dell'editor <-> unità VPX (vista dall'alto: stessa origine, stessa scala)
 static func a_mm(p: Vector3) -> Vector2:
@@ -180,6 +330,34 @@ func _nuova_pallina(pos: Vector2) -> Pallina:
 			z = _molla.bb_min.z + 25.0
 		_registra_palla(b, fisica.nuova_pallina(Vector3(p.x, p.y, z), Vector3.ZERO, r_pallina / MM, fisica.massa_pallina))
 	return b
+
+## S2c3b: lo SCRIPT del tavolo crea e distrugge palline nella fisica (Kicker::CreateBall / DestroyBall di VPX, per
+## esempio nella Init del tavolo e nel Drain): ognuna deve avere la sua Pallina di Godot. Si guarda la fisica a ogni
+## fotogramma: palla viva senza Pallina → nasce (come `_nasce_da_ritorno`); Pallina la cui palla non è più nella
+## fisica (distrutta dallo script) → si toglie, senza contarla come pallina persa (in VPX DestroyBall non è un drain).
+func _sincronizza_palline_script() -> void:
+	if _script_tavolo == null or fisica == null:
+		return
+	for vb in fisica.palline:
+		if _pallina_di.has(vb):
+			continue
+		var b: Pallina = super._nuova_pallina(a_mm(vb.pos))
+		_prepara_pallina(b)
+		_registra_palla(b, vb)
+		b.global_position = a_mm(vb.pos)
+		b.quota_vpx = vb.pos.z
+		b.raggio_vpx = vb.radius
+		b.altezza = maxf(0.0, (vb.pos.z - vb.radius) * MM / 1000.0)
+		b.dal_lancio = 0.0
+	for vb in _pallina_di.keys():
+		if not fisica.palline.has(vb):
+			var b2: Pallina = _pallina_di[vb]
+			_pallina_di.erase(vb)
+			_vpx_di.erase(b2)
+			in_ritorno.erase(b2)
+			palline.erase(b2)
+			if is_instance_valid(b2):
+				b2.queue_free()
 
 ## La Pallina di Godot (disegno e regole) non ha collisioni proprie: la sua posizione arriva dal motore VPX.
 func _prepara_pallina(b: Pallina) -> void:
@@ -245,6 +423,15 @@ func spingi(direzione: Vector2) -> void:
 		vb.vel += Vector3(direzione.x, direzione.y, 0.0) * Parametri.f("spinta_nudge", 160.0) / MM * 0.01
 
 func togli_tutte() -> void:
+	# S2c3b: con lo script vero acceso le palline del tavolo sono dello SCRIPT (in VPX le crea e le distrugge lui:
+	# Kicker::CreateBall / DestroyBall): il gioco non le cancella. Serve alla nuova partita delle regole di TPS
+	# (regole_base.gd:93 `tavolo.togli_tutte()`): in VPX non esiste una seconda partita che svuoti il tavolo.
+	if _script_tavolo != null:
+		_coda.clear()
+		pallina_in_corsia = null
+		caricando = false
+		carica = 0.0
+		return
 	super.togli_tutte()
 	if fisica:
 		fisica.palline.clear()
@@ -252,6 +439,13 @@ func togli_tutte() -> void:
 	_pallina_di.clear()
 	_tenute_vpx.clear()
 	_ritorni_vpx.clear()
+
+## S2c3b: con lo script vero acceso le palline le mette in gioco lo SCRIPT (Drain, CreateNewBall, multiball: le sue
+## Sub chiamano i kicker), non la coda delle regole di TPS (regole_base.gd:120/328/347). Senza script, come prima.
+func aggiungi_palline(n: int, automatico: bool) -> void:
+	if _script_tavolo != null:
+		return
+	super.aggiungi_palline(n, automatico)
 
 func _physics_process(delta: float) -> void:
 	if fisica == null:
@@ -300,7 +494,11 @@ func _physics_process(delta: float) -> void:
 				lancia(1.0)
 		elif caricando:
 			carica = minf(1.0, carica + delta / Parametri.f("lancio_tempo_carica", 0.9))
-	# palette: comandi del giocatore (o giocatore automatico) → bobina della paletta VPX
+	# palette: comandi del giocatore (o giocatore automatico) → bobina della paletta VPX. Con lo script vero acceso
+	# (S2c3) la bobina la comanda lo SCRIPT (LeftFlipper.RotateToEnd / RotateToStart): qui si mandano i tasti e la
+	# grafica segue l'angolo vero della paletta.
+	var su_sx := Comandi.premuto("paletta_sx")
+	var su_dx := Comandi.premuto("paletta_dx")
 	for id in palette:
 		var p: AnimatableBody2D = palette[id]
 		var info: Dictionary = p.get_meta("info")
@@ -311,13 +509,20 @@ func _physics_process(delta: float) -> void:
 			su = bool(palette_forzate[id])
 		if tilt:
 			su = false
+		if str(info["comando"]) == "paletta_sx":
+			su_sx = su
+		elif str(info["comando"]) == "paletta_dx":
+			su_dx = su
 		p.set_meta("su", su)
 		var pv = _palette_vpx.get(id)
 		if pv:
-			pv.premi(su)
+			if _script_tavolo == null:
+				pv.premi(su)
 			var corsa: float = pv.angle_end - pv.angle_start
 			var f := clampf((pv.angle_cur - pv.angle_start) / corsa, 0.0, 1.0) if absf(corsa) > 1.0e-6 else 0.0
 			p.rotation = rot_paletta(info, f)
+	if _script_tavolo != null:
+		_tasti_allo_script(su_sx, su_dx)
 	# buche che tengono la pallina: calcio dopo il loro tempo
 	for k in _tenute_vpx.keys():
 		_tenute_vpx[k] -= delta
@@ -334,7 +539,14 @@ func _physics_process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	var c0 := fisica.conta_test
 	var g0 := fisica.conta_giri
-	fisica.avanza_ms(n)
+	if _script_tavolo == null:
+		fisica.avanza_ms(n)
+	else:
+		# S2c3: con lo script vero i timer del tavolo scattano PRIMA di ogni ms di fisica, come VUPIICS
+		# (PhysicsEngine.cpp 584 FireTimers(0) prima del passo) e come il banco (banco_vpx.gd _un_ms).
+		for _q in n:
+			_script_tavolo.scatta_timer(fisica.tempo_ms)
+			fisica.avanza_ms(1)
 	if OS.has_environment("TAVOLO_VPX_LENTO") and Time.get_ticks_usec() - t0 > 20000:
 		for vb in fisica.palline:
 			print("LENTO %d ms di fisica in %.1f ms, giri %d, test %d, pallina %s vel %s presa %s" % [n, (Time.get_ticks_usec() - t0) / 1000.0, fisica.conta_giri - g0, fisica.conta_test - c0, vb.pos, vb.vel, vb.locked_in_kicker])
@@ -359,6 +571,9 @@ func _physics_process(delta: float) -> void:
 	if OS.has_environment("TAVOLO_VPX_TRACCIA") and int(t_gioco * 2.0) != int((t_gioco - delta) * 2.0):
 		for vb in fisica.palline:
 			print("TVPX t=%.1f pos=%s vel=%s presa=%s palette=%d eventi=%s" % [t_gioco, vb.pos, vb.vel, vb.locked_in_kicker, _palette_vpx.size(), fisica.eventi.slice(0, 3)])
+	# S2c3b: con lo script vero acceso le palline le crea e le distrugge lo SCRIPT (Kicker.CreateBall/DestroyBall,
+	# Table1_Init): ogni palla viva del motore ha la sua Pallina di Godot (disegno e regole), e quella distrutta sparisce.
+	_sincronizza_palline_script()
 	# palline: posizione dal motore VPX
 	var dim: Vector2 = d.get("dimensioni", Vector2(514, 1142))
 	for b: Pallina in palline.duplicate():
@@ -695,7 +910,7 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 	var cat_id: Array = _id_di.get(parte.to_lower(), [])
 	if cat_id.is_empty():
 		# buca che nell'editor non c'è (es. sostituita da una prigione): se la prende, la calcia come lo script
-		if tipo == "entra":
+		if tipo == "entra" and _script_tavolo == null:
 			var kk = fisica.buca(parte)
 			if kk and kk.palla_presa != null:
 				_tenute_vpx[kk] = 1.0
@@ -762,6 +977,11 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 			for bu in d.get("buche", []):
 				if str(bu.get("id", "")) == id:
 					info = bu
+			# S2c3: con lo script vero acceso la buca la comanda lo SCRIPT (Kicker.Hit, CreateBall, Kick, DestroyBall
+			# attraverso il ponte): il gioco non tiene né calcia la pallina per conto suo. Resta solo lo scarico
+			# dell'editor (pallina persa), che in VPX non esiste.
+			if _script_tavolo != null and str(info.get("tipo", "")) != "scarico":
+				return
 			if ritorni.has(str(info.get("id", ""))):
 				var bp: Pallina = _pallina_di.get(vb)
 				if bp != null:

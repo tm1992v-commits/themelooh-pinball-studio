@@ -35,6 +35,9 @@ Done and verified on the PC (tests + bench; the bench average stays at 0.5 mm ag
    aliases fixed, magnet references re-recorded with the right ball). Pilot table WITH the real script: main shots 0.5 mm,
    magnets 0.0, targets 0.0, spinners/gates 0.0, plunger 0.0. Next: run the real script in the actual game (not only the
    bench), switch off the studio's own magnet/turntable physics there, record and compare a turntable shot.
+   **2026-12-18:** the real script now runs in the game (keys go to `<Table>_KeyDown/KeyUp` with the VPX key codes, the
+   script moves the flippers, coin key 5 like VPX, balls are the script's own, old rules and studio magnets off);
+   headless game test passes. Open: score/display still from the studio rules, window play not yet checked.
 3. Timers with interval -1 (every frame) and -2 (game sync).
 4. Remaining bake data (graphics and info): `play2d.json` hidden parts, screen, veiled parts, plastic layers,
    `velo.bin`, `tavolo_senza_veli.png`, `peso.json` (the editor recomputes it today), `pacchetto.json` → `tavolo`.

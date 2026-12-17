@@ -12,6 +12,7 @@ const AZIONI := {
 	"paletta_dx": {"nome": "Paletta destra", "tasti": [KEY_M, KEY_RIGHT, KEY_SHIFT], "joy": [JOY_BUTTON_RIGHT_SHOULDER, 1]},
 	"lancio": {"nome": "Lancio pallina", "tasti": [KEY_SPACE, KEY_DOWN], "joy": [2]},
 	"start": {"nome": "Start", "tasti": [KEY_ENTER, KEY_KP_ENTER, KEY_1], "joy": [JOY_BUTTON_START, 3]},
+	"credito": {"nome": "Gettoni (aggiungi credito)", "tasti": [KEY_5], "joy": []},
 	"spinta": {"nome": "Nudge (frontale)", "tasti": [KEY_B, KEY_UP], "joy": [7]},
 	"spinta_sx": {"nome": "Nudge sinistro", "tasti": [KEY_C], "joy": [11]},
 	"spinta_dx": {"nome": "Nudge destro", "tasti": [KEY_N], "joy": [12]},

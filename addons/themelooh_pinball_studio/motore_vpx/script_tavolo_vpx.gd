@@ -50,6 +50,30 @@ const GLOBALI := [
 ## I nomi sono i $type di table.json (importa_vpx.gd usa «dispreel»; «reel» accettato come alias).
 const TIPI_ANIMATE := ["bumper", "dispreel", "reel", "flipper", "gate", "hittarget", "light", "spinner", "trigger"]
 
+## S2c3 (17/12/2026): I TASTI DI VPX. Nomi delle proprietà globali dello script → id dell'azione in VUPIICS.
+## In VUPIICS ogni azione ha un id = indice in m_inputActions (InputManager::AddAction, InputManager.cpp 1183-1188),
+## assegnato in CreateInputActions nell'ordine delle righe 894-920; i getter di ScriptGlobalTable (ScriptGlobalTable.cpp
+## 224-357) danno `0x10000 | id`. Gli stessi numeri arrivano come argomento di <Tavolo>_KeyDown/KeyUp quando l'azione
+## si preme o si lascia (InputManager.cpp 835-840 azioni, 859-862 palette, 876-878 spinte, 944-946 uscita).
+const TASTI_VPX := {
+	"leftflipperkey": "LeftFlipper", "rightflipperkey": "RightFlipper",
+	"stagedleftflipperkey": "LeftStagedFlipper", "stagedrightflipperkey": "RightStagedFlipper",
+	"leftmagnasave": "LeftMagna", "rightmagnasave": "RightMagna",
+	"lefttiltkey": "LeftNudge", "righttiltkey": "RightNudge", "centertiltkey": "CenterNudge",
+	"plungerkey": "LaunchBall", "startgamekey": "Start", "addcreditkey": "Credit1", "addcreditkey2": "Credit2",
+	"mechanicaltilt": "Tilt", "lockbarkey": "Lockbar", "exitgame": "ExitGame",
+}
+## Ordine di CreateInputActions (InputManager.cpp 894-920): il nome dell'azione → indice (= actionId).
+const AZIONI_VPX := [
+	"LeftFlipper", "RightFlipper", "LeftStagedFlipper", "RightStagedFlipper", "LeftMagna", "RightMagna",
+	"UIUp", "UIDown", "UILeft", "UIRight", "LaunchBall", "LeftNudge", "RightNudge", "CenterNudge", "Tilt",
+	"Credit1", "Credit2", "Credit3", "Credit4", "Start", "ExtraBall", "Lockbar", "Pause", "PerfOverlay", "ExitGame",
+]
+## Il numero che VPX dà come keycode per un'azione (0x10000 | id, ScriptGlobalTable.cpp:226 e InputManager.cpp:859).
+static func codice_tasto(azione_vpx: String) -> int:
+	var i := AZIONI_VPX.find(azione_vpx)
+	return (0x10000 | i) if i >= 0 else -1
+
 ## Classi COM registrate dai plugin di VUPIICS (minuscolo): le stesse che ApplyScriptCOMObjectOverrides riscrive
 ## (VPXPluginAPIImpl.cpp 480-505 + SetCOMObjectOverride dei plugin: PUP, FlexDMD, B2S, WMP). NON c'è
 ## «vpinmame.controller» (niente ROM per ora).
@@ -196,8 +220,11 @@ static func _script_definisce(testo: String, nome: String) -> bool:
 ## Carica il pack: table.json, raccolte, tutti i pezzi (ordinati per nome), script.vbs. Aggiunge TUTTI gli oggetti al
 ## motore PRIMA che lo script venga eseguito. cottura = cartella con editor2d.json di VUPIICS: da lì vengono i valori
 ## iniziali delle proprietà (vuota = nessun valore iniziale, tutto permissivo e avviso nel rapporto).
+## S2c3: dati_cottura = lo stesso editor2d.json già letto (il contenuto «tavolo»+«elementi» che il tavolo si porta
+## dentro, CaricaVPX.PARTI_MOTORE): si usa quando la cartella della cottura non c'è (gioco esportato). Se è pieno ha la
+## precedenza sulla cartella.
 ## Restituisce true se il pack è pronto.
-func carica(motore, pack: String, cartelle_script: Array, cottura := "") -> bool:
+func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_cottura: Dictionary = {}) -> bool:
 	_motore = motore
 	_pack = str(pack)
 	_cartelle_script = cartelle_script.duplicate()
@@ -253,7 +280,10 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "") -> bool
 		_errore("cartella del pack non trovata: %s" % _pack)
 		return false
 	# ---- cottura di VUPIICS: editor2d.json (valori delle proprietà come VPX li dà allo script)
-	if _cottura != "":
+	var jcot: Dictionary = {}
+	if not dati_cottura.is_empty():
+		jcot = dati_cottura
+	elif _cottura != "":
 		if not DirAccess.dir_exists_absolute(_cottura):
 			_errore("cartella della cottura non trovata: %s" % _cottura)
 			return false
@@ -265,7 +295,8 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "") -> bool
 		if not (dcot is Dictionary):
 			_errore("editor2d.json non valido")
 			return false
-		var jcot: Dictionary = dcot
+		jcot = dcot
+	if not jcot.is_empty():
 		var tav_cot = jcot.get("tavolo", {})
 		if tav_cot is Dictionary:
 			var tp_cot = (tav_cot as Dictionary).get("proprieta", {})
@@ -588,6 +619,16 @@ func chiama_evento(nome_pezzo: String, evento: String, args: Array = []) -> void
 		_chiama_evento_sub("%s_%s" % [str(_pezzi[parte]["nome"]), evento], args.duplicate())
 
 
+## S2c3 (17/12/2026): un tasto del giocatore → <NomeTavolo>_KeyDown(keycode) / _KeyUp(keycode), come VUPIICS
+## (InputManager.cpp 835-840/859-862/876-878 → FireDispID(DISPID_GameEvents_KeyDown/KeyUp) → <tavolo>_KeyDown/_KeyUp:
+## vpinball_standalone_i_proxy.cpp 6063-6064, dispid.h 54-55). Il keycode è quello di VPX: `0x10000 | id azione` per
+## le azioni (codice_tasto) oppure il codice DirectInput del tasto fisico. Una Sub che il tavolo non ha non è un errore.
+func tasto(chiave: int, premuto: bool) -> void:
+	if _motore == null or _nome_tavolo == "":
+		return
+	_chiama_evento_sub(_nome_tavolo + ("_KeyDown" if premuto else "_KeyUp"), [chiave])
+
+
 func _chiama_evento_sub(nome_sub: String, args: Array) -> void:
 	var ok: bool = _motore.script_chiama_args(nome_sub, args)
 	_raccogli_uscita()
@@ -726,6 +767,14 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			if modo == 3:
 				return [true]
 			return [true, int(costanti_vpx()[m])]
+		# S2c3: i tasti del giocatore (LeftFlipperKey, PlungerKey, LeftTiltKey…), come i getter di ScriptGlobalTable:
+		# 0x10000 | id dell'azione (tabella TASTI_VPX qui sopra). Si scrivono mai: in permissiva si ignora.
+		if TASTI_VPX.has(m):
+			if modo == 3:
+				return [true]
+			if modo == 0:
+				return [true, codice_tasto(str(TASTI_VPX[m]))]
+			return [true]
 		if m == "tpsballscount" or m == "tpsballat":
 			if modo == 3:
 				return [true]
