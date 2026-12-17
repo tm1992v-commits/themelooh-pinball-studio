@@ -853,7 +853,7 @@ func _mondo_mobile(mv) -> void:
 		mondo.paletta(pp, PackedFloat32Array([pv.base.center.x, pv.base.center.y, pv.base.radius, pv.end_radius,
 			pv.flipper_radius, pv.angle_start, pv.angle_end, pv.mass, pv.strength, pv.return_ratio, pv.ramp_up,
 			pv.torque_damping, pv.torque_damping_angle, pv.elasticity, pv.elasticity_falloff, pv.friction,
-			rad_to_deg(pv.scatter), pv.base.bb_min.z, pv.base.bb_max.z]), pv.enabled)
+			pv.scatter_gradi, pv.base.bb_min.z, pv.base.bb_max.z]), pv.enabled)
 		_letto_pal.append([pv.angle_cur, pv.angle_speed, pv.angular_momentum])
 		return
 	var d: Dictionary = mv.dati
@@ -866,7 +866,7 @@ func _mondo_mobile(mv) -> void:
 	elif mv is PezziVPX.CancelloVPX:
 		id = mondo.cancello(_parte_mondo(mv.parte if mv.parte != "" else "#cancello", G_CANCELLO), PackedFloat32Array([
 			float(d.get("X", 0.0)), float(d.get("Y", 0.0)), float(d.get("Length", 100.0)), float(d.get("Height", 50.0)),
-			float(d.get("Rotation", 0.0)), deg_to_rad(float(d.get("CloseAngle", 0.0))), deg_to_rad(float(d.get("OpenAngle", 90.0))),
+			float(d.get("Rotation", 0.0)), U.angtorad(float(d.get("CloseAngle", 0.0))), U.angtorad(float(d.get("OpenAngle", 90.0))),
 			float(d.get("Damping", 0.985)), float(d.get("GravityFactor", 1.0)), mv.base_z,
 			1.0 if bool(d.get("TwoWay", false)) else 0.0, 1.0 if mv.collidable else 0.0,
 			float(int(d.get("DrawStyle", d.get("GateType", 1))))]), _id_statico.get(mv.blockseg, -1), _mat(mv))

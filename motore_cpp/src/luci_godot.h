@@ -22,7 +22,10 @@ public:
 	// intensity * scale as in VPX; fader 0 none / 1 linear / 2 incandescent; speeds per ms; pattern "10"…; state 0..1 or 2
 	int aggiungi(double intensita, int fader, double su, double giu, const String &pattern, int intervallo, double stato);
 	void imposta_stato(int id, double stato);
+	void imposta_schema(int id, const String &pattern);
+	void imposta_intervallo(int id, int intervallo);
 	void avanza(int ms);                       // time goes on by ms (VPX calls UpdateAnimation once per frame)
+	double stato(int id) const;                // m_inPlayState of the light (0..1, 2 = blinking)
 	double intensita(int id) const;
 	bool accesa(int id) const;
 	PackedFloat32Array tutte() const;          // current intensity of every light, in order of aggiungi()

@@ -1241,8 +1241,55 @@ void riempi_materiali(PinTable &tavolo, std::vector<Material> &materiali, const 
 
 } // namespace
 
+// 2026-12-17: collision log, the same lines as VUPIICS (PhysicsEngine.cpp, TracciaUrto) so the two can be compared line by
+// line. With the environment variable TPS_TRACCIA_URTI set, every collision of step 3 of PhysicsSimulateCycle is printed
+// to stderr: VPX writes the colliding ball in g_pplayer->m_pactiveball right before Collide, and our Player observes that
+// assignment (collegamenti/core/player.h, PallaAttiva). The velocity after Collide is printed at the next collision or at
+// the end of the physics millisecond. The part is our part index (#n), not its name. No effect on the simulation.
+static Mondo *s_traccia_mondo = nullptr;
+static const HitBall *s_traccia_ultima = nullptr;
+
+static void traccia_dopo()
+{
+	if (s_traccia_ultima == nullptr)
+		return;
+	fprintf(stderr, "URTO   dopo v=(%.9g,%.9g,%.9g)\n", s_traccia_ultima->m_d.m_vel.x, s_traccia_ultima->m_d.m_vel.y, s_traccia_ultima->m_d.m_vel.z);
+	s_traccia_ultima = nullptr;
+}
+
+static void traccia_urto(Ball *b)
+{
+	Mondo *m = s_traccia_mondo;
+	if (m == nullptr || m->motore == nullptr)
+		return;
+	traccia_dopo();
+	const HitBall *pball = nullptr;
+	for (const auto &kv : m->palline)
+		if (kv.second->modello.get() == b)
+			pball = kv.second->urto.get();
+	if (pball == nullptr || pball->m_coll.m_obj == nullptr)
+		return;
+	const CollisionEvent &c = pball->m_coll;
+	const HitObject *pho = c.m_obj;
+	int parte = -1;
+	for (size_t i = 0; i < m->parti.size(); i++)
+		if (m->parti[i]->ed.get() == pho->m_editable)
+			parte = (int)i;
+	fprintf(stderr, "URTO t=%llu ht=%.9g tipo=%d parte=#%d box=(%.3f,%.3f,%.3f,%.3f,%.3f,%.3f) n=(%.9g,%.9g,%.9g) d=%.9g c=%d pos=(%.9g,%.9g,%.9g) v=(%.9g,%.9g,%.9g)\n",
+		(unsigned long long)(m->motore->GetCurrentTime() - m->motore->GetStartTime()), c.m_hittime, (int)pho->GetType(), parte,
+		pho->m_hitBBox.left, pho->m_hitBBox.top, pho->m_hitBBox.zlow, pho->m_hitBBox.right, pho->m_hitBBox.bottom, pho->m_hitBBox.zhigh,
+		c.m_hitnormal.x, c.m_hitnormal.y, c.m_hitnormal.z, c.m_hitdistance, (int)c.m_isContact,
+		pball->m_d.m_pos.x, pball->m_d.m_pos.y, pball->m_d.m_pos.z, pball->m_d.m_vel.x, pball->m_d.m_vel.y, pball->m_d.m_vel.z);
+	s_traccia_ultima = pball;
+}
+
 void avanza_ms(Mondo *m, int n)
 {
+	static const bool traccia = getenv("TPS_TRACCIA_URTI") != nullptr;
+	if (traccia) {
+		s_traccia_mondo = m;
+		Player::PallaAttiva::osserva = traccia_urto;
+	}
 	if (m->motore == nullptr)
 		return;
 	attiva(m);
@@ -1253,6 +1300,23 @@ void avanza_ms(Mondo *m, int n)
 		// (the target time is just past the next physics frame boundary)
 		const uint64_t bersaglio = inizio + (uint64_t)(m->passi + 1) * PHYSICS_STEPTIME + 1;
 		m->motore->UpdatePhysics(bersaglio);
+		if (traccia) {
+			traccia_dopo();
+			// 2026-12-17: state of every flipper at the end of the step, the same line as VUPIICS (PhysicsEngine.cpp, PALETTA)
+			for (const auto &h : m->palette) {
+				const FlipperMoverObject &f = h->m_flipperMover;
+				fprintf(stderr, "PALETTA t=%llu inizio=%.9g a=%.9g w=%.9g L=%.9g coppia=%.9g sol=%d\n",
+					(unsigned long long)(m->motore->GetCurrentTime() - m->motore->GetStartTime()), f.m_angleStart, f.m_angleCur,
+					f.m_angleSpeed, f.m_angularMomentum, f.m_curTorque, (int)f.m_solState);
+			}
+			// and every ball, in the order of the engine (m_vballs), the same line as VUPIICS (PhysicsEngine.cpp, PALLA)
+			const auto &vb = m->motore->GetBalls();
+			for (size_t i = 0; i < vb.size(); i++)
+				fprintf(stderr, "PALLA t=%llu i=%d pos=(%.9g,%.9g,%.9g) v=(%.9g,%.9g,%.9g) presa=%d vol=%d\n",
+					(unsigned long long)(m->motore->GetCurrentTime() - m->motore->GetStartTime()), (int)i, vb[i]->m_d.m_pos.x, vb[i]->m_d.m_pos.y,
+					vb[i]->m_d.m_pos.z, vb[i]->m_d.m_vel.x, vb[i]->m_d.m_vel.y, vb[i]->m_d.m_vel.z, (int)vb[i]->m_d.m_lockedInKicker,
+					vb[i]->m_d.m_vpVolObjs ? (int)vb[i]->m_d.m_vpVolObjs->size() : -1);
+		}
 		m->passi++;
 		// timers of the table run inside the step (Player::FireTimers); the drop targets animate per millisecond
 		for (Bersaglio &b : m->bersagli)

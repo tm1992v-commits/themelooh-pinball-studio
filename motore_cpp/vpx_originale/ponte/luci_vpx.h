@@ -30,6 +30,8 @@ struct Luce
 
 void inizia(Luce &l, uint32_t time_msec);                        // as Light::RenderSetup (state at start)
 void stato(Luce &l, float stato, uint32_t time_msec);            // as Light::setInPlayState (0..1, 2 = blinking)
+void schema(Luce &l, const std::string &pattern, uint32_t time_msec); // as Light::put_BlinkPattern
+void intervallo(Luce &l, int intervallo, uint32_t time_msec);    // as Light::put_BlinkInterval
 void anima(Luce &l, uint32_t time_msec, float diff_time_msec);   // as Light::UpdateAnimation
 bool accesa(const Luce &l);                                      // as Light::GetInPlayStateBool
 

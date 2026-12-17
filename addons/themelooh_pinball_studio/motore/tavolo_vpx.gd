@@ -188,6 +188,24 @@ func descrizione_motore() -> String:
 func script_vero_acceso() -> bool:
 	return _script_tavolo != null
 
+## A1b (18/12/2026): VERO se i suoni li fa partire lo SCRIPT VERO del tavolo. Allora i suoni ricavati all'importazione
+## (suoni dei pezzi, musiche del tavolo, voci delle regole) NON partono più: li suona lo script con PlaySound/PlaySoundAt/
+## StopSound. È l'INTERRUTTORE UNICO (main.gd e SuoniRegole lo leggono da qui): senza script vero niente cambia.
+func suoni_dallo_script() -> bool:
+	return _script_tavolo != null
+
+## A1b: i segnali dello script vero del tavolo → Audio (voci separate, pan sul bus della voce, ripetizioni, tono).
+func _suono_dello_script(dati: Dictionary) -> void:
+	Audio.suona_script(dati)
+
+func _ferma_suono_dello_script(nome: String) -> void:
+	Audio.ferma_script(nome)
+
+## L1: lo ScriptTavoloVPX in gioco (null se lo script vero è spento): la regia delle luci legge da lui
+## State/BlinkPattern/BlinkInterval delle luci.
+func script_tavolo():
+	return _script_tavolo
+
 ## S2c3 (17/12/2026): LO SCRIPT VERO DEL TAVOLO NEL GIOCO. Si accende solo se ci sono TUTTE queste cose:
 ##  - il pack del tavolo (cartella con script.vbs, table.json e parts/): quello ricordato nel tavolo, altrimenti cercato
 ##    dal contenuto della cottura (TrovaPack, come il banco e l'importazione), altrimenti --vpx_pack= / --vpx_cottura=;
@@ -214,6 +232,10 @@ func _accendi_script_vero() -> void:
 		var r0: Dictionary = st.rapporto()
 		push_warning("TavoloVPX: script del tavolo non caricato: %s" % str(r0.get("errori", [])))
 		return
+	# A1b (18/12/2026): i suoni dello script (PlaySound/PlaySoundAt/StopSound → segnali suono_script/suono_fermato)
+	# si sentono davvero. Collegati PRIMA di avvia(): in <Tavolo>_Init lo script può già far partire un suono.
+	st.suono_script.connect(_suono_dello_script)
+	st.suono_fermato.connect(_ferma_suono_dello_script)
 	# il ponte si collega PRIMA di avvia(): in <Tavolo>_Init lo script crea già palline (come in VUPIICS)
 	_ponte_script = PonteGioco.new()
 	_ponte_script.collega(st, fisica)

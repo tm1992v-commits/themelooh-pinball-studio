@@ -161,7 +161,8 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 		f.gravita_forza = float(fis["gravita_forza"])
 		f.ha_pendenza_forza = true
 	f.difficolta = float(fis.get("difficolta", 0.5))
-	f.hard_scatter = deg_to_rad(float(fis.get("dispersione_dura_gradi", 0.0)))
+	# player.cpp 537: c_hardScatter = ANGTORAD(m_ptable->m_defaultScatter)
+	f.hard_scatter = U.angtorad(float(fis.get("dispersione_dura_gradi", 0.0)))
 	f.piano_implicito = bool(fis.get("piano_implicito", true))
 	# piano di gioco e vetro (PhysicsEngine::AddCabinetBoundingHitShapes)
 	var pf: Dictionary = fis.get("piano", {})
@@ -170,7 +171,7 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 	f.piano.friction = float(pf.get("attrito", 0.075))
 	f.piano.elasticity = float(pf.get("elasticita", 0.25))
 	f.piano.elasticity_falloff = float(pf.get("caduta_elasticita", 0.0))
-	f.piano.scatter = deg_to_rad(float(pf.get("dispersione_gradi", 0.0)))
+	f.piano.scatter = U.angtorad(float(pf.get("dispersione_gradi", 0.0)))    # PhysicsEngine.cpp 317: ANGTORAD(table->m_scatter)
 	var bordi: Array = (js.get("tavolo", {}) as Dictionary).get("bordi", [0, 0, 952, 2162])
 	var L := float(bordi[0])
 	var T := float(bordi[1])
@@ -271,7 +272,8 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 				pz.elasticity = float(u.get("elasticita", 0.3))
 				pz.elasticity_falloff = float(u.get("caduta_elasticita", 0.0))
 				pz.friction = float(u.get("attrito", 0.3))
-				pz.scatter = deg_to_rad(float(u.get("dispersione_gradi", 0.0)))
+				# gate.cpp 270 (m_plineseg->m_scatter) e spinner: stessa dispersione del pezzo, ANGTORAD
+				pz.scatter = U.angtorad(float(u.get("dispersione_gradi", 0.0)))
 				if tu == "cancello":
 					pz.enabled = pz.collidable and bool(u.get("attivo", true))
 					cancelli[pz.parte] = pz
@@ -304,13 +306,15 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 			o.elasticity = float(u.get("elasticita", 0.3))
 			o.elasticity_falloff = float(u.get("caduta_elasticita", 0.0))
 			o.friction = float(u.get("attrito", 0.3))
-			o.scatter = deg_to_rad(float(u.get("dispersione_gradi", 0.0)))
+			# parti/*.cpp (surface.cpp 240, rubber.cpp 488, bumper.cpp 127, ramp.cpp 750, primitive.cpp 351,
+			# hittarget.cpp 379): m_scatter = ANGTORAD(m_d.m_scatter)
+			o.scatter = U.angtorad(float(u.get("dispersione_gradi", 0.0)))
 			# C3 (17/12/2026): per i bumper la dispersione sta in fisica/bumper[].dispersione_gradi (Export2D.cpp 6101):
 			# è quella del pezzo usata da VUPIICS, quindi vince su urti_tutti (dove è la stessa cosa ricopiata).
 			if o is U.BumperHitCircle:
 				var db: Dictionary = bumper.get(o.parte, {})
 				if db.has("dispersione_gradi"):
-					o.scatter = deg_to_rad(float(db["dispersione_gradi"]))
+					o.scatter = U.angtorad(float(db["dispersione_gradi"]))    # bumper.cpp 127
 			o.threshold = float(u.get("soglia", 0.0))
 			o.fe = bool(u.get("eventi", true))   # m_fe (cotture dal 29/11; prima: sempre sì)
 			if str(u.get("ruolo", "")) == "bersaglio":

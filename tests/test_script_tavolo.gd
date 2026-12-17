@@ -68,6 +68,7 @@ func _ready() -> void:
 	_prova_versione_e_vbs_letti()
 	_prova_costanti_vpx()
 	_prova_definisce()
+	_prova_tipi_com()
 	_cancella(RADICE)
 	print("==== SCRIPT TAVOLO: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -663,6 +664,18 @@ End Sub
 	_prova("versione: 10900 10.9.0, build 10900.9999", u.has("v=10900 10.9.0 b=10900.9999") or u.has("v=10900 10.9.0 b=10900,9999"), str(u))
 	_prova("versione: non «vecchia» e CreateObject(\"B2S.Server\") in un .vbs letto crea l'oggetto",
 		u.has("vecchio=False ctl=Object") and not str(u).contains("errore"), str(u))
+	# 17/12/2026: stato di Rnd impostato e riletto (come lo registra VUPIICS: Rnd(0) * 2^24) e numero estratto dopo
+	var rnd_ok := true
+	var rnd_dett := ""
+	for stato in [0, 1, 12345, 0xc39ec3, 8388608, 0xffffff]:
+		st.imposta_rnd(int(stato))
+		var letto: int = st.stato_rnd()
+		var dopo := int(round(str(motore.script_valuta("Rnd() * 16777216")).to_float()))
+		var atteso: int = (int(stato) * 0x43fd43fd + 0xc39ec3) & 0xffffff
+		if letto != stato or dopo != atteso:
+			rnd_ok = false
+			rnd_dett += "%d: letto %d, dopo %d (atteso %d); " % [stato, letto, dopo, atteso]
+	_prova("Rnd: imposta_rnd mette lo stato voluto e Rnd() estrae il numero seguente di Wine vbscript", rnd_ok, rnd_dett)
 
 
 ## 17/12/2026: lo stesso membro con gli stessi argomenti sullo stesso oggetto muto dà lo stesso figlio (come un oggetto
@@ -862,3 +875,120 @@ func _prova_definisce() -> void:
 	]
 	for c in casi:
 		_prova("definisce getballs: %s" % c[0].replace("\n", " / "), ScriptTavoloVPX._script_definisce(c[0], "getballs") == c[1])
+
+
+# ------------------------------------------------------------------------------------------------- S3b: tipi COM
+var _traccia_vista: Array = []
+
+
+func _traccia_prova(_nome: String, _tipo: String, _membro: String, _modo: int, _args: Array, r: Array) -> void:
+	_traccia_vista.append(r)
+
+
+## S3b: lo script riceve i valori dei pezzi con lo STESSO tipo COM che l'IDL di VUPIICS dichiara (come VPX):
+## float -> Single (VT_R4), long/int/OLE_COLOR -> Long (VT_I4), VARIANT_BOOL -> Boolean, BSTR -> String; VARIANT e
+## double restano come oggi. Tabella generata da tools/genera_tipi_idl.py in motore_vpx/tipi_vpx.gd.
+func _prova_tipi_com() -> void:
+	var tabella: Dictionary = ScriptTavoloVPX.tipi_vpx()
+	var conta_r4 := 0
+	var totale := 0
+	for t in tabella:
+		for k in (tabella[t] as Dictionary):
+			totale += 1
+			if str((tabella[t] as Dictionary)[k]) == "r4":
+				conta_r4 += 1
+	print("TIPI COM: tipi pezzo %d, voci %d, di cui r4 %d" % [tabella.size(), totale, conta_r4])
+	_prova("tipi COM: tabella dall'IDL con almeno 277 voci r4 (%d)" % conta_r4, conta_r4 >= 277, str(conta_r4))
+	_prova("tipi COM: ball.velx r4, flipper.currentangle r4, timer.interval i4, ball.visible bool, ball.name str",
+		str((tabella.get("ball", {}) as Dictionary).get("velx", "")) == "r4"
+		and str((tabella.get("flipper", {}) as Dictionary).get("currentangle", "")) == "r4"
+		and str((tabella.get("timer", {}) as Dictionary).get("interval", "")) == "i4"
+		and str((tabella.get("ball", {}) as Dictionary).get("visible", "")) == "bool"
+		and str((tabella.get("ball", {}) as Dictionary).get("name", "")) == "str", str(tabella.keys()))
+	var pack := RADICE.path_join("pack_tipi")
+	var cot := RADICE.path_join("cot_tipi")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	DirAccess.make_dir_recursive_absolute(cot)
+	_scritti(pack.path_join("table.json"), JSON.stringify({"$type": "table", "name": "Tavolo1",
+		"parts": ["Flipper1", "Ball1", "Light1", "Timer1", "Muro1", "Superficie1"]}))
+	_scritti(pack.path_join("parts").path_join("Flipper1.json"), JSON.stringify({"$type": "flipper"}))
+	_scritti(pack.path_join("parts").path_join("Ball1.json"), JSON.stringify({"$type": "ball"}))
+	_scritti(pack.path_join("parts").path_join("Light1.json"), JSON.stringify({"$type": "light"}))
+	_scritti(pack.path_join("parts").path_join("Timer1.json"), JSON.stringify({"$type": "timer"}))
+	_scritti(pack.path_join("parts").path_join("Muro1.json"), JSON.stringify({"$type": "wall"}))
+	_scritti(pack.path_join("parts").path_join("Superficie1.json"), JSON.stringify({"$type": "surface"}))
+	_scritti(cot.path_join("editor2d.json"), JSON.stringify({
+		"tavolo": {"proprieta": {"Name": "Tavolo1", "Width": 952.0, "Height": 2115.0}},
+		"elementi": [
+			{"nome": "Flipper1", "tipo": "paletta", "proprieta": {"Name": "Flipper1", "CurrentAngle": -45.2118683,
+				"StartAngle": 120.0, "TimerEnabled": false, "TimerInterval": 100}},
+			{"nome": "Ball1", "tipo": "pallina", "proprieta": {"Name": "PallaProva", "VelX": -45.2118683, "X": 25.0,
+				"ID": 3, "Visible": true, "Color": 16777215}},
+			{"nome": "Light1", "tipo": "luce", "proprieta": {"Name": "Light1", "X": 25.0}},
+			{"nome": "Timer1", "tipo": "timer", "proprieta": {"Name": "Timer1", "Enabled": false, "Interval": 100}},
+			{"nome": "Muro1", "tipo": "muro", "proprieta": {"Name": "Muro1", "Elasticity": 0.5}},
+			{"nome": "Superficie1", "tipo": "muro", "proprieta": {"Name": "Superficie1", "Elasticity": 0.5}},
+		],
+	}))
+	var script := """Option Explicit
+Sub Tavolo1_Init
+	Debug.Print "velx=" & TypeName(Ball1.VelX)
+	Debug.Print "x=" & TypeName(Ball1.X)
+	Debug.Print "id=" & TypeName(Ball1.ID)
+	Debug.Print "vis=" & TypeName(Ball1.Visible)
+	Debug.Print "name=" & TypeName(Ball1.Name)
+	Debug.Print "color=" & TypeName(Ball1.Color)
+	Debug.Print "angle=" & TypeName(Flipper1.CurrentAngle)
+	Debug.Print "lightx=" & TypeName(Light1.X)
+	Debug.Print "interval=" & TypeName(Timer1.Interval)
+	Debug.Print "enabled=" & TypeName(Timer1.Enabled)
+	Debug.Print "width=" & TypeName(Tavolo1.Width)
+	Debug.Print "tabname=" & TypeName(Tavolo1.Name)
+	Debug.Print "version=" & TypeName(Version)
+	Debug.Print "build=" & TypeName(VPBuildVersion)
+	Debug.Print "wall=" & TypeName(Muro1.Elasticity)
+	Debug.Print "surface=" & TypeName(Superficie1.Elasticity)
+	Debug.Print "quot=" & TypeName(42 / Ball1.VelX)
+	Debug.Print "uguale=" & ((42 / Ball1.VelX) = (42 / CSng(-45.2118683)))
+	Dim a, b
+	a = CDbl(CSng(CSng(-16.0391121) * Abs(42 / Ball1.VelX)))
+	b = CDbl(CSng(CSng(-16.0391121) * Abs(42 / CSng(-45.2118683))))
+	Debug.Print "sing=" & (a = b)
+	b = CDbl(CSng(CSng(-16.0391121) * Abs(42 / CDbl(-45.2118683))))
+	Debug.Print "diverso=" & (a <> b)
+	Flipper1.Strength = 25
+	Debug.Print "scritto=" & TypeName(Flipper1.Strength)
+End Sub
+"""
+	_scritti(pack.path_join("script.vbs"), script)
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	var caricato: bool = st.carica(motore, pack, [], cot)
+	_prova("tipi COM: carica() vero", caricato, str(st.rapporto()["errori"]))
+	var avviato: bool = st.avvia()
+	_prova("tipi COM: avvia() vero", avviato, str(st.rapporto()["errori"]))
+	var r: Dictionary = st.rapporto()
+	_prova("tipi COM: nessun errore", (r["errori"] as Array).is_empty()
+		and int(r["errori_script"]) == 0, str(r["errori"]) + " " + str(r["errori_script"]))
+	var atteso := ["velx=Single", "x=Single", "id=Long", "vis=Boolean", "name=String", "color=Long",
+		"angle=Single", "lightx=Single", "interval=Long", "enabled=Boolean", "width=Single", "tabname=String",
+		"version=Long", "build=Double", "wall=Single", "surface=Single", "quot=Single", "uguale=True",
+		"sing=True", "diverso=True", "scritto=Single"]
+	_prova("tipi COM: TypeName di ogni proprietà come l'IDL di VUPIICS", str(r["uscita"]) == str(atteso),
+		str(r["uscita"]))
+	# La traccia e _chiamata() continuano a vedere il valore semplice; il tipo COM lo mette _chiamata_ponte (il ponte).
+	var parte := int(st._per_nome.get("ball1", -1))
+	_traccia_vista.clear()
+	st.traccia = Callable(self, "_traccia_prova")
+	var semplice: Array = st._chiamata(parte, "VelX", 0, [])
+	st.traccia = Callable()
+	var ponte: Array = st._chiamata_ponte(parte, "VelX", 0, [])
+	_prova("tipi COM: _chiamata() dà il valore semplice (-45.2118683)",
+		semplice.size() == 2 and (semplice[1] is float) and absf(float(semplice[1]) + 45.2118683) < 1e-9,
+		str(semplice))
+	_prova("tipi COM: _chiamata_ponte() dà {\"r4\": -45.2118683}",
+		ponte.size() == 2 and ponte[1] is Dictionary and absf(float((ponte[1] as Dictionary).get("r4", 0.0))
+		+ 45.2118683) < 1e-9, str(ponte))
+	_prova("tipi COM: la traccia vede il valore semplice (non il {\"r4\": …})",
+		_traccia_vista.size() == 1 and _traccia_vista[0].size() == 2 and (_traccia_vista[0][1] is float),
+		str(_traccia_vista))

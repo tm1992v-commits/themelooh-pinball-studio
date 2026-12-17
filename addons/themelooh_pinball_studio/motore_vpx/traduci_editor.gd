@@ -43,6 +43,8 @@
 ## Nessun nome di tavolo o di pezzo qui dentro: vale per qualunque tavolo disegnato in TPS.
 class_name TraduciEditor
 
+const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd")
+
 ## mm → unità di VPX (VUPIICS renderer/Export2D.cpp: `vpu_per_mm = 50.0 / 26.9875`; 1 VPU = 0,53975 mm)
 const VPU_PER_MM := 50.0 / 26.9875
 
@@ -1222,7 +1224,7 @@ static func _urti_spinner(tavolo: Dictionary, p: Dictionary) -> Array:
 	var cx := float(c["x"])
 	var cy := float(c["y"])
 	var lung := float(p["length"])
-	var ra := deg_to_rad(float(p["rotation"]))
+	var ra := U.angtorad(float(p["rotation"]))     # collideex.cpp 919: ANGTORAD(m_d.m_rotation)
 	var t := Vector2(cos(ra), sin(ra))
 	# riquadro dei due segmenti d'asse estesi di PHYS_SKIN (physics/collideex.cpp 911-946), quota 0..2·PHYS_SKIN
 	var half := lung * 0.5 + PELLE
@@ -1257,7 +1259,7 @@ static func _urti_gate(tavolo: Dictionary, p: Dictionary) -> Array:
 	var cx := float(c["x"])
 	var cy := float(c["y"])
 	var lung := float(p["length"])
-	var ra := deg_to_rad(float(p["rotation"]))
+	var ra := U.angtorad(float(p["rotation"]))     # collideex.cpp 134: ANGTORAD(pgate->m_d.m_rotation)
 	var t := Vector2(cos(ra), sin(ra))
 	# riquadro del segmento d'asse esteso di PHYS_SKIN (physics/collideex.cpp 181-200), quota 0..2·PHYS_SKIN
 	var half := lung * 0.5
@@ -1309,7 +1311,7 @@ static func _urti_bersaglio(tavolo: Dictionary, p: Dictionary) -> Array:
 	var sx := float(sz["x"])
 	var sy := float(sz["y"])
 	var szz := float(sz["z"])
-	var ra := deg_to_rad(float(p["orientation"]))
+	var ra := U.angtorad(float(p["orientation"]))     # hittarget.cpp 239: ANGTORAD(m_d.m_rotZ)
 	var cs := cos(ra)
 	var sn := sin(ra)
 	var tt := int(p["target_type"])

@@ -65,6 +65,7 @@ typedef struct Pezzo {
 	Motore *motore;
 	int parte;
 	WCHAR *nome;
+	WCHAR *classe; // class name (IDL coclass) returned by TypeName(); NULL = none -> "Object"
 	int globale; // added with SCRIPTITEM_GLOBALMEMBERS: GetIDsOfNames asks the host if the member exists
 } Pezzo;
 
@@ -390,6 +391,11 @@ static int valore_a_variante(Motore *m, const sv_valore *v, VARIANT *out)
 		}
 		return 1;
 	}
+	case 6:
+		// Single (VT_R4): proprietà e metodi float dell'IDL di VUPIICS (S3b), come li dà VPX.
+		out->vt = VT_R4;
+		out->fltVal = (float)v->numero;
+		return 1;
 	case 2:
 		out->vt = VT_BOOL;
 		out->boolVal = (v->numero != 0.0) ? VARIANT_TRUE : VARIANT_FALSE;
@@ -607,19 +613,258 @@ static ULONG WINAPI pezzo_release(IDispatch *iface)
 	(void)iface;
 	return 1;
 }
-static HRESULT WINAPI pezzo_conta_tipi(IDispatch *iface, UINT *pctinfo)
+// ---- Minimal ITypeInfo: only GetDocumentation(MEMBERID_NIL) gives the class name (what Global_TypeName asks).
+// Wine global.c get_object_typeinfo tries IProvideClassInfo first, then IDispatch::GetTypeInfo(0); we give the
+// ITypeInfo directly. All other ITypeInfo methods answer E_NOTIMPL.
+typedef struct TipoPezzo {
+	ITypeInfoVtbl *lpVtbl;
+	LONG rif;
+	WCHAR *nome;
+} TipoPezzo;
+
+static ITypeInfoVtbl g_tipo_vtbl;
+
+static HRESULT WINAPI tipo_qi(ITypeInfo *iface, REFIID riid, void **ppv)
+{
+	if (IsEqualGUID(riid, &IID_IUnknown) || IsEqualGUID(riid, &IID_ITypeInfo)) {
+		TipoPezzo *t = (TipoPezzo *)iface;
+		t->rif++;
+		*ppv = iface;
+		return S_OK;
+	}
+	if (ppv)
+		*ppv = NULL;
+	return E_NOINTERFACE;
+}
+static ULONG WINAPI tipo_addref(ITypeInfo *iface)
+{
+	TipoPezzo *t = (TipoPezzo *)iface;
+	return (ULONG)++t->rif;
+}
+static ULONG WINAPI tipo_release(ITypeInfo *iface)
+{
+	TipoPezzo *t = (TipoPezzo *)iface;
+	LONG r = --t->rif;
+	if (r <= 0) {
+		free(t->nome);
+		free(t);
+		return 0;
+	}
+	return (ULONG)r;
+}
+static HRESULT WINAPI tipo_get_type_attr(ITypeInfo *iface, TYPEATTR **pp)
 {
 	(void)iface;
-	*pctinfo = 0;
+	if (pp)
+		*pp = NULL;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_get_type_comp(ITypeInfo *iface, ITypeComp **pp)
+{
+	(void)iface;
+	if (pp)
+		*pp = NULL;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_get_func_desc(ITypeInfo *iface, UINT i, FUNCDESC **pp)
+{
+	(void)iface;
+	(void)i;
+	if (pp)
+		*pp = NULL;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_get_var_desc(ITypeInfo *iface, UINT i, VARDESC **pp)
+{
+	(void)iface;
+	(void)i;
+	if (pp)
+		*pp = NULL;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_get_names(ITypeInfo *iface, MEMBERID id, BSTR *names, UINT max, UINT *quanti)
+{
+	(void)iface;
+	(void)id;
+	(void)names;
+	(void)max;
+	if (quanti)
+		*quanti = 0;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_get_ref_type_of_impl(ITypeInfo *iface, UINT i, HREFTYPE *pr)
+{
+	(void)iface;
+	(void)i;
+	if (pr)
+		*pr = 0;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_get_impl_flags(ITypeInfo *iface, UINT i, INT *pf)
+{
+	(void)iface;
+	(void)i;
+	if (pf)
+		*pf = 0;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_ids(ITypeInfo *iface, LPOLESTR *nomi, UINT quanti, MEMBERID *ids)
+{
+	(void)iface;
+	(void)nomi;
+	(void)quanti;
+	(void)ids;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_invoke(ITypeInfo *iface, PVOID ist, MEMBERID id, WORD flags, DISPPARAMS *params,
+	VARIANT *res, EXCEPINFO *ei, UINT *err)
+{
+	(void)iface;
+	(void)ist;
+	(void)id;
+	(void)flags;
+	(void)params;
+	(void)res;
+	(void)ei;
+	(void)err;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_doc(ITypeInfo *iface, MEMBERID id, BSTR *nome, BSTR *doc, DWORD *ctx, BSTR *file)
+{
+	TipoPezzo *t = (TipoPezzo *)iface;
+	if (nome)
+		*nome = NULL;
+	if (doc)
+		*doc = NULL;
+	if (ctx)
+		*ctx = 0;
+	if (file)
+		*file = NULL;
+	if (id != MEMBERID_NIL)
+		return E_NOTIMPL;
+	if (nome && t->nome && t->nome[0]) {
+		*nome = p_SysAllocString(t->nome);
+		if (!*nome)
+			return E_OUTOFMEMORY;
+	}
+	return S_OK;
+}
+static HRESULT WINAPI tipo_dll_entry(ITypeInfo *iface, MEMBERID id, INVOKEKIND k, BSTR *dll, BSTR *nome, WORD *ord)
+{
+	(void)iface;
+	(void)id;
+	(void)k;
+	(void)dll;
+	(void)nome;
+	(void)ord;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_ref_info(ITypeInfo *iface, HREFTYPE r, ITypeInfo **pp)
+{
+	(void)iface;
+	(void)r;
+	if (pp)
+		*pp = NULL;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_indirizzo(ITypeInfo *iface, MEMBERID id, INVOKEKIND k, PVOID *pp)
+{
+	(void)iface;
+	(void)id;
+	(void)k;
+	if (pp)
+		*pp = NULL;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_crea_istanza(ITypeInfo *iface, IUnknown *outer, REFIID riid, PVOID *pp)
+{
+	(void)iface;
+	(void)outer;
+	(void)riid;
+	if (pp)
+		*pp = NULL;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_mops(ITypeInfo *iface, MEMBERID id, BSTR *mops)
+{
+	(void)iface;
+	(void)id;
+	if (mops)
+		*mops = NULL;
+	return E_NOTIMPL;
+}
+static HRESULT WINAPI tipo_typelib(ITypeInfo *iface, ITypeLib **pp, UINT *idx)
+{
+	(void)iface;
+	if (pp)
+		*pp = NULL;
+	if (idx)
+		*idx = 0;
+	return E_NOTIMPL;
+}
+static void WINAPI tipo_rilascia_attr(ITypeInfo *iface, TYPEATTR *a) { (void)iface; (void)a; }
+static void WINAPI tipo_rilascia_func(ITypeInfo *iface, FUNCDESC *f) { (void)iface; (void)f; }
+static void WINAPI tipo_rilascia_var(ITypeInfo *iface, VARDESC *v) { (void)iface; (void)v; }
+
+static ITypeInfoVtbl g_tipo_vtbl = {
+	tipo_qi,
+	tipo_addref,
+	tipo_release,
+	tipo_get_type_attr,
+	tipo_get_type_comp,
+	tipo_get_func_desc,
+	tipo_get_var_desc,
+	tipo_get_names,
+	tipo_get_ref_type_of_impl,
+	tipo_get_impl_flags,
+	tipo_ids,
+	tipo_invoke,
+	tipo_doc,
+	tipo_dll_entry,
+	tipo_ref_info,
+	tipo_indirizzo,
+	tipo_crea_istanza,
+	tipo_mops,
+	tipo_typelib,
+	tipo_rilascia_attr,
+	tipo_rilascia_func,
+	tipo_rilascia_var
+};
+
+static HRESULT WINAPI pezzo_conta_tipi(IDispatch *iface, UINT *pctinfo)
+{
+	Pezzo *p = (Pezzo *)iface;
+	if (!pctinfo)
+		return E_POINTER;
+	*pctinfo = (p->classe && p->classe[0]) ? 1 : 0;
 	return S_OK;
 }
 static HRESULT WINAPI pezzo_tipo(IDispatch *iface, UINT i, LCID lcid, ITypeInfo **ppti)
 {
-	(void)iface;
-	(void)i;
+	Pezzo *p = (Pezzo *)iface;
 	(void)lcid;
+	if (!ppti)
+		return E_POINTER;
 	*ppti = NULL;
-	return E_NOTIMPL;
+	if (i != 0 || !p->classe || !p->classe[0])
+		return E_NOTIMPL;
+	TipoPezzo *t = (TipoPezzo *)calloc(1, sizeof(TipoPezzo));
+	if (!t)
+		return E_OUTOFMEMORY;
+	size_t n = 0;
+	while (p->classe[n])
+		n++;
+	WCHAR *copia = (WCHAR *)malloc((n + 1) * sizeof(WCHAR));
+	if (!copia) {
+		free(t);
+		return E_OUTOFMEMORY;
+	}
+	memcpy(copia, p->classe, (n + 1) * sizeof(WCHAR));
+	t->lpVtbl = &g_tipo_vtbl;
+	t->rif = 1;
+	t->nome = copia;
+	*ppti = (ITypeInfo *)t;
+	return S_OK;
 }
 
 static HRESULT WINAPI pezzo_ids(IDispatch *iface, REFIID riid, LPOLESTR *names, UINT count, LCID lcid, DISPID *ids)
@@ -1038,6 +1283,7 @@ static void libera_motore(Motore *m)
 	sv_uscita_svuota(m);
 	for (int i = 0; i < m->n_pezzi; i++) {
 		free(m->pezzi[i]->nome);
+		free(m->pezzi[i]->classe);
 		free(m->pezzi[i]);
 	}
 	free(m->pezzi);
@@ -1305,6 +1551,24 @@ int sv_aggiungi_pezzo(void *handle, const char *nome, int parte)
 int sv_aggiungi_globale(void *handle, const char *nome, int parte)
 {
 	return aggiungi_pezzo_comune((Motore *)handle, nome, parte, SCRIPTITEM_ISVISIBLE | SCRIPTITEM_GLOBALMEMBERS);
+}
+
+int sv_imposta_classe(void *handle, int parte, const char *classe)
+{
+	Motore *m = (Motore *)handle;
+	if (!m)
+		return 0;
+	Pezzo *p = pezzo_per_parte(m, parte);
+	if (!p)
+		p = crea_pezzo_anonimo(m, parte);
+	if (!p)
+		return 0;
+	WCHAR *w = (classe && classe[0]) ? utf8_a_wide(classe) : NULL;
+	if (classe && classe[0] && !w)
+		return 0;
+	free(p->classe);
+	p->classe = w;
+	return 1;
 }
 
 void sv_imposta_chiamata(void *handle, sv_chiamata_t f, void *utente)

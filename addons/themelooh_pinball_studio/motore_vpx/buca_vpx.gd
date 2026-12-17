@@ -136,10 +136,12 @@ func kick(angolo: float, velocita: float, inclinazione := 0.0, dx := 0.0, dy := 
 	var b = palla_presa
 	if b == null:
 		return
-	var anglerad := deg_to_rad(angolo)
-	if absf(inclinazione) > PI / 2.0:
-		inclinazione *= PI / 180.0
-	var sa: float = deg_to_rad(scatter_gradi) if scatter_gradi >= 0.0 else (fisica.hard_scatter if fisica else 0.0)
+	# qui sotto come Kicker::KickXYZ (parts/kicker.cpp 652-657, e il ponte mondo_vpx.cpp 841-844):
+	# ANGTORAD per l'angolo, (float)(M_PI/180.0) per l'inclinazione in gradi, ANGTORAD per la dispersione
+	var anglerad := U.angtorad(angolo)
+	if absf(inclinazione) > U.f32(PI / 2.0):
+		inclinazione = U.angtorad(inclinazione)
+	var sa: float = U.angtorad(scatter_gradi) if scatter_gradi >= 0.0 else (fisica.hard_scatter if fisica else 0.0)
 	if fisica:
 		sa *= fisica.difficolta
 	if sa > 1.0e-5:

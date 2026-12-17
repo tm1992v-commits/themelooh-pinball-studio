@@ -1573,6 +1573,46 @@ func _tiri_diretti_vpx() -> void:
 			atteso, quando, punti_prima, punti_dopo],
 			str(motore).begins_with("VPX") and str(t.errore) == "" and b != null and dove <= 0.5 and vel <= 1.0
 			and not tiro.is_empty() and quando >= 0.0 and quando <= 1.0 and punti_dopo > punti_prima)
+	# S3e (17/12/2026): la pallina che va nello SCARICO è persa e ne riparte un'altra, con un TIRO DIRETTO (deterministico).
+	# Pallina al centro del varco fra le palette, appena sopra l'area di scarico di tavolo_vpx.gd (`_nello_scarico`: rettangolo
+	# centrato a (corsia_x/2, dim.y + 45)), che parte verso il basso (+y). Tutto viene dal tavolo letto: nessun numero
+	# scritto apposta per t2_medio.
+	var dim: Vector2 = tav.get("dimensioni", Vector2(600.0, 1000.0))
+	var partenza := Vector2(float(t._corsia_x) * 0.5, dim.y)
+	var vel_scarico := Vector2(0.0, 600.0)
+	t.togli_tutte()
+	var scarico := {"b": null, "quella": false, "quando": -1.0, "dove": Vector2.ZERO}
+	var t0s: float = t.t_gioco
+	t.pallina_persa.connect(func(p: Pallina, _r):
+		if p == scarico["b"]:
+			scarico["quella"] = true
+			scarico["quando"] = t.t_gioco - t0s
+			scarico["dove"] = p.global_position)
+	var bs: Pallina = t.genera_pallina(partenza, vel_scarico)
+	scarico["b"] = bs
+	while t.t_gioco - t0s < 2.0 and float(scarico["quando"]) < 0.0:
+		await get_tree().physics_frame
+	var dove_persa: Vector2 = scarico["dove"]
+	_prova("F4d tiro diretto VPX scarico: pallina da (%.1f, %.1f) verso il basso a %.0f mm/s, il segnale «pallina_persa» arriva con QUELLA pallina in %.3f s, a (%.1f, %.1f) nell'area di scarico del tavolo" % [
+		partenza.x, partenza.y, vel_scarico.y, float(scarico["quando"]), dove_persa.x, dove_persa.y],
+		str(motore).begins_with("VPX") and str(t.errore) == "" and bool(scarico["quella"])
+		and float(scarico["quando"]) >= 0.0 and float(scarico["quando"]) <= 2.0,
+		"motore «%s» errore «%s» quella=%s quando=%.3f" % [motore, str(t.errore), str(scarico["quella"]), float(scarico["quando"])])
+	# Il gioco ne fa ripartire un'altra (una pallina nuova in t.palline / in corsia di lancio, come nella partita vera).
+	# Non si arma il salva-pallina (lo arma solo il lancio dalla molla): la pallina nuova arriva dopo la pausa di fine
+	# pallina del gioco (`regole_base.gd:372`, 2,2 s), per questo qui si aspetta fino a 3,5 s.
+	var nuova: Pallina = null
+	while t.t_gioco - t0s < 3.5:
+		await get_tree().physics_frame
+		nuova = t.palline[0] if not t.palline.is_empty() else t.pallina_in_corsia
+		if nuova != null and nuova != bs:
+			break
+		nuova = null
+	var quando_nuova: float = t.t_gioco - t0s
+	_prova("F4d tiro diretto VPX scarico: dopo la pallina persa il gioco ne fa ripartire un'altra in %.2f s (la pausa di 2,2 s a fine pallina è del gioco, regole_base.gd:372): pallina nuova a (%.1f, %.1f), in corsia di lancio %s" % [
+		quando_nuova, nuova.global_position.x if nuova != null else 0.0, nuova.global_position.y if nuova != null else 0.0,
+		str(t.pallina_in_corsia != null)],
+		nuova != null and quando_nuova <= 3.5)
 	await _chiudi_partita_vpx(m)
 
 
@@ -1616,8 +1656,8 @@ func _prova_partita_vpx() -> void:
 		", ".join(tipi_pezzo_elenco), str(id_brutti)],
 		id_brutti.is_empty() and tipi_pezzo_elenco.size() >= 2)
 	_prova("F4d partita VPX t2_medio: il comando del giocatore muove le palette nel motore VPX", bool(r["palette_mosse"]))
-	_prova("F4d partita VPX t2_medio: la pallina che va nello scarico è persa e ne riparte un'altra (%d perse)" % int(r["perse"]),
-		int(r["perse"]) >= 1)
+	# S3e (17/12/2026): la pallina persa NON si prova qui (partita casuale: il conteggio dipende dalla traiettoria).
+	# È provata in modo deterministico dal TIRO DIRETTO nello scarico in `_tiri_diretti_vpx` («pallina_persa» + pallina nuova).
 	# 2) gli altri quattro benchmark: avvio, lancio col comando del giocatore, 10 s di gioco senza errori né incastri
 	for nome in percorsi:
 		if nome == "t2_medio":

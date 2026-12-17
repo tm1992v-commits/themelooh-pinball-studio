@@ -268,7 +268,7 @@ class SpinnerVPX extends UrtiVPX.Urto:
 		length = float(d.get("Length", 80.0))
 		height = float(d.get("Height", 60.0))
 		var c := Vector2(float(d.get("X", 0.0)), float(d.get("Y", 0.0)))
-		var ra := deg_to_rad(float(d.get("Rotation", 0.0)))
+		var ra := U.angtorad(float(d.get("Rotation", 0.0)))    # collideex.cpp 919: ANGTORAD(m_d.m_rotation)
 		var sn := sin(ra)
 		var cs := cos(ra)
 		var p109 := profilo109()
@@ -290,8 +290,9 @@ class SpinnerVPX extends UrtiVPX.Urto:
 		var a1 := float(d.get("AngleMax", 0.0))
 		gradi_min = minf(a0, a1)
 		gradi_max = maxf(a0, a1)
-		angle_max = deg_to_rad(gradi_max)
-		angle_min = deg_to_rad(gradi_min)
+		# collideex.cpp 965-966: m_spinnerMover.m_angleMax/m_angleMin = ANGTORAD(m_d.m_angleMax/m_angleMin)
+		angle_max = U.angtorad(gradi_max)
+		angle_min = U.angtorad(gradi_min)
 		angle = clampf(0.0, angle_min, angle_max)
 		anglespeed = 0.0
 		damping = pow(float(d.get("Damping", 0.9879)), U.PHYS_FACTOR)
@@ -438,7 +439,7 @@ class CancelloVPX extends UrtiVPX.Urto:
 		var length := float(d.get("Length", 100.0))
 		height = float(d.get("Height", 50.0))
 		var c := Vector2(float(d.get("X", 0.0)), float(d.get("Y", 0.0)))
-		var ra := deg_to_rad(float(d.get("Rotation", 0.0)))
+		var ra := U.angtorad(float(d.get("Rotation", 0.0)))    # collideex.cpp 134: ANGTORAD(pgate->m_d.m_rotation)
 		var sn := sin(ra)
 		var cs := cos(ra)
 		var hs := 0.236
@@ -464,8 +465,9 @@ class CancelloVPX extends UrtiVPX.Urto:
 		axis_half_span = length * 0.5
 		if not profilo109():
 			lineseg = PezziVPX._asse(f, c, cs, sn, length * 0.5 + U.PHYS_SKIN, base, U.Tipo.GATE)
-		var a0 := deg_to_rad(float(d.get("CloseAngle", 0.0)))
-		var a1 := deg_to_rad(float(d.get("OpenAngle", 90.0)))
+		# gate.cpp 145 e 168 (SetOpenAngle / SetCloseAngle): m_d.m_angleMax/m_angleMin = ANGTORAD(gradi)
+		var a0 := U.angtorad(float(d.get("CloseAngle", 0.0)))
+		var a1 := U.angtorad(float(d.get("OpenAngle", 90.0)))
 		d_angle_min = minf(a0, a1)
 		d_angle_max = maxf(a0, a1)
 		angle_min = d_angle_min
@@ -654,7 +656,8 @@ class CancelloVPX extends UrtiVPX.Urto:
 					var ball_speed: float = b.vel.dot(normal)
 					var penetrating: bool = lamina.overlaps(b, cur_applied) != null
 					var rest_applied := (angle_min if cur_applied >= 0.0 else -angle_min) if two_way else -angle_min
-					var holds := p109 or (penetrating and absf(cur_applied - rest_applied) < deg_to_rad(20.0))
+					# collideex.cpp 764: `(float)(20.0 * M_PI / 180.0)` — in doppia e poi arrotondato a float (non è ANGTORAD)
+					var holds := p109 or (penetrating and absf(cur_applied - rest_applied) < U.f32(20.0 * PI / 180.0))
 					if w_applied * lever > ball_speed:
 						var w_pushed := ball_speed / eff_lever
 						if (w_pushed > 0.0 and clamp_applied_angle(cur_applied + 1e-3) <= cur_applied) or (w_pushed < 0.0 and clamp_applied_angle(cur_applied - 1e-3) >= cur_applied):

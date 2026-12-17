@@ -101,8 +101,18 @@ public:
    VideoSyncMode m_videoSync = VideoSyncMode::VSM_NONE;
 
    // ball doing the collision (g_pplayer->m_pactiveball in PhysicsEngine::PhysicsSimulateCycle): points to our
-   // object-model ball (collegamenti/parts/ball.h), which carries the ball id known to the bridge
-   Ball *m_pactiveball = nullptr;
+   // object-model ball (collegamenti/parts/ball.h), which carries the ball id known to the bridge.
+   // 2026-12-17: a small holder instead of a bare pointer, so the bridge can observe the assignment that VPX makes right
+   // before every collision (osserva: collision log, ponte/mondo_vpx.cpp); it reads and compares like Ball*.
+   struct PallaAttiva
+   {
+      Ball *p = nullptr;
+      static inline void (*osserva)(Ball *) = nullptr;
+      PallaAttiva &operator=(Ball *b) { p = b; if (osserva != nullptr && b != nullptr) osserva(b); return *this; }
+      operator Ball *() const { return p; }
+      Ball *operator->() const { return p; }
+   };
+   PallaAttiva m_pactiveball;
 
    PinInput m_pininput;
    FrameProfiler m_logicProfiler;

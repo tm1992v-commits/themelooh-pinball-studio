@@ -17,6 +17,8 @@ var banco_caso := false
 var caso_uguali := 0
 var caso_diversi := 0
 var caso_primo := -1
+var rnd_vpx := {}          # 17/12: stato di Rnd (VBScript) di VPX all'inizio di ogni ms del tiro (misure con «rnd»)
+var rnd_diversi := 0
 
 # S2c1b: script vero del pack (null se --script_vpx non è dato) e ponte con la fisica
 var script_tavolo = null
@@ -146,6 +148,7 @@ func _ready() -> void:
 		var caso := {}
 		for q in p.get("caso", []):
 			caso[int(q[0])] = (int(q[1]) << 32) | int(q[2])
+		_leggi_rnd(p)
 		var fine_ms := int(p.get("tolta_dallo_script_ms", 1 << 30))
 		var c0: Array = cam[0]
 		if not con_script:
@@ -309,6 +312,15 @@ func _ready() -> void:
 				_avanza(f, caso, ms, fine_ms - ms)
 				ms = fine_ms
 			tolta_script = "tolta dallo script come in VPX" if not b in f.palline else "NON tolta dal nostro script (VPX la toglie al ms %d)" % fine_ms
+			# 17/12: in VUPIICS, tolta la pallina dallo script, il tiro continua fino a durata_ms (Export2D.cpp 8392-8450):
+			# la paletta segue premi_ms/lascia_ms e si lascia solo a el >= durata_ms (riga 8441), non a tolta_dallo_script_ms.
+			if pt:
+				var durata_fine := int(durate.get(nome, 1000))
+				for _q in durata_fine - ms:
+					var tt3 := ms + 1
+					pt.premi(tt3 > int(p.get("premuto_ms", 0)) and tt3 <= int(p.get("lasciato_ms", 1 << 30)))
+					_avanza(f, caso, ms, 1)
+					ms = tt3
 		# A fine tiro la paletta si LASCIA sempre: la pallina tolta dallo script (tolta_dallo_script_ms) esce dal ciclo
 		# qui sopra con pt ancora premuto, e premuta resterebbe nei tiri dopo. In VUPIICS: Export2D.cpp riga 8356.
 		if pt:
@@ -377,12 +389,27 @@ func _avanza_pausa(f: FisicaVPX, n: int) -> void:
 	for _k in n:
 		_un_ms(f)
 
+## 17/12: stato di Rnd (VBScript) di VPX per ogni ms del tiro, se la misura lo ha (VUPIICS dal 17/12)
+func _leggi_rnd(p: Dictionary) -> void:
+	rnd_vpx.clear()
+	for q in p.get("rnd", []):
+		rnd_vpx[int(q[0])] = int(q[1])
+
+
 ## Un ms con lo stato del caso di VPX; con BANCO_CASO=1 conta i numeri mwc64x nostri e di VUPIICS
 func _passo(f: FisicaVPX, caso: Dictionary, el: int) -> void:
 	var mostra := traccia and (traccia_da < 0 or el >= traccia_da) and (traccia_a < 0 or el <= traccia_a)
 	var eventi_prima := f.eventi.size()
 	_traccia_buf.clear()
 	_traccia_in_passo = true
+	# 17/12: stato di Rnd dello script come in VPX all'inizio del ms, prima dei timer (Export2D MeasureBeforeTimers)
+	if script_tavolo != null and rnd_vpx.has(el):
+		if banco_caso and rnd_vpx.has(el - 1):
+			var nostro: int = script_tavolo.stato_rnd()
+			if nostro != int(rnd_vpx[el]):
+				rnd_diversi += 1
+				print("  RND ms %d nostro %d vupiics %d" % [el, nostro, int(rnd_vpx[el])])
+		script_tavolo.imposta_rnd(int(rnd_vpx[el]))
 	if script_tavolo != null:
 		script_tavolo.scatta_timer(f.tempo_ms)
 	if f.mondo != null and caso.has(el):
@@ -514,6 +541,7 @@ func _prova_paletta(f: FisicaVPX, p: Dictionary) -> void:
 	if banco_caso:
 		for q in p.get("caso", []):
 			caso[int(q[0])] = (int(q[1]) << 32) | int(q[2])
+	_leggi_rnd(p)
 	var ms := 0
 	var err := 0.0
 	var err_max := 0.0

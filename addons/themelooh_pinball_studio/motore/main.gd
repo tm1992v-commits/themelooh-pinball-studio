@@ -547,6 +547,11 @@ func _report_sequenze() -> void:
 			_seq_fotogrammi, float(_seq_ore_us) / float(_seq_fotogrammi), _seq_massimo_us, _seq_fotogrammi_att,
 			float(_seq_ore_att_us) / float(maxi(1, _seq_fotogrammi_att)), sequenze_luci.in_corso()])
 
+## A1b (18/12/2026): VERO se i suoni li fa lo SCRIPT VERO del tavolo (TavoloVPX con lo script acceso): i suoni ricavati
+## all'importazione (suoni dei pezzi, musiche, voci delle regole) non partono più. Interruttore unico, chiesto al tavolo.
+func _suoni_dallo_script() -> bool:
+	return tavolo != null and tavolo.has_method("suoni_dallo_script") and bool(tavolo.suoni_dallo_script())
+
 ## v0.12: musica del tavolo scelta nell'editor (desc["musica"] = {"main"|"multiball"|"attract": file} nella cartella
 ## desc["cartella_musica"]); senza scelta resta quella di prima.
 func _musica(ruolo: String) -> String:
@@ -577,6 +582,10 @@ func _cambia_musica_tavolo(momento: String, predefinito: String) -> bool:
 ## R10I (07/12/2026): fa partire UN brano del tavolo già scelto (es. quello della battaglia che comincia), in ciclo, col
 ## suo guadagno, e stampa «MUSICA_TAVOLO …». Se il brano non c'è (o il file manca) si torna alla nostra musica `predefinito`.
 func _suona_musica_tavolo(b: Dictionary, momento: String, predefinito: String) -> bool:
+	# A1b (18/12/2026): con lo script vero acceso le musiche del tavolo le suona lo script (PlaySound in ciclo): le
+	# musiche ricavate all'importazione non partono più (e nemmeno la nostra musica di ripiego).
+	if _suoni_dallo_script():
+		return false
 	var percorso := cartella_suoni.path_join(str(b.get("file", ""))) if not b.is_empty() else ""
 	# R8F: `Audio.esiste` guarda sia il disco sia il pacchetto esportato (dove il file è una risorsa importata)
 	if b.is_empty() or not Audio.esiste(percorso):
@@ -599,6 +608,8 @@ func _suona_musica_tavolo(b: Dictionary, momento: String, predefinito: String) -
 ## sceglie per quel numero: se sono più di uno, a caso, come fa lui); a `battaglia_vinta`/`battaglia_fine` si torna al brano
 ## «partita». Nessun brano nuovo: sono quelli già copiati accanto al tavolo.
 func _su_effetto_musiche_tavolo(nome: String, _pos: Vector2) -> void:
+	if _suoni_dallo_script():
+		return
 	if nome == "battaglia_inizio":
 		var m = regole.get("modalita") if regole != null else null
 		var n := int(m.get("attiva")) if m != null else 0
@@ -652,6 +663,10 @@ func _verifica_audio_tavolo() -> void:
 		usati.size() - mancanti.size(), mancanti.size(), ", ".join(mancanti) if not mancanti.is_empty() else "nessuno"])
 
 func _suono_tavolo(tipo: String, _id: String, _pos: Vector2) -> void:
+	# A1b (18/12/2026): con lo script vero acceso i suoni dei pezzi li fa partire lo script (PlaySound/PlaySoundAt):
+	# quelli ricavati all'importazione qui NON partono più.
+	if _suoni_dallo_script():
+		return
 	# R8C (05/12): SUONO DEL TAVOLO ORIGINALE agganciato a questo pezzo e a questo evento (importato dallo script di VPX,
 	# vedi motore/suoni_pezzi.gd). Sostituisce il nostro suono predefinito SOLO per quel pezzo/evento: gli altri pezzi
 	# restano come prima. L'id dei tratti-fionda dei muri è «<muro>#<n>»: il suono è del muro.

@@ -11,7 +11,8 @@ extern "C" {
 
 // Simple value shared between the bridge and the host.
 // tipo: 0 empty, 1 number (numero), 2 boolean (numero 0/1), 3 UTF-8 text (testo),
-// 4 table piece object (numero = parte), 5 foreign object (numero = index in the engine table).
+// 4 table piece object (numero = parte), 5 foreign object (numero = index in the engine table),
+// 6 single-precision number (numero) -> VT_R4 (S3b: float members of the VUPIICS IDL, as VPX returns them).
 typedef struct {
 	int tipo;
 	double numero;
@@ -38,6 +39,9 @@ int sv_valuta(void *m, const char *espressione, char *uscita, int max);
 int sv_aggiungi_pezzo(void *m, const char *nome, int parte);
 // Adds the global object (SCRIPTITEM_GLOBALMEMBERS): its members are called without prefix. 1 = ok.
 int sv_aggiungi_globale(void *m, const char *nome, int parte);
+// Sets the class name (coclass of the VUPIICS IDL, e.g. "Flasher") of a piece: VBScript TypeName() returns it
+// (Global_TypeName asks IDispatch::GetTypeInfo -> ITypeInfo::GetDocumentation(MEMBERID_NIL)). 1 = ok.
+int sv_imposta_classe(void *m, int parte, const char *classe);
 // Sets the host callback for every piece member. NULL removes it.
 void sv_imposta_chiamata(void *m, sv_chiamata_t f, void *utente);
 // Calls a Sub of the script without arguments. 0 if the Sub does not exist or fails.

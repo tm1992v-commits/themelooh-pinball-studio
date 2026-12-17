@@ -38,7 +38,9 @@ var return_ratio := 0.058
 var mass := 1.0
 var ramp_up := 3.0
 var torque_damping := 0.75
-var torque_damping_angle := 6.0         # gradi
+var torque_damping_angle := 6.0         # gradi (m_d.m_torqueDampingAngle)
+var eos_angle := 0.0                    # ANGTORAD(torque_damping_angle), come hitflipper.cpp 419
+var scatter_gradi := 0.0                # dispersione del pezzo in gradi (m_d.m_scatter: il ponte C++ fa ANGTORAD)
 var profilo := U.Profilo.V10_8
 
 ## d = una voce di fisica.palette della cottura; box = riquadro esportato (zlow/zhigh)
@@ -50,18 +52,21 @@ func _init(d: Dictionary, zl: float, zh: float, prof: int) -> void:
 	var baser := float(d.get("raggio_base", 21.5))
 	end_radius = float(d.get("raggio_punta", 13.0))
 	flipper_radius = maxf(float(d.get("lunghezza", 130.0)), 0.01)
-	angle_start = deg_to_rad(float(d.get("angolo_inizio", 121.0)))
-	angle_end = deg_to_rad(float(d.get("angolo_fine", 70.0)))
+	# ANGTORAD come parts/flipper.cpp 266: HitFlipper(..., ANGTORAD(m_d.m_StartAngle), ANGTORAD(m_d.m_EndAngle), ...)
+	angle_start = U.angtorad(float(d.get("angolo_inizio", 121.0)))
+	angle_end = U.angtorad(float(d.get("angolo_fine", 70.0)))
 	strength = float(d.get("forza", 2200.0))
 	return_ratio = float(d.get("ritorno", 0.058))
 	mass = float(d.get("massa", 1.0))
 	ramp_up = float(d.get("salita_bobina", 3.0))
 	torque_damping = float(d.get("smorzamento_fine", 0.75))
 	torque_damping_angle = float(d.get("angolo_smorzamento", 6.0))
+	eos_angle = U.angtorad(torque_damping_angle)
 	elasticity = float(d.get("elasticita", 0.8))
 	elasticity_falloff = float(d.get("caduta_elasticita", 0.43))
 	friction = float(d.get("attrito", 0.6))
-	scatter = deg_to_rad(float(d.get("dispersione_gradi", 0.0)))
+	scatter_gradi = float(d.get("dispersione_gradi", 0.0))
+	scatter = U.angtorad(scatter_gradi)         # hitflipper.cpp 178: m_scatter = ANGTORAD(m_d.m_scatter)
 	base = U.HitCircle.new(Vector2(float(c[0]), float(c[1])), baser, zl, zh)
 	if angle_end == angle_start:
 		angle_end += 0.0001
@@ -145,7 +150,7 @@ func update_velocities() -> void:
 	var desired := strength
 	if not sol_state:
 		desired *= -return_ratio
-	var eos := deg_to_rad(torque_damping_angle)
+	var eos := eos_angle
 	if absf(angle_cur - angle_end) < eos:
 		var l := absf(angle_cur - angle_end) / eos
 		l = l * l * l * l

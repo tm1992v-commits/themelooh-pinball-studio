@@ -143,9 +143,12 @@ public:
 	bool script_esegui(const String &testo);
 	String script_valuta(const String &espressione);
 	// Table pieces visible to the script: add them BEFORE running the table script.
-	bool script_aggiungi_pezzo(const String &nome, int parte);
+	// classe = class name (coclass of the VUPIICS IDL, e.g. "Flasher") returned by VBScript TypeName(); empty = none.
+	bool script_aggiungi_pezzo(const String &nome, int parte, const String &classe = String());
 	// Global object (SCRIPTITEM_GLOBALMEMBERS): its members are called without prefix (PlaySound, GameTime...).
-	bool script_aggiungi_globale(const String &nome, int parte);
+	bool script_aggiungi_globale(const String &nome, int parte, const String &classe = String());
+	// Class name of a part created at runtime (balls, plugin objects): TypeName() of the script object it becomes.
+	bool script_imposta_classe(int parte, const String &classe);
 	// Callback for every piece member: returns [true, valore] if the member exists, [false] if not.
 	void script_imposta_chiamata(const Callable &c);
 	bool script_chiama(const String &sub);

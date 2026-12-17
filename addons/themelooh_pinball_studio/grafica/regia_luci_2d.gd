@@ -41,6 +41,8 @@ var _nodo_aloni: MultiMeshInstance2D
 # decidono SOLO lo stato (spenta / accesa / lampeggia); quanto è accesa istante per istante lo calcola VPX.
 var luci_vpx = null                   # LuciVPX, o null (libreria C++ assente: si usa la regia di prima)
 var _id_vpx := {}                     # nome dell'inserto -> [id in LuciVPX, intensità piena VPX, ultimo stato]
+var _script_vero = null               # L1: ScriptTavoloVPX quando il tavolo gioca con lo script vero (altrimenti null)
+var _vpx_di_script := {}              # L1: nome VPX della luce (minuscolo) -> nome dell'inserto in _id_vpx
 var _ms_vpx := 0.0
 # 02/12 (PERF-007): una sola chiamata alla libreria C++ per tutte le luci VPX di ogni aggiornamento (prima ~190 chiamate), e
 # le cose che non cambiano nel giro (tilt, attesa, argomenti di prova) lette una volta sola
@@ -104,7 +106,9 @@ func prepara(v: Vista2D, script_luci: Script) -> void:
 		if luci_vpx and lv is Dictionary and float(lv.get("intensita", 0.0)) > 0.0:
 			var id: int = luci_vpx.aggiungi(float(lv["intensita"]), int(lv["fader"]), float(lv["su"]), float(lv["giu"]),
 				str(lv["schema"]), int(lv["intervallo"]), 0.0)
-			_id_vpx[str(info["id"])] = [id, float(lv["intensita"]), 0.0, str(info.get("luce_modo", ""))]
+			var ins_id := str(info["id"])
+			_id_vpx[ins_id] = [id, float(lv["intensita"]), 0.0, str(info.get("luce_modo", ""))]
+			_vpx_di_script[str(info.get("vpx", ins_id)).to_lower()] = ins_id
 	# 01/12: luci grandi (immagine cotta con il suo bagliore: niente alone in più)
 	for g in d.get("luci_grandi", []):
 		_lampade.append({"nome": str(g["id"]), "pos": g["pos"], "r": 0.0, "col": Color.WHITE, "stile": "grande", "i_alone": -1,
@@ -113,7 +117,9 @@ func prepara(v: Vista2D, script_luci: Script) -> void:
 		if luci_vpx and lg is Dictionary and float(lg.get("intensita", 0.0)) > 0.0:
 			var idg: int = luci_vpx.aggiungi(float(lg["intensita"]), int(lg["fader"]), float(lg["su"]), float(lg["giu"]),
 				str(lg["schema"]), int(lg["intervallo"]), 0.0)
-			_id_vpx[str(g["id"])] = [idg, float(lg["intensita"]), 0.0, str(g.get("luce_modo", ""))]
+			var g_id := str(g["id"])
+			_id_vpx[g_id] = [idg, float(lg["intensita"]), 0.0, str(g.get("luce_modo", ""))]
+			_vpx_di_script[str(g.get("vpx", g_id)).to_lower()] = g_id
 	for b in d["bumper"]:
 		_lampada(b["id"], b["pos"], float(b["raggio"]), cfg.colore_pezzo(b["id"]), "bumper")
 	for f in d["fionde"]:
@@ -137,6 +143,7 @@ func prepara(v: Vista2D, script_luci: Script) -> void:
 			_nomi_piano[l["nome"]] = true
 		else:
 			_lampade_vive.append(l)
+	_collega_script()
 	regole.effetto.connect(evento)
 	for info in (d["inserti"] as Array) + (d.get("luci_grandi", []) as Array):
 		for lp in info.get("luce_lampi", []):
@@ -146,6 +153,52 @@ func prepara(v: Vista2D, script_luci: Script) -> void:
 			_lampi_di[pz].append([str(info["id"]), float(lp["durata"]), float(lp["passo"]), int(lp.get("finale", 0))])
 	if not _lampi_di.is_empty() and tavolo:
 		tavolo.evento.connect(_su_evento_tavolo)
+
+## L1 (17/12/2026): con lo script vero acceso, le luci che hanno un id in LuciVPX prendono lo stato SOLO dallo
+## script (State 0/1/2, BlinkPattern, BlinkInterval). Le Init dello script girano prima della grafica (main.gd:
+## add_child(tavolo) → vista.prepara), quindi si riapplicano in ordine le scritture già fatte; poi si ascolta il segnale.
+func _collega_script() -> void:
+	if tavolo == null or not tavolo.has_method("script_vero_acceso") or not tavolo.script_vero_acceso():
+		return
+	_script_vero = tavolo.script_tavolo() if tavolo.has_method("script_tavolo") else null
+	if _script_vero == null:
+		return
+	if _script_vero.has_signal("luce_scritta"):
+		_script_vero.luce_scritta.connect(_su_luce_scritta)
+	for s in _script_vero.scritture_luci():
+		if s is Array and (s as Array).size() >= 3:
+			_su_luce_scritta(str(s[0]), str(s[1]), s[2])
+	if luci_vpx:
+		_vtutte = luci_vpx.tutte()
+
+## L1: una luce ha ricevuto dallo script State, BlinkPattern o BlinkInterval.
+func _su_luce_scritta(nome: String, membro: String, valore) -> void:
+	if luci_vpx == null or _script_vero == null:
+		return
+	var ins := str(_vpx_di_script.get(nome.to_lower(), ""))
+	if ins == "" or not _id_vpx.has(ins):
+		return
+	var v: Array = _id_vpx[ins]
+	var id := int(v[0])
+	match membro.to_lower():
+		"state":
+			var s := float(valore) if valore != null else 0.0
+			v[2] = s
+			luci_vpx.imposta_stato(id, s)
+			if id < _vtutte.size():
+				_vtutte[id] = luci_vpx.intensita(id)
+		"blinkpattern":
+			luci_vpx.imposta_schema(id, str(valore) if valore != null else "")
+		"blinkinterval":
+			luci_vpx.imposta_intervallo(id, int(valore) if valore != null else 0)
+
+## L1: accensione di una luce comandata dallo script: f = min(currentIntensity / intensità cotta, 1)
+## (VUPIICS Play2D.cpp 2934-2940).
+func _vpx_da_script(nome: String) -> float:
+	var v: Array = _id_vpx[nome]
+	var id := int(v[0])
+	var inten := float(_vtutte[id]) if id < _vtutte.size() else float(luci_vpx.intensita(id))
+	return clampf(inten / float(v[1]), 0.0, 1.0)
 
 ## Pezzo colpito: partono i suoi lampi (come FlashForMs nello script del tavolo: acceso/spento ogni «passo» per «durata»)
 func _su_evento_tavolo(_tipo: String, id: String, _pos: Vector2) -> void:
@@ -330,6 +383,10 @@ func _effetto_arriva(e: Dictionary, l: Dictionary) -> bool:
 # ================================================================ stato di base
 func _base(l: Dictionary, luci: Dictionary, sequenza := -2) -> float:
 	var nome: String = l["nome"]
+	# L1: con lo script vero acceso e un id in LuciVPX, la luce prende lo stato SOLO dallo script: regole, sequenze,
+	# lampi e attesa di TPS non la toccano.
+	if _script_vero != null and _id_vpx.has(nome):
+		return _vpx_da_script(nome)
 	# R8H: una SEQUENZA DI LUCI (lightseq di VPX) sta accendendo/spegnendo questa luce in questo istante: vince sulle
 	# regole, come in VPX dove la sequenza blocca la luce (light.cpp: m_lockedByLS). La luce col motore di VPX passa
 	# dalla sua dissolvenza (VPX fa lo stesso: setInPlayState).
@@ -554,9 +611,10 @@ func _aggiorna() -> void:
 	var lampi := not _lampi_attivi.is_empty() or lampi_pezzi
 	if not niente:
 		for l in _lampade_piano:
-			var st = luci_regole.get(l["nome"], 0)
+			var da_script: bool = _script_vero != null and _id_vpx.has(l["nome"])
+			var st = -1 if da_script else luci_regole.get(l["nome"], 0)
 			var vv: float = _vtutte[l["_vid"]]
-			var sq := _seq_stato(l["nome"])
+			var sq := -1 if da_script else _seq_stato(l["nome"])
 			# un effetto vivo che può arrivare a questa luce la cambia a ogni giro: si rifà (come prima)
 			var toccata := false
 			for e in _effetti:
@@ -596,29 +654,31 @@ func _aggiorna() -> void:
 ## Una lampada: livello di base + effetti + lampo, poi scritto alla grafica solo se è cambiato.
 func _una_lampada(l: Dictionary, scuro: float, sq := -2, base_nota := -1.0) -> void:
 	var nome: String = l["nome"]
+	var da_script: bool = _script_vero != null and _id_vpx.has(nome)
 	# R13B: `base_nota` = il livello di base già calcolato (>= 0) perché la decisione delle regole, l'accensione VPX e lo
 	# stato della sequenza non sono cambiati: durante uno spettacolo le luci raggiunte dall'effetto si rifanno a ogni giro,
 	# ma la loro BASE è la stessa, e ricalcolarla (chiamate alle sequenze e al motore delle luci) era la spesa più grossa.
 	var grezzo := _base(l, luci_regole, sq) if base_nota < 0.0 else base_nota
 	if base_nota < 0.0 and not bool(l.get("gi", false)):
 		l["_bv"] = grezzo
-	var base := grezzo * scuro
+	var base := grezzo if da_script else grezzo * scuro
 	var meglio := 0.0
 	# bumper che cambiano colore col livello (Flipper Spazio): il tavolo dà il colore di adesso
 	if l["stile"] == "bumper" and cfg.has_method("colore_pezzo_vivo"):
 		l["col"] = cfg.colore_pezzo_vivo(regole, nome)
 	var col: Color = l["col"]
-	for e in _effetti:
-		var v := _contributo(e, l)
-		if v < CONTRIBUTO_MIN:
-			v = 0.0        # R13B: un contributo invisibile non conta (e non dà il suo colore alla luce)
-		if v > meglio:
-			meglio = v
-			if v > base:
-				col = e["col"]
-	if l["stile"] == "morbida":
-		meglio *= 0.6
-	var lampo: float = vista.lampo(nome)
+	if not da_script:
+		for e in _effetti:
+			var v := _contributo(e, l)
+			if v < CONTRIBUTO_MIN:
+				v = 0.0        # R13B: un contributo invisibile non conta (e non dà il suo colore alla luce)
+			if v > meglio:
+				meglio = v
+				if v > base:
+					col = e["col"]
+		if l["stile"] == "morbida":
+			meglio *= 0.6
+	var lampo: float = 0.0 if da_script else vista.lampo(nome)
 	if lampo > maxf(base, meglio):
 		col = l["col"]
 	var acc := maxf(maxf(base, meglio), lampo)

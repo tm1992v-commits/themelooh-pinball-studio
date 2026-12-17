@@ -26,6 +26,18 @@ void LuciVPX::imposta_stato(int id, double stato)
 		luci_vpx::stato(luci[id], (float)stato, tempo_ms);
 }
 
+void LuciVPX::imposta_schema(int id, const String &pattern)
+{
+	if (id >= 0 && id < (int)luci.size())
+		luci_vpx::schema(luci[id], pattern.utf8().get_data(), tempo_ms);
+}
+
+void LuciVPX::imposta_intervallo(int id, int intervallo)
+{
+	if (id >= 0 && id < (int)luci.size())
+		luci_vpx::intervallo(luci[id], intervallo, tempo_ms);
+}
+
 void LuciVPX::avanza(int ms)
 {
 	if (ms <= 0)
@@ -35,6 +47,7 @@ void LuciVPX::avanza(int ms)
 		luci_vpx::anima(l, tempo_ms, (float)ms);
 }
 
+double LuciVPX::stato(int id) const { return id >= 0 && id < (int)luci.size() ? (double)luci[id].m_inPlayState : 0.0; }
 double LuciVPX::intensita(int id) const { return id >= 0 && id < (int)luci.size() ? luci[id].m_currentIntensity : 0.0; }
 bool LuciVPX::accesa(int id) const { return id >= 0 && id < (int)luci.size() && luci_vpx::accesa(luci[id]); }
 
@@ -51,7 +64,10 @@ void LuciVPX::_bind_methods()
 {
 	ClassDB::bind_method(D_METHOD("aggiungi", "intensita", "fader", "su", "giu", "pattern", "intervallo", "stato"), &LuciVPX::aggiungi);
 	ClassDB::bind_method(D_METHOD("imposta_stato", "id", "stato"), &LuciVPX::imposta_stato);
+	ClassDB::bind_method(D_METHOD("imposta_schema", "id", "pattern"), &LuciVPX::imposta_schema);
+	ClassDB::bind_method(D_METHOD("imposta_intervallo", "id", "intervallo"), &LuciVPX::imposta_intervallo);
 	ClassDB::bind_method(D_METHOD("avanza", "ms"), &LuciVPX::avanza);
+	ClassDB::bind_method(D_METHOD("stato", "id"), &LuciVPX::stato);
 	ClassDB::bind_method(D_METHOD("intensita", "id"), &LuciVPX::intensita);
 	ClassDB::bind_method(D_METHOD("accesa", "id"), &LuciVPX::accesa);
 	ClassDB::bind_method(D_METHOD("tutte"), &LuciVPX::tutte);

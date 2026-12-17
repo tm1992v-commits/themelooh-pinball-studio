@@ -67,6 +67,19 @@ static func quadratica(a: float, b: float, c: float) -> Array:
 static func non_valido(x: float) -> bool:
 	return is_nan(x) or is_inf(x)
 
+# --- gradi → radianti come VPX (S3c, 17/12/2026) ----------------------------------------------------------------
+## Numero in precisione singola, cioè il «float» del C++ (GDScript non ha un cast: lo fa PackedFloat32Array).
+static func f32(x: float) -> float:
+	return PackedFloat32Array([x])[0]
+
+## ANGTORAD di VUPIICS (src/core/def.h 403): `#define ANGTORAD(x) ((x) * (float)(M_PI/180.0))`.
+## Sono due float32 moltiplicati e arrotondati a float32: il prodotto di due float32 in doppia è esatto (24 + 24 bit
+## < 53), quindi `f32(f32(gradi) * f32(M_PI/180.0))` dà il valore di ANGTORAD bit per bit.
+## Va usata dove VPX converte in radianti un angolo in gradi per la fisica. `deg_to_rad()` di GDScript è in doppia e
+## cambia l'ultimo bit (204° → 3.56047153 in VPX, 3.56047177 con deg_to_rad): la paletta a riposo si sposta di quel
+static func angtorad(gradi: float) -> float:
+	return f32(PackedFloat32Array([gradi])[0] * PackedFloat32Array([PI / 180.0])[0])
+
 # ================================================================================================================
 ## Oggetto d'urto (HitObject)
 class Urto:

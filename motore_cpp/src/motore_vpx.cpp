@@ -130,6 +130,10 @@ int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int m
 			} else if (d.has("estraneo")) {
 				risultato->tipo = 5;
 				risultato->numero = (double)(int64_t)d["estraneo"];
+			} else if (d.has("r4")) {
+				// S3b: numero a virgola singola (VT_R4), per i membri float dell'IDL di VUPIICS.
+				risultato->tipo = 6;
+				risultato->numero = (double)d["r4"];
 			}
 			break;
 		}
@@ -247,30 +251,54 @@ String MotoreVPX::script_valuta(const String &espressione)
 #endif
 }
 
-bool MotoreVPX::script_aggiungi_pezzo(const String &nome, int parte)
+bool MotoreVPX::script_aggiungi_pezzo(const String &nome, int parte, const String &classe)
 {
 #if defined(__linux__) && !defined(__ANDROID__)
 	void *m = motore_script();
 	if (!m)
 		return false;
-	return sv_aggiungi_pezzo(m, nome.utf8().get_data(), parte) != 0;
+	if (sv_aggiungi_pezzo(m, nome.utf8().get_data(), parte) == 0)
+		return false;
+	if (!classe.is_empty() && sv_imposta_classe(m, parte, classe.utf8().get_data()) == 0)
+		return false;
+	return true;
 #else
 	(void)nome;
 	(void)parte;
+	(void)classe;
 	return false;
 #endif
 }
 
-bool MotoreVPX::script_aggiungi_globale(const String &nome, int parte)
+bool MotoreVPX::script_aggiungi_globale(const String &nome, int parte, const String &classe)
 {
 #if defined(__linux__) && !defined(__ANDROID__)
 	void *m = motore_script();
 	if (!m)
 		return false;
-	return sv_aggiungi_globale(m, nome.utf8().get_data(), parte) != 0;
+	if (sv_aggiungi_globale(m, nome.utf8().get_data(), parte) == 0)
+		return false;
+	if (!classe.is_empty() && sv_imposta_classe(m, parte, classe.utf8().get_data()) == 0)
+		return false;
+	return true;
 #else
 	(void)nome;
 	(void)parte;
+	(void)classe;
+	return false;
+#endif
+}
+
+bool MotoreVPX::script_imposta_classe(int parte, const String &classe)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return false;
+	return sv_imposta_classe(m, parte, classe.utf8().get_data()) != 0;
+#else
+	(void)parte;
+	(void)classe;
 	return false;
 #endif
 }
@@ -1147,8 +1175,11 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_esegui", "testo"), &MotoreVPX::script_esegui);
 	ClassDB::bind_method(D_METHOD("script_valuta", "espressione"), &MotoreVPX::script_valuta);
 	ClassDB::bind_method(D_METHOD("script_chiama", "sub"), &MotoreVPX::script_chiama);
-	ClassDB::bind_method(D_METHOD("script_aggiungi_pezzo", "nome", "parte"), &MotoreVPX::script_aggiungi_pezzo);
-	ClassDB::bind_method(D_METHOD("script_aggiungi_globale", "nome", "parte"), &MotoreVPX::script_aggiungi_globale);
+	ClassDB::bind_method(D_METHOD("script_aggiungi_pezzo", "nome", "parte", "classe"), &MotoreVPX::script_aggiungi_pezzo,
+		DEFVAL(String()));
+	ClassDB::bind_method(D_METHOD("script_aggiungi_globale", "nome", "parte", "classe"), &MotoreVPX::script_aggiungi_globale,
+		DEFVAL(String()));
+	ClassDB::bind_method(D_METHOD("script_imposta_classe", "parte", "classe"), &MotoreVPX::script_imposta_classe);
 	ClassDB::bind_method(D_METHOD("script_imposta_chiamata", "c"), &MotoreVPX::script_imposta_chiamata);
 	ClassDB::bind_method(D_METHOD("script_chiama_args", "sub", "args"), &MotoreVPX::script_chiama_args);
 	ClassDB::bind_method(D_METHOD("script_uscita"), &MotoreVPX::script_uscita);

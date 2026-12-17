@@ -54,6 +54,11 @@ var _rampe: Node2D
 var _giochi_sotto: Node2D             # v0.18.1: giocattoli (immagini che si muovono) sotto e sopra i pezzi
 var _giochi_sopra: Node2D
 var _giochi: Array = []               # [Sprite2D, decorazione, tempo che resta della reazione]
+var _vivi: Array = []                  # F1a: pezzi dello script disegnati dallo stato vivo
+var _fla_vivi: Array = []               # F1b: flasher vivi (script vero) — vedi _crea_flasher_vivi
+var _fla_img := {}                      # F1b: cache nome immagine del pack -> Texture2D (null se manca)
+var _fla_nodo: Node2D = null            # F1b: contenitore dei Polygon2D dei flasher vivi
+var _script_parti := {}                # nome minuscolo -> voce di desc["pezzi_script"]
 var _sopra: Node2D
 var _lampi_n: Node2D
 var _font: Font
@@ -419,6 +424,8 @@ func _processo(delta: float) -> void:
 	if _scritta_anim:
 		_scritta_anim.frame = int(_t * 12.0) % 24
 	_muovi_giocattoli(delta)
+	_aggiorna_pezzi_vivi()
+	_aggiorna_flasher_vivi()
 	if conquista:
 		conquista.processa(delta)
 	_dinamico.queue_redraw()
@@ -436,6 +443,13 @@ func _processo(delta: float) -> void:
 var _sprite_script := {}             # nome minuscolo -> Array[Sprite2D]
 
 func _crea_pezzi_script() -> void:
+	_script_parti = {}
+	for e in desc.get("pezzi_script", []):
+		if e is Dictionary:
+			_script_parti[str(e.get("nome", "")).to_lower()] = e
+	# F1a: con lo script vero i pezzi dello script si disegnano dallo STATO VIVO (vedi _crea_pezzi_vivi)
+	if tavolo != null and tavolo.script_vero_acceso():
+		return
 	for e in desc.get("pezzi_script", []):
 		# 0.37: i pezzi diventati immagini sul piano (AzioniScriptVPX) li disegnano i giocattoli; le immagini del giro no
 		if not Cotto.ha(e) or bool(e.get("giri", false)) or str(e.get("come_immagine", "")) != "":
@@ -466,6 +480,264 @@ func _mostra_script(nome: String, v: bool) -> void:
 	for sp in _sprite_script.get(nome, []):
 		sp.visible = v
 
+# ---- F1a (18/12/2026): PESI DELLO SCRIPT VIVO, regole di VUPIICS Play2D.cpp ScriptPartFrame 2530-2630 ----
+## Visibilità di un pezzo «script»: !mostra_nascondi || (Visible && !IsDropped).
+static func _come_bool_script(v, def: bool) -> bool:
+	if v is bool:
+		return v
+	if v == null:
+		return def
+	if v is String:
+		var s := (v as String).strip_edges().to_lower()
+		if s == "true" or s == "1" or s == "-1":
+			return true
+		if s == "false" or s == "0" or s == "":
+			return false
+		return def
+	return int(v) != 0
+
+static func visibile_script(mostra_nascondi: bool, visible, isdropped) -> bool:
+	return not mostra_nascondi or (_come_bool_script(visible, true) and not _come_bool_script(isdropped, false))
+
+## Indice del fotogramma di un pezzo «script_rot» più vicino all'angolo vivo (mod 360; a parità resta il primo).
+static func indice_frame_giro(angoli: Array, angolo: float) -> int:
+	if angoli.is_empty():
+		return -1
+	var best := 0
+	var migliore := 1e30
+	for i in angoli.size():
+		var x := fmod(absf(float(angoli[i]) - angolo), 360.0)
+		var d := minf(x, 360.0 - x)
+		if d < migliore:
+			migliore = d
+			best = i
+	return best
+
+## Nome dell'immagine scelta per un pezzo «script_rot» ("" se non c'è).
+static func immagine_giro(immagini: Array, angoli: Array, angolo: float) -> String:
+	var i := indice_frame_giro(angoli, angolo)
+	if i < 0 or i >= immagini.size():
+		return ""
+	return str(immagini[i])
+
+## Nome del pezzo dello script che una decorazione rappresenta (campo «vpx_script» o nome uguale a una parte).
+func _nome_parte_script(de: Dictionary) -> String:
+	var vps := str(de.get("vpx_script", "")).to_lower()
+	if vps != "":
+		return vps if _script_parti.has(vps) else ""
+	var nm := str(de.get("nome", "")).to_lower()
+	if nm != "" and _script_parti.has(nm):
+		return nm
+	return ""
+
+## Un'immagine per ogni pezzo dello script (script: l'ultima; script_rot: tutte quelle del giro): il fotogramma si
+## sceglie a ogni lettura con le regole di VUPIICS. Con_paletta (disegnato dentro la paletta) e il tipo «script» di una
+## parte che ha anche «script_rot» restano fuori, come ScriptPartFrame.
+func _crea_pezzi_vivi() -> void:
+	_vivi = []
+	var con_giri := {}
+	for e in desc.get("pezzi_script", []):
+		if e is Dictionary and bool(e.get("giri", false)):
+			con_giri[str(e.get("nome", "")).to_lower()] = true
+	var sopra_soglia := float(desc.get("soglia_sopra", 50.0))
+	for e in desc.get("pezzi_script", []):
+		if not e is Dictionary or not Cotto.ha(e):
+			continue
+		if bool(e.get("con_paletta", false)):
+			continue
+		var nm := str(e.get("nome", ""))
+		var nl := nm.to_lower()
+		var giri := bool(e.get("giri", false))
+		if not giri and con_giri.has(nl):
+			continue
+		var c: Dictionary = e["cotto"]
+		var imgs: Array = c.get("img", [])
+		var rects: Array = c.get("rect", [])
+		if imgs.is_empty():
+			continue
+		var frames: Array = []
+		var angoli: Array = []
+		if giri:
+			var ang: Array = e.get("angoli", []) if e.get("angoli") is Array else []
+			for i in imgs.size():
+				if i >= rects.size():
+					break
+				var an := float(ang[i]) if i < ang.size() else float(c["f"][i]) * 360.0
+				angoli.append(an)
+				frames.append({"img": str(imgs[i]), "rect": rects[i],
+					"tex": PittorePezzi.texture(desc, str(imgs[i])) if str(imgs[i]) != "" else null})
+			if frames.is_empty():
+				continue
+		else:
+			var i2 := imgs.size() - 1
+			if i2 >= rects.size():
+				continue
+			frames.append({"img": str(imgs[i2]), "rect": rects[i2],
+				"tex": PittorePezzi.texture(desc, str(imgs[i2])) if str(imgs[i2]) != "" else null})
+		var sp := Sprite2D.new()
+		sp.centered = false
+		sp.visible = false
+		var sopra := float(e.get("altezza_vpx", 0.0)) >= sopra_soglia
+		(_giochi_sopra if sopra else _giochi_sotto).add_child(sp)
+		var giro := str(e.get("giro", ""))
+		_vivi.append({"nome": nm, "tipo": ("script_rot" if giri else "script"),
+			"mostra_nascondi": bool(e.get("mostra_nascondi", true)),
+			"prop": giro if giro != "" else "rotx", "frames": frames, "angoli": angoli, "sp": sp})
+	_aggiorna_pezzi_vivi()
+
+## Ogni fotogramma: immagine e visibilità SOLO dallo stato vero dello script (valore_pezzo).
+func _aggiorna_pezzi_vivi() -> void:
+	if _vivi.is_empty() or tavolo == null or not tavolo.script_vero_acceso():
+		return
+	var st = tavolo.script_tavolo()
+	if st == null or not st.has_method("valore_pezzo"):
+		return
+	for v in _vivi:
+		var nm: String = v["nome"]
+		var sp: Sprite2D = v["sp"]
+		if not visibile_script(bool(v["mostra_nascondi"]), st.valore_pezzo(nm, "Visible", true),
+				st.valore_pezzo(nm, "IsDropped", false)):
+			sp.visible = false
+			continue
+		var idx := 0
+		if str(v["tipo"]) == "script_rot":
+			idx = indice_frame_giro(v["angoli"], float(st.valore_pezzo(nm, str(v["prop"]), 0.0)))
+		var frames: Array = v["frames"]
+		if idx < 0 or idx >= frames.size():
+			sp.visible = false
+			continue
+		var fr: Dictionary = frames[idx]
+		var tex = fr.get("tex")
+		if tex == null:
+			sp.visible = false
+			continue
+		sp.texture = tex
+		var r: Rect2 = fr["rect"]
+		sp.position = r.position
+		sp.scale = r.size / Vector2(tex.get_size())
+		sp.visible = true
+
+# ---- F1b (18/12/2026): FLASHER VIVI come VUPIICS (renderer/Play2D.cpp DrawFlashers 3165-3320) ----
+## Con lo script vero acceso, ogni flasher del tavolo che NON è un pezzo dello script (quelli li fa F1a) si disegna
+## dal vivo: un Polygon2D con i 4 angoli in mm proiettati dalla cottura (importa_cottura.flasher_quad, con la z come
+## VUPIICS) e le uv del flasher, con lo shader flasher_vivo.gdshader (immagine, colore, alfa e fusione attuali).
+## I dati vengono da desc["flasher_vivi"]; l'immagine (ImageA) si carica la prima volta dalla cartella del pack
+## desc["vpx_immagini"] e resta in cache.
+const SHADER_FLASHER := preload("res://addons/themelooh_pinball_studio/grafica/flasher_vivo.gdshader")
+const EST_IMMAGINI := ["png", "webp", "jpg", "jpeg", "bmp"]
+
+## F1b: vero se i flasher si disegnano dal vivo (script vero acceso e elenco flasher_vivi salvato nel tavolo). Allora le
+## decorazioni ferme dei flasher (da_flasher) non si disegnano più, come F1a fa per i pezzi dello script.
+func _flasher_vivi_attivi() -> bool:
+	return tavolo != null and tavolo.script_vero_acceso() and desc.get("flasher_vivi") is Array \
+		and not (desc["flasher_vivi"] as Array).is_empty()
+
+func _crea_flasher_vivi() -> void:
+	_fla_vivi = []
+	_fla_img = {}
+	if tavolo == null or not tavolo.script_vero_acceso():
+		return
+	var lista: Array = desc.get("flasher_vivi", []) if desc.get("flasher_vivi") is Array else []
+	if lista.is_empty():
+		return
+	if _fla_nodo == null:
+		_fla_nodo = Node2D.new()
+		(_mondo if _mondo != null else self).add_child(_fla_nodo)
+	for f in lista:
+		if not f is Dictionary or bool(f.get("script", false)):
+			continue                      # pezzo dello script: lo disegna F1a (come s_scriptCotti di VUPIICS)
+		var ang: PackedVector2Array = f.get("angoli", PackedVector2Array())
+		var uvs: PackedVector2Array = f.get("uv", PackedVector2Array())
+		if ang.size() != 4 or uvs.size() != 4:
+			continue
+		var poly := Polygon2D.new()
+		poly.polygon = ang
+		poly.visible = false
+		poly.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		var mat := ShaderMaterial.new()
+		mat.shader = SHADER_FLASHER
+		poly.material = mat
+		_fla_nodo.add_child(poly)
+		_fla_vivi.append({"nome": str(f.get("nome", "")), "prop": f.get("proprieta", {}) if f.get("proprieta") is Dictionary else {},
+			"uv": uvs, "altezza": float(f.get("altezza", 0.0)), "poly": poly, "mat": mat, "img": "", "tex": null})
+	_aggiorna_flasher_vivi()
+
+## Immagine del pack per nome (cache): prima volta si legge da desc["vpx_immagini"], null se manca.
+func _fla_texture(nome: String) -> Texture2D:
+	if nome == "":
+		return null
+	if _fla_img.has(nome):
+		return _fla_img[nome]
+	var tex: Texture2D = null
+	var dir := str(desc.get("vpx_immagini", ""))
+	if dir != "":
+		for est in EST_IMMAGINI:
+			var fp := dir.path_join(nome + "." + est)
+			if FileAccess.file_exists(fp):
+				var im := Image.load_from_file(fp)
+				if im != null:
+					tex = ImageTexture.create_from_image(im)
+				break
+	_fla_img[nome] = tex
+	return tex
+
+## Ogni fotogramma: Visible, ImageA, Opacity, IntensityScale, Color, AddBlendMode, ModulateVsAdd dallo stato VERO dello
+## script (valore_pezzo, con il valore della cottura come predefinito). Niente segnali: si legge ogni fotogramma.
+func _aggiorna_flasher_vivi() -> void:
+	if _fla_vivi.is_empty() or tavolo == null or not tavolo.script_vero_acceso():
+		return
+	var st = tavolo.script_tavolo()
+	if st == null or not st.has_method("valore_pezzo"):
+		return
+	# quota della pallina più alta: i flasher più bassi si disegnano SOTTO le palline, gli altri SOPRA (DrawFlashers 3170)
+	var cima := -1e30
+	for b in tavolo.palline:
+		if is_instance_valid(b) and not b.nascosta and b.quota_vpx >= 0.0:
+			cima = maxf(cima, float(b.quota_vpx) + float(b.raggio_vpx))
+	var sopra_soglia := float(desc.get("soglia_sopra", 50.0))
+	for f in _fla_vivi:
+		var nm: String = f["nome"]
+		var prop: Dictionary = f["prop"]
+		var poly: Polygon2D = f["poly"]
+		var vis = st.valore_pezzo(nm, "Visible", prop.get("Visible", true))
+		var img = st.valore_pezzo(nm, "ImageA", prop.get("ImageA", ""))
+		var col = st.valore_pezzo(nm, "Color", prop.get("Color", 0xFFFFFF))
+		var al := ImportaCottura.flasher_alfa({
+			"Opacity": st.valore_pezzo(nm, "Opacity", prop.get("Opacity", 100.0)),
+			"IntensityScale": st.valore_pezzo(nm, "IntensityScale", prop.get("IntensityScale", 1.0)),
+			"Visible": vis,
+			"Color": col,
+		})
+		var alfa_piena := float(al[0])
+		var opacita := float(al[1])
+		var nome_img := str(img) if img != null else ""
+		var tex := _fla_texture(nome_img)
+		if opacita <= 0.0 or tex == null:
+			poly.visible = false
+			continue
+		if str(f["img"]) != nome_img:
+			f["img"] = nome_img
+			f["tex"] = tex
+			poly.texture = tex
+			# Polygon2D vuole le uv in PIXEL dell'immagine
+			var dim := Vector2(tex.get_size())
+			var out := PackedVector2Array()
+			for u in (f["uv"] as PackedVector2Array):
+				out.append(u * dim)
+			poly.uv = out
+		var ci := int(col) if col != null else 0xFFFFFF
+		var mva = st.valore_pezzo(nm, "ModulateVsAdd", prop.get("ModulateVsAdd", 0.8999999761581421))
+		var mat: ShaderMaterial = f["mat"]
+		mat.set_shader_parameter("colore", Color8(ci & 255, (ci >> 8) & 255, (ci >> 16) & 255))
+		mat.set_shader_parameter("alfa_piena", alfa_piena)
+		mat.set_shader_parameter("m", clampf(float(mva) if mva != null else 0.9, 0.0001, 0.9999))
+		var modo = st.valore_pezzo(nm, "AddBlendMode", prop.get("AddBlendMode", 0))
+		mat.set_shader_parameter("modo", int(modo) if modo != null else 0)
+		# sopra le palline se più alto della pallina più alta; senza palline (o senza quota) vale la soglia «sopra»
+		var sopra := float(f["altezza"]) >= (cima if cima > -1e29 else sopra_soglia)
+		poly.z_index = 1 if sopra else 0
+		poly.visible = true
+
 # ================================================================ GIOCATTOLI (v0.18.1, Fase 9)
 ## Un'immagine sul piano con «sempre» (gira, ondeggia, pulsa) o «reagisce» (evento) + «anim» (gira, salta, trema,
 ## pulsa, lampeggia). È UNA immagine pronta (Sprite2D) che si sposta/ruota: niente disegni a ogni fotogramma.
@@ -487,7 +759,10 @@ static func stato_mostra(de: Dictionary, r) -> int:
 		"luce_parte": de.get("mostra_parte", 1), "luce_su": de.get("mostra_su", 3)}, r)
 
 func _crea_giocattoli() -> void:
+	var vivo_script: bool = tavolo != null and tavolo.script_vero_acceso()
 	for de in desc.get("decorazioni", []):
+		if vivo_script and _nome_parte_script(de) != "":
+			continue                      # F1a: dallo stato vero, non dalle azioni indovinate
 		if not giocattolo(de):
 			continue
 		var tex := PittorePezzi.texture(desc, str(de["immagine"]["nome"]))
@@ -509,6 +784,9 @@ func _crea_giocattoli() -> void:
 		#  giro accumulato (rad) per le immagini che girano SOLO col timer dello script acceso (R11A),
 		#  fotogrammi DISEGNATI passati dall'inizio della posa «appare» (R14E2)]
 		_giochi.append([sp, de, 0.0, 0.0, 0.0, 0.0, 0.0, 0])
+	if vivo_script:
+		_crea_pezzi_vivi()
+		_crea_flasher_vivi()
 	_muovi_giocattoli(0.0)
 
 ## R14E2 (12/12/2026): i fotogrammi DISEGNATI da quando è cominciata la posa «appare» (0 = il primo valutato).
@@ -1032,6 +1310,8 @@ func _disegna_statico(n: Node2D) -> void:
 	# v0.6: fondo dipinto dell'editor (copre tutto il tavolo) e immagini sul piano
 	var con_fondo := PittorePezzi.fondo(n, desc)
 	for de in desc.get("decorazioni", []):
+		if bool(de.get("da_flasher", false)) and _flasher_vivi_attivi():
+			continue                      # F1b: con lo script vero il flasher si disegna dal vivo (flasher_vivi)
 		if not bool(de.get("sopra", false)) and not giocattolo(de):
 			PittorePezzi.decorazione(n, de, desc)
 	# v0.8: luce ambientale colorata sul piano
@@ -1391,6 +1671,8 @@ func _disegna_dinamico(n: Node2D) -> void:
 func _disegna_rampe(n: Node2D) -> void:
 	# v0.6: immagini «sopra i pezzi»
 	for de in desc.get("decorazioni", []):
+		if bool(de.get("da_flasher", false)) and _flasher_vivi_attivi():
+			continue                      # F1b: con lo script vero il flasher si disegna dal vivo (flasher_vivi)
 		if bool(de.get("sopra", false)) and not giocattolo(de):
 			PittorePezzi.decorazione(n, de, desc)
 	# Pinball Editor 2D: i nastri SOLLEVATI si disegnano qui (sopra le palline del piano), con ombra e fianchi

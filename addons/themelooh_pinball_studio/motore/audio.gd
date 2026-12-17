@@ -276,6 +276,178 @@ func voce_in_corso() -> String:
 	return _voce_file
 
 
+# ================================================================ suoni comandati dallo script del tavolo (A1b, 18/12/2026)
+## I SUONI CHE LO SCRIPT VERO DI VPX FA PARTIRE (PlaySound/PlaySoundAt/StopSound, vedi motore_vpx/script_tavolo_vpx.gd).
+## `dati` = {"nome", "file", "guadagno" lineare, "pan" -1..1, "ripetizioni" -1|1|n, "tono", "restart", "usesame",
+## "output_target"}. Le voci sono SEPARATE da quelle di `suona_file`/`suona` (gli altri suoni restano come sono) e
+## escono sul canale «Effetti» (in VUPIICS playfield e backglass hanno lo stesso volume 1.0 di default, AudioPlayer.h
+## 197-198).
+## Il pan va su un BUS PER VOCE con AudioEffectPanner: indipendente dalla telecamera (a differenza di
+## AudioStreamPlayer2D) e in headless il bus e il panner esistono e si leggono.
+## - ripetizioni: -1 = ciclo infinito (flusso in loop; se il flusso non lo fa, riparte a `finished`), n = n volte
+##   (SoundPlayer.cpp 374-376);
+## - restart: ferma tutte le voci di quel suono, poi parte (AudioPlayer.cpp 726-733);
+## - usesame: riusa la voce di quel suono anche se sta suonando e, se sta suonando, NON riparte da capo: aggiorna solo
+##   volume/pan/tono (AudioPlayer.cpp 734-741; SoundPlayer.cpp 397-398); altrimenti voce nuova;
+## - `ferma_script(nome)`: ferma tutte le voci di quel suono (StopSound, AudioPlayer.cpp 752-759).
+const SCRIPT_VOCI_MAX := 32
+var _script_voci: Array = []          # [{player, bus, panner, nome, file, restanti, attiva, inizio}]
+var _script_suoni := {}               # chiave ("E:"/"C:" + percorso) -> AudioStream (o null)
+var _script_bus_fatti := 0
+
+## Carica (una volta per file e per modo) il suono dello script. Copia la risorsa: ciclo/no ciclo non tocca quella
+## condivisa (stessa regola di `_carica_suono` per i file importati).
+func _carica_suono_script(percorso: String, ciclo: bool) -> AudioStream:
+	var chiave := ("C:" if ciclo else "E:") + percorso
+	if _script_suoni.has(chiave):
+		return _script_suoni[chiave]
+	var base := _apri_audio(percorso)
+	if base == null:
+		_script_suoni[chiave] = null
+		return null
+	var s: AudioStream = base.duplicate()
+	if s is AudioStreamWAV:
+		var w := s as AudioStreamWAV
+		if ciclo:
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			w.loop_begin = 0
+			w.loop_end = maxi(1, int(round(w.get_length() * float(w.mix_rate))))
+		else:
+			w.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	elif s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = ciclo
+	elif s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = ciclo
+	_script_suoni[chiave] = s
+	return s
+
+## Un bus nuovo per una voce dello script, con il suo AudioEffectPanner, che manda al canale «Effetti».
+func _crea_bus_script() -> int:
+	var nome := ""
+	while true:
+		_script_bus_fatti += 1
+		nome = "ScriptVoce%d" % _script_bus_fatti
+		if AudioServer.get_bus_index(nome) < 0:
+			break
+	AudioServer.add_bus()
+	var i := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(i, nome)
+	AudioServer.set_bus_send(i, "Effetti" if AudioServer.get_bus_index("Effetti") >= 0 else "Master")
+	return i
+
+## Una voce libera per lo script: prima una voce ferma (di qualunque suono: non sta suonando), altrimenti una nuova.
+## Oltre SCRIPT_VOCI_MAX si ruba la voce accesa da più tempo (nessuna valanga di bus e lettori).
+func _nuova_voce_script() -> Dictionary:
+	for v in _script_voci:
+		if not bool(v["attiva"]):
+			return v
+	if _script_voci.size() >= SCRIPT_VOCI_MAX:
+		var vecchia: Dictionary = _script_voci[0]
+		for v in _script_voci:
+			if int(v["inizio"]) < int(vecchia["inizio"]):
+				vecchia = v
+		_ferma_voce_script(vecchia)
+		return vecchia
+	var p := AudioStreamPlayer.new()
+	p.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(p)
+	var bus_idx := _crea_bus_script()
+	p.bus = AudioServer.get_bus_name(bus_idx)
+	var panner := AudioEffectPanner.new()
+	AudioServer.add_bus_effect(bus_idx, panner, 0)
+	var v := {"player": p, "bus": bus_idx, "panner": panner, "nome": "", "file": "", "restanti": 0,
+		"attiva": false, "inizio": 0}
+	p.finished.connect(func(): _script_finita(v))
+	_script_voci.append(v)
+	return v
+
+## Fa partire un suono chiesto dallo script del tavolo (vedi il commento del blocco). true se è partito (o se la voce
+## useSame stava già suonando ed è stata aggiornata).
+func suona_script(dati: Dictionary) -> bool:
+	if Engine.is_editor_hint() or Parametri.senza("audio"):
+		return false
+	var nome := str(dati.get("nome", "")).to_lower()
+	var file := str(dati.get("file", ""))
+	if nome == "" or file == "":
+		return false
+	var rip := int(dati.get("ripetizioni", 1))
+	var usesame := bool(dati.get("usesame", false))
+	var restart := bool(dati.get("restart", true))
+	# AudioPlayer.cpp 726-733: con restart si fermano TUTTE le copie di quel suono prima di far partire la nuova
+	if restart:
+		ferma_script(nome)
+	# AudioPlayer.cpp 734-741: si riusa la prima voce del suono con useSame || restart || !IsPlaying(); altrimenti nuova
+	var voce: Variant = null
+	for v in _script_voci:
+		if str(v["nome"]) != nome:
+			continue
+		if usesame or restart or not bool(v["attiva"]):
+			voce = v
+			break
+	if voce == null:
+		voce = _nuova_voce_script()
+	var p: AudioStreamPlayer = voce["player"]
+	# SoundPlayer.cpp 397-398: se la voce scelta sta GIÀ suonando (useSame) NON riparte da capo: volume/pan/tono e basta
+	var in_corso := bool(voce["attiva"]) and p.playing
+	voce["nome"] = nome
+	voce["file"] = file
+	p.volume_db = linear_to_db(clampf(float(dati.get("guadagno", 1.0)), 0.0001, 4.0))
+	p.pitch_scale = maxf(float(dati.get("tono", 1.0)), 0.001)
+	(voce["panner"] as AudioEffectPanner).pan = clampf(float(dati.get("pan", 0.0)), -1.0, 1.0)
+	if in_corso:
+		return true
+	var s := _carica_suono_script(file, rip < 0)
+	if s == null:
+		voce["attiva"] = false
+		voce["restanti"] = 0
+		return false
+	p.stream = s
+	voce["restanti"] = rip
+	voce["attiva"] = true
+	voce["inizio"] = Time.get_ticks_msec()
+	p.play()
+	return true
+
+## Fine naturale di una voce dello script: -1 = ciclo (di solito il flusso in loop non finisce; se finisce riparte),
+## n = altre ripetizioni. A zero la voce si ferma.
+func _script_finita(voce: Dictionary) -> void:
+	if not bool(voce["attiva"]):
+		return
+	var r := int(voce["restanti"])
+	if r > 0:
+		r -= 1
+		voce["restanti"] = r
+	if r == 0:
+		voce["attiva"] = false
+		return
+	var p: AudioStreamPlayer = voce["player"]
+	p.play()
+
+func _ferma_voce_script(voce: Dictionary) -> void:
+	voce["attiva"] = false
+	voce["restanti"] = 0
+	var p: AudioStreamPlayer = voce["player"]
+	if p.playing:
+		p.stop()
+
+## StopSound: ferma tutte le voci di quel suono (per nome, senza maiuscole).
+func ferma_script(nome: String) -> void:
+	var nl := nome.to_lower()
+	for v in _script_voci:
+		if str(v["nome"]) == nl and bool(v["attiva"]):
+			_ferma_voce_script(v)
+
+## Prove (A1b): le voci dello script ACCESE per quel nome (nome vuoto = tutte). Ogni voce è un dizionario con player,
+## bus, panner, nome, file, restanti: serve a controllare pan (panner del bus), tono (pitch_scale) e identità della voce.
+func voci_script(nome := "") -> Array:
+	var nl := nome.to_lower()
+	var out: Array = []
+	for v in _script_voci:
+		if bool(v["attiva"]) and (nl == "" or str(v["nome"]) == nl):
+			out.append(v)
+	return out
+
+
 # ================================================================ effetti
 func suona(nome: String, volume_extra := 0.0, tono := 1.0) -> void:
 	if Engine.is_editor_hint():

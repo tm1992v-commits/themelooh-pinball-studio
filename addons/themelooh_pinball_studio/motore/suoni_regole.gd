@@ -43,6 +43,14 @@ static func azzera() -> void:
 	_ultimo = {}
 
 
+## A1b: VERO se il tavolo di queste regole ha lo script vero acceso e i suoni li fa lui (TavoloVPX.suoni_dallo_script).
+static func suoni_dallo_script(regole) -> bool:
+	if not (regole is Object):
+		return false
+	var t = regole.get("tavolo")
+	return t is Object and t.has_method("suoni_dallo_script") and bool(t.suoni_dallo_script())
+
+
 ## Le voci registrate per una Sub ({} se quella Sub non ha suoni delle regole).
 static func voce(desc: Dictionary, sub: String) -> Dictionary:
 	var r = desc.get(CHIAVE, {}) if desc is Dictionary else {}
@@ -83,6 +91,10 @@ static func file_usati(desc: Dictionary) -> Dictionary:
 ## ha appena deciso, per le luci che il gioco ha già cambiato), "causa": "blocco"|"multiball"|…, "t": float}.
 ## Restituisce quante voci sono partite davvero.
 static func suona(regole, desc: Dictionary, sub: String, contesto := {}) -> int:
+	# A1b (18/12/2026): con lo SCRIPT VERO acceso i suoni delle regole li fa partire lo script (PlaySound): le voci
+	# ricavate all'importazione non partono più. Interruttore unico del tavolo (vale per tutte le chiamate qui dentro).
+	if suoni_dallo_script(regole):
+		return 0
 	var s := String(sub).to_lower()
 	var v := voce(desc, s)
 	if (v.get("voci", []) as Array).is_empty():

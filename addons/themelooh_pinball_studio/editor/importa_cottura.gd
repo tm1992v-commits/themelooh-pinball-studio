@@ -89,6 +89,8 @@ static func importa(desc: Dictionary, cartella: String) -> Dictionary:
 	var letto_timer := TimerScriptVPX.analizza(desc)
 	TimerScriptVPX.aggancia(desc, letto_timer, false)      # silenzioso: le righe si stampano una volta sola (sotto)
 	var flasher := _flasher(desc, dim, sl, grandi)
+	# F1b (18/12/2026): i FLASHER VIVI (dati per disegnarli dallo stato vero dello script, come VUPIICS DrawFlashers)
+	var flasher_vivi := _flasher_vivi(desc, cartella, vp, W, H, a_mm)
 	var mec := MeccanicheScriptVPX.applica(desc)   # porte e decorazioni che girano, dallo script del tavolo
 	# 3) pallina: prima l'immagine che il tavolo usa davvero (VPX: «ball image» o quella che lo script mette), poi la
 	# pallina vera cotta nell'atlante, ultima la pallina d'acciaio generica dell'esportazione (palla.png)
@@ -129,13 +131,17 @@ static func importa(desc: Dictionary, cartella: String) -> Dictionary:
 			elif tipo == "script":
 				# 29/11 (punto C): pezzo che lo script mostra/nasconde (anche invisibile all'avvio): immagine «mostrato»
 				chiave = "pezzi_script"
-				e = {"id": nome, "nome": nome}
+				e = {"id": nome, "nome": nome, "mostra_nascondi": bool(p.get("mostra_nascondi", true)),
+					"con_paletta": bool(p.get("con_paletta", false))}
 				zona = Rect2(Vector2(-1e5, -1e5), Vector2(2e5, 2e5))
 			elif tipo == "script_rot":
 				# 0.37 (01/12): immagini del giro di un pezzo che lo script gira «in profondità» (RotX/RotY), una ogni 30°:
-				# le usa l'immagine sul piano che gira a fotogrammi (AzioniScriptVPX)
+				# le usa l'immagine sul piano che gira a fotogrammi (AzioniScriptVPX); F1a: anche lo stato vivo
 				chiave = "pezzi_script"
-				e = {"id": nome + "_giri", "nome": nome, "giri": true}
+				e = {"id": nome + "_giri", "nome": nome, "giri": true,
+					"mostra_nascondi": bool(p.get("mostra_nascondi", true)),
+					"con_paletta": bool(p.get("con_paletta", false)),
+					"giro": str(p.get("proprieta_giro", ""))}
 				zona = Rect2(Vector2(-1e5, -1e5), Vector2(2e5, 2e5))
 			elif TIPI.has(tipo):
 				chiave = TIPI[tipo]
@@ -168,6 +174,7 @@ static func importa(desc: Dictionary, cartella: String) -> Dictionary:
 			var fs := _normalizza(tipo, valori)
 			if tipo == "script_rot":
 				fs = valori.map(func(x): return fposmod(float(x) / 360.0, 1.0))
+				e["angoli"] = valori.duplicate()
 			if tipo == "flipper" and e.get("vpx_angoli") is Vector2:
 				# 0 = riposo, 1 = alzata, dagli angoli veri di VPX: l'esportazione mette le immagini in ordine di angolo,
 				# che per la paletta sinistra è dall'alzata al riposo (era al contrario)
@@ -180,7 +187,7 @@ static func importa(desc: Dictionary, cartella: String) -> Dictionary:
 				var w := int(q.get("w", 0))
 				var h := int(q.get("h", 0))
 				if w <= 0 or h <= 0:
-					if tipo == "trigger":
+					if tipo == "trigger" or tipo == "script_rot":
 						# stato senza niente da mostrare (rollover tutto giù): fotogramma vuoto, non si disegna
 						c["f"].append(fs[i])
 						c["img"].append("")
@@ -854,6 +861,137 @@ static func _flasher(desc: Dictionary, dim: Vector2, sl := {}, grandi: Array = [
 		n += 1
 	return n
 
+## ---- F1b (18/12/2026): FLASHER VIVI come VUPIICS (renderer/Play2D.cpp DrawFlashers 3165-3320; parts/flasher.cpp) ----
+## Rotazioni di un flasher di VPX attorno al centro del riquadro dei suoi punti, poi in alto di Height: GetPlay2DQuad
+## (parts/flasher.cpp 960-976) = Translate(-c) * RotZ * RotY * RotX * Translate(cx, cy, Height) con la convenzione a
+## vettore riga di VPX, quindi si applicano nell'ordine RotZ → RotY → RotX. I vertici della curva di un flasher hanno
+## sempre z = 0 (Flasher::RenderSetup 879-887). Restituisce il punto (x, y) ruotato e la z (per l'altezza).
+static func _flasher_ruota(p: Vector2, cx: float, cy: float, rot: Vector3, altezza: float) -> Vector3:
+	var x := p.x - cx
+	var y := p.y - cy
+	var z := 0.0
+	var a := deg_to_rad(rot.z)
+	var c := cos(a)
+	var s := sin(a)
+	var x1 := x * c - y * s
+	var y1 := x * s + y * c
+	a = deg_to_rad(rot.y)
+	c = cos(a)
+	s = sin(a)
+	var x2 := x1 * c + z * s
+	var z2 := -x1 * s + z * c
+	a = deg_to_rad(rot.x)
+	c = cos(a)
+	s = sin(a)
+	var y3 := y1 * c - z2 * s
+	var z3 := y1 * s + z2 * c
+	return Vector3(x2 + cx, y3 + cy, z3 + altezza)
+
+## Quadro di un flasher proiettato nell'immagine della cottura (F1b, parte 1: solo dati).
+## Regole di VUPIICS: parts/flasher.cpp GetPlay2DQuad 960-976 (solo 4 punti e NESSUN punto «liscio»: altrimenti la curva
+## ha più di 4 vertici e VUPIICS non lo disegna) e RenderSetup 872-935 (coordinate tu/tv: ImageAlignment 1 =
+## ImageModeWrap sul riquadro del flasher, 0 = ImageModeWorld sul tavolo intero: x/(right-left), y/(bottom-top)).
+## La proiezione in pixel è quella di VUPIICS (Play2D.cpp DrawFlashers 3202-3215): _px3, con il termine z e la
+## divisione per w. MISURATO: così il riquadro di Fspot (Height 228) combacia con il suo riquadro cotto da VUPIICS in
+## play2d.json (x 177, y 170, w 341, h 309); senza z sbaglierebbe di ~1,4 px, e un flasher visto di taglio (Flasher003
+## `tavolo` = riquadro del tavolo in unità VPX (left, top, right, bottom) per ImageAlignment 0.
+## Restituisce {"px": 4 Vector2 in pixel della cottura (ordine dei punti), "uv": 4 Vector2 (stesso ordine)} oppure {}.
+static func flasher_quad(prop: Dictionary, punti: Array, vp: PackedFloat64Array, W: float, H: float, tavolo := Rect2()) -> Dictionary:
+	if punti.size() != 4 or vp.size() != 16 or W <= 0.0 or H <= 0.0:
+		return {}
+	var pp: PackedVector2Array = PackedVector2Array()
+	for q in punti:
+		if not q is Dictionary or not (q.get("p") is Array) or (q["p"] as Array).size() < 2:
+			return {}
+		if bool(q.get("liscio", false)):
+			return {}                      # punto di curva: più di 4 vertici, VUPIICS non lo disegna
+		pp.append(Vector2(float(q["p"][0]), float(q["p"][1])))
+	var riquadro := Rect2(pp[0], Vector2.ZERO)
+	for p in pp:
+		riquadro = riquadro.expand(p)
+	if riquadro.size.x <= 0.0 or riquadro.size.y <= 0.0:
+		return {}
+	var cx := riquadro.get_center().x
+	var cy := riquadro.get_center().y
+	var rot := Vector3(float(prop.get("RotX", 0.0)), float(prop.get("RotY", 0.0)), float(prop.get("RotZ", 0.0)))
+	var h := float(prop.get("Height", 0.0))
+	var px := PackedVector2Array()
+	for p in pp:
+		var v := _flasher_ruota(p, cx, cy, rot, h)
+		px.append(_px3(vp, W, H, v))
+	# area proiettata (formula di Gauss): sotto 1 pixel² il quadro non si vede (visto di taglio)
+	var area := 0.0
+	for i in 4:
+		var a := px[i]
+		var b := px[(i + 1) % 4]
+		area += a.x * b.y - b.x * a.y
+	if absf(area) * 0.5 < 1.0:
+		return {}
+	var uv := PackedVector2Array()
+	var avvolgi := int(prop.get("ImageAlignment", 1)) == 1
+	for p in pp:
+		if avvolgi:
+			uv.append(Vector2((p.x - riquadro.position.x) / riquadro.size.x, (p.y - riquadro.position.y) / riquadro.size.y))
+		else:
+			uv.append(Vector2(p.x / maxf(tavolo.size.x, 1e-9), p.y / maxf(tavolo.size.y, 1e-9)))
+	return {"px": px, "uv": uv}
+
+## Alfa di un flasher come VUPIICS DrawFlashers: FlasherAlphaFull (Play2D.cpp 3100-3126) = Opacity · IntensityScale / 100,
+## NON limitato a 1 (un tavolo che dichiara Opacity 800 chiede una luce 8 volte il suo colore); FlasherOpacity = lo
+## stesso valore limitato a 1, e 0 quando il flasher è nascosto o senza colore (allora non si disegna).
+## Restituisce [alfa_piena, opacita]. La LightMap (d.m_szLightmap) non è esportata dalla cottura: N.D.
+static func flasher_alfa(prop: Dictionary) -> Array:
+	var alfa_piena := float(prop.get("Opacity", 100.0)) * float(prop.get("IntensityScale", 1.0)) / 100.0
+	if not bool(prop.get("Visible", true)) or int(prop.get("Color", 0xFFFFFF)) == 0:
+		return [alfa_piena, 0.0]
+	return [alfa_piena, maxf(0.0, minf(alfa_piena, 1.0))]
+
+## F1b: elenco dei FLASHER VIVI del tavolo (quelli che con lo script vero si disegnano dal vivo come in VUPIICS
+## DrawFlashers): per ogni elemento «flasher» di editor2d.json con quadro valido salva nome, copia delle proprietà,
+## 4 angoli in mm (dai pixel della cottura con la stessa a_mm di tutti gli altri pezzi), uv, altezza (Height, unità VPX)
+## e «script» (vero se è anche un pezzo dello script: quelli li disegna F1a, come s_scriptCotti di VUPIICS).
+## Salva anche la cartella delle immagini del pack (desc["vpx_immagini"]) da cui il gioco carica l'immagine che lo
+## script dà al flasher (ImageA). Restituisce quanti flasher vivi ha trovato.
+static func _flasher_vivi(desc: Dictionary, cartella: String, vp: PackedFloat64Array, W: float, H: float, a_mm: Transform2D) -> int:
+	desc.erase("flasher_vivi")
+	desc.erase("vpx_immagini")
+	var pack := str(desc.get("vpx_pack", ""))
+	if pack != "" and DirAccess.dir_exists_absolute(pack.path_join("images")):
+		desc["vpx_immagini"] = pack.path_join("images")
+	var f := cartella.path_join("editor2d.json")
+	if not FileAccess.file_exists(f):
+		return 0
+	var j = JSON.parse_string(FileAccess.get_file_as_string(f))
+	if not j is Dictionary:
+		return 0
+	var bordi: Array = []
+	if (j as Dictionary).get("tavolo") is Dictionary and ((j as Dictionary)["tavolo"] as Dictionary).get("bordi") is Array:
+		bordi = ((j as Dictionary)["tavolo"] as Dictionary)["bordi"]
+	var tavolo := Rect2()
+	if bordi.size() >= 4:
+		tavolo = Rect2(float(bordi[0]), float(bordi[1]), float(bordi[2]) - float(bordi[0]), float(bordi[3]) - float(bordi[1]))
+	var script_parti := {}
+	for q in (j as Dictionary).get("pezzi_script", []):
+		if q is Dictionary and str(q.get("nome", "")) != "":
+			script_parti[str(q["nome"]).to_lower()] = true
+	var out: Array = []
+	for q in (j as Dictionary).get("elementi", []):
+		if not q is Dictionary or str(q.get("tipo", "")) != "flasher" or not q.get("proprieta") is Dictionary:
+			continue
+		var prop: Dictionary = q["proprieta"]
+		var punti: Array = q.get("punti", []) if q.get("punti") is Array else []
+		var quad := flasher_quad(prop, punti, vp, W, H, tavolo)
+		if quad.is_empty():
+			continue
+		var nome := str(q.get("nome", ""))
+		var mm := PackedVector2Array()
+		for p in quad["px"]:
+			mm.append(a_mm * (p as Vector2))
+		out.append({"nome": nome, "proprieta": prop.duplicate(true), "angoli": mm, "uv": quad["uv"],
+			"altezza": float(prop.get("Height", 0.0)), "script": script_parti.has(nome.to_lower())})
+	desc["flasher_vivi"] = out
+	return out.size()
+
 ## Pezzo dell'editor con quel nome di VPX (campo «vpx» messo dal convertitore; per i tavoli vecchi: l'id).
 ## 01/12 (punto D): dati VPX di ogni luce del piano (dalla cottura, editor2d.json «elementi» di tipo luce) salvati
 ## DENTRO il tavolo, in «luce_vpx»: così la regia li usa con il motore delle luci di VPX (LuciVPX, light.cpp GPL)
@@ -1016,6 +1154,21 @@ static func _px(vp: PackedFloat64Array, W: float, H: float, p: Vector2) -> Vecto
 	var q := [0.0, 0.0, 0.0, 0.0]
 	for j in 4:
 		q[j] = p.x * vp[j] + p.y * vp[4 + j] + vp[12 + j]
+	var X: float = q[0] / q[3]
+	var Y: float = q[1] / q[3]
+	return Vector2((X + 1.0) * 0.5 * W - 0.5, (1.0 - Y) * 0.5 * H - 0.5)
+
+## F1b: come _px ma con la z: proiezione della camera della cottura di VUPIICS (Play2D.cpp DrawFlashers 3202-3215:
+## `c[k] = x*s_vp[k] + y*s_vp[4+k] + z*s_vp[8+k] + s_vp[12+k]`, poi x = c[0]/c[3], y = c[1]/c[3]). Restituisce i pixel
+## della cottura (stessa convenzione -0,5 di _px). INF se il punto è dietro la camera (w = 0).
+static func _px3(vp: PackedFloat64Array, W: float, H: float, p: Vector3) -> Vector2:
+	if vp.size() != 16:
+		return Vector2(INF, INF)
+	var q := [0.0, 0.0, 0.0, 0.0]
+	for j in 4:
+		q[j] = p.x * vp[j] + p.y * vp[4 + j] + p.z * vp[8 + j] + vp[12 + j]
+	if absf(q[3]) < 1e-12:
+		return Vector2(INF, INF)
 	var X: float = q[0] / q[3]
 	var Y: float = q[1] / q[3]
 	return Vector2((X + 1.0) * 0.5 * W - 0.5, (1.0 - Y) * 0.5 * H - 0.5)

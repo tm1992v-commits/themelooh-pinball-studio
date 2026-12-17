@@ -68,6 +68,22 @@ void stato(Luce &l, float newVal, uint32_t time_msec)
    }
 }
 
+// VPX light.cpp Light::put_BlinkPattern (1091): empty pattern becomes "0"; in play the blinker restarts.
+void schema(Luce &l, const std::string &pattern, uint32_t time_msec)
+{
+   l.m_rgblinkpattern = pattern;
+   if (l.m_rgblinkpattern.empty())
+      l.m_rgblinkpattern = "0";
+   RestartBlinker(l, time_msec);
+}
+
+// VPX light.cpp Light::put_BlinkInterval (1110): new interval, next blink at now + interval (frame unchanged).
+void intervallo(Luce &l, int val, uint32_t time_msec)
+{
+   l.m_blinkinterval = (uint32_t)val;
+   l.m_timenextblink = time_msec + l.m_blinkinterval;
+}
+
 void anima(Luce &l, uint32_t time_msec, float diff_time_msec)
 {
    if (l.m_inPlayState == LightStateBlinking)

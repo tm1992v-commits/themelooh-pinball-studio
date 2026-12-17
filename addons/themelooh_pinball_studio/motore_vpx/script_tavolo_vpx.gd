@@ -13,6 +13,17 @@
 class_name ScriptTavoloVPX
 extends RefCounted
 
+## L1 (17/12/2026): lo script ha SCRITTO State, BlinkPattern o BlinkInterval di una parte di tipo luce
+## (tipo dalla cottura / table.json, non dal nome). nome = nome del pezzo, membro = come lo scrive lo script,
+## valore = il valore scritto. Il valore resta anche in _memoria (la lettura dallo script non cambia).
+signal luce_scritta(nome: String, membro: String, valore)
+
+## A1a (18/12/2026): lo script ha chiamato PlaySound/PlaySoundAt (dati già calcolati con le formule di VUPIICS:
+## guadagno lineare, pan, fade, ripetizioni, tono, restart, usesame, più nome/file/output_target) e StopSound.
+## Chi suona (motore/audio.gd) ascolta questi segnali. La lettura e la risposta allo script restano [true, null].
+signal suono_script(dati: Dictionary)
+signal suono_fermato(nome: String)
+
 ## S2b6: costanti dell'API di script di VPX (nome in minuscolo -> valore), vedi costanti_vpx.gd.
 ## 16/12 sera: il file viene da `vpinball.idl`, che in VPX NON ha intestazione GPL (VUPIICS
 ## docs/vpx/VPX_NON_GPL_COMPONENTS.md): resta SOLO privato (escluso dalla copia pubblica) e si carica se c'è.
@@ -28,6 +39,37 @@ static func costanti_vpx() -> Dictionary:
 			if sc != null:
 				_costanti_vpx = sc.VALORI
 	return _costanti_vpx
+
+## S3b: tipi COM del valore di ritorno dei membri dei pezzi (tipo del pezzo TPS + membro -> "r4"|"i4"|"bool"|"str"),
+## generati dall'IDL di VUPIICS in tipi_vpx.gd (tools/genera_tipi_idl.py). Si carica come le costanti: se il file
+## non c'è, tutti i membri restano con i tipi di sempre.
+const PERCORSO_TIPI_VPX := "res://addons/themelooh_pinball_studio/motore_vpx/tipi_vpx.gd"
+static var _tipi_vpx = null
+static var _nomi_classe = null
+
+
+static func tipi_vpx() -> Dictionary:
+	if _tipi_vpx == null:
+		_tipi_vpx = {}
+		if ResourceLoader.exists(PERCORSO_TIPI_VPX):
+			var sc = load(PERCORSO_TIPI_VPX)
+			if sc != null:
+				_tipi_vpx = sc.VALORI
+	return _tipi_vpx
+
+## F1a2: tipo pezzo TPS -> nome della classe che VBScript TypeName() restituisce (coclass dell'IDL di VUPIICS,
+## generata in tipi_vpx.gd da tools/genera_tipi_idl.py: es. flasher -> «Flasher», wall/surface -> «Wall»).
+static func nomi_classe() -> Dictionary:
+	if _nomi_classe == null:
+		_nomi_classe = {}
+		if ResourceLoader.exists(PERCORSO_TIPI_VPX):
+			var sc = load(PERCORSO_TIPI_VPX)
+			if sc != null:
+				_nomi_classe = sc.NOMI_CLASSE
+	return _nomi_classe
+
+static func nome_classe(tipo: String) -> String:
+	return str(nomi_classe().get(tipo.to_lower(), ""))
 
 ## Versione di VUPIICS letta dagli script (ScriptGlobalTable.cpp 1158-1186: 10.9.0, GIT_REVISION 9999).
 const VERSIONE_VPX := {
@@ -109,6 +151,7 @@ var _cottura := ""
 var _valori_tavolo := {}    # nome proprietà minuscolo -> valore (tavolo.proprieta)
 var _valori_pezzi := {}     # nome pezzo minuscolo -> {nome proprietà minuscolo: valore}
 var _nomi_elementi := {}    # nome minuscolo -> nome come scritto nella cottura
+var _tipi_cottura := {}     # L1: nome minuscolo -> tipo dell'elemento nella cottura («luce», ...)
 var _senza_valori: Array = []   # nomi dei pezzi/elementi senza voce corrispondente (pack ↔ cottura)
 var _avvisi: Array = []
 var _pezzi := {}            # parte (int) -> {"nome", "tipo", "dati", "valori"}
@@ -144,6 +187,14 @@ var _errori: Array = []
 var _uscita: Array = []
 var _file_letti: Array = []
 var _file_mancanti := {}
+## L1: scritture di State/BlinkPattern/BlinkInterval delle luci, in ordine: [[nome, membro, valore], ...].
+## Serve a chi disegna (regia_luci_2d.gd) per riprendere lo stato dopo le Init, che girano prima della grafica.
+var _scritture_luci: Array = []
+## A1a: suoni del pack (<pack>/sounds/*.wav|mp3|ogg + sidecar .json), letti una volta sola.
+## nome minuscolo -> {"nome", "file", "volume" (intero percento), "pan", "fade", "target", "freq" (0 se non nota)}.
+var _suoni_pack := {}
+var _suoni_letti := false
+var _suoni_mancanti := {}          # nome minuscolo -> true (avviso una volta sola, come m_loggedSoundErrors)
 
 var _ordine_pezzi: Array = []   # parti (int) dei pezzi, nell'ordine di table.json["parts"]
 var _init_chiamate := 0
@@ -212,6 +263,8 @@ func _sincronizza_palline() -> void:
 			_prossima_parte += 1
 			_palline_parte[b] = p2
 			_parte_palline[p2] = b
+			if _motore != null:
+				_motore.script_imposta_classe(p2, nome_classe("ball"))
 	if _palla_attiva != null and not vive.has(_palla_attiva):
 		_palla_attiva = vive[0] if vive.size() > 0 else null
 
@@ -284,10 +337,14 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	if not _motore.script_carica(""):
 		_errore("libreria VBScript non disponibile")
 		return false
-	_motore.script_imposta_chiamata(Callable(self, "_chiamata"))
+	_motore.script_imposta_chiamata(Callable(self, "_chiamata_ponte"))
 	if _pack == "" or not DirAccess.dir_exists_absolute(_pack):
 		_errore("cartella del pack non trovata: %s" % _pack)
 		return false
+	_suoni_pack.clear()
+	_suoni_mancanti.clear()
+	_suoni_letti = false
+	_leggi_suoni_pack()
 	# ---- cottura di VUPIICS: editor2d.json (valori delle proprietà come VPX li dà allo script)
 	var jcot: Dictionary = {}
 	if not dati_cottura.is_empty():
@@ -332,6 +389,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 							pr_el[kl2] = (ap as Dictionary)[k]
 				_valori_pezzi[nl] = pr_el
 				_nomi_elementi[nl] = nome_el
+				_tipi_cottura[nl] = str((el as Dictionary).get("tipo", "")).to_lower()
 	# ---- tavolo (parte 1)
 	var f_tav := _pack.path_join("table.json")
 	if not FileAccess.file_exists(f_tav):
@@ -345,12 +403,12 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	_nome_tavolo = str(dati_tavolo.get("name", ""))
 	if _nome_tavolo == "":
 		_nome_tavolo = "Table1"
-	if not _motore.script_aggiungi_pezzo(_nome_tavolo, 1):
+	if not _motore.script_aggiungi_pezzo(_nome_tavolo, 1, nome_classe(str(dati_tavolo.get("$type", "table")))):
 		_errore("script_aggiungi_pezzo del tavolo fallita")
 		return false
 	_registra_parte(1, _nome_tavolo, dati_tavolo)
 	# ---- oggetto globale (parte 0), con GLOBALMEMBERS
-	if not _motore.script_aggiungi_globale("GlobalTable", 0):
+	if not _motore.script_aggiungi_globale("GlobalTable", 0, nome_classe("globale")):
 		_errore("script_aggiungi_globale fallita")
 		return false
 	# ---- raccolte (prima dei pezzi, come ScriptInterpreter::Start), nell'ordine di table.json["collections"]
@@ -366,7 +424,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 			var tipo_r := str((d as Dictionary).get("$type", "collection"))
 			var parte_r := _prossima_parte
 			_prossima_parte += 1
-			if not _motore.script_aggiungi_pezzo(nome_r, parte_r):
+			if not _motore.script_aggiungi_pezzo(nome_r, parte_r, nome_classe(tipo_r)):
 				_errore("script_aggiungi_pezzo della raccolta %s fallita" % nome_r)
 				continue
 			var nomi_parti: Array = []
@@ -390,7 +448,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 		var nome_p: String = str(f).get_basename()
 		var parte_p := _prossima_parte
 		_prossima_parte += 1
-		if not _motore.script_aggiungi_pezzo(nome_p, parte_p):
+		if not _motore.script_aggiungi_pezzo(nome_p, parte_p, nome_classe(str((d as Dictionary).get("$type", "")))):
 			_errore("script_aggiungi_pezzo di %s fallita" % nome_p)
 			continue
 		_registra_parte(parte_p, nome_p, d as Dictionary)
@@ -764,6 +822,355 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 		traccia.call(nome, tipo, membro, modo, args, r)
 	return r
 
+## S3b: risposta al motore VBScript con il TIPO COM che l'IDL di VUPIICS dichiara per quel membro del pezzo
+## (tipi_vpx.gd), come fa VPX: float -> {"r4": float(valore)} (il ponte C++ lo dà come Single, VT_R4);
+## long/int/OLE_COLOR -> int (Long); VARIANT_BOOL -> bool; BSTR -> String. Quello che non è in tabella (VARIANT,
+## double, oggetti, metodi senza [out, retval]) resta come prima. `_chiamata()` (sotto) resta il valore semplice:
+## la traccia e chi chiama _chiamata in GDScript continuano a vederlo.
+func _chiamata_ponte(parte: int, membro: String, modo: int, args: Array) -> Array:
+	var r: Array = _chiamata(parte, membro, modo, args)
+	if (modo != 0 and modo != 2) or r.size() < 2 or not bool(r[0]):
+		return r
+	var tipo_com := _tipo_com(parte, membro)
+	if tipo_com == "":
+		return r
+	var valore = _valore_com(tipo_com, r[1])
+	if typeof(valore) != typeof(r[1]) or valore != r[1]:
+		return [r[0], valore]
+	return r
+
+## L1: la parte è una LUCE? Tipo dalla cottura (elementi[].tipo, es. «luce») o da table.json ($type, es. «light»),
+## MAI dal nome del pezzo.
+func _e_luce(parte: int) -> bool:
+	if not _pezzi.has(parte):
+		return false
+	var p: Dictionary = _pezzi[parte]
+	var t := str(p.get("tipo", "")).to_lower()
+	if t == "light" or t == "luce":
+		return true
+	var tc := str(_tipi_cottura.get(str(p.get("nome", "")).to_lower(), ""))
+	return tc == "luce" or tc == "light"
+
+## L1: le scritture di State/BlinkPattern/BlinkInterval delle luci, in ordine (per la regia che nasce dopo le Init).
+func scritture_luci() -> Array:
+	return _scritture_luci.duplicate()
+
+## F1a (18/12/2026): quello che lo script leggerebbe ADESSO per un membro di un pezzo, letto a ogni fotogramma da chi
+## disegna (come VUPIICS Play2D.cpp ScriptPartFrame: ReadBool/ReadFloat/ReadString sul pezzo vivo). Ordine della lettura
+## di _chiamata_vera: stato del timer, memoria scritta dallo script, stato della fisica (IsDropped), valore della
+## cottura, altrimenti «predefinito». Nessun segnale: si legge quando serve.
+func valore_pezzo(nome: String, membro: String, predefinito):
+	var nl := str(nome).to_lower()
+	var m := str(membro).to_lower()
+	if _per_nome.has(nl):
+		var parte: int = int(_per_nome[nl])
+		var p: Dictionary = _pezzi.get(parte, {})
+		if _timer.has(parte):
+			var st: Dictionary = _timer[parte]
+			var mt := m
+			if str(p.get("tipo", "")).to_lower() == "timer":
+				if m == "enabled":
+					mt = "timerenabled"
+				elif m == "interval":
+					mt = "timerinterval"
+			if mt == "timerinterval" and bool(st.get("noto_interval", false)):
+				return int(st["raw"])
+			if mt == "timerenabled" and bool(st.get("noto_enabled", false)):
+				return bool(st["enabled"])
+		var chiave := "%d:%s" % [parte, m]
+		if _memoria.has(chiave):
+			return _memoria[chiave]
+		if m == "isdropped" and _fisica != null:
+			var tp := str(p.get("tipo", "")).to_lower()
+			if tp == "hittarget":
+				var bz = _fisica.bersaglio(str(p.get("nome", "")))
+				if bz != null:
+					return bool(bz.is_dropped)
+			elif tp == "surface" or tp == "wall":
+				var stp = _stati_pezzi.get(parte, {})
+				if stp.has("isdropped") and stp["isdropped"] != null:
+					return bool(stp["isdropped"])
+		var vals: Dictionary = p.get("valori", {})
+		if vals.has(m):
+			return vals[m]
+	if _valori_pezzi.has(nl):
+		var v2: Dictionary = _valori_pezzi[nl]
+		if v2.has(m):
+			return v2[m]
+	return predefinito
+
+
+# ================================================================ A1a: i suoni comandati dallo script (VUPIICS)
+## Nomi dei suoni chiesti dallo script e non trovati nel pack (per prove e rapporto).
+func suoni_mancanti() -> Array:
+	var k := _suoni_mancanti.keys()
+	k.sort()
+	return k
+
+## Elenco dei suoni del pack, letto una volta sola da <pack>/sounds/ (nomi senza maiuscole, come PinTable::GetSound,
+## pintable.cpp 4927-4934). Accanto a ogni file c'è <nome>.json con volume_offset, left_right_offset, rear_front_offset
+## (interi in percento: quantizeSignedPercent, math.h 103-107) e output_target. La frequenza si legge solo dai WAV
+## (intestazione RIFF): per MP3/OGG resta 0 (in A1a non si inventa).
+func _leggi_suoni_pack() -> void:
+	_suoni_pack.clear()
+	_suoni_letti = true
+	if _pack == "":
+		return
+	var dir := _pack.path_join("sounds")
+	if not DirAccess.dir_exists_absolute(dir):
+		return
+	var d := DirAccess.open(dir)
+	if d == null:
+		return
+	var elenco: Array = Array(d.get_files())
+	elenco.sort()
+	for f in elenco:
+		var nomef := str(f)
+		var ext := nomef.get_extension().to_lower()
+		if ext != "wav" and ext != "mp3" and ext != "ogg":
+			continue
+		var nome := nomef.get_basename().to_lower()
+		if _suoni_pack.has(nome):
+			continue
+		var percorso := dir.path_join(nomef)
+		var js := {}
+		var jf := dir.path_join(nomef.get_basename() + ".json")
+		if FileAccess.file_exists(jf):
+			var x = JSON.parse_string(_leggi_testo(jf))
+			if x is Dictionary:
+				js = x
+		_suoni_pack[nome] = {
+			"nome": nome, "file": percorso,
+			"volume": int(js.get("volume_offset", 0)),
+			"pan": int(js.get("left_right_offset", 0)),
+			"fade": int(js.get("rear_front_offset", 0)),
+			"target": str(js.get("output_target", "playfield")).to_lower(),
+			"freq": _frequenza_wav(percorso, ext),
+		}
+
+## Frequenza in Hz del file WAV (chunk «fmt », campo sampleRate, little endian). 0 per MP3/OGG o file non leggibili.
+static func _frequenza_wav(percorso: String, ext: String) -> int:
+	if ext != "wav":
+		return 0
+	var f := FileAccess.open(percorso, FileAccess.READ)
+	if f == null:
+		return 0
+	var b := f.get_buffer(4096)
+	f.close()
+	if b.size() < 12 or b.slice(0, 4).get_string_from_ascii() != "RIFF" or b.slice(8, 12).get_string_from_ascii() != "WAVE":
+		return 0
+	var i := 12
+	while i + 8 <= b.size():
+		var id := b.slice(i, i + 4).get_string_from_ascii()
+		var sz := int(b.decode_u32(i + 4))
+		if id == "fmt " and i + 16 <= b.size():
+			return int(b.decode_u32(i + 12))
+		i += 8 + sz + (sz & 1)
+	return 0
+
+## dequantizeSignedPercent (math.h 97-101): clamp(i/100, -1, 1)
+static func _dequant_signed(i: int) -> float:
+	return clampf(float(i) / 100.0, -1.0, 1.0)
+
+## dequantizeUnsignedPercent (math.h 109-113): min(i/100, 1)
+static func _dequant_unsigned(i: int) -> float:
+	return minf(float(i) / 100.0, 1.0)
+
+## Volume del tavolo (TableSoundVolume): valore scritto dallo script se c'è, altrimenti dalla cottura, altrimenti 1.0
+## (pintable.cpp 3799); dequantizeUnsignedPercent (pintable.cpp 6142-6150).
+func _volume_tavolo() -> float:
+	var chiave := "1:tablesoundvolume"
+	if _memoria.has(chiave):
+		return _dequant_unsigned(int(_numero(_memoria[chiave], 100.0)))
+	if _valori_tavolo.has("tablesoundvolume"):
+		return _dequant_unsigned(int(_numero(_valori_tavolo["tablesoundvolume"], 100.0)))
+	return 1.0
+
+## Larghezza e altezza del tavolo (unità VPX) per PlaySoundAt: dalla cottura (tavolo.proprieta Width/Height),
+## altrimenti i predefiniti di VUPIICS AudioPlayer.h 203-204 (950 × 2100).
+func _dimensioni_tavolo() -> Vector2:
+	var w := float(_numero(_valori_tavolo.get("width", 950.0), 950.0))
+	var h := float(_numero(_valori_tavolo.get("height", 2100.0), 2100.0))
+	if w <= 0.0:
+		w = 950.0
+	if h <= 0.0:
+		h = 2100.0
+	return Vector2(w, h)
+
+static func _numero(v, def: float) -> float:
+	if v == null:
+		return def
+	if v is bool:
+		return 1.0 if v else 0.0
+	if v is int or v is float:
+		return float(v)
+	if v is String and (v as String).strip_edges().is_valid_float():
+		return (v as String).to_float()
+	return def
+
+## Argomento numerico con il default dell'IDL (vpinball.idl 711 / 806): l'engine VBScript passa solo gli argomenti dati.
+static func _arg_num(args: Array, i: int, def: float) -> float:
+	if i >= args.size():
+		return def
+	return _numero(args[i], def)
+
+static func _arg_bool(args: Array, i: int, def: bool) -> bool:
+	if i >= args.size() or args[i] == null:
+		return def
+	return _vero(args[i])
+
+## CALCOLA I VALORI DI UN SUONO DELLO SCRIPT come VUPIICS (funzione pura, usata da PlaySound/PlaySoundAt e dalle prove).
+## - guadagno: (dequantizeSignedPercent(volume del suono) + volume) × volume del tavolo (AudioPlayer.cpp 689/697),
+##   poi saturate(x*m_mainVolume) e sqrt (SoundPlayer::ApplyVolume, 285-293; m_mainVolume = 1.0, AudioPlayer.h 197-198);
+## - pan: pan del suono + pan della chiamata (AudioPlayer.cpp 696), clamp e de-curva ^0.1 (SoundPlayer.cpp 345-346);
+##   con PlaySoundAt (ha_pos): nx = clamp(x/larghezza*2-1,-1,1), localPan = segno*|nx|^10 (338-341), la de-curva
+##   riporta a nx;
+## - fade: 0 col modo 3D predefinito SNDCFG_SND3D2CH (Settings_properties.inl 22-23) che azzera rearFrontFade
+##   (SoundPlayer.cpp 350-354); per output_target backglass non si applica (riga 347);
+## - ripetizioni: loopcount < 0 → -1 (infinito), <= 1 → 1 (una volta), n → n volte (SoundPlayer.cpp 374-376);
+## - tono: (freq + pitch) / freq (SoundPlayer.cpp 383-391); se randompitch > 0:
+##   × (1 + randompitch*rndh² - randompitch*rndl²*0.5) (385-390). Se la frequenza non è nota (0) e pitch=0 e
+##   randompitch<=0 il fattore è 1 (esatto); altrimenti tono=1 e tono_noto=false;
+## - restart/usesame: passati come sono (AudioPlayer.cpp 726-741).
+## rndh, rndl: i due numeri in [0,1) del generatore effetti (rand_fx_01, def.h 659), passati per le prove.
+static func calcola_suono(dati: Dictionary, loopcount: int, volume: float, pan: float, randompitch: float, pitch: int,
+		usesame: bool, restart: bool, front_rear_fade: float, volume_tavolo: float, ha_pos: bool, pos_x: float,
+		pos_y: float, larghezza_tavolo: float, altezza_tavolo: float, rndh: float, rndl: float) -> Dictionary:
+	var vol_suono := _dequant_signed(int(dati.get("volume", 0)))
+	var gain_lin := (vol_suono + volume) * volume_tavolo
+	var guadagno := sqrt(clampf(gain_lin, 0.0, 1.0))
+	var pan_grezzo := _dequant_signed(int(dati.get("pan", 0))) + pan
+	if ha_pos:
+		var nx := clampf(pos_x / maxf(larghezza_tavolo, 1e-6) * 2.0 - 1.0, -1.0, 1.0)
+		var lp := -pow(-nx, 10.0) if nx < 0.0 else pow(nx, 10.0)
+		pan_grezzo = lp
+	var p := clampf(pan_grezzo, -1.0, 1.0)
+	var pan_curva := -pow(-p, 0.1) if p < 0.0 else pow(p, 0.1)
+	var fade_curva := 0.0
+	if str(dati.get("target", "playfield")) != "backglass" and not ha_pos:
+		var fc := clampf(_dequant_signed(int(dati.get("fade", 0))) + front_rear_fade, -1.0, 1.0)
+		fade_curva = -pow(-fc, 0.1) if fc < 0.0 else pow(fc, 0.1)
+	# SoundPlayer.cpp 352-354: col modo 3D predefinito SNDCFG_SND3D2CH il fade effettivo è 0
+	fade_curva = 0.0
+	var ripetizioni := -1 if loopcount < 0 else (1 if loopcount <= 1 else loopcount)
+	var freq := float(dati.get("freq", 0))
+	var tono := 1.0
+	var tono_noto := true
+	if freq > 0.0:
+		var nuova := freq + float(pitch)
+		if randompitch > 0.0:
+			nuova *= 1.0 + (randompitch * rndh * rndh) - (randompitch * rndl * rndl * 0.5)
+		tono = nuova / freq
+	elif pitch != 0 or randompitch > 0.0:
+		tono = 1.0
+		tono_noto = false
+	return {"guadagno": guadagno, "pan": pan_curva, "fade": fade_curva, "ripetizioni": ripetizioni,
+		"tono": tono, "tono_noto": tono_noto, "restart": restart, "usesame": usesame}
+
+## Cerca il suono per nome senza maiuscole; non trovato: avviso UNA volta sola (come m_loggedSoundErrors di VPX,
+## pintable.cpp 4935-4953). «knock»/«knocker»: VUPIICS chiama ushock_output_knock() (martelletto hardware): qui
+## non c'è, si ignora e si dichiara.
+func _dati_suono(nome: String) -> Dictionary:
+	if not _suoni_letti:
+		_leggi_suoni_pack()
+	var nl := nome.to_lower()
+	if nl == "knock" or nl == "knocker":
+		return {}
+	var dati = _suoni_pack.get(nl, null)
+	if dati == null:
+		if nome != "" and not _suoni_mancanti.has(nl):
+			_suoni_mancanti[nl] = true
+			push_warning("PlaySound/StopSound: suono non trovato nel pack: %s" % nome)
+		return {}
+	return dati
+
+## PlaySound(Sound, LoopCount=1, Volume=1, pan=0, randompitch=0, pitch=0, usesame=0, restart=1, front_rear_fade=0)
+## (vpinball.idl 711; ScriptGlobalTable.cpp 92; PinTable::PlaySound pintable.cpp 4935).
+func _suona_script(args: Array) -> void:
+	var nome := str(args[0]) if args.size() > 0 and args[0] != null else ""
+	var dati := _dati_suono(nome)
+	if dati.is_empty():
+		return
+	var dim := _dimensioni_tavolo()
+	var v := calcola_suono(dati, int(_arg_num(args, 1, 1.0)), _arg_num(args, 2, 1.0), _arg_num(args, 3, 0.0),
+		_arg_num(args, 4, 0.0), int(_arg_num(args, 5, 0.0)), _arg_bool(args, 6, false), _arg_bool(args, 7, true),
+		_arg_num(args, 8, 0.0), _volume_tavolo(), false, 0.0, 0.0, dim.x, dim.y, randf(), randf())
+	v["nome"] = str(dati["nome"])
+	v["file"] = str(dati["file"])
+	v["output_target"] = str(dati["target"])
+	suono_script.emit(v)
+
+## PlaySoundAt(Sound, x, y, z=0, LoopCount=1, Volume=1, randompitch=0, pitch=0, usesame=0, restart=1)
+## (vpinball.idl 806; ScriptGlobalTable.cpp 98; PinTable::PlaySoundAt pintable.cpp 4955; AudioPlayer.cpp 686-691).
+## La z non entra nel suono stereo (SoundPlayer.cpp 338-341 usa solo x e y).
+func _suona_script_at(args: Array) -> void:
+	var nome := str(args[0]) if args.size() > 0 and args[0] != null else ""
+	var dati := _dati_suono(nome)
+	if dati.is_empty():
+		return
+	var dim := _dimensioni_tavolo()
+	var v := calcola_suono(dati, int(_arg_num(args, 4, 1.0)), _arg_num(args, 5, 1.0), 0.0,
+		_arg_num(args, 6, 0.0), int(_arg_num(args, 7, 0.0)), _arg_bool(args, 8, false), _arg_bool(args, 9, true),
+		0.0, _volume_tavolo(), true, _arg_num(args, 1, 0.0), _arg_num(args, 2, 0.0), dim.x, dim.y, randf(), randf())
+	v["nome"] = str(dati["nome"])
+	v["file"] = str(dati["file"])
+	v["output_target"] = str(dati["target"])
+	suono_script.emit(v)
+
+## StopSound(Sound) (ScriptGlobalTable.cpp 110; PinTable::StopSound pintable.cpp 4975; AudioPlayer.cpp 752-759):
+## si fermano tutti i player di quel suono. Suono non trovato → avviso una volta sola, nessun segnale.
+func _ferma_suono(args: Array) -> void:
+	var nome := str(args[0]) if args.size() > 0 and args[0] != null else ""
+	if nome == "":
+		return
+	var nl := nome.to_lower()
+	if nl == "knock" or nl == "knocker":
+		return
+	var dati := _dati_suono(nome)
+	if dati.is_empty():
+		return
+	suono_fermato.emit(str(dati["nome"]))
+
+## S3b: tipo COM del membro del pezzo ("" se non è in tabella). Il tipo TPS è lo $type del pack; parte 0 = oggetto
+## globale (ITableGlobal), palline = «ball», raccolte = «collection».
+func _tipo_com(parte: int, membro: String) -> String:
+	var tipo := ""
+	if parte == 0:
+		tipo = "globale"
+	elif _pezzi.has(parte):
+		tipo = str(_pezzi[parte]["tipo"]).to_lower()
+	elif _raccolte.has(parte):
+		tipo = str(_raccolte[parte]["tipo"]).to_lower()
+	elif _parte_palline.has(parte):
+		tipo = "ball"
+	if tipo == "":
+		return ""
+	var tabella: Dictionary = tipi_vpx().get(tipo, {})
+	return str(tabella.get(membro.to_lower(), ""))
+
+## S3b: valore semplice -> valore del tipo COM del membro (vedi tipi_vpx.gd). null resta null.
+func _valore_com(tipo_com: String, valore):
+	if valore == null:
+		return valore
+	match tipo_com:
+		"r4":
+			if valore is int or valore is float or valore is bool:
+				return {"r4": float(valore)}
+		"i4":
+			if valore is bool:
+				return 1 if valore else 0
+			if valore is int or valore is float:
+				return int(valore)
+			if valore is String and (valore as String).is_valid_int():
+				return (valore as String).to_int()
+		"bool":
+			if valore is bool or valore is int or valore is float or valore is String:
+				return _vero(valore)
+		"str":
+			if not (valore is String):
+				return str(valore)
+	return valore
+
 func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array:
 	var m := membro.to_lower()
 	# ---- oggetto globale (parte 0)
@@ -838,6 +1245,17 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			return _crea_oggetto_plugin(args)
 		if severo:
 			return [false]
+		# A1a (18/12/2026): PlaySound/PlaySoundAt/StopSound in permissiva (in severa restano [false] come prima).
+		# _conta è già stata chiamata una volta sola sopra: la risposta e i conteggi restano quelli di prima.
+		if m == "playsound":
+			_suona_script(args)
+			return [true, null]
+		if m == "playsoundat":
+			_suona_script_at(args)
+			return [true, null]
+		if m == "stopsound":
+			_ferma_suono(args)
+			return [true, null]
 		return [true, null]
 	# ---- raccolte
 	if _raccolte.has(parte):
@@ -898,7 +1316,12 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		if modo == 1:
 			if m == "name":
 				return [true]
-			_memoria["%d:%s" % [parte, m]] = args[0] if args.size() > 0 else null
+			var scritto = args[0] if args.size() > 0 else null
+			_memoria["%d:%s" % [parte, m]] = scritto
+			if _e_luce(parte) and (m == "state" or m == "blinkpattern" or m == "blinkinterval"):
+				var nome_luce := str(p["nome"])
+				_scritture_luci.append([nome_luce, membro, scritto])
+				luce_scritta.emit(nome_luce, membro, scritto)
 			return [true]
 		if m == "name":
 			return [true, p["nome"]]
@@ -1254,6 +1677,36 @@ func _errore(testo: String) -> void:
 
 ## Rapporto completo: {"ok", "errori", "errori_script", "init_chiamate", "uscita", "uso", "pezzi", "raccolte",
 ## "file_letti", "oggetti_plugin", "eventi_chiamati", "timer_scattati", "senza_valori", "avvisi"}.
+## 17/12/2026: stato del generatore casuale di VBScript (Rnd, 24 bit) come lo registra VUPIICS in misura (Export2D
+## MeasureBeforeTimers: Rnd(0) * 2^24); -1 se lo script non c'è o non risponde.
+func stato_rnd() -> int:
+	if _motore == null:
+		return -1
+	var s := str(_motore.script_valuta("Rnd(0) * 16777216"))
+	if not s.is_valid_float():
+		return -1
+	return int(round(s.to_float()))
+
+
+## 17/12/2026: mette il generatore di Rnd nello stato «stato» (24 bit) registrato da VUPIICS, così lo script pesca gli
+## stessi numeri casuali di VPX (i tavoli lo seminano con l'orologio: Randomize). Usa solo VBScript: Rnd(f) con f negativo
+## in Wine vbscript (global.c, Global_Rnd) prende i bit v del float f e fa stato = prossimo(v + (v >> 24)), con
+## prossimo(x) = (x * 0x43fd43fd + 0xc39ec3) & 0xffffff. Si sceglie f così che il risultato sia «stato»; f si scrive come
+## -(n / 2^k), una divisione esatta, per non dipendere dalla lettura dei numeri decimali.
+func imposta_rnd(stato: int) -> bool:
+	if _motore == null or stato < 0:
+		return false
+	const MOLT := 0x43fd43fd & 0xffffff
+	var inv := MOLT   # inverso di MOLT modulo 2^24 (metodo di Newton: ogni passo raddoppia i bit giusti)
+	for i in 5:
+		inv = (inv * ((2 - ((MOLT * inv) & 0xffffff)) & 0xffffff)) & 0xffffff
+	var v := (((stato - 0xc39ec3) & 0xffffff) * inv) & 0xffffff
+	var bit := 0xBF000000 | ((v - 0xBF) & 0xffffff)   # float negativo, byte alto 0xBF: v + (v >> 24) torna a v
+	var esp := (bit >> 23) & 0xff
+	var n := 0x800000 | (bit & 0x7fffff)
+	return _motore.script_esegui("Call Rnd(-(%d / %d))" % [n, 1 << (150 - esp)])
+
+
 func rapporto() -> Dictionary:
 	return {
 		"ok": _avvio_ok and _errori.is_empty(),
