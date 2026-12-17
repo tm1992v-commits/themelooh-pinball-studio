@@ -137,6 +137,8 @@ var severo := false
 ## CreateObject("classe di plugin") → CreatePluginObject("classe") (comportamento S2b3). Default true per TPS.
 var plugin_attivi := true
 
+## D1c3: path relativo (senza .vpx) del file .vpx originale del tavolo, per Table1.Filename -> FlexDMD.TableFile.
+var _file_vpx_tavolo := ""
 var _motore = null
 var _pack := ""
 var _cartelle_script: Array = []
@@ -334,9 +336,15 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	if _motore == null:
 		_errore("motore mancante")
 		return false
+	# D1c3 (18/12/2026): path del .vpx originale (senza estensione) per FlexDMD.TableFile (risorse VPX.* del
+	# plugin, lette col file .vpx: Table1.Filename in VUPIICS). Cercato per nome tavolo in pack/cottura e superiori.
+	_file_vpx_tavolo = _trova_vpx_tavolo()
 	if not _motore.script_carica(""):
 		_errore("libreria VBScript non disponibile")
 		return false
+	# D1c2 (18/12/2026): l'ospite dei plugin (MsgPluginManager di VUPIICS + FlexDMD) parte una volta quando si carica
+	# lo script del tavolo; avvia_plugin e' idempotente (stesso numero di classi alle chiamate successive).
+	_motore.avvia_plugin()
 	_motore.script_imposta_chiamata(Callable(self, "_chiamata_ponte"))
 	if _pack == "" or not DirAccess.dir_exists_absolute(_pack):
 		_errore("cartella del pack non trovata: %s" % _pack)
@@ -1239,6 +1247,8 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			# Controllo di esistenza: NON è una chiamata, non si conta.
 			return [_globali_set.has(m)]
 		_conta("globale", m, modo)
+		if m == "filename":
+			return [true, _file_vpx_tavolo]
 		if m == "gettextfile":
 			return [true, _get_text_file(args)]
 		if m == "createpluginobject":
@@ -1275,6 +1285,14 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 	# ---- pezzi (tavolo compreso)
 	if _pezzi.has(parte):
 		var p: Dictionary = _pezzi[parte]
+		# D1c3 (18/12/2026): Table1.Filename in VUPIICS e' il path del file .vpx del tavolo (senza estensione): lo
+		# script fa FlexDMD.TableFile = Table1.Filename & ".vpx" per le risorse VPX.* lette dal plugin col file .vpx.
+		if parte == 1 and m == "filename":
+			if modo == 3:
+				return [true]
+			if modo == 0:
+				return [true, _file_vpx_tavolo]
+			return [true] if not severo else [false]
 		_conta(str(p["tipo"]), m, modo)
 		# S2c1a: TimerInterval/TimerEnabled come IEditable (ieditable.cpp 175-197): TimerInterval si scrive
 		# grezzo e chiama SEMPRE SetInterval; TimerEnabled chiama TimerStateChange solo se il valore cambia.
@@ -1530,6 +1548,15 @@ func _crea_oggetto_plugin(args: Array) -> Array:
 		classe = str(args[0]).to_lower()
 	if not CLASSI_PLUGIN.has(classe):
 		return [false]
+	# D1c3 (18/12/2026): se l'ospite dei plugin conosce la classe (FlexDMD/UltraDMD, come CreateCOMPluginObject di
+	# VUPIICS) l'oggetto e' quello VERO (DynamicDispatch, tipo 5 del ponte); le altre classi (B2S, PinUP, WMP...)
+	# restano oggetti muti come prima.
+	if _motore != null:
+		var vero = _motore.crea_plugin(classe)
+		if vero is Dictionary and (vero as Dictionary).has("estraneo"):
+			if not _oggetti_plugin.has(classe):
+				_oggetti_plugin.append(classe)
+			return [true, vero]
 	var parte := _nuovo_oggetto_muto(classe)
 	if parte < 0:
 		return [true, null]
@@ -1985,3 +2012,77 @@ func _paletta_di(nome: String):
 	for pt in _fisica.palette:
 		if str(pt.parte).to_lower() == l: return pt
 	return null
+
+
+## D1c3: cerca il file .vpx originale del tavolo (risorse incorporate VPX.* che FlexDMD legge col file .vpx) nelle
+## cartelle del pack e della cottura e nelle loro superiori, confrontando i nomi senza separatori e minuscoli.
+func _trova_vpx_tavolo() -> String:
+	var nomi: Array = []
+	# 18/12 (Opus): prima il FileName che la cottura di VUPIICS esporta (PinTable::get_FileName = m_title, cioè il
+	# nome del file .vpx): i nomi di cartella non bastano (es. pacchetti con nome corto diverso dal file).
+	var f_cot := _cottura.path_join("editor2d.json")
+	if _cottura != "" and FileAccess.file_exists(f_cot):
+		var e = JSON.parse_string(_leggi_testo(f_cot))
+		if e is Dictionary and e.get("tavolo") is Dictionary and (e["tavolo"] as Dictionary).get("proprieta") is Dictionary:
+			var fn := str(e["tavolo"]["proprieta"].get("FileName", ""))
+			if fn != "":
+				nomi.append(_normalizza_nome(fn))
+	var t_json := _pack.path_join("table.json")
+	if FileAccess.file_exists(t_json):
+		var j = JSON.parse_string(_leggi_testo(t_json))
+		if j is Dictionary:
+			for k in ["table_name", "name"]:
+				if (j as Dictionary).has(k):
+					nomi.append(_normalizza_nome(str(j[k])))
+	for n in [_nome_tavolo, _pack.get_file(), _cottura.get_file()]:
+		if str(n) != "":
+			nomi.append(_normalizza_nome(str(n)))
+	var basi: Array = []
+	for b in [_pack, _cottura]:
+		if str(b) == "":
+			continue
+		var d := str(b).simplify_path()
+		for i in 4:
+			if not basi.has(d):
+				basi.append(d)
+			var su := d.path_join("..").simplify_path()
+			if su == d:
+				break
+			d = su
+	for b in basi:
+		var da := DirAccess.open(str(b))
+		if da == null:
+			continue
+		for f in da.get_files():
+			if f.get_extension().to_lower() == "vpx" and nomi.has(_normalizza_nome(f.get_basename())):
+				var base := str(b)
+				return _relativo_a_cwd(base.path_join(f.get_basename()))
+	return ""
+
+static func _normalizza_nome(s: String) -> String:
+	var out := ""
+	for c in s.to_lower():
+		if (c >= "a" and c <= "z") or (c >= "0" and c <= "9"):
+			out += c
+	return out
+
+
+## D1c3: path relativo alla cartella di lavoro (dove gira Godot: FlexDMD lo antepone a "./"): un path assoluto
+static func _relativo_a_cwd(p: String) -> String:
+	var q := p.simplify_path()
+	if not q.begins_with("/"):
+		return q
+	var base := ProjectSettings.globalize_path("res://").simplify_path().trim_suffix("/")
+	if not q.begins_with(base + "/"):
+		var a0 := base.split("/", false)
+		var b0 := q.split("/", false)
+		var i0 := 0
+		while i0 < a0.size() and i0 < b0.size() and a0[i0] == b0[i0]:
+			i0 += 1
+		var out0: Array = []
+		for k in range(i0, a0.size()):
+			out0.append("..")
+		for k in range(i0, b0.size()):
+			out0.append(b0[k])
+		return "/".join(out0)
+	return q.substr(base.length() + 1)

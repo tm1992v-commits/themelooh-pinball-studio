@@ -48,6 +48,21 @@ if env["platform"] == "linux" and os.path.isfile(vbs_include + "/libwinevbs.h"):
                             "terze_parti/libwinevbs/atl/include"])
     sources.append(vbs_env.SharedObject("vpx_originale/ponte/script_vbs.c"))
     env.Append(LIBS=["dl"])
+# 2026-12-18 (D1c1): plugin host of VUPIICS (our code: src/plugin_ospite.cpp, src/plugin_oleauto.cpp) + VUPIICS files
+# compiled UNCHANGED: core/DynamicScript.cpp (vpx_originale/core_vpx, with our own core/stdafx.h of just what it
+# uses), plugins/MsgPluginManager.cpp, plugins/ResURIResolver.cpp. Same Wine headers of libwinevbs as the bridge.
+if env["platform"] == "linux" and os.path.isfile(vbs_include + "/libwinevbs.h"):
+    core_env = env.Clone()
+    core_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
+    core_env.Prepend(CPPPATH=["vpx_originale/core_vpx", "vpx_originale/core_vpx/core", "vpx_originale/plugins",
+                              "vpx_originale/plugins_terze", "vpx_originale/terze_parti",
+                              "terze_parti/libwinevbs/wine/include", "terze_parti/libwinevbs/atl/include"])
+    core_env.Append(CPPDEFINES=["__LIBWINEVBS__", "__WINESRC__", "WINE_UNICODE_NATIVE", "COBJMACROS"])
+    for f in ["vpx_originale/core_vpx/core/DynamicScript.cpp",
+              "vpx_originale/plugins/plugins/MsgPluginManager.cpp",
+              "vpx_originale/plugins/plugins/ResURIResolver.cpp",
+              "src/plugin/plugin_oleauto.cpp", "src/plugin/plugin_ospite.cpp"]:
+        sources.append(core_env.SharedObject(f))
 # 2026-12-18 (D1b): FlexDMD plugin of VUPIICS (plugins/flexdmd/, copied unchanged) + the plugin API headers
 # (vpx_originale/plugins/plugins/), pole and unordered_dense/SDL3 headers (vpx_originale/plugins_terze/,
 # vpx_originale/terze_parti/pole/). Compiled from its own environment (NOT vpx_env: our replacement headers in

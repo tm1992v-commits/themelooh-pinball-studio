@@ -28,6 +28,12 @@ typedef int (*sv_chiamata_t)(void *utente, int parte, const char *membro, int mo
 
 // Loads the shared library once (dlopen + dlsym + libwinevbs_init). Returns 1 on success; 0 if missing/invalid.
 int sv_carica(const char *percorso_so);
+// dlopen handle of libwinevbs (NULL if not loaded): used by src/plugin_oleauto.cpp to resolve the OLEAUT32
+// functions DynamicScript.cpp calls (SysAllocString, Variant*, SafeArray*), exported by libwinevbs.
+void *sv_modulo(void);
+// Registers a foreign IDispatch created by the C++ side (the plugin host's DynamicDispatch) as a foreign
+// object (tipo 5); returns its index in the engine table (the table keeps its own AddRef) or -1.
+int sv_estraneo_aggiungi(void *handle, void *disp);
 // One engine (parser + script engine + site), state STARTED. NULL if the library is not loaded.
 void *sv_crea(void);
 void sv_distruggi(void *m);

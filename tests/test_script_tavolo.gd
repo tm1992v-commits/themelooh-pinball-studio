@@ -412,7 +412,7 @@ Sub Tavolo1_Init
 		Debug.Print "oggetto"
 	End If
 	p.Init 0, "x"
-	Set q = CreateObject( "flexdmd.FlexDMD" )
+	Set q = CreateObject( "b2s.server" )
 	q.Init 0
 	p.Settings = 1
 	Debug.Print p.Settings
@@ -429,15 +429,15 @@ End Sub
 	var uso: Dictionary = r["uso"]
 	_prova("plugin: uso plugin.pinupplayer.pindisplay.init:2",
 		int(uso.get("plugin.pinupplayer.pindisplay.init:2", 0)) == 1, str(uso))
-	_prova("plugin: uso plugin.flexdmd.flexdmd.init:2",
-		int(uso.get("plugin.flexdmd.flexdmd.init:2", 0)) == 1, str(uso))
+	_prova("plugin: uso plugin.b2s.server.init:2",
+		int(uso.get("plugin.b2s.server.init:2", 0)) == 1, str(uso))
 	_prova("plugin: uso plugin.pinupplayer.pindisplay.settings:1 e :0",
 		int(uso.get("plugin.pinupplayer.pindisplay.settings:1", 0)) == 1
 			and int(uso.get("plugin.pinupplayer.pindisplay.settings:0", 0)) == 1, str(uso))
 	_prova("plugin: uso globale.createpluginobject:2 (2 chiamate)",
 		int(uso.get("globale.createpluginobject:2", 0)) == 2, str(uso))
 	_prova("plugin: oggetti_plugin = classi create",
-		str(r["oggetti_plugin"]) == str(["pinupplayer.pindisplay", "flexdmd.flexdmd"]),
+		str(r["oggetti_plugin"]) == str(["pinupplayer.pindisplay", "b2s.server"]),
 		str(r["oggetti_plugin"]))
 
 
@@ -500,7 +500,7 @@ func _prova_plugin_catena() -> void:
 	_scritti(pack.path_join("script.vbs"), """Option Explicit
 Sub Tavolo1_Init
 	Dim F, g, x
-	Set F = CreateObject("FlexDMD.FlexDMD")
+	Set F = CreateObject("b2s.server")
 	Set g = F.NewGroup("S")
 	g.AddActor F.NewImage("a", "b")
 	F.Run = True
@@ -533,32 +533,32 @@ End Sub
 	_prova("plugin catena: Set g = F.NewGroup(\"S\") è un oggetto (non Nothing)",
 		str(r["uscita"]) == str(["run", "falso", "0", "oggetto"]), str(r["uscita"]))
 	var uso: Dictionary = r["uso"]
-	_prova("plugin catena: uso plugin.flexdmd.flexdmd.newgroup:2",
-		int(uso.get("plugin.flexdmd.flexdmd.newgroup:2", 0)) == 1, str(uso))
+	_prova("plugin catena: uso plugin.b2s.server.newgroup:2",
+		int(uso.get("plugin.b2s.server.newgroup:2", 0)) == 1, str(uso))
 	_prova("plugin catena: g.AddActor conta con la classe d'origine (addactor:2)",
-		int(uso.get("plugin.flexdmd.flexdmd.addactor:2", 0)) == 1, str(uso))
+		int(uso.get("plugin.b2s.server.addactor:2", 0)) == 1, str(uso))
 	_prova("plugin catena: F.NewImage(\"a\",\"b\") conta newimage:2",
-		int(uso.get("plugin.flexdmd.flexdmd.newimage:2", 0)) == 1, str(uso))
+		int(uso.get("plugin.b2s.server.newimage:2", 0)) == 1, str(uso))
 	_prova("plugin catena: F.Run = True poi If F.Run (memoria: :1 e :0)",
-		int(uso.get("plugin.flexdmd.flexdmd.run:1", 0)) == 1
-			and int(uso.get("plugin.flexdmd.flexdmd.run:0", 0)) == 1, str(uso))
+		int(uso.get("plugin.b2s.server.run:1", 0)) == 1
+			and int(uso.get("plugin.b2s.server.run:0", 0)) == 1, str(uso))
 	_prova("plugin catena: If F.Qualcosa Then conta qualcosa:0 e dà falso (tipo 0)",
-		int(uso.get("plugin.flexdmd.flexdmd.qualcosa:0", 0)) == 1, str(uso))
+		int(uso.get("plugin.b2s.server.qualcosa:0", 0)) == 1, str(uso))
 	_prova("plugin catena: x = F.Altro & \"\" conta altro:0 e non dà errore",
-		int(uso.get("plugin.flexdmd.flexdmd.altro:0", 0)) == 1, str(uso))
+		int(uso.get("plugin.b2s.server.altro:0", 0)) == 1, str(uso))
 	_prova("plugin catena: valore predefinito _valore:0 consultato (If e & \"\")",
-		int(uso.get("plugin.flexdmd.flexdmd._valore:0", 0)) >= 2, str(uso))
+		int(uso.get("plugin.b2s.server._valore:0", 0)) >= 2, str(uso))
 	var solo_classe_origine := true
 	for k in uso:
-		if str(k).begins_with("plugin.") and not str(k).begins_with("plugin.flexdmd.flexdmd."):
+		if str(k).begins_with("plugin.") and not str(k).begins_with("plugin.b2s.server."):
 			solo_classe_origine = false
 	_prova("plugin catena: ogni uso plugin.* porta il nome della classe d'origine", solo_classe_origine, str(uso))
 	_prova("plugin catena: 6 oggetti muti (F, g, AddActor, NewImage, Qualcosa, Altro) e 1 classe creata",
-		st._plugin.size() == 6 and str(r["oggetti_plugin"]) == str(["flexdmd.flexdmd"]),
+		st._plugin.size() == 6 and str(r["oggetti_plugin"]) == str(["b2s.server"]),
 		"%d / %s" % [st._plugin.size(), str(r["oggetti_plugin"])])
 
 
-## S2b5: con plugin_attivi = false NESSUNA riscrittura: CreateObject("FlexDMD.FlexDMD") dà l'errore ActiveX
+## S2b5: con plugin_attivi = false NESSUNA riscrittura: CreateObject("b2s.server") dà l'errore ActiveX
 ## come in S2b3; con plugin_attivi = true (default) lo stesso script prosegue.
 func _prova_plugin_spenti() -> void:
 	var pack := RADICE.path_join("pack_plugin_spenti")
@@ -567,7 +567,7 @@ func _prova_plugin_spenti() -> void:
 	_scritti(pack.path_join("script.vbs"), """Option Explicit
 Sub Tavolo1_Init
 	Dim F
-	Set F = CreateObject("FlexDMD.FlexDMD")
+	Set F = CreateObject("b2s.server")
 	Debug.Print "dopo"
 End Sub
 """)
@@ -598,7 +598,7 @@ End Sub
 	_prova("plugin attivi: avvia() vero", st2.avvia(), str(st2.rapporto()["errori"]))
 	var r2: Dictionary = st2.rapporto()
 	_prova("plugin attivi: uscita [dopo] e classe creata",
-		str(r2["uscita"]) == str(["dopo"]) and str(r2["oggetti_plugin"]) == str(["flexdmd.flexdmd"]),
+		str(r2["uscita"]) == str(["dopo"]) and str(r2["oggetti_plugin"]) == str(["b2s.server"]),
 		"%s / %s" % [str(r2["uscita"]), str(r2["oggetti_plugin"])])
 
 
@@ -687,7 +687,7 @@ func _prova_plugin_stesso_figlio() -> void:
 	_scritti(pack.path_join("script.vbs"), """Option Explicit
 Sub Tavolo1_Init
 	Dim F, a, b, c, i
-	Set F = CreateObject("FlexDMD.FlexDMD")
+	Set F = CreateObject("b2s.server")
 	For i = 1 To 20000
 		Set a = F.GetImage("Dig1")
 	Next
@@ -717,7 +717,7 @@ func _prova_plugin_limite() -> void:
 	_scritti(pack.path_join("script.vbs"), """Option Explicit
 Sub Tavolo1_Init
 	Dim F, x, i
-	Set F = CreateObject("FlexDMD.FlexDMD")
+	Set F = CreateObject("b2s.server")
 	For i = 1 To 10050
 		x = F.Qualcosa(i) & ""
 	Next
@@ -740,9 +740,9 @@ End Sub
 	# 17/12: F.Qualcosa(i) (argomenti diversi, un figlio per argomento) si conta in qualunque modo lo invii il motore
 	var uso_q := 0
 	for k in (r["uso"] as Dictionary):
-		if str(k).begins_with("plugin.flexdmd.flexdmd.qualcosa:"):
+		if str(k).begins_with("plugin.b2s.server.qualcosa:"):
 			uso_q += int(r["uso"][k])
-	_prova("plugin limite: uso plugin.flexdmd.flexdmd.qualcosa = 10050", uso_q == 10050, str(r["uso"]))
+	_prova("plugin limite: uso plugin.b2s.server.qualcosa = 10050", uso_q == 10050, str(r["uso"]))
 
 
 ## S2b6: le costanti dell'API di script di VPX (147) sono nomi dell'oggetto globale con il loro valore, in

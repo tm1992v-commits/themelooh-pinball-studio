@@ -250,6 +250,14 @@ static int estraneo_aggiungi(Motore *m, IDispatch *disp)
 	return m->n_estranei++;
 }
 
+int sv_estraneo_aggiungi(void *handle, void *disp)
+{
+	Motore *m = (Motore *)handle;
+	if (!m || !disp)
+		return -1;
+	return estraneo_aggiungi(m, (IDispatch *)disp);
+}
+
 // VARIANT -> sv_valore. Text is malloc'ed (caller frees when tipo == 3).
 // Tipo 4 = our piece (numero = parte); tipo 5 = foreign object (numero = index in m->estranei).
 static void variante_a_valore(Motore *m, const VARIANT *v, sv_valore *out)
@@ -1291,6 +1299,11 @@ static void libera_motore(Motore *m)
 		free(m->membri[i]);
 	free(m->membri);
 	free(m);
+}
+
+void *sv_modulo(void)
+{
+	return g_lib;
 }
 
 void *sv_crea(void)

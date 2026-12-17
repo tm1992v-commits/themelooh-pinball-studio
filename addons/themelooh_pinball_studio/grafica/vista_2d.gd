@@ -58,6 +58,7 @@ var _vivi: Array = []                  # F1a: pezzi dello script disegnati dallo
 var _fla_vivi: Array = []               # F1b: flasher vivi (script vero) — vedi _crea_flasher_vivi
 var _fla_img := {}                      # F1b: cache nome immagine del pack -> Texture2D (null se manca)
 var _fla_nodo: Node2D = null            # F1b: contenitore dei Polygon2D dei flasher vivi
+var _dmd_vista = null                    # D1c7: texture del DMD (ImageTexture + frame_id), una sola
 var _script_parti := {}                # nome minuscolo -> voce di desc["pezzi_script"]
 var _sopra: Node2D
 var _lampi_n: Node2D
@@ -624,6 +625,10 @@ func _aggiorna_pezzi_vivi() -> void:
 ## I dati vengono da desc["flasher_vivi"]; l'immagine (ImageA) si carica la prima volta dalla cartella del pack
 ## desc["vpx_immagini"] e resta in cache.
 const SHADER_FLASHER := preload("res://addons/themelooh_pinball_studio/grafica/flasher_vivo.gdshader")
+## D1c7 (18/12/2026): flasher che mostra il DMD (proprietà VPX DMD = FlasherData::RenderMode::DMD, flasher.cpp 607-616):
+## shader DMD copiato da DMDShader.hlsl ps_main_DMD e texture del DMD rifatta solo se cambia frame_id.
+const SHADER_DMD := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vivo.gdshader")
+const DmdVista := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vista.gd")
 const EST_IMMAGINI := ["png", "webp", "jpg", "jpeg", "bmp"]
 
 ## F1b: vero se i flasher si disegnano dal vivo (script vero acceso e elenco flasher_vivi salvato nel tavolo). Allora le
@@ -658,8 +663,10 @@ func _crea_flasher_vivi() -> void:
 		mat.shader = SHADER_FLASHER
 		poly.material = mat
 		_fla_nodo.add_child(poly)
-		_fla_vivi.append({"nome": str(f.get("nome", "")), "prop": f.get("proprieta", {}) if f.get("proprieta") is Dictionary else {},
-			"uv": uvs, "altezza": float(f.get("altezza", 0.0)), "poly": poly, "mat": mat, "img": "", "tex": null})
+		var prop_f: Dictionary = f.get("proprieta", {}) if f.get("proprieta") is Dictionary else {}
+		_fla_vivi.append({"nome": str(f.get("nome", "")), "prop": prop_f,
+			"uv": uvs, "altezza": float(f.get("altezza", 0.0)), "poly": poly, "mat": mat, "img": "", "tex": null,
+			"dmd": bool(prop_f.get("DMD", false))})
 	_aggiorna_flasher_vivi()
 
 ## Immagine del pack per nome (cache): prima volta si legge da desc["vpx_immagini"], null se manca.
@@ -710,6 +717,11 @@ func _aggiorna_flasher_vivi() -> void:
 		})
 		var alfa_piena := float(al[0])
 		var opacita := float(al[1])
+		if bool(f.get("dmd", false)):
+			if _mostra_dmd_flasher(f, st, nm, prop, al):
+				continue
+			poly.visible = false
+			continue
 		var nome_img := str(img) if img != null else ""
 		var tex := _fla_texture(nome_img)
 		if opacita <= 0.0 or tex == null:
@@ -2142,3 +2154,59 @@ func _v3(p) -> Vector3:
 	if p is Vector3:
 		return p
 	return Vector3(p[0], p[1], p[2] if p.size() > 2 else 0.0)
+
+
+## D1c7 (18/12/2026): flasher con DMD = true: mostra il DMD del motore (`MotoreVPX.dammi_dmd()`, lo stesso di
+## VUPIICS FlasherData::DMD -> flasher.cpp 1218-1246 che prende DefaultDmdUri se lo script non dà un frame) con la
+## formula dello shader DMD di VUPIICS (dmd_vivo.gdshader). Colore/riga: flasher.cpp 1105 e 1236-1240:
+##   color = convertColor(Color, alpha * IntensityScale / 100) = (tinta sRGB->lineare, alfa_piena)
+##   dotTint = frame BW_FP32 ? color.rgb : (1,1,1);  brightness = color.w
+##   Renderer.cpp 1113-1117: vColor_Intensity.xyz = dotTint * brightness, .w = 0 (BW) / 2 (sRGB),
+##   vRes_Alpha_time = (larghezza, altezza, alpha, frame % 2048).
+func _mostra_dmd_flasher(f: Dictionary, st, nm: String, prop: Dictionary, al: Array) -> bool:
+	if tavolo == null or not tavolo.has_method("script_tavolo"):
+		return false
+	var st_s = tavolo.script_tavolo()
+	if st_s == null or st_s.get("_motore") == null:
+		return false
+	var d = st_s._motore.call("dammi_dmd")
+	if d == null or not (d is Dictionary) or (d as Dictionary).is_empty():
+		return false
+	if _dmd_vista == null:
+		_dmd_vista = DmdVista.new()
+	_dmd_vista.aggiorna(d)
+	var poly: Polygon2D = f["poly"]
+	var mat: ShaderMaterial = f["mat"]
+	if mat.shader != SHADER_DMD:
+		mat.shader = SHADER_DMD
+	var w := float(_dmd_vista.larghezza)
+	var h := float(_dmd_vista.altezza)
+	# Polygon2D vuole le uv in PIXEL della texture: il quad intero del DMD
+	poly.uv = PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)])
+	poly.texture = _dmd_vista.texture
+	# D1c7c: uniformi come VUPIICS Flasher::Render (flasher.cpp:1236-1241) + SetupDMDRender (Renderer.cpp 1125-1149):
+	var ci = st.valore_pezzo(nm, "Color", prop.get("Color", 0xFFFFFF))
+	if ci == null:
+		ci = 0xFFFFFF
+	var col := DmdVista.coloref_a_rgb(int(ci))  # convertColor: componente/255 (flasher.cpp:1105)
+	var bright := float(al[0])                    # alfa_piena = Opacity * IntensityScale / 100 = color.w
+	var bw: bool = int(d.get("formato", 1)) == 1  # LUM32F (BW_FP32) oppure sRGB
+	var dot_tint := col if bw else Color(1, 1, 1) # flasher.cpp:1238
+	var prof := clampi(int(st.valore_pezzo(nm, "RenderStyle", prop.get("RenderStyle", 0))), 0, 6) # flasher.cpp:1237
+	# SetupDisplayBlend (flasher.cpp:1127-1146): ModulateVsAdd >= 1 -> opaco; AddBlendMode 1 = add (positivo),
+	# 2 = absorb (negativo), 0 = alpha normale (0)
+	var mva = st.valore_pezzo(nm, "ModulateVsAdd", prop.get("ModulateVsAdd", 0.8999999761581421))
+	var mva_v := float(mva) if mva != null else 0.9
+	var add_mod := 0.0
+	if mva_v < 1.0:
+		var ab = st.valore_pezzo(nm, "AddBlendMode", prop.get("AddBlendMode", 0))
+		var ab_v := int(ab) if ab != null else 0
+		if ab_v != 0:
+			var m := clampf(mva_v, 0.0001, 0.9999)
+			add_mod = -m if ab_v == 2 else m
+	# spazio colore d'uscita: 2 = Reinhard sRGB (schermo 2D di Godot e' sRGB; Renderer.h:169-174)
+	DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(prof, bw, dot_tint, bright, _dmd_vista.larghezza,
+		_dmd_vista.altezza, add_mod, 2, Color(1, 1, 1), 0.0, false))
+	poly.z_index = 1 if float(f["altezza"]) >= 50.0 else 0
+	poly.visible = true
+	return true

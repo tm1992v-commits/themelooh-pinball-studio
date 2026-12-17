@@ -5,6 +5,8 @@
 #define _GNU_SOURCE
 #endif
 #include "script_vbs.h"
+#include "plugin_ospite.h"
+#include <cstring>
 #include <dlfcn.h>
 #endif
 #include "motore_vpx.h"
@@ -49,7 +51,11 @@ MotoreVPX::~MotoreVPX()
 		mondo_vpx::distruggi(mondo);
 #if defined(__linux__) && !defined(__ANDROID__)
 	if (script)
-		sv_distruggi(script);
+		sv_distruggi(script); // prima lo script (rilascia gli oggetti dei plugin), poi l'ospite
+	if (plugin_avviato) {
+		plugin_ospite_processa();
+		plugin_ospite_ferma();
+	}
 #endif
 }
 
@@ -205,6 +211,63 @@ bool MotoreVPX::script_disponibile()
 #else
 	return false;
 #endif
+}
+
+int MotoreVPX::avvia_plugin()
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	if (plugin_avviato)
+		return plugin_classi;
+	plugin_avviato = true;
+	plugin_classi = plugin_ospite_avvia();
+	return plugin_classi;
+#else
+	return 0;
+#endif
+}
+
+Dictionary MotoreVPX::crea_plugin(const String &classe)
+{
+	Dictionary r;
+#if defined(__linux__) && !defined(__ANDROID__)
+	void *m = motore_script();
+	if (!m)
+		return r;
+	plugin_avviato = true; // l'ospite parte dentro plugin_ospite_crea (assicura_ospite)
+	void *oggetto = plugin_ospite_crea(classe.utf8().get_data());
+	if (!oggetto)
+		return r;
+	const int idx = sv_estraneo_aggiungi(m, oggetto);
+	plugin_ospite_rilascia(oggetto); // la tabella del ponte tiene il suo riferimento (come VUPIICS: l'oggetto e' dello script)
+	if (idx < 0)
+		return r;
+	r["estraneo"] = idx;
+#else
+	(void)classe;
+#endif
+	return r;
+}
+
+Dictionary MotoreVPX::dammi_dmd()
+{
+	Dictionary r;
+#if defined(__linux__) && !defined(__ANDROID__)
+	int w = 0, h = 0, formato = 0, bytes = 0;
+	unsigned int frame_id = 0;
+	const void *dati = nullptr;
+	if (!plugin_ospite_dmd(&w, &h, &formato, &frame_id, &dati, &bytes))
+		return r;
+	r["larghezza"] = w;
+	r["altezza"] = h;
+	r["formato"] = formato;
+	r["frame_id"] = (int64_t)frame_id;
+	PackedByteArray b;
+	b.resize(bytes);
+	if (dati != nullptr && bytes > 0)
+		memcpy(b.ptrw(), dati, (size_t)bytes);
+	r["dati"] = b;
+#endif
+	return r;
 }
 
 void *MotoreVPX::motore_script()
@@ -684,7 +747,14 @@ void MotoreVPX::scrivi_palla(int id, Vector3 pos, Vector3 vel, Vector3 angmom, b
 }
 
 void MotoreVPX::solido(int p, bool v) { mondo_vpx::solido(mondo, p, v); }
-void MotoreVPX::avanza_ms(int n) { mondo_vpx::avanza_ms(mondo, n); }
+void MotoreVPX::avanza_ms(int n)
+{
+	if (mondo)
+		mondo_vpx::avanza_ms(mondo, n);
+#if defined(__linux__) && !defined(__ANDROID__)
+	plugin_ospite_processa(); // D1c5: callback differiti dei plugin, una volta per passo (VUPIICS: una per frame)
+#endif
+}
 int MotoreVPX::tempo_ms() const { return (int)mondo_vpx::tempo_ms(mondo); }
 int64_t MotoreVPX::giri() const { return (int64_t)mondo_vpx::giri(mondo); }
 int MotoreVPX::quanti() const { return mondo_vpx::quanti(mondo); }
@@ -1185,6 +1255,9 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_uscita"), &MotoreVPX::script_uscita);
 	ClassDB::bind_method(D_METHOD("script_errore"), &MotoreVPX::script_errore);
 	ClassDB::bind_method(D_METHOD("script_disponibile"), &MotoreVPX::script_disponibile);
+	ClassDB::bind_method(D_METHOD("avvia_plugin"), &MotoreVPX::avvia_plugin);
+	ClassDB::bind_method(D_METHOD("crea_plugin", "classe"), &MotoreVPX::crea_plugin);
+	ClassDB::bind_method(D_METHOD("dammi_dmd"), &MotoreVPX::dammi_dmd);
 	ClassDB::bind_method(D_METHOD("piano", "n", "d", "mat"), &MotoreVPX::piano);
 	ClassDB::bind_method(D_METHOD("vetro", "n", "d", "mat"), &MotoreVPX::vetro);
 	ClassDB::bind_method(D_METHOD("limite_velocita", "massimo", "ogni_ms"), &MotoreVPX::limite_velocita);

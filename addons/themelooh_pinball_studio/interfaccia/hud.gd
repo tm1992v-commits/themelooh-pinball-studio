@@ -14,6 +14,24 @@
 class_name Hud
 extends CanvasLayer
 
+## D1c7b (18/12/2026): il DMD del plugin nel tabellone in alto. VUPIICS lo mostra nella finestra DMD a parte con
+## `Renderer::RenderBuiltInDisplay` (renderer/Renderer.cpp 1668-1699): `ResURIResolver::GetDisplayState(DefaultDmdUri)`,
+## il quad tiene le proporzioni del DMD ed è centrato nella fascia (1678-1685), stile `VPXDMDStyle_Plasma` con
+## dispTint=(1,1,1), brightness=1, alpha=1 (1694). Qui si usa la stessa `DmdVista` (texture rifatta solo se cambia
+## frame_id) e lo stesso `dmd_vivo.gdshader` dei flasher.
+## Valori di stile di VPXDMDStyle_Plasma (= 1, VPXPlugin.h:75-76): il profilo 1 e' «Classic Neon plasma DMD»
+## (Settings_properties.inl:783-790): DotTint 0x2D52FF (COLORREF -> R=FF,G=52,B=2D), UnlitDotColor 0x404040,
+## DotBrightness 25, DotSize 0.6, DotSharpness 0.90, DiffuseGlow 0.1.
+const DMD_SHADER := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vivo.gdshader")
+const DmdVista := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vista.gd")
+const DMD_PLASMA_TINTA := 0x2D52FF   # Settings_properties.inl:785 (Profile2DotTint, VPXDMDStyle_Plasma)
+var _dmd_nodo: TextureRect = null
+var _dmd_vista = null
+var _dmd_base_pos := Vector2.ZERO
+var _dmd_base_dim := Vector2(720.0, 150.0)
+const TABELLONE_LARGO := 720.0
+const TABELLONE_ALTO := 150.0
+
 ## R12A: cornice dello stile, disegnata una volta sola (quando il controllo entra nell'albero).
 class Cornice extends Control:
 	var colore := Color.WHITE
@@ -149,6 +167,7 @@ func prepara(r: RegoleBase) -> void:
 		velo.color = Color(0, 0, 0, velo_immagine)
 		velo.size = Vector2(720, 150)
 	add_child(fondo)
+	prepara_dmd()
 	_velo = velo
 	if velo:
 		add_child(velo)
@@ -236,6 +255,10 @@ func _sistema() -> void:
 			n.position = voluta * k + Vector2((largo - 720.0 * k) * 0.5, 0)
 		else:
 			n.position = voluta + Vector2((largo - 720.0) * 0.5, 0)
+	if _dmd_nodo != null:
+		_dmd_nodo.scale = Vector2(k, k)
+		_dmd_nodo.position = _dmd_base_pos * k + Vector2((largo - 720.0 * k) * 0.5, 0)
+		_dmd_nodo.size = _dmd_base_dim
 
 ## R13A: dove comincia la zona dei due pulsanti rotondi (in px della fascia da 720), con le stesse distanze del menu
 ## (`MenuComune.riserva_pulsanti`). Se i pulsanti cadono fuori dalla fascia, la fascia è tutta libera (720).
@@ -540,6 +563,7 @@ func _messaggio(titolo: String, sotto: String, durata: float) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_process_dmd()
 	_fps.text = ("FPS %d" % Engine.get_frames_per_second()) if bool(Parametri.valore("sistema", "mostra_fps", false)) else ""
 	# R12A: con un effetto, le cifre sono un'immagine rifatta solo quando il punteggio cambia
 	if _punti_img == null:
@@ -607,3 +631,91 @@ func _process(delta: float) -> void:
 	if imp != _impronta_fatta:
 		_impronta_fatta = imp
 		_sistema()
+
+
+## D1c7b: quando il tabellone mostra il DMD del plugin. Vero se il tavolo ha lo script vero acceso, c'è un fotogramma
+## (dammi_dmd() non vuoto) e NESSUN flasher DMD del tavolo lo mostra gia' (in VUPIICS un flasher DMD prende
+## DefaultDmdUri, flasher.cpp:1230).
+static func mostra_dmd_in_tabellone(fotogramma, flasher_dmd: bool, script_vero: bool) -> bool:
+	return script_vero and not flasher_dmd and fotogramma is Dictionary and not (fotogramma as Dictionary).is_empty()
+
+## D1c7b: riquadro del DMD nella fascia, stesse proporzioni e centro di Renderer.cpp:1678-1683.
+static func riquadro_dmd(w_dmd: float, h_dmd: float, largo: float, alto: float) -> Rect2:
+	var qw := largo
+	var qh := qw * h_dmd / w_dmd
+	if qh > alto:
+		qh = alto
+		qw = qh * w_dmd / h_dmd
+	return Rect2(0.5 * (largo - qw), 0.5 * (alto - qh), qw, qh)
+
+func prepara_dmd() -> void:
+	if _dmd_nodo != null:
+		return
+	_dmd_nodo = TextureRect.new()
+	_dmd_nodo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_dmd_nodo.stretch_mode = TextureRect.STRETCH_SCALE
+	_dmd_nodo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_dmd_nodo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = DMD_SHADER
+	_dmd_nodo.material = mat
+	_dmd_nodo.visible = false
+	add_child(_dmd_nodo)
+	move_child(_dmd_nodo, 0)
+	if _dmd_nodo.get_parent() == self:
+		move_child(_dmd_nodo, 1 if get_child_count() > 1 else 0)
+	_dmd_nodo.size = _dmd_base_dim
+
+## D1c7b: mostra (o nasconde) il fotogramma nel tabellone. true se lo sta mostrando.
+func aggiorna_dmd(fotogramma: Dictionary, mostra: bool) -> bool:
+	if _dmd_nodo == null:
+		prepara_dmd()
+	if not mostra or fotogramma.is_empty():
+		_dmd_nodo.visible = false
+		return false
+	if _dmd_vista == null:
+		_dmd_vista = DmdVista.new()
+	if not _dmd_vista.aggiorna(fotogramma) and _dmd_vista.texture == null:
+		_dmd_nodo.visible = false
+		return false
+	var r := riquadro_dmd(float(_dmd_vista.larghezza), float(_dmd_vista.altezza), TABELLONE_LARGO, TABELLONE_ALTO)
+	_dmd_base_pos = r.position
+	_dmd_base_dim = r.size
+	_dmd_nodo.position = r.position
+	_dmd_nodo.size = r.size
+	_dmd_nodo.scale = Vector2.ONE
+	_dmd_nodo.texture = _dmd_vista.texture
+	var mat: ShaderMaterial = _dmd_nodo.material
+	var bw: bool = _dmd_vista.formato == 1
+	# D1c7c: uniformi come Renderer::RenderBuiltInDisplay (Renderer.cpp:1694: VPXDMDStyle_Plasma = profilo 1,
+	# dispTint=(1,1,1), brightness=1, alpha=1, niente vetro) -> SetupDMDRender (Renderer.cpp:1125-1149).
+	# Profilo 1 = Profile2 «Classic Neon plasma DMD» (Settings_properties.inl:783-790): vedi DmdVista.PROFILI_DMD.
+	DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(1, bw, Color(1, 1, 1), 1.0,
+		_dmd_vista.larghezza, _dmd_vista.altezza, 0.0, 2, Color(1, 1, 1), 0.0, false))
+	_dmd_nodo.visible = true
+	return true
+
+## D1c7b: ogni fotogramma legge il DMD del motore (se il tavolo ha lo script vero) e decide se il tabellone lo mostra.
+func _process_dmd() -> void:
+	if Engine.is_editor_hint() or regole == null:
+		return
+	var tav = regole.tavolo
+	if tav == null:
+		aggiorna_dmd({}, false)
+		return
+	var desc: Dictionary = tav.d if tav.get("d") is Dictionary else {}
+	var script_vero: bool = tav.has_method("script_vero_acceso") and tav.script_vero_acceso()
+	var flasher_dmd := false
+	if desc.get("flasher_vivi") is Array:
+		for f in desc["flasher_vivi"]:
+			if f is Dictionary and (f.get("proprieta", {}) as Dictionary).get("DMD", false):
+				flasher_dmd = true
+				break
+	var fot: Dictionary = {}
+	if script_vero and tav.has_method("script_tavolo"):
+		var st = tav.script_tavolo()
+		if st != null and st.get("_motore") != null:
+			var d = st._motore.call("dammi_dmd")
+			if d is Dictionary:
+				fot = d
+	aggiorna_dmd(fot, mostra_dmd_in_tabellone(fot, flasher_dmd, script_vero))

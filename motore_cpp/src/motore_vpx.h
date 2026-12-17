@@ -14,6 +14,7 @@
 #include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/char_string.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -157,6 +158,17 @@ public:
 	PackedStringArray script_uscita();
 	String script_errore();
 	bool script_disponibile();
+	// D1c1: plugin host of VUPIICS (MsgPluginManager + FlexDMDPluginLoad). Returns the number of script classes
+	// registered by the plugin (0 on platforms without the plugin host).
+	int avvia_plugin();
+	int plugin_classi = 0;
+	bool plugin_avviato = false;
+	// D1c6: the DMD frame of the default display source (FlexDMD) as VUPIICS reads it; empty if no source.
+	// {larghezza, altezza, formato (CTLPI_DISPLAY_FORMAT_xxx), frame_id, dati: PackedByteArray}
+	Dictionary dammi_dmd();
+	// D1c3: creates a plugin COM object (VUPIICS CreateCOMPluginObject). Empty Dictionary if the class is not
+	// registered by a loaded plugin, otherwise {"estraneo": index} (the bridge type 5, a real IDispatch).
+	Dictionary crea_plugin(const String &classe);
 };
 
 } // namespace godot
