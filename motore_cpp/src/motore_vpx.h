@@ -161,6 +161,7 @@ public:
 	// D1c1: plugin host of VUPIICS (MsgPluginManager + FlexDMDPluginLoad). Returns the number of script classes
 	// registered by the plugin (0 on platforms without the plugin host).
 	int avvia_plugin();
+	void imposta_tavolo_plugin(const String &percorso);
 	int plugin_classi = 0;
 	bool plugin_avviato = false;
 	// D1c6: the DMD frame of the default display source (FlexDMD) as VUPIICS reads it; empty if no source.

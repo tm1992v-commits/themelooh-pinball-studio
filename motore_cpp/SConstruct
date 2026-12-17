@@ -80,6 +80,25 @@ for f in fx_sources:
     sources.append(fx_env.SharedObject(f))
 if env["platform"] == "linux":
     env.Append(LIBPATH=[dest], LIBS=["SDL3", "SDL3_image"], LINKFLAGS=["-Wl,-rpath,$$ORIGIN"])
+
+# 18/12/2026 (P1b): plugins of VUPIICS copied unchanged, without external libraries: HelloScript, HelloWorld, WMP
+# (miniaudio included), UpscaleDMD, AlphaDMD, Nixie. Same environment as FlexDMD (our replacement headers in
+# vpx_originale/collegamenti/ must not be seen); definitions and sources follow make/CMakeLists_plugin_*.txt.
+pl_env = env.Clone()
+pl_env.Replace(CPPPATH=["vpx_originale/plugins", "vpx_originale/plugins_terze", "vpx_originale/terze_parti",
+                        "vpx_originale/plugins/helloscript", "vpx_originale/plugins/helloworld",
+                        "vpx_originale/plugins/wmp", "vpx_originale/plugins/upscaledmd",
+                        "vpx_originale/plugins/alphadmd", "vpx_originale/plugins/nixie"])
+pl_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
+pl_env.Append(CPPDEFINES=["__forceinline=__attribute__((always_inline)) inline"])
+if env["arch"] == "x86_64":
+    pl_env.Append(CCFLAGS=["-mssse3"]) # CMakeLists_plugin_UpscaleDMD.txt: linux x64 -mssse3
+pl_sources = (Glob("vpx_originale/plugins/helloscript/*.cpp") + Glob("vpx_originale/plugins/helloworld/*.cpp")
+              + Glob("vpx_originale/plugins/wmp/*.cpp") + ["vpx_originale/plugins/wmp/miniaudio_private.c"]
+              + Glob("vpx_originale/plugins/upscaledmd/*.cpp") + Glob("vpx_originale/plugins/upscaledmd/xbrz/*.cpp")
+              + Glob("vpx_originale/plugins/alphadmd/*.cpp") + Glob("vpx_originale/plugins/nixie/*.cpp"))
+for f in pl_sources:
+    sources.append(pl_env.SharedObject(f))
 library = env.SharedLibrary("{}/libpinball_vpx{}{}".format(dest, env["suffix"], env["SHLIBSUFFIX"]), source=sources)
 env.NoCache(library)
 Default(library)

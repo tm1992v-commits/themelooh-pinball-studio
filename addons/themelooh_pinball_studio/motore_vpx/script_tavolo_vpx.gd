@@ -344,6 +344,9 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 		return false
 	# D1c2 (18/12/2026): l'ospite dei plugin (MsgPluginManager di VUPIICS + FlexDMD) parte una volta quando si carica
 	# lo script del tavolo; avvia_plugin e' idempotente (stesso numero di classi alle chiamate successive).
+	# P1b: GetTableInfo dei plugin vuole il file .vpx del tavolo (VUPIICS: m_ptable->m_filename)
+	if _file_vpx_tavolo != "":
+		_motore.imposta_tavolo_plugin(_file_vpx_tavolo + ".vpx")
 	_motore.avvia_plugin()
 	_motore.script_imposta_chiamata(Callable(self, "_chiamata_ponte"))
 	if _pack == "" or not DirAccess.dir_exists_absolute(_pack):

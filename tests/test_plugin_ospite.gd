@@ -70,7 +70,19 @@ func _conta_classi_vupiics() -> int:
 	var testo := f.get_as_text()
 	var re := RegEx.new()
 	re.compile("RegisterFlexDMD_[A-Za-z0-9_]+\\(regLambda\\)")
-	return re.search_all(testo).size()
+	var n := re.search_all(testo).size()
+	# P1b: HelloScript registra 1 classe (RegisterScriptClass), WMP 3 (RegisterWMP_*(regLambda)); gli altri plugin
+	# copiati (HelloWorld, UpscaleDMD, AlphaDMD, Nixie) non registrano classi script.
+	for coppia in [["helloscript/helloscript.cpp", "RegisterScriptClass\\(&"], ["wmp/WMPPlugin.cpp", "RegisterWMP_[A-Za-z0-9_]+\\(regLambda\\)"]]:
+		var f2 := FileAccess.open(ProjectSettings.globalize_path("res://").path_join(
+			"../motore_cpp/vpx_originale/plugins/" + coppia[0]).simplify_path(), FileAccess.READ)
+		if f2 == null:
+			print("file non trovato: ", coppia[0])
+			return -1
+		var re2 := RegEx.new()
+		re2.compile(coppia[1])
+		n += re2.search_all(f2.get_as_text()).size()
+	return n
 
 
 ## D1c2 + D1c3 (18/12/2026): lo script VERO del tavolo (ScriptTavoloVPX, CreateObject riscritto in CreatePluginObject)
@@ -96,6 +108,13 @@ Sub Tavolo1_Init
 	Debug.Print "G=" & d.GameName
 	Debug.Print "R=" & d.Run
 	d.Run = False
+	Dim w, c
+	Set w = CreateObject("WMPlayer.OCX")
+	w.URL = ""
+	Set c = w.controls
+	Debug.Print "WMP=" & TypeName(w) & "|" & TypeName(c)
+	Set c = Nothing
+	Set w = Nothing
 	Set u = CreateObject("UltraDMD.DMDObject")
 	u.Init
 	Debug.Print "U=" & TypeName(u)
@@ -230,9 +249,9 @@ End Sub
 		falliti += 1
 		print("FALLITO  dopo la chiusura dammi_dmd(): ", dopo.keys())
 	var n3: int = int(m2.call("avvia_plugin"))
-	if n3 == 24:
+	if n3 == _conta_classi_vupiics():
 		ok += 1
-		print("OK       dopo la chiusura: l'ospite riparte pulito (24 classi)")
+		print("OK       dopo la chiusura: l'ospite riparte pulito (", n3, " classi)")
 	else:
 		falliti += 1
 		print("FALLITO  riavvio ospite dopo chiusura: ", n3)

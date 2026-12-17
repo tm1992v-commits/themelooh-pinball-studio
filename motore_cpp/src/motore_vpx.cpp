@@ -213,6 +213,15 @@ bool MotoreVPX::script_disponibile()
 #endif
 }
 
+void MotoreVPX::imposta_tavolo_plugin(const String &percorso)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	plugin_ospite_imposta_tavolo(percorso.utf8().get_data());
+#else
+	(void)percorso;
+#endif
+}
+
 int MotoreVPX::avvia_plugin()
 {
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -1256,6 +1265,7 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_errore"), &MotoreVPX::script_errore);
 	ClassDB::bind_method(D_METHOD("script_disponibile"), &MotoreVPX::script_disponibile);
 	ClassDB::bind_method(D_METHOD("avvia_plugin"), &MotoreVPX::avvia_plugin);
+	ClassDB::bind_method(D_METHOD("imposta_tavolo_plugin", "percorso"), &MotoreVPX::imposta_tavolo_plugin);
 	ClassDB::bind_method(D_METHOD("crea_plugin", "classe"), &MotoreVPX::crea_plugin);
 	ClassDB::bind_method(D_METHOD("dammi_dmd"), &MotoreVPX::dammi_dmd);
 	ClassDB::bind_method(D_METHOD("piano", "n", "d", "mat"), &MotoreVPX::piano);
