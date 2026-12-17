@@ -185,12 +185,19 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 	f.vetro.fisica = f
 	f.vetro.elasticity = 0.2
 	var low := minf(gtop, gbot)
+	# 17/12/2026: cottura con le forme nell'ordine di costruzione di VPX (VUPIICS, «ordine_urti»): il mondo C++ le crea in
+	# quell'ordine e riceve i bordi veri del tavolo (i bordi del mobile li fa il motore, come VPX: quelli della cottura,
+	# segnati «mobile», si saltano). I 4 muri qui sotto servono solo al motore GDScript.
+	f.ordine_costruzione = str(js.get("ordine_urti", "")) == "costruzione"
+	if f.ordine_costruzione:
+		f.bordi_tavolo = PackedFloat32Array([L, T, R, B, gtop, gbot])
 	for seg in [[Vector2(R, T), Vector2(R, B), low], [Vector2(L, B), Vector2(L, T), low], [Vector2(R, B), Vector2(L, B), gbot], [Vector2(L, T), Vector2(R, T), gtop]]:
 		if fondo_aperto and seg[0] == Vector2(R, B) and seg[1] == Vector2(L, B):
 			continue                # F4d: il fondo del tavolo disegnato è lo scarico (vedi TavoloVPX)
 		var ls := U.LineSeg.new(seg[0], seg[1], 0.0, float(seg[2]))
 		ls.fe = false
 		f.aggiungi(ls)
+		f.bordi_mobile.append(ls)
 	# forze dei bumper e delle fionde
 	var bumper := {}
 	if fis.get("bumper") is Array:
@@ -230,9 +237,14 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 			if bz.parte == "":
 				bz.parte = str(e.get("nome", ""))
 			f.bersagli[bz.parte.to_lower()] = bz
+	var indice_urto := -1
 	for ib in (1 if blocchi.is_empty() else blocchi.size()):
 		var urti_blocco: Array = js.get("urti_tutti", []) if blocchi.is_empty() else blocco_urti(blocchi[ib])
 		for u in urti_blocco:
+			indice_urto += 1
+			f.ordine_corrente = indice_urto     # posto nella lista di costruzione di VPX (U.Urto.ordine)
+			if bool(u.get("mobile", false)):
+				continue                        # bordo del mobile: lo fa il motore (C++) o i 4 muri qui sopra (GDScript)
 			var tu := str(u.get("tipo", ""))
 			if tu == "molla" and props.has(str(u.get("parte", ""))):
 				var parte_molla := str(u.get("parte", ""))
@@ -311,6 +323,7 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 				if o is U.LineSeg and str(u.get("tipo", "")) == "linea":
 					o.ball_radius_end_tolerance = f.profilo == U.Profilo.V10_9
 			f.aggiungi(o)
+	f.ordine_corrente = -1
 	for o in f.urti:
 		if cancelli.has(o.parte) and o is U.LineSeg and not o is U.TriggerLineSeg:
 			cancelli[o.parte].blockseg = o
@@ -413,7 +426,13 @@ static func _crea(u: Dictionary, f: FisicaVPX, bumper: Dictionary, fionde: Dicti
 				_avvisa(avvisi, "fisica/fionde senza «p» per «%s»: uso i punti di urti_tutti (comportamento di prima)" % nome_f)
 			var s := U.LineSegSlingshot.new(Vector2(pp[0], pp[1]), Vector2(pp[2], pp[3]), zl, zh)
 			s.forza = float(d.get("forza", 0.0))
-			s.soglia_fionda = float(d.get("soglia", 0.0))
+			# 17/12/2026: la soglia che LineSegSlingshot::Collide confronta è Surface::m_slingshot_threshold
+			# (fisica/fionde[].soglia_fionda di VUPIICS dal 17/12); «soglia» è la soglia dell'evento d'urto del segmento.
+			if d.has("soglia_fionda"):
+				s.soglia_fionda = float(d["soglia_fionda"])
+			else:
+				s.soglia_fionda = float(d.get("soglia", 0.0))
+				_avvisa(avvisi, "fisica/fionde senza «soglia_fionda» per «%s»: uso «soglia» (comportamento di prima)" % nome_f)
 			return s
 		"punto":
 			return U.HitLineZ.new(Vector2(p[0], p[1]), zl, zh)

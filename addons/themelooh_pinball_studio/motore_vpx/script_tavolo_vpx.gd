@@ -29,6 +29,11 @@ static func costanti_vpx() -> Dictionary:
 				_costanti_vpx = sc.VALORI
 	return _costanti_vpx
 
+## Versione di VUPIICS letta dagli script (ScriptGlobalTable.cpp 1158-1186: 10.9.0, GIT_REVISION 9999).
+const VERSIONE_VPX := {
+	"version": 10900, "versionmajor": 10, "versionminor": 9, "versionrevision": 0, "vpbuildversion": 10900.9999,
+}
+
 ## Membri di ITableGlobal (VUPIICS src/core/vpinball.idl), in minuscolo.
 const GLOBALI := [
 	"activeball", "activetable", "addcreditkey", "addobject", "beginmodal", "candrop", "centertiltkey", "closeserial",
@@ -109,6 +114,7 @@ var _avvisi: Array = []
 var _pezzi := {}            # parte (int) -> {"nome", "tipo", "dati", "valori"}
 var _raccolte := {}         # parte (int) -> {"nome", "tipo", "parti": [parte...]}
 var _plugin := {}           # parte (int) -> {"classe"} (oggetti muti dei plugin, S2b4)
+var _figli_plugin := {}     # "parte:membro:argomenti" -> parte del figlio muto (17/12: stesso membro, stesso figlio)
 var _oggetti_plugin: Array = []   # classi dei plugin create dallo script, in ordine di prima creazione
 var _per_nome := {}         # nome minuscolo -> parte
 var _memoria := {}          # "parte:membro" -> valore scritto dallo script
@@ -246,6 +252,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	_pezzi.clear()
 	_raccolte.clear()
 	_plugin.clear()
+	_figli_plugin.clear()
 	_oggetti_plugin.clear()
 	_per_nome.clear()
 	_memoria.clear()
@@ -777,6 +784,17 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			if modo == 0:
 				return [true, codice_tasto(str(TASTI_VPX[m]))]
 			return [true]
+		# 17/12/2026: versione del programma come VUPIICS (ScriptGlobalTable::get_Version/get_VPBuildVersion/...,
+		# core/vpversion.h 10.9.0 e git_version.h GIT_REVISION 9999 della compilazione). Prima vuote: controller.vbs
+		# (If VPBuildVersion < 10704) prendeva la strada del registro di Windows e non creava B2S.Server, quindi
+		# B2SOn falso e Controller vuoto («Object required» su Controller.B2SSetData, Sub interrotte a metà).
+		if VERSIONE_VPX.has(m):
+			if modo == 3:
+				return [true]
+			_conta("globale", m, modo)
+			if modo == 1:
+				return [true] if not severo else [false]
+			return [true, VERSIONE_VPX[m]]
 		if m == "tpsballscount" or m == "tpsballat":
 			if modo == 3:
 				return [true]
@@ -916,11 +934,19 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			return [true, null]
 		if modo == 3:
 			return [true]
-		# S2b5: in permissiva un membro letto o un metodo chiamato sconosciuto restituisce un NUOVO oggetto muto
-		# figlio della stessa classe d'origine (catena: F.NewGroup(...).AddActor ...).
+		# S2b5: in permissiva un membro letto o un metodo chiamato sconosciuto restituisce un oggetto muto figlio della
+		# stessa classe d'origine (catena: F.NewGroup(...).AddActor ...).
+		# 17/12/2026: lo STESSO membro con gli STESSI argomenti sullo stesso oggetto dà lo stesso figlio, come un
+		# oggetto vero (DMDScene.GetImage("Dig1") è sempre la stessa immagine). Prima ogni chiamata creava un figlio
+		# nuovo: in una partita lunga (timer del DMD) si arrivava al limite e da lì Controller/FlexDMD erano vuoti
+		# («Object required» negli script dei tavoli, Sub interrotte a metà).
+		var chiave_figlio := "%d:%s:%s" % [parte, m, var_to_str(args)]
+		if _figli_plugin.has(chiave_figlio):
+			return [true, {"parte": _figli_plugin[chiave_figlio]}]
 		var figlia := _nuovo_oggetto_muto(classe_pl)
 		if figlia < 0:
 			return [true, null]
+		_figli_plugin[chiave_figlio] = figlia
 		return [true, {"parte": figlia}]
 	# ---- palline (S2c2a): una parte per pallina viva. Proprietà fisiche sulla PallaVPX vera di FisicaVPX;
 	# proprietà solo grafiche (e Name/UserValue) ricordate in memoria, come in VUPIICS.
@@ -1104,6 +1130,11 @@ func _get_text_file(args: Array) -> String:
 		var trovato := _risolvi_file(base, nome)
 		if trovato != "":
 			_file_letti.append(nome)
+			# 17/12/2026: come VUPIICS ScriptGlobalTable::GetTextFile (460-465), anche i file .vbs letti dallo script
+			# (core.vbs, controller.vbs…) passano per ApplyScriptCOMObjectOverrides: CreateObject("B2S.Server") in
+			# controller.vbs diventa CreatePluginObject. Prima restava CreateObject → errore 429, B2SOn falso.
+			if plugin_attivi and nome.get_extension().to_lower() == "vbs":
+				return _riscrivi_createobject(_leggi_testo(trovato))
 			return _leggi_testo(trovato)
 	if not _file_mancanti.has(nome.to_lower()):
 		_file_mancanti[nome.to_lower()] = true

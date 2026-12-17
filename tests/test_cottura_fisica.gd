@@ -39,7 +39,7 @@ func _base() -> Dictionary:
 			"molle": [{"parte": "Molla1", "velocita_lancio": 123.0, "forza_meccanica": 77.0, "corsa": 140.0,
 				"riposo": 0.25, "trasferimento": 0.5, "dispersione_velocita": 3.0, "automatica": true}],
 			"bumper": [{"parte": "B1", "forza": 10.0, "soglia": 0.0, "dispersione_gradi": 33.0}],
-			"fionde": [{"parte": "S1", "p": [10.0, 20.0, 30.0, 40.0], "forza": 80.0, "soglia": 2.0}],
+			"fionde": [{"parte": "S1", "p": [10.0, 20.0, 30.0, 40.0], "forza": 80.0, "soglia": 2.0, "soglia_fionda": 3.0}],
 			"palette": [],
 		},
 		"materiali": [
@@ -142,6 +142,18 @@ func _prova_c4() -> void:
 		s != null and s.v1.is_equal_approx(Vector2(10, 20)) and s.v2.is_equal_approx(Vector2(30, 40)),
 		str(s.v1) + " " + str(s.v2) if s else str(r["avvisi"]))
 	_prova("C4 fionde: nessun avviso con il campo", not _ha(r["avvisi"], "fionde senza"), str(r["avvisi"]))
+	# 17/12: la soglia per far scattare la fionda è soglia_fionda (Surface::m_slingshot_threshold), non «soglia»
+	_prova("C4 fisica/fionde/soglia_fionda: la fionda scatta da 3 (non dalla soglia dell'evento, 2)",
+		s != null and is_equal_approx(s.soglia_fionda, 3.0), str(s.soglia_fionda) if s else "")
+	var js3 := _base()
+	((js3["fisica"]["fionde"] as Array)[0] as Dictionary).erase("soglia_fionda")
+	var r3 := CaricaVPX.da_info(js3)
+	var s3 = null
+	for o in r3["fisica"].urti + r3["fisica"]._nat_urti:
+		if o.parte == "S1" and o is UrtiVPX.LineSegSlingshot:
+			s3 = o
+	_prova("C4 cottura vecchia senza soglia_fionda: avviso e «soglia» (2) come prima",
+		s3 != null and is_equal_approx(s3.soglia_fionda, 2.0) and _ha(r3["avvisi"], "soglia_fionda"), str(r3["avvisi"]))
 	var js := _base()
 	((js["fisica"]["fionde"] as Array)[0] as Dictionary).erase("p")
 	var r2 := CaricaVPX.da_info(js)

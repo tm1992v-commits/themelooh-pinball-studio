@@ -82,6 +82,7 @@ class Urto:
 	var fe := true                  # manda eventi
 	var bersaglio = null            # BersagliVPX.Bersaglio del pezzo (solo ruolo «bersaglio»)
 	var indice_nativo := -1         # posto nella parte C++ (StaticiVPX), -1 = provato in GDScript
+	var ordine := -1                # posto nella lista di costruzione di VPX (cottura «ordine_urti» = «costruzione»)
 	var bb_min := Vector3.ZERO      # riquadro (left, top, zlow)
 	var bb_max := Vector3.ZERO      # (right, bottom, zhigh)
 

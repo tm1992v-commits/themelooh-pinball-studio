@@ -116,6 +116,7 @@ struct Mondo {
 	float gravita_forza = 1.81751f;     // gravity strength (VPU/VPT^2) for PhysicsEngine::SetGravity
 	float gravita_pendenza = 0.f;       // playfield slope in degrees for PhysicsEngine::SetGravity
 	bool piano_implicito = true;
+	bool bordi_veri = false;            // bordi_tavolo() given: table bounds = the VPX table edges, not the colliders box
 	std::vector<std::unique_ptr<HitObject>> statici;    // static colliders (linea, cerchio, triangolo, buca...)
 	std::vector<std::unique_ptr<HitFlipper>> palette;
 	std::vector<std::unique_ptr<Parte>> parti;
@@ -357,6 +358,17 @@ void vetro(Mondo *m, const float n[3], float d, const Materiale &mat)
 	m->tavolo.m_glassTopHeight = alto;
 	m->tavolo.m_glassBottomHeight = alto - n[1] / nz;
 	(void)mat; // VPX glass material: elasticity 0.2 and default friction/scatter (what the bridge passes)
+}
+
+void bordi_tavolo(Mondo *m, float sinistra, float alto, float destra, float basso, float vetro_alto, float vetro_basso)
+{
+	m->tavolo.m_left = sinistra;
+	m->tavolo.m_top = alto;
+	m->tavolo.m_right = destra;
+	m->tavolo.m_bottom = basso;
+	m->tavolo.m_glassTopHeight = vetro_alto;
+	m->tavolo.m_glassBottomHeight = vetro_basso;
+	m->bordi_veri = true;
 }
 
 void limite_velocita(Mondo *m, float massimo, int ogni_ms) { if (ogni_ms > 0) m->limiti.push_back({massimo, ogni_ms}); }
@@ -621,6 +633,18 @@ int cancello(Mondo *m, int p, const DatiCancello &d, int muro, const Materiale &
 	mo.gate = g;
 	m->mobili.push_back(std::move(mo));
 	return (int)m->mobili.size() - 1;
+}
+
+void muro_cancello(Mondo *m, int cancello, int muro)
+{
+	if (cancello < 0 || cancello >= (int)m->mobili.size() || m->mobili[cancello].genere != CANCELLO)
+		return;
+	LineSeg *ls = (muro >= 0 && muro < (int)m->statici.size()) ? dynamic_cast<LineSeg *>(m->statici[muro].get()) : nullptr;
+	if (ls == nullptr)
+		return;
+	if (m->profilo == PhysicProfile::V10_9)
+		static_cast<HitGate *>(m->mobili[cancello].h.get())->m_pblockseg = ls;
+	m->mobili[cancello].muro = ls;
 }
 
 int molla(Mondo *m, int p, const DatiMolla &d, const Materiale &mat)
@@ -934,6 +958,14 @@ void prepara(Mondo *m)
 	for (const auto &h : m->statici) b.Extend(h->m_hitBBox);
 	for (const auto &f : m->palette) b.Extend(f->m_hitBBox);
 	for (const auto &mo : m->mobili) b.Extend(mo.h->m_hitBBox);
+	if (m->bordi_veri) { // VPX PinTable::GetBoundingBox: the table edges, from z 0 to the top glass height
+		b.left = m->tavolo.m_left;
+		b.right = m->tavolo.m_right;
+		b.top = m->tavolo.m_top;
+		b.bottom = m->tavolo.m_bottom;
+		b.zlow = 0.f;
+		b.zhigh = m->tavolo.m_glassTopHeight;
+	}
 	m->tavolo.m_bounds = b;
 	m->tavolo.m_physicProfile = m->profilo;
 	m->tavolo.m_playfieldSlope = m->gravita_pendenza;
@@ -1036,6 +1068,23 @@ uint32_t tempo_ms(const Mondo *m)
 
 uint64_t giri(const Mondo *m) { return m->passi; }
 int quanti(const Mondo *m) { return (int)m->statici.size(); }
+
+std::vector<float> albero(const Mondo *m)
+{
+	std::vector<float> out;
+	if (m->motore == nullptr)
+		return out;
+	for (const HitObject *h : m->motore->GetHitObjects()) {
+		out.push_back((float)h->GetType());
+		out.push_back(h->m_hitBBox.left);
+		out.push_back(h->m_hitBBox.top);
+		out.push_back(h->m_hitBBox.zlow);
+		out.push_back(h->m_hitBBox.right);
+		out.push_back(h->m_hitBBox.bottom);
+		out.push_back(h->m_hitBBox.zhigh);
+	}
+	return out;
+}
 
 } // namespace mondo_vpx
 

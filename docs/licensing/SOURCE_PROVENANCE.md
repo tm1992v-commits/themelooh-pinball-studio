@@ -25,6 +25,7 @@ No source code was copied or translated into these files (checked 2026-11-26). T
 | `tools/banco_vpx.gd` | VPX | test bench comparing our engine with shots played in VPX (numbers only) |
 | `addons/themelooh_pinball_studio/editor/controlli_editor.gd` | VPX | editor checks (gaps, flat surfaces, crossings, table weight); only mentions VPX as the origin of the counted data (lights, hit shapes), our own code and our own thresholds |
 | `addons/themelooh_pinball_studio/editor/piani.gd` | VPX | levels and ramp linking; a comment mentions how a VPX ramp starts (on the playfield) to explain why only ramps at the same height are joined; our own code, no VPX code |
+| `tools/confronta_albero_vupiics.gd` | VPX | test tool: compares the collision tree our engine builds with the order and boxes exported by VUPIICS (numbers only, no VPX code) |
 | `tools/caccia_corsia.gd` | VPX | test tool: plays a table with the VPX engine and looks for balls left in the plunger lane (LANE-001); only uses our own table loader and counts, no VPX code |
 | `tools/converti_motore_vpx.gd` | VPX | tool: rewrites the VPX engine data stored inside a table into the block format (MEM-002); our own data format, no VPX code |
 | `tools/prova_molla.gd` | VPX | test tool: holds and releases the plunger of a table played with the VPX engine and prints the spring image shown; only our own game scenes, no VPX code |

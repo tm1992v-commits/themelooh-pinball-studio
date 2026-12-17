@@ -533,6 +533,8 @@ int MotoreVPX::cancello(int p, PackedFloat32Array a, int muro, PackedFloat32Arra
 	return mondo_vpx::cancello(mondo, p, d, muro, mat_da(mat));
 }
 
+void MotoreVPX::muro_cancello(int cancello, int muro) { mondo_vpx::muro_cancello(mondo, cancello, muro); }
+
 // dati: [x, y, x2, surface height, frame top, frame bottom, scatter velocity, park position, fire speed, mech strength,
 // momentum transfer, auto plunger, mech plunger, pull speed]
 int MotoreVPX::molla(int p, PackedFloat32Array a, PackedFloat32Array mat)
@@ -658,6 +660,25 @@ void MotoreVPX::avanza_ms(int n) { mondo_vpx::avanza_ms(mondo, n); }
 int MotoreVPX::tempo_ms() const { return (int)mondo_vpx::tempo_ms(mondo); }
 int64_t MotoreVPX::giri() const { return (int64_t)mondo_vpx::giri(mondo); }
 int MotoreVPX::quanti() const { return mondo_vpx::quanti(mondo); }
+
+// the static quadtree in its built order, 7 numbers per collider (type and box): to check it against VPX's
+PackedFloat32Array MotoreVPX::albero() const
+{
+	const std::vector<float> v = mondo_vpx::albero(mondo);
+	PackedFloat32Array out;
+	out.resize((int64_t)v.size());
+	for (size_t i = 0; i < v.size(); i++)
+		out.set((int64_t)i, v[i]);
+	return out;
+}
+
+// [left, top, right, bottom, glass top height, glass bottom height] of the VPX table (bake: tavolo/bordi, fisica/vetro)
+void MotoreVPX::bordi_tavolo(PackedFloat32Array b)
+{
+	if (b.size() < 6)
+		return;
+	mondo_vpx::bordi_tavolo(mondo, b[0], b[1], b[2], b[3], b[4], b[5]);
+}
 
 // --- WALL (Surface) hit shapes built by the ORIGINAL VUPIICS code (vpx_originale/vpx/parts/surface_fisica.cpp) ---
 // The input is the wall as our editor/table describes it; the output is one Dictionary per shape with the EXACT
@@ -1181,5 +1202,8 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("tempo_ms"), &MotoreVPX::tempo_ms);
 	ClassDB::bind_method(D_METHOD("giri"), &MotoreVPX::giri);
 	ClassDB::bind_method(D_METHOD("quanti"), &MotoreVPX::quanti);
+	ClassDB::bind_method(D_METHOD("albero"), &MotoreVPX::albero);
+	ClassDB::bind_method(D_METHOD("muro_cancello", "cancello", "muro"), &MotoreVPX::muro_cancello);
+	ClassDB::bind_method(D_METHOD("bordi_tavolo", "b"), &MotoreVPX::bordi_tavolo);
 	ClassDB::bind_method(D_METHOD("triangoli_girati"), &MotoreVPX::triangoli_girati);
 }

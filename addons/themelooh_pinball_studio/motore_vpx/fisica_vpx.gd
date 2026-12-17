@@ -61,6 +61,13 @@ var palline: Array = []
 var piano: U.HitPlane
 var vetro: U.HitPlane
 var piano_implicito := true             # VPX: piano di gioco come piano infinito se il tavolo non ha una sua mesh
+## 17/12/2026: cottura con «ordine_urti» = «costruzione» (VUPIICS dal 17/12): le forme sono nell'ordine in cui VPX costruisce
+## l'albero degli urti (pezzi nell'ordine del tavolo, poi i bordi del mobile). Il mondo C++ le crea nello stesso ordine, una
+## parte per pezzo, con i bordi veri del tavolo: stesso albero, quindi stesso ordine delle prove e dei contatti di VPX.
+var ordine_costruzione := false
+var bordi_tavolo := PackedFloat32Array()    # [sinistra, alto, destra, basso, vetro in alto, vetro in basso] del tavolo VPX
+var bordi_mobile: Array = []                # i 4 muri del mobile fatti dal caricatore (servono solo al motore GDScript)
+var ordine_corrente := -1                   # posto della forma che il caricatore sta creando (vedi U.Urto.ordine)
 var eventi: Array = []                  # [tipo, parte, pallina] per il gioco
 ## S2c1a: chi ascolta gli eventi appena accaduti (PonteScriptFisica): riceve (tipo, parte, palla) come evento().
 var ascolta_eventi := Callable()
@@ -104,6 +111,7 @@ var _nc := U.Coll.new()                 # evento di prova riusato (VPX ne crea u
 var mondo = null
 var perche_gdscript := ""               # primo pezzo non ancora in C++ (vuoto = mondo C++ in uso)
 var _parti_mondo := {}                  # "nome|genere" → id della parte nel mondo
+var _genere_di := {}                    # nome del pezzo (minuscolo) → genere della sua parte (ordine di costruzione)
 var _info_parte: Array = []             # id → [nome, genere]
 var _parti_per_nome := {}               # nome (minuscolo) → [id]
 var _id_mondo := {}                     # PallaVPX → id nel mondo
@@ -316,10 +324,12 @@ func _prepara_nativo() -> void:
 # ------------------------------------------------------------------------------------------------- costruzione
 func aggiungi(u: U.Urto) -> void:
 	u.fisica = self
+	u.ordine = ordine_corrente
 	urti.append(u)
 
 func aggiungi_mobile(m) -> void:
 	m.fisica = self
+	m.ordine = ordine_corrente
 	if "base" in m and m.base:
 		m.base.fisica = self
 	mobili.append(m)
@@ -715,6 +725,8 @@ static func _mat(u) -> PackedFloat32Array:
 func _parte_mondo(nome: String, genere: int) -> int:
 	if nome == "":
 		return -1
+	if ordine_costruzione and _genere_di.has(nome.to_lower()):
+		genere = _genere_di[nome.to_lower()]   # una parte per pezzo, come VPX (vedi _generi_dei_pezzi)
 	var k := nome.to_lower() + "|" + str(genere)
 	if _parti_mondo.has(k):
 		return _parti_mondo[k]
@@ -737,90 +749,58 @@ func _prepara_mondo() -> bool:
 	mondo.piano(piano.normal, piano.d, _mat(piano))
 	mondo.vetro(vetro.normal, vetro.d, _mat(vetro))
 	_id_statico = {}
-	for u in urti:
-		var m := _mat(u)
-		var sid := -1
-		var gp := G_BERSAGLIO if u.tipo_obj == U.Tipo.HIT_TARGET else (G_SENSORE if u.tipo_obj == U.Tipo.TRIGGER else G_GENERICO)
-		match _forma_mondo(u):
-			0: sid = mondo.linea(_parte_mondo(u.parte, gp), u.tipo_obj, u.v1, u.v2, u.bb_min.z, u.bb_max.z, u.ball_radius_end_tolerance, m)
-			1: sid = mondo.cerchio(_parte_mondo(u.parte, gp), u.tipo_obj, u.center, u.radius, u.bb_min.z, u.bb_max.z, m)
-			2: sid = mondo.linea_z(_parte_mondo(u.parte, gp), u.tipo_obj, u.xy, u.zlow, u.zhigh, m)
-			3: sid = mondo.linea_3d(_parte_mondo(u.parte, gp), u.tipo_obj, u.a3, u.b3, m)
-			4: sid = mondo.punto(_parte_mondo(u.parte, gp), u.tipo_obj, u.p, m)
-			5: sid = mondo.triangolo(_parte_mondo(u.parte, gp), u.tipo_obj, u.v[0], u.v[1], u.v[2], u.normal, m)
-			6: sid = mondo.poligono(_parte_mondo(u.parte, gp), u.tipo_obj, u.pts, u.normal, m)
-			10: sid = mondo.sensore_linea(_parte_mondo(u.parte, G_SENSORE), u.v1, u.v2, u.bb_min.z, u.bb_max.z, m)
-			11: sid = mondo.sensore_cerchio(_parte_mondo(u.parte, G_SENSORE), u.center, u.radius, u.bb_min.z, u.bb_max.z, m)
-			12:
-				var pf := _parte_mondo(u.parte if u.parte != "" else "#fionda", G_MURO)
-				mondo.dati_fionda(pf, u.soglia_fionda)
-				sid = mondo.fionda(pf, u.v1, u.v2, u.bb_min.z, u.bb_max.z, u.forza, m)
-			13:
-				var pb := _parte_mondo(u.parte if u.parte != "" else "#bumper", G_BUMPER)
-				mondo.dati_bumper(pb, u.forza, u.soglia, u.con_evento)
-				sid = mondo.bumper(pb, u.center, u.radius, u.bb_min.z, u.bb_max.z, m)
-			14:
-				var pk := _parte_mondo(u.parte if u.parte != "" else "#buca", G_BUCA)
-				var kid: int = mondo.buca(pk, PackedFloat32Array([u.center.x, u.center.y, u.radius, u.bb_min.z, u.bb_max.z,
-					u.hit_accuracy, u.scatter_gradi, 1.0 if u.fall_through else 0.0, 1.0 if u.legacy else 0.0,
-					1.0 if u.enabled else 0.0]), m)
-				if kid >= 0:
-					_buche_mondo[u] = kid
-		if sid >= 0:
-			_id_statico[u] = sid
-	# bersagli: stato del pezzo (le forme sono già nel mondo, con la parte «bersaglio»)
-	_bersagli_mondo = []
-	_letto_bz = {}
-	for bz in bersagli.values():
-		var bid: int = mondo.bersaglio(_parte_mondo(bz.parte, G_BERSAGLIO), PackedFloat32Array([bz.tipo,
-			1.0 if bz.visibile else 0.0, 1.0 if bz.is_dropped else 0.0, bz.drop_speed, bz.raise_delay, 1.0 if bz.con_eventi else 0.0]))
-		if bid >= 0:
-			_bersagli_mondo.append([bz, bid])
-			_leggi_bersaglio(bz, bid)
-	# pezzi mobili nell'ordine del tavolo (m_vmover di VPX)
 	_letto_pal = []
 	_mobili_mondo = []
 	_letto_mob = {}
-	for mv in mobili:
-		if mv is PalettaVPX:
-			var pv: PalettaVPX = mv
-			var pp := _parte_mondo(pv.parte if pv.parte != "" else "#paletta", G_PALETTA)
-			mondo.paletta(pp, PackedFloat32Array([pv.base.center.x, pv.base.center.y, pv.base.radius, pv.end_radius,
-				pv.flipper_radius, pv.angle_start, pv.angle_end, pv.mass, pv.strength, pv.return_ratio, pv.ramp_up,
-				pv.torque_damping, pv.torque_damping_angle, pv.elasticity, pv.elasticity_falloff, pv.friction,
-				rad_to_deg(pv.scatter), pv.base.bb_min.z, pv.base.bb_max.z]), pv.enabled)
-			_letto_pal.append([pv.angle_cur, pv.angle_speed, pv.angular_momentum])
-			continue
-		var d: Dictionary = mv.dati
-		var id := -1
-		if mv is PezziVPX.SpinnerVPX:
-			id = mondo.spinner(_parte_mondo(mv.parte if mv.parte != "" else "#spinner", G_SPINNER), PackedFloat32Array([
-				float(d.get("X", 0.0)), float(d.get("Y", 0.0)), float(d.get("Length", 80.0)), float(d.get("Height", 60.0)),
-				float(d.get("Rotation", 0.0)), float(d.get("AngleMin", 0.0)), float(d.get("AngleMax", 0.0)),
-				float(d.get("Damping", 0.9879)), float(d.get("Elasticity", 0.3)), mv.base_z, 1.0]), _mat(mv))
-		elif mv is PezziVPX.CancelloVPX:
-			id = mondo.cancello(_parte_mondo(mv.parte if mv.parte != "" else "#cancello", G_CANCELLO), PackedFloat32Array([
-				float(d.get("X", 0.0)), float(d.get("Y", 0.0)), float(d.get("Length", 100.0)), float(d.get("Height", 50.0)),
-				float(d.get("Rotation", 0.0)), deg_to_rad(float(d.get("CloseAngle", 0.0))), deg_to_rad(float(d.get("OpenAngle", 90.0))),
-				float(d.get("Damping", 0.985)), float(d.get("GravityFactor", 1.0)), mv.base_z,
-				1.0 if bool(d.get("TwoWay", false)) else 0.0, 1.0 if mv.collidable else 0.0,
-				float(int(d.get("DrawStyle", d.get("GateType", 1))))]), _id_statico.get(mv.blockseg, -1), _mat(mv))
-		elif mv is PezziVPX.MollaVPX:
-			var vx := float(d.get("X", 0.0))
-			var vy := float(d.get("Y", 0.0))
-			var w := float(d.get("Width", 25.0))
-			var bx: Array = mv.box_urto
-			id = mondo.molla(_parte_mondo(mv.parte if mv.parte != "" else "#molla", G_MOLLA), PackedFloat32Array([
-				vx - w, float(bx[4]) - 0.1, vx + w, float(bx[2]), vy - float(d.get("Stroke", 80.0)), vy,
-				float(d.get("ScatterVelocity", 0.0)), float(d.get("ParkPosition", 0.1667)), float(d.get("FireSpeed", 80.0)),
-				float(d.get("MechStrength", 85.0)), float(d.get("MomentumXfer", 1.0)),
-				1.0 if bool(d.get("AutoPlunger", false)) else 0.0, 1.0 if bool(d.get("MechPlunger", false)) else 0.0,
-				float(d.get("PullSpeed", 0.5))]), _mat(mv))
-		if id < 0:
-			push_warning("FisicaVPX: pezzo mobile non creato nel motore C++: " + str(mv.parte))
-			continue
-		_mobili_mondo.append([mv, id])
-		_leggi_mobile(mv, id)
+	_genere_di = {}
+	if ordine_costruzione:
+		# 17/12/2026: stesso ordine di costruzione di VPX (forme e pezzi mobili mescolati come nella cottura), una parte
+		# per pezzo, bordi veri del tavolo: il motore fa da sé i bordi del mobile, in fondo alla lista, come VPX.
+		if bordi_tavolo.size() == 6:
+			mondo.bordi_tavolo(bordi_tavolo)
+		_genere_di = _generi_dei_pezzi()
+		var sono_mobili := {}
+		for mv in mobili:
+			sono_mobili[mv] = true
+		var coppie: Array = []
+		for u in urti:
+			if not u in bordi_mobile:
+				coppie.append([u.ordine, coppie.size(), u])
+		for mv in mobili:
+			coppie.append([mv.ordine, coppie.size(), mv])
+		coppie.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+		for c in coppie:
+			if sono_mobili.has(c[2]):
+				_mondo_mobile(c[2])
+			else:
+				_mondo_statico(c[2])
+		# il muro del senso unico del cancello nasce DOPO il cancello (Gate::PhysicSetup): si collega adesso
+		for mm in _mobili_mondo:
+			if mm[0] is PezziVPX.CancelloVPX and mm[0].blockseg != null:
+				mondo.muro_cancello(mm[1], _id_statico.get(mm[0].blockseg, -1))
+		# bersagli: stato del pezzo (le forme sono già nel mondo, con la parte «bersaglio»)
+		_bersagli_mondo = []
+		_letto_bz = {}
+		for bz in bersagli.values():
+			var bid: int = mondo.bersaglio(_parte_mondo(bz.parte, G_BERSAGLIO), PackedFloat32Array([bz.tipo,
+				1.0 if bz.visibile else 0.0, 1.0 if bz.is_dropped else 0.0, bz.drop_speed, bz.raise_delay, 1.0 if bz.con_eventi else 0.0]))
+			if bid >= 0:
+				_bersagli_mondo.append([bz, bid])
+				_leggi_bersaglio(bz, bid)
+	else:
+		for u in urti:
+			_mondo_statico(u)
+		# bersagli: stato del pezzo (le forme sono già nel mondo, con la parte «bersaglio»)
+		_bersagli_mondo = []
+		_letto_bz = {}
+		for bz in bersagli.values():
+			var bid: int = mondo.bersaglio(_parte_mondo(bz.parte, G_BERSAGLIO), PackedFloat32Array([bz.tipo,
+				1.0 if bz.visibile else 0.0, 1.0 if bz.is_dropped else 0.0, bz.drop_speed, bz.raise_delay, 1.0 if bz.con_eventi else 0.0]))
+			if bid >= 0:
+				_bersagli_mondo.append([bz, bid])
+				_leggi_bersaglio(bz, bid)
+		for mv in mobili:
+			_mondo_mobile(mv)
 	mondo.prepara()
 	mondo.imposta_eventi(_evento_mondo)
 	# le forme fisse ora sono nel mondo: nessuna prova in GDScript né in StaticiVPX.
@@ -831,6 +811,113 @@ func _prepara_mondo() -> bool:
 	_per_parte = {}
 	_id_statico = {}
 	return true
+
+## Una forma fissa nel mondo C++ (vedi _prepara_mondo).
+func _mondo_statico(u) -> void:
+	var m := _mat(u)
+	var sid := -1
+	var gp := G_BERSAGLIO if u.tipo_obj == U.Tipo.HIT_TARGET else (G_SENSORE if u.tipo_obj == U.Tipo.TRIGGER else G_GENERICO)
+	match _forma_mondo(u):
+		0: sid = mondo.linea(_parte_mondo(u.parte, gp), u.tipo_obj, u.v1, u.v2, u.bb_min.z, u.bb_max.z, u.ball_radius_end_tolerance, m)
+		1: sid = mondo.cerchio(_parte_mondo(u.parte, gp), u.tipo_obj, u.center, u.radius, u.bb_min.z, u.bb_max.z, m)
+		2: sid = mondo.linea_z(_parte_mondo(u.parte, gp), u.tipo_obj, u.xy, u.zlow, u.zhigh, m)
+		3: sid = mondo.linea_3d(_parte_mondo(u.parte, gp), u.tipo_obj, u.a3, u.b3, m)
+		4: sid = mondo.punto(_parte_mondo(u.parte, gp), u.tipo_obj, u.p, m)
+		5: sid = mondo.triangolo(_parte_mondo(u.parte, gp), u.tipo_obj, u.v[0], u.v[1], u.v[2], u.normal, m)
+		6: sid = mondo.poligono(_parte_mondo(u.parte, gp), u.tipo_obj, u.pts, u.normal, m)
+		10: sid = mondo.sensore_linea(_parte_mondo(u.parte, G_SENSORE), u.v1, u.v2, u.bb_min.z, u.bb_max.z, m)
+		11: sid = mondo.sensore_cerchio(_parte_mondo(u.parte, G_SENSORE), u.center, u.radius, u.bb_min.z, u.bb_max.z, m)
+		12:
+			var pf := _parte_mondo(u.parte if u.parte != "" else "#fionda", G_MURO)
+			mondo.dati_fionda(pf, u.soglia_fionda)
+			sid = mondo.fionda(pf, u.v1, u.v2, u.bb_min.z, u.bb_max.z, u.forza, m)
+		13:
+			var pb := _parte_mondo(u.parte if u.parte != "" else "#bumper", G_BUMPER)
+			mondo.dati_bumper(pb, u.forza, u.soglia, u.con_evento)
+			sid = mondo.bumper(pb, u.center, u.radius, u.bb_min.z, u.bb_max.z, m)
+		14:
+			var pk := _parte_mondo(u.parte if u.parte != "" else "#buca", G_BUCA)
+			var kid: int = mondo.buca(pk, PackedFloat32Array([u.center.x, u.center.y, u.radius, u.bb_min.z, u.bb_max.z,
+				u.hit_accuracy, u.scatter_gradi, 1.0 if u.fall_through else 0.0, 1.0 if u.legacy else 0.0,
+				1.0 if u.enabled else 0.0]), m)
+			if kid >= 0:
+				_buche_mondo[u] = kid
+	if sid >= 0:
+		_id_statico[u] = sid
+
+## Un pezzo mobile nel mondo C++ (vedi _prepara_mondo): palette, spinner, cancelli e molle.
+func _mondo_mobile(mv) -> void:
+	if mv is PalettaVPX:
+		var pv: PalettaVPX = mv
+		var pp := _parte_mondo(pv.parte if pv.parte != "" else "#paletta", G_PALETTA)
+		mondo.paletta(pp, PackedFloat32Array([pv.base.center.x, pv.base.center.y, pv.base.radius, pv.end_radius,
+			pv.flipper_radius, pv.angle_start, pv.angle_end, pv.mass, pv.strength, pv.return_ratio, pv.ramp_up,
+			pv.torque_damping, pv.torque_damping_angle, pv.elasticity, pv.elasticity_falloff, pv.friction,
+			rad_to_deg(pv.scatter), pv.base.bb_min.z, pv.base.bb_max.z]), pv.enabled)
+		_letto_pal.append([pv.angle_cur, pv.angle_speed, pv.angular_momentum])
+		return
+	var d: Dictionary = mv.dati
+	var id := -1
+	if mv is PezziVPX.SpinnerVPX:
+		id = mondo.spinner(_parte_mondo(mv.parte if mv.parte != "" else "#spinner", G_SPINNER), PackedFloat32Array([
+			float(d.get("X", 0.0)), float(d.get("Y", 0.0)), float(d.get("Length", 80.0)), float(d.get("Height", 60.0)),
+			float(d.get("Rotation", 0.0)), float(d.get("AngleMin", 0.0)), float(d.get("AngleMax", 0.0)),
+			float(d.get("Damping", 0.9879)), float(d.get("Elasticity", 0.3)), mv.base_z, 1.0]), _mat(mv))
+	elif mv is PezziVPX.CancelloVPX:
+		id = mondo.cancello(_parte_mondo(mv.parte if mv.parte != "" else "#cancello", G_CANCELLO), PackedFloat32Array([
+			float(d.get("X", 0.0)), float(d.get("Y", 0.0)), float(d.get("Length", 100.0)), float(d.get("Height", 50.0)),
+			float(d.get("Rotation", 0.0)), deg_to_rad(float(d.get("CloseAngle", 0.0))), deg_to_rad(float(d.get("OpenAngle", 90.0))),
+			float(d.get("Damping", 0.985)), float(d.get("GravityFactor", 1.0)), mv.base_z,
+			1.0 if bool(d.get("TwoWay", false)) else 0.0, 1.0 if mv.collidable else 0.0,
+			float(int(d.get("DrawStyle", d.get("GateType", 1))))]), _id_statico.get(mv.blockseg, -1), _mat(mv))
+	elif mv is PezziVPX.MollaVPX:
+		var vx := float(d.get("X", 0.0))
+		var vy := float(d.get("Y", 0.0))
+		var w := float(d.get("Width", 25.0))
+		var bx: Array = mv.box_urto
+		id = mondo.molla(_parte_mondo(mv.parte if mv.parte != "" else "#molla", G_MOLLA), PackedFloat32Array([
+			vx - w, float(bx[4]) - 0.1, vx + w, float(bx[2]), vy - float(d.get("Stroke", 80.0)), vy,
+			float(d.get("ScatterVelocity", 0.0)), float(d.get("ParkPosition", 0.1667)), float(d.get("FireSpeed", 80.0)),
+			float(d.get("MechStrength", 85.0)), float(d.get("MomentumXfer", 1.0)),
+			1.0 if bool(d.get("AutoPlunger", false)) else 0.0, 1.0 if bool(d.get("MechPlunger", false)) else 0.0,
+			float(d.get("PullSpeed", 0.5))]), _mat(mv))
+	if id < 0:
+		push_warning("FisicaVPX: pezzo mobile non creato nel motore C++: " + str(mv.parte))
+		return
+	_mobili_mondo.append([mv, id])
+	_leggi_mobile(mv, id)
+
+## 17/12/2026 (ordine di costruzione): il genere della parte C++ di ogni pezzo, uno solo per nome come in VPX (una parte
+## con tutte le sue forme): vince il pezzo mobile, poi buca, bumper, bersaglio, sensore, fionda; altrimenti generico.
+func _generi_dei_pezzi() -> Dictionary:
+	var forza := {G_GENERICO: 0, G_MURO: 1, G_SENSORE: 2, G_BERSAGLIO: 3, G_BUMPER: 4, G_BUCA: 5,
+		G_PALETTA: 6, G_SPINNER: 6, G_CANCELLO: 6, G_MOLLA: 6}
+	var g := {}
+	var metti := func(nome: String, ge: int) -> void:
+		if nome == "":
+			return
+		var k := nome.to_lower()
+		if not g.has(k) or int(forza[ge]) > int(forza[g[k]]):
+			g[k] = ge
+	for u in urti:
+		if u in bordi_mobile:
+			continue
+		match _forma_mondo(u):
+			10, 11: metti.call(u.parte, G_SENSORE)
+			12: metti.call(u.parte if u.parte != "" else "#fionda", G_MURO)
+			13: metti.call(u.parte if u.parte != "" else "#bumper", G_BUMPER)
+			14: metti.call(u.parte if u.parte != "" else "#buca", G_BUCA)
+			_: metti.call(u.parte, G_BERSAGLIO if u.tipo_obj == U.Tipo.HIT_TARGET else (G_SENSORE if u.tipo_obj == U.Tipo.TRIGGER else G_GENERICO))
+	for mv in mobili:
+		if mv is PalettaVPX:
+			metti.call(mv.parte if mv.parte != "" else "#paletta", G_PALETTA)
+		elif mv is PezziVPX.SpinnerVPX:
+			metti.call(mv.parte if mv.parte != "" else "#spinner", G_SPINNER)
+		elif mv is PezziVPX.CancelloVPX:
+			metti.call(mv.parte if mv.parte != "" else "#cancello", G_CANCELLO)
+		elif mv is PezziVPX.MollaVPX:
+			metti.call(mv.parte if mv.parte != "" else "#molla", G_MOLLA)
+	return g
 
 ## evento dal codice VPX (dentro il passo, come in VPX): diventa l'evento del gioco con il nome del pezzo
 func _evento_mondo(pid: int, dispid: int, palla_id: int, _valore: float) -> void:

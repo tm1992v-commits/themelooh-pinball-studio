@@ -69,6 +69,10 @@ void imposta_seme(uint64_t seme); // state of the VPX random generator (mwc64x),
 uint64_t stato_seme(); // current state of the VPX random generator (mwc64x), read-only
 void piano(Mondo *m, const float normale[3], float d, const Materiale &mat);
 void vetro(Mondo *m, const float normale[3], float d, const Materiale &mat);
+// table edges and glass heights as the VPX table has them (PinTable m_left/m_top/m_right/m_bottom, m_glassTopHeight,
+// m_glassBottomHeight): the engine then makes the cabinet bounds and the glass itself, at the end of the collider list,
+// and builds the static quadtree over the table bounds (PinTable::GetBoundingBox), exactly as VPX does. Replaces vetro().
+void bordi_tavolo(Mondo *m, float sinistra, float alto, float destra, float basso, float vetro_alto, float vetro_basso);
 // speed limiter of the table script (ours, ScriptVPX): every `ogni_ms` ms, |vx|,|vy| scaled to at most `massimo`
 void limite_velocita(Mondo *m, float massimo, int ogni_ms);
 
@@ -105,6 +109,9 @@ struct DatiCancello { float centro[2], lunghezza, altezza, rotazione, angolo_min
 struct DatiMolla { float x, y, x2, z, cima, fondo, dispersione, riposo, forza_lancio, forza_meccanica, trasferimento; bool automatica, meccanica; float tiro; };
 int spinner(Mondo *m, int parte, const DatiSpinner &d, const Materiale &mat);
 int cancello(Mondo *m, int parte, const DatiCancello &d, int muro_senso_unico, const Materiale &mat); // muro = static collider id or -1
+// the rigid one-way segment of a gate created BEFORE it (VPX Gate::PhysicSetup adds the HitGate first, then the
+// LineSeg): links it afterwards, as cancello() does when the segment already exists
+void muro_cancello(Mondo *m, int cancello, int muro);
 int molla(Mondo *m, int parte, const DatiMolla &d, const Materiale &mat);
 // state of a moving part, as a list of numbers (see mondo_vpx.cpp: stato_mobile); scrivi_mobile writes it back
 int stato_mobile(const Mondo *m, int mobile, float *out, int max);
@@ -295,5 +302,7 @@ void avanza_ms(Mondo *m, int n);
 uint32_t tempo_ms(const Mondo *m);
 uint64_t giri(const Mondo *m);      // statistics: 1 ms physics steps executed
 int quanti(const Mondo *m);         // colliders
+// the static quadtree of the engine, in its own (built) order: [type, left, top, zlow, right, bottom, zhigh] per collider
+std::vector<float> albero(const Mondo *m);
 
 } // namespace mondo_vpx

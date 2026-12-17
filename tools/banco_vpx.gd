@@ -191,8 +191,11 @@ func _ready() -> void:
 				if m.parte == nome.split(":")[1]:
 					ml = m
 			if ml:
-				ml.pos = ml.frame_end + ml.rest_pos * ml.frame_len
-				ml.speed = 0.0
+				# 17/12: come spinner e cancelletti, la molla parte dallo stato che aveva in VPX al ms 0 del tiro (colonne
+				# 6-7: posizione e velocità della punta): in VPX non è ferma, si sta ancora fermando dal tiro di prima
+				# (pausa di 600 ms). Prima il banco la rimetteva a riposo con velocità 0 e i tiri si staccavano da VPX.
+				ml.pos = float(c0[6]) if c0.size() > 7 else ml.frame_end + ml.rest_pos * ml.frame_len
+				ml.speed = float(c0[7]) if c0.size() > 7 else 0.0
 				ml.pull_force = 0.0
 				ml.fire_timer = 0
 				ml.set_objects(ml.pos)
@@ -289,6 +292,23 @@ func _ready() -> void:
 			err_max = maxf(err_max, d)
 			nerr += 1
 			ultimo = c
+		# 17/12: VPX gioca anche il ms in cui lo script toglie la pallina (tolta_dallo_script_ms: il MeasureStep di quel
+		# ms la trova sparita, Export2D.cpp), ma non ha più campioni da quel ms: il ciclo qui sopra si fermava all'ultimo
+		# campione e il banco toglieva la pallina un ms prima dello script. Lo script allora non vedeva la pallina entrare
+		# nella buca (niente pallina rilanciata dallo script e una pallina in meno nei tiri dopo). Ora si gioca fino a quel ms
+		# con le palette ancora come nel tiro, e si controlla che anche il NOSTRO script abbia tolto la pallina.
+		var tolta_script := ""
+		if p.has("tolta_dallo_script_ms") and ms < fine_ms:
+			if pt:
+				for _q in fine_ms - ms:
+					var tt2 := ms + 1
+					pt.premi(tt2 > int(p.get("premuto_ms", 0)) and tt2 <= int(p.get("lasciato_ms", 1 << 30)))
+					_avanza(f, caso, ms, 1)
+					ms = tt2
+			else:
+				_avanza(f, caso, ms, fine_ms - ms)
+				ms = fine_ms
+			tolta_script = "tolta dallo script come in VPX" if not b in f.palline else "NON tolta dal nostro script (VPX la toglie al ms %d)" % fine_ms
 		# A fine tiro la paletta si LASCIA sempre: la pallina tolta dallo script (tolta_dallo_script_ms) esce dal ciclo
 		# qui sopra con pt ancora premuto, e premuta resterebbe nei tiri dopo. In VUPIICS: Export2D.cpp riga 8356.
 		if pt:
@@ -306,6 +326,8 @@ func _ready() -> void:
 			ev[e[0] + ":" + e[1]] = int(ev.get(e[0] + ":" + e[1], 0)) + 1
 		print("%-22s %4d ms | scarto medio %6.1f VPU (%5.1f mm), max %6.1f | fine VPX (%.0f, %.0f, %.0f) nostro (%.0f, %.0f, %.0f) | %.2f ms di calcolo per ms | eventi %s" % [
 			nome, ms, medio, medio / 1.8527, err_max, ultimo[1], ultimo[2], ultimo[3], b.pos.x, b.pos.y, b.pos.z, us / 1000.0 / maxf(1, ms), ev])
+		if tolta_script != "":
+			print("    pallina: " + tolta_script)
 		if not caso.is_empty():
 			print("    caso di VPX: rimesso a ogni ms (%d valori)%s" % [caso.size(), "" if f.mondo != null else " NON usato: motore GDScript"])
 		if banco_caso:
@@ -396,6 +418,19 @@ func _stampa_traccia_ms(f: FisicaVPX, el: int, eventi_prima: int) -> void:
 	if not f.palette.is_empty():
 		for pv in f.palette:
 			pall += " | pal %s %.4f° v %.4f" % [str(pv.parte), rad_to_deg(pv.angle_cur), rad_to_deg(pv.angle_speed)]
+	var tp := _arg("traccia_pezzo")   # 17/12: stato di uno spinner/cancelletto nella traccia (--traccia_pezzo=NOME)
+	if tp != "":
+		var pzt = f.pezzo(tp)
+		if pzt and f.mondo:   # col motore C++ lo stato vero sta nel mondo: si rilegge da lì
+			for e in f._mobili_mondo:
+				if e[0] == pzt:
+					var r: PackedFloat32Array = f.mondo.stato_mobile(e[1])
+					if r.size() >= 2:
+						pall += " | pezzo %s ang %.5f° v %.6f" % [tp, rad_to_deg(r[0]), rad_to_deg(r[1])]
+		elif pzt:
+			pall += " | pezzo %s ang %.5f° v %.6f" % [tp, rad_to_deg(pzt.angle), rad_to_deg(pzt.anglespeed)]
+	for mo in f.molle:   # 17/12: molla (posizione e velocità della punta), come le colonne 6-7 dei campioni VPX
+		pall += " | molla %s pos %.5f v %.6f" % [str(mo.parte), mo.pos, mo.speed]
 	var ev: Array = []
 	for i in range(eventi_prima, f.eventi.size()):
 		var e = f.eventi[i]

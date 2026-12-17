@@ -87,6 +87,7 @@ public:
 	int64_t stato_seme() const;
 	void piano(Vector3 n, double d, PackedFloat32Array mat);
 	void vetro(Vector3 n, double d, PackedFloat32Array mat);
+	void bordi_tavolo(PackedFloat32Array b);
 	void limite_velocita(double massimo, int ogni_ms);
 	int parte(int genere);
 	void dati_bumper(int p, double forza, double soglia, bool evento);
@@ -108,6 +109,7 @@ public:
 	void scrivi_paletta(int i, double angolo, double velocita, double momento);
 	int spinner(int p, PackedFloat32Array dati, PackedFloat32Array mat);
 	int cancello(int p, PackedFloat32Array dati, int muro, PackedFloat32Array mat);
+	void muro_cancello(int cancello, int muro);
 	int molla(int p, PackedFloat32Array dati, PackedFloat32Array mat);
 	PackedFloat32Array stato_mobile(int i) const;
 	void scrivi_mobile(int i, PackedFloat32Array v);
@@ -133,6 +135,7 @@ public:
 	int tempo_ms() const;
 	int64_t giri() const;
 	int quanti() const;
+	PackedFloat32Array albero() const;
 	int triangoli_girati() const { return girati; }
 	// VBScript engine (libwinevbs of VUPIICS, loaded at runtime with dlopen; see vpx_originale/ponte/script_vbs.h).
 	// All strings are UTF-8. On platforms where the library cannot be loaded these answer false / empty.

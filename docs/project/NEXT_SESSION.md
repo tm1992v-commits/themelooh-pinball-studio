@@ -26,6 +26,17 @@ Done and verified on the PC (tests + bench; the bench average stays at 0.5 mm ag
 - Bake data now read: plunger, ball mass, bumper scatter, slingshot points, units, gravity, materials, old collision
   list, format number. Still unread: see "Next actions".
 
+## S3 – more tables against VUPIICS (2026-12-17)
+- Collision tree built in the same order as VPX (bake field `ordine_urti`), checked shape by shape with
+  `tools/confronta_albero_vupiics.gd`: identical on all 5 study tables.
+- Slingshots use their own trigger threshold (`soglia_fionda`); the bench starts the plunger from the VPX state and
+  checks balls removed by the script.
+- Script runtime: version 10.9.0 like VUPIICS; plugin `CreateObject` also rewritten in `.vbs` files read with
+  `GetTextFile` (controller.vbs creates B2S.Server like VUPIICS); same plugin member + same arguments = same object.
+- Bench: three tables at 0.0 mm, two at 0.5-0.6 mm. Open: one shot with extra trigger sub-steps, one ball not removed
+  by our script, two flipper shots on one table (6 and 25 VPU). Known test failure not from this work: the editor
+  manual file is missing (`guida` test).
+
 ## Next actions (in order)
 1. **S2c2b1 done (2026-12-17):** the real table script commands kickers, targets, walls and flippers; balls removed by
    the script are freed after the physics step (VPX `m_vballDelete`); the bench clock matches the VPX recorder. Pilot

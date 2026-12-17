@@ -64,6 +64,8 @@ func _ready() -> void:
 	_prova_plugin_spenti()
 	_prova_plugin_severa_catena()
 	_prova_plugin_limite()
+	_prova_plugin_stesso_figlio()
+	_prova_versione_e_vbs_letti()
 	_prova_costanti_vpx()
 	_prova_definisce()
 	_cancella(RADICE)
@@ -632,6 +634,67 @@ End Sub
 		not (r["uscita"] as Array).has("dopo"), str(r["uscita"]))
 
 
+## 17/12/2026: versione come VUPIICS (10.9.0, build 10900.9999) e riscrittura CreateObject → CreatePluginObject anche
+## nei .vbs letti con GetTextFile (VUPIICS ScriptGlobalTable::GetTextFile): controller.vbs crea B2S.Server.
+func _prova_versione_e_vbs_letti() -> void:
+	var pack := RADICE.path_join("pack_versione")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("aiuto.vbs"), """Dim Ctl
+Sub CreaCtl
+	On Error Resume Next
+	Set Ctl = CreateObject("B2S.Server")
+	If Err Then Debug.Print "errore " & Err.Number
+End Sub
+""")
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+ExecuteGlobal GetTextFile("aiuto.vbs")
+Sub Tavolo1_Init
+	CreaCtl
+	Debug.Print "v=" & Version & " " & VersionMajor & "." & VersionMinor & "." & VersionRevision & " b=" & VPBuildVersion
+	Debug.Print "vecchio=" & (VPBuildVersion < 10704) & " ctl=" & TypeName(Ctl)
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("versione: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("versione: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
+	var u: Array = st.rapporto()["uscita"]
+	_prova("versione: 10900 10.9.0, build 10900.9999", u.has("v=10900 10.9.0 b=10900.9999") or u.has("v=10900 10.9.0 b=10900,9999"), str(u))
+	_prova("versione: non «vecchia» e CreateObject(\"B2S.Server\") in un .vbs letto crea l'oggetto",
+		u.has("vecchio=False ctl=Object") and not str(u).contains("errore"), str(u))
+
+
+## 17/12/2026: lo stesso membro con gli stessi argomenti sullo stesso oggetto muto dà lo stesso figlio (come un oggetto
+## vero): una partita lunga non consuma più oggetti muti a ogni chiamata del DMD.
+func _prova_plugin_stesso_figlio() -> void:
+	var pack := RADICE.path_join("pack_plugin_figlio")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Dim F, a, b, c, i
+	Set F = CreateObject("FlexDMD.FlexDMD")
+	For i = 1 To 20000
+		Set a = F.GetImage("Dig1")
+	Next
+	Set b = F.GetImage("Dig1")
+	Set c = F.GetImage("Dig2")
+	a.Visible = False
+	c.Visible = True
+	Debug.Print "stesso:" & (a Is b) & " diverso:" & (a Is c) & " letto:" & b.Visible & " altro:" & c.Visible
+End Sub
+""")
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	_prova("plugin figlio: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
+	_prova("plugin figlio: avvia() vero (nessun limite raggiunto)", st.avvia(), str(st.rapporto()["errori"]))
+	var r: Dictionary = st.rapporto()
+	_prova("plugin figlio: stesso membro e argomenti = stesso oggetto, argomenti diversi = altro oggetto",
+		(r["uscita"] as Array).has("stesso:Vero diverso:Falso letto:Falso altro:Vero") or (r["uscita"] as Array).has("stesso:True diverso:False letto:False altro:True"), str(r["uscita"]))
+	_prova("plugin figlio: 3 oggetti muti (radice + 2 figli)", st._plugin.size() == 3, str(st._plugin.size()))
+
+
 ## S2b5: al massimo MAX_OGGETTI_MUTI_PLUGIN (10000) oggetti muti per caricamento; oltre si risponde vuoto e si
 ## annota UNA volta l'errore «troppi oggetti muti dei plugin».
 func _prova_plugin_limite() -> void:
@@ -643,8 +706,10 @@ Sub Tavolo1_Init
 	Dim F, x, i
 	Set F = CreateObject("FlexDMD.FlexDMD")
 	For i = 1 To 10050
-		x = F.Qualcosa & ""
+		x = F.Qualcosa(i) & ""
 	Next
+	x = F.Altro(1) & ""
+	x = F.Altro(1) & ""
 End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
@@ -659,8 +724,12 @@ End Sub
 	_prova("plugin limite: nessun errore VBScript (oltre il limite risponde vuoto)",
 		int(r["errori_script"]) == 0 and int(r["init_chiamate"]) == 1,
 		"%s / %s" % [str(r["errori_script"]), str(r["init_chiamate"])])
-	_prova("plugin limite: uso plugin.flexdmd.flexdmd.qualcosa:0 = 10050",
-		int((r["uso"] as Dictionary).get("plugin.flexdmd.flexdmd.qualcosa:0", 0)) == 10050, str((r["uso"] as Dictionary).get("plugin.flexdmd.flexdmd.qualcosa:0", 0)))
+	# 17/12: F.Qualcosa(i) (argomenti diversi, un figlio per argomento) si conta in qualunque modo lo invii il motore
+	var uso_q := 0
+	for k in (r["uso"] as Dictionary):
+		if str(k).begins_with("plugin.flexdmd.flexdmd.qualcosa:"):
+			uso_q += int(r["uso"][k])
+	_prova("plugin limite: uso plugin.flexdmd.flexdmd.qualcosa = 10050", uso_q == 10050, str(r["uso"]))
 
 
 ## S2b6: le costanti dell'API di script di VPX (147) sono nomi dell'oggetto globale con il loro valore, in
