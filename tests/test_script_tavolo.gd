@@ -65,6 +65,7 @@ func _ready() -> void:
 	_prova_plugin_severa_catena()
 	_prova_plugin_limite()
 	_prova_costanti_vpx()
+	_prova_definisce()
 	_cancella(RADICE)
 	print("==== SCRIPT TAVOLO: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -776,3 +777,19 @@ func _cancella(dir: String) -> void:
 	for sub in d.get_directories():
 		_cancella(dir.path_join(sub))
 	DirAccess.remove_absolute(dir)
+
+
+## 18/12: _script_definisce riconosce una dichiarazione vera (Sub/Function/Dim) e NON un uso dopo i due punti o nel
+## commento sulla stessa riga del Dim (prima: GetBalls creduto dichiarato → funzione mancante → errori nei timer).
+func _prova_definisce() -> void:
+	var casi := [
+		["Function GetBalls()\nEnd Function", true],
+		["Sub getballs : End Sub", true],
+		["Dim a, GetBalls", true],
+		["dim str, b, AllBalls : allBalls = getballs", false],
+		["Dim x ' qui si usa GetBalls", false],
+		["x = GetBalls", false],
+		["Dim GetBallsAltro", false],
+	]
+	for c in casi:
+		_prova("definisce getballs: %s" % c[0].replace("\n", " / "), ScriptTavoloVPX._script_definisce(c[0], "getballs") == c[1])

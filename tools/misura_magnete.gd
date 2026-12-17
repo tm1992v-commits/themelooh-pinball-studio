@@ -87,5 +87,5 @@ func _tavolo_prova(m: Dictionary) -> Dictionary:
 		if str(t["nome"]).begins_with("magnete:") and not visti.has(str(t["centro"])):
 			visti[str(t["centro"])] = true
 			d["campi"].append({"id": "m%d" % visti.size(), "tipo": "attira", "pos": Vector2(t["centro"][0], t["centro"][1]) * MisuraFisicaVPX.MM,
-				"raggio": float(t["raggio"]) * MisuraFisicaVPX.MM, "forza_vpx": float(t["forza"]), "acceso": true})
+				"raggio": float(t["raggio_magnete"]) * MisuraFisicaVPX.MM, "forza_vpx": float(t["forza"]), "acceso": true})
 	return d

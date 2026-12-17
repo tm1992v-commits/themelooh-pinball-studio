@@ -210,9 +210,11 @@ func _sincronizza_palline() -> void:
 		_palla_attiva = vive[0] if vive.size() > 0 else null
 
 
+## Un Dim finisce a fine riga, ai due punti (separatore di istruzioni VBScript) o al commento «'»: la riga
+## «Dim a, b : a = GetBalls» USA GetBalls, non lo dichiara (18/12: su un tavolo vero 7227 errori di script prima).
 static func _script_definisce(testo: String, nome: String) -> bool:
 	var re := RegEx.new()
-	if re.compile("(?i)(\\b(?:sub|function)\\s+" + nome + "\\b|\\bdim\\b[^\\r\\n]*\\b" + nome + "\\b)") != OK:
+	if re.compile("(?i)(\\b(?:sub|function)\\s+" + nome + "\\b|\\bdim\\b[^\\r\\n:']*\\b" + nome + "\\b)") != OK:
 		return false
 	return re.search(testo) != null
 

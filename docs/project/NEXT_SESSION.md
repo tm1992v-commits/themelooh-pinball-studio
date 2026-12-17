@@ -11,7 +11,7 @@ State: `PROJECT_STATE.md` · decisions: `PROJECT_DECISIONS.md` · tasks: `TASK_B
 - Linux desktop first. Android and Windows are postponed.
 - Checks run on the developer's PC (unit tests + the VPX bench); every change is a commit, so any step can be undone.
 
-## Where we are (2026-12-17)
+## Where we are (2026-12-18)
 Done and verified on the PC (tests + bench; the bench average stays at 0.5 mm against VUPIICS on the pilot table):
 - **Table scripts run natively** through the Wine VBScript engine (libwinevbs, LGPL, loaded at run time from
   `motore_vpx/bin/`, NOT in this repository until its licence notes are clear). Bridge: `motore_cpp/vpx_originale/
@@ -38,6 +38,15 @@ Done and verified on the PC (tests + bench; the bench average stays at 0.5 mm ag
    **2026-12-18:** the real script now runs in the game (keys go to `<Table>_KeyDown/KeyUp` with the VPX key codes, the
    script moves the flippers, coin key 5 like VPX, balls are the script's own, old rules and studio magnets off);
    headless game test passes. Open: score/display still from the studio rules, window play not yet checked.
+   **2026-12-18 (night): five more tables tested** (new Linux bakes: whole table at the bottom of the screen, free strip
+   at the top for the future backglass and score; each bake checked against VPX photos with the same framing:
+   geometry identical, only light differences, to be fixed in the bake). Real script starts with 0 errors on all five.
+   Fixes: a `Dim a : a = GetBalls` line was taken as a declaration, so the GetBalls helper was not added (bench of that
+   table 31 mm → 1.5 mm, test added); the VUPIICS recorder skipped ~20 ms every ~100 ms on heavy tables (physics loop
+   limit), fixed in VUPIICS measurement mode (commit e5c182c), new recordings have 0 gaps. Bench averages now 0.1–4.2 mm.
+   Open: a few shots still drift (a magnet whose shared fast timer fires 10 ms earlier, a ball that gets a small upward
+   kick near a ramp entry, some long ramp/plunger shots): find each cause with the bench trace, no patches; collision
+   shapes are identical to VUPIICS on all tables (`tools/confronta_forme_vupiics`).
 3. Timers with interval -1 (every frame) and -2 (game sync).
 4. Remaining bake data (graphics and info): `play2d.json` hidden parts, screen, veiled parts, plastic layers,
    `velo.bin`, `tavolo_senza_veli.png`, `peso.json` (the editor recomputes it today), `pacchetto.json` → `tavolo`.
