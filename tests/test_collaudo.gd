@@ -1013,8 +1013,10 @@ func _prova_dmd_shader() -> void:
 	var log_size := get_viewport().get_visible_rect().size
 	var kx := float(img.get_width()) / log_size.x
 	var ky := float(img.get_height()) / log_size.y
-	var acceso := img.get_pixel(clampi(int(128.0 * kx), 0, img.get_width() - 1), clampi(int(64.0 * ky), 0, img.get_height() - 1))
-	var spento := img.get_pixel(clampi(int(384.0 * kx), 0, img.get_width() - 1), clampi(int(64.0 * ky), 0, img.get_height() - 1))
+	# 18/12 (Opus): un punto del DMD è 4x4 px: un solo pixel su un multiplo di 4 cade nello spazio fra i punti
+	# (prima prova su GitHub: nero in entrambe le metà, ma griglia 1.51). Si prende il pixel più luminoso in 8x8.
+	var acceso := _dmd_piu_luminoso(img, 128.0 * kx, 64.0 * ky, 8.0 * kx, 8.0 * ky)
+	var spento := _dmd_piu_luminoso(img, 384.0 * kx, 64.0 * ky, 8.0 * kx, 8.0 * ky)
 	print("     DMD shader: acceso=", acceso, " spento=", spento)
 	_prova(acceso.r > acceso.g and acceso.g > acceso.b and acceso.r > 0.5,
 		"DMD shader: metà accesa plasma (R>G>B, R>0.5): %s" % str(acceso))
@@ -1032,3 +1034,13 @@ func _prova_dmd_shader() -> void:
 	_prova(maxl - minl > 0.05, "DMD shader: griglia dei punti (max-min su 16 px = %.3f)" % (maxl - minl))
 	nodo.queue_free()
 	await get_tree().process_frame
+
+
+func _dmd_piu_luminoso(img: Image, cx: float, cy: float, lx: float, ly: float) -> Color:
+	var best := Color(0, 0, 0, 1)
+	for y in range(int(cy - ly / 2.0), int(cy + ly / 2.0) + 1):
+		for x in range(int(cx - lx / 2.0), int(cx + lx / 2.0) + 1):
+			var c := img.get_pixel(clampi(x, 0, img.get_width() - 1), clampi(y, 0, img.get_height() - 1))
+			if c.r + c.g + c.b > best.r + best.g + best.b:
+				best = c
+	return best
