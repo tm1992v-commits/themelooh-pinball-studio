@@ -69,6 +69,7 @@ func _ready() -> void:
 	_prova_c2()
 	_prova_c3()
 	_prova_c4()
+	_prova_c4b()
 	_prova_c5()
 	_prova_c6()
 	_prova_c7()
@@ -130,6 +131,34 @@ func _prova_c3() -> void:
 			b2 = o
 	_prova("C3 senza fisica/bumper/dispersione_gradi: avviso e valore di urti_tutti (5°) di prima",
 		b2 != null and is_equal_approx(rad_to_deg(b2.scatter), 5.0) and _ha(r2["avvisi"], "dispersione_gradi"), str(r2["avvisi"]))
+
+## 18/12 (regressione AFM): un muro con più tratti di fionda (Leftslingshot di Attack from Mars: 3 tratti) tiene
+## ogni tratto con i suoi punti; prima vinceva l'ultima voce di fisica/fionde e tutti i tratti prendevano i suoi punti.
+func _prova_c4b() -> void:
+	var js := _base()
+	js["fisica"]["fionde"] = [
+		{"parte": "S1", "p": [0.0, 0.0, 100.0, 0.0], "forza": 80.0, "soglia": 2.0, "soglia_fionda": 3.0},
+		{"parte": "S1", "p": [100.0, 0.0, 100.0, 60.0], "forza": 90.0, "soglia": 2.0, "soglia_fionda": 4.0}]
+	var u2 := ((js["urti_tutti"] as Array)[1] as Dictionary).duplicate(true) if (js["urti_tutti"] as Array).size() > 1 else {}
+	for u in js["urti_tutti"]:
+		if u is Dictionary and str(u.get("tipo", "")) == "fionda":
+			u2 = (u as Dictionary).duplicate(true)
+	u2["p"] = [100.0, 0.0, 100.0, 60.0]
+	u2["box"] = [100.0, 0.0, 0.0, 100.0, 60.0, 50.0]
+	(js["urti_tutti"] as Array).append(u2)
+	var r := CaricaVPX.da_info(js)
+	var tratti: Array = []
+	for o in r["fisica"].urti + r["fisica"]._nat_urti:
+		if o.parte == "S1" and o is UrtiVPX.LineSegSlingshot:
+			tratti.append(o)
+	var a = null
+	var b = null
+	for t in tratti:
+		if t.v2.is_equal_approx(Vector2(100, 0)): a = t
+		if t.v2.is_equal_approx(Vector2(100, 60)): b = t
+	_prova("C4b due tratti di fionda dello stesso muro: ognuno coi suoi punti, forza e soglia",
+		tratti.size() == 2 and a != null and b != null and is_equal_approx(a.forza, 80.0) and is_equal_approx(b.forza, 90.0)
+		and is_equal_approx(b.soglia_fionda, 4.0), str(tratti.map(func(t): return [t.v1, t.v2, t.forza])))
 
 func _prova_c4() -> void:
 	var r := CaricaVPX.da_info(_base())

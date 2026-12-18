@@ -214,7 +214,12 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 	if fis.get("fionde") is Array:
 		for fi in fis["fionde"]:
 			if fi is Dictionary:
-				fionde[str(fi.get("parte", ""))] = fi
+				# 18/12 (Opus): un muro può avere più tratti di fionda (AFM: 3 per «Leftslingshot»): si tengono tutti
+				# (prima vinceva l'ultimo e tutti i tratti prendevano i suoi punti)
+				var nf := str(fi.get("parte", ""))
+				if not fionde.has(nf):
+					fionde[nf] = []
+				(fionde[nf] as Array).append(fi)
 	# C1 (17/12/2026): molle (Export2D.cpp 6110-6115) per nome del pezzo
 	var molle_fis := {}
 	var ha_molle_fis: bool = fis.get("molle") is Array
@@ -409,6 +414,23 @@ static func _molla_da_cottura(base: Dictionary, fe: Dictionary, parte: String, a
 static func _v3(a: Array, i: int) -> Vector3:
 	return Vector3(float(a[i]), float(a[i + 1]), float(a[i + 2]))
 
+## 18/12 (Opus): fra i tratti di fionda dello stesso pezzo (fisica/fionde[], una voce per LineSegSlingshot) quello con
+## i punti più vicini al tratto di urti_tutti (stesso v1/v2 di VUPIICS: distanza 0 a meno degli arrotondamenti).
+static func _fionda_per_tratto(voci: Array, p: Array) -> Dictionary:
+	var migliore: Dictionary = {}
+	var dmin := INF
+	for v in voci:
+		if not (v is Dictionary and v.get("p") is Array and (v["p"] as Array).size() == 4 and p.size() >= 4):
+			if migliore.is_empty() and v is Dictionary:
+				migliore = v
+			continue
+		var q: Array = v["p"]
+		var dd := Vector2(q[0], q[1]).distance_to(Vector2(p[0], p[1])) + Vector2(q[2], q[3]).distance_to(Vector2(p[2], p[3]))
+		if dd < dmin:
+			dmin = dd
+			migliore = v
+	return migliore
+
 static func _crea(u: Dictionary, f: FisicaVPX, bumper: Dictionary, fionde: Dictionary, avvisi: Array) -> U.Urto:
 	var t := str(u.get("tipo", ""))
 	var p = u.get("p", [])
@@ -422,7 +444,7 @@ static func _crea(u: Dictionary, f: FisicaVPX, bumper: Dictionary, fionde: Dicti
 			# C4 (17/12/2026): i punti della fionda stanno in fisica/fionde[].p (Export2D.cpp 6105-6106, v1/v2 della
 			# LineSegSlingshot): è la fonte del pezzo; urti_tutti resta per le cotture vecchie senza questo campo.
 			var nome_f := str(u.get("parte", ""))
-			var d: Dictionary = fionde.get(nome_f, {})
+			var d: Dictionary = _fionda_per_tratto(fionde.get(nome_f, []), p)
 			var pp: Array = p
 			if d.get("p") is Array and (d["p"] as Array).size() == 4:
 				pp = d["p"]
