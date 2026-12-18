@@ -367,7 +367,31 @@ func _avanza(f: FisicaVPX, caso: Dictionary, da_ms: int, n: int) -> void:
 
 ## Un passo di fisica di 1 ms: con lo script acceso PRIMA scattano i timer, poi (se c'è) si rimette lo stato del caso
 ## di VPX e si simula il ms. In VUPIICS (PhysicsEngine.cpp 577-584) FireTimers(0) viene prima di MeasureBeforeCycle.
+## P1e-c: con PinMAME (script che usa VPinMAME.Controller) il banco avanza a tempo vero: 1 ms di gioco = 1 ms di
+## orologio, come VUPIICS in modalita' misura (FramePacingGameLoop "run at real time speed since the PinMAME controller
+## does so and requires", player.cpp:2649-2650; la misura non salta il tempo, PhysicsEngine.cpp:556-557).
+## Senza PinMAME (i tavoli senza ROM) resta veloce come prima.
+var _pace_t0 := 0
+var _pace_ms0 := 0
+func _attesa_tempo_vero(f: FisicaVPX) -> void:
+	if script_tavolo == null or not script_tavolo.usa_pinmame():
+		return
+	if _pace_t0 == 0:
+		_pace_t0 = Time.get_ticks_usec()
+		_pace_ms0 = f.tempo_ms
+	var target := _pace_t0 + (f.tempo_ms - _pace_ms0) * 1000
+	var ora := Time.get_ticks_usec()
+	while ora < target:
+		var resta := target - ora
+		if resta > 2000:
+			OS.delay_usec(resta - 1000)
+		else:
+			OS.delay_usec(resta)
+		ora = Time.get_ticks_usec()
+
+
 func _un_ms(f: FisicaVPX) -> void:
+	_attesa_tempo_vero(f)
 	var el := f.tempo_ms + 1
 	var mostra := traccia and (traccia_da < 0 or el >= traccia_da) and (traccia_a < 0 or el <= traccia_a)
 	var eventi_prima := f.eventi.size()

@@ -21,6 +21,8 @@
 
 #include <chrono>
 #include <cstdio>
+#include <dlfcn.h>
+#include <filesystem>
 #include <deque>
 #include <cstring>
 #include <map>
@@ -28,32 +30,37 @@
 #include <string>
 #include <vector>
 
-extern "C" void MSGPIAPI FlexDMDPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI FlexDMDPluginUnload();
-extern "C" void MSGPIAPI HelloScriptPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI HelloScriptPluginUnload();
-extern "C" void MSGPIAPI HelloWorldPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI HelloWorldPluginUnload();
-extern "C" void MSGPIAPI WMPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI WMPPluginUnload();
-extern "C" void MSGPIAPI UpscaleDMDPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI UpscaleDMDPluginUnload();
-extern "C" void MSGPIAPI AlphaDMDPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI AlphaDMDPluginUnload();
-extern "C" void MSGPIAPI NixiePluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI NixiePluginUnload();
-extern "C" void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI PUPPluginUnload();
-extern "C" void MSGPIAPI B2SPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-extern "C" void MSGPIAPI B2SPluginUnload();
 
 namespace {
+
+// P1e-d: caricatore di librerie dei plugin (VUPIICS: SDLModuleLoader in player.cpp; qui dlopen/dlsym)
+class LoaderDl final : public MsgPI::MsgModuleLoader
+{
+public:
+   void* Link(const std::string& directory, const std::string& file) override
+   {
+      const std::string path = (std::filesystem::path(directory) / file).string();
+      void* m = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+      if (m == nullptr)
+         fprintf(stderr, "[vpx] dlopen %s: %s\n", path.c_str(), dlerror());
+      return m;
+   }
+   void Unlink(void* dynamicModule) override
+   {
+      // P1e-d: la libreria resta caricata (non dlclose): oggetti dei plugin possono essere ancora vivi nel ponte
+      // dello script quando l'ospite si ferma/riparte (prima erano dentro libpinball_vpx, mai scaricati); dlopen
+      // sulla stessa libreria restituisce lo stesso handle.
+      (void)dynamicModule;
+   }
+   void* GetFunction(void* dynamicModule, const std::string& functionName) override
+   {
+      return dynamicModule != nullptr ? dlsym(dynamicModule, functionName.c_str()) : nullptr;
+   }
+};
 
 struct Ospite {
    std::unique_ptr<MsgPI::MsgPluginManager> manager;
    std::shared_ptr<MsgPI::MsgPlugin> vpxPlugin;
-   std::shared_ptr<MsgPI::MsgPlugin> flexdmdPlugin;
-   std::vector<std::shared_ptr<MsgPI::MsgPlugin>> plugins; // P1b: gli altri plugin, in ordine di carico
    unsigned int getVpxApiId = 0, getMediaApiId = 0, getScriptApiId = 0, getLoggingApiId = 0;
    unsigned int getPagedUIApiId = 0;
    DynamicTypeLibrary typeLibrary;
@@ -67,10 +74,10 @@ struct Ospite {
    std::map<std::string, const ScriptClassDef*> comOverrides;
    std::unique_ptr<PinballPlugin::ResURIResolver> resolver;
    unsigned int classi = 0;
-   std::string percorsoTavolo; // P1b: file .vpx del tavolo (VUPIICS: m_ptable->m_filename)
 };
 
 Ospite* g_ospite = nullptr;
+static std::string g_percorsoTavolo; // P1e-b: vale anche prima che l'ospite parta (GetTableInfo)
 int g_usi = 0; // quanti MotoreVPX hanno avviato l'ospite (l'ospite si smonta quando torna a 0)
 
 // --- VPX API: GetVpxInfo/GetTableInfo/PushNotification come VPXPluginAPIImpl.cpp (righe 25-85, 520-545) ---
@@ -89,12 +96,12 @@ void MSGPIAPI GetTableInfo(VPXTableInfo* info)
    // VPXPluginAPIImpl.cpp:38-55: solo in partita (qui: solo se il GDScript ha dato il percorso del .vpx)
    if (info == nullptr)
       return;
-   if (g_ospite == nullptr || g_ospite->percorsoTavolo.empty())
+   if (g_percorsoTavolo.empty())
    {
       memset(info, 0, sizeof(VPXTableInfo));
       return;
    }
-   info->path = g_ospite->percorsoTavolo.c_str();
+   info->path = g_percorsoTavolo.c_str();
    // da fare: larghezza/altezza del tavolo (m_ptable->m_right/m_bottom) non passate dal GDScript
    info->tableWidth = 0.f;
    info->tableHeight = 0.f;
@@ -382,6 +389,15 @@ void MSGPIAPI SetCOMObjectOverride(const char* className, const ScriptClassDef* 
 
 static void assicura_ospite();
 
+// P1e-d: cartella bin/plugins accanto a libpinball_vpx (dove SConstruct mette <nome>/plugin-<nome>.so + plugin.cfg)
+static std::string cartella_plugin()
+{
+   Dl_info info {};
+   if (dladdr(reinterpret_cast<void*>(&plugin_ospite_avvia), &info) != 0 && info.dli_fname != nullptr)
+      return (std::filesystem::path(info.dli_fname).parent_path() / "plugins").string();
+   return "";
+}
+
 extern "C" int plugin_ospite_avvia(void)
 {
    assicura_ospite();
@@ -466,28 +482,17 @@ static void assicura_ospite(void)
    msgApi.SubscribeMsg(o->vpxPlugin->m_endpointId, o->getLoggingApiId, &OnGetLoggingAPI, nullptr);
    msgApi.SubscribeMsg(o->vpxPlugin->m_endpointId, o->getPagedUIApiId, &OnGetPagedUIAPI, nullptr);
 
-   // P1b: plugin copiati identici da VUPIICS/plugins/, con gli stessi id/nome/Load/Unload di plugin.cfg e della
-   // make/CMakeLists_plugin_*.txt. FlexDMD per primo (come prima), poi quelli senza librerie esterne.
-   o->flexdmdPlugin = o->manager->RegisterPlugin("FlexDMD", "FlexDMD", "A plugin to create DMD from script",
-      "VPX dev team", "1.0", "https://github.com/vpinball/vpinball", &FlexDMDPluginLoad, &FlexDMDPluginUnload);
-   o->flexdmdPlugin->Load(&msgApi);
-   struct Voce { const char* id; const char* nome; const char* desc; const char* link; void (*load)(uint32_t, const MsgPluginAPI*); void (*unload)(); };
-   static const Voce voci[] = {
-      { "HelloScript", "Hello Script", "Show how to expose plugin to script", "https://github.com/vpinball/vpinball", &HelloScriptPluginLoad, &HelloScriptPluginUnload },
-      { "HelloWorld", "Hello World", "Just a Hello World", "https://github.com/vpinball/vpinball", &HelloWorldPluginLoad, &HelloWorldPluginUnload },
-      { "WMP", "WMP", "WMP audio support (bloodm, ag)", "https://github.com/vpinball/vpinball", &WMPPluginLoad, &WMPPluginUnload },
-      { "UpscaleDMD", "DMD Upscaler", "Upscale DMD output either to a regular LCD/CRT display or a high res DMD", "", &UpscaleDMDPluginLoad, &UpscaleDMDPluginUnload },
-      { "AlphaDMD", "AlphaDMD", "Render alphanumeric segment displays on a DMD", "", &AlphaDMDPluginLoad, &AlphaDMDPluginUnload },
-      { "Nixie", "Nixie", "Renders layouts of score displays (DMD, segments, images) on ancillary windows", "https://github.com/vpinball/vpinball", &NixiePluginLoad, &NixiePluginUnload },
-      { "PUP", "Pin Up Player", "Pin Up Player renderer", "", &PUPPluginLoad, &PUPPluginUnload },
-      { "B2S", "B2S", "B2S renderer (Backglass Second Screen)", "", &B2SPluginLoad, &B2SPluginUnload },
-   };
-   for (const Voce& v : voci)
-   {
-      std::shared_ptr<MsgPI::MsgPlugin> pl = o->manager->RegisterPlugin(v.id, v.nome, v.desc, "VPX dev team", "1.0", v.link, v.load, v.unload);
-      pl->Load(&msgApi);
-      o->plugins.push_back(pl);
-   }
+   // P1e-d: come VUPIICS (player.cpp:207-219): ScanPluginFolder sulla cartella delle librerie dei plugin, poi Load
+   // di ognuno (per ora abilitati tutti; le impostazioni Plugin.<id>.Enable non ci sono ancora in TPS).
+   auto loader = std::make_shared<LoaderDl>();
+   const std::string dirPlugin = cartella_plugin();
+   // 18/12 (Opus): le librerie dei plugin (SDL3, libpupdmd, libpinmame) si trovano col RUNPATH $ORIGIN/../.. di ogni
+   // plugin (prima era scritto male e serviva un pre-caricamento globale, tolto).
+
+   if (!dirPlugin.empty())
+      o->manager->ScanPluginFolder(loader, dirPlugin, [](MsgPI::MsgPlugin&) {});
+   for (const auto& plugin : o->manager->GetPlugins())
+      plugin->Load(&msgApi);
 
    // D1c6: ResURIResolver del Player (player.cpp:125): legge il DMD di default (DefaultDmdUri) dai sorgenti pubblicati
    // dai plugin (FlexDMD) con i messaggi del ControllerPlugin, esattamente come VUPIICS.
@@ -536,9 +541,7 @@ extern "C" void plugin_ospite_processa(void)
 
 extern "C" void plugin_ospite_imposta_tavolo(const char* percorso)
 {
-   if (g_ospite == nullptr)
-      return; // l'ospite non è ancora partito: nessun plugin chiederà GetTableInfo
-   g_ospite->percorsoTavolo = (percorso != nullptr) ? percorso : "";
+   g_percorsoTavolo = (percorso != nullptr) ? percorso : "";
 }
 
 extern "C" int plugin_ospite_dmd(int* larghezza, int* altezza, int* formato, unsigned int* frame_id, const void** dati, int* bytes)
@@ -576,14 +579,11 @@ extern "C" int plugin_ospite_ferma(void)
    const unsigned int onEndId = msgApi.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END);
    msgApi.BroadcastMsg(o->vpxPlugin->m_endpointId, onEndId, nullptr);
    msgApi.ReleaseMsgID(onEndId);
+   // P1e-d: come VUPIICS (player.cpp:1523 -> MsgPluginManager::UnloadPlugins, MsgPluginManager.cpp:498-503:
+   // ognuno nell'ordine di m_plugins), poi ResURIResolver e flush dei callback differiti (player.cpp:1562)
+   o->manager->UnloadPlugins();
    o->resolver.reset();
-   // P1b: gli altri plugin in ordine inverso di carico, poi FlexDMD
-   for (auto it = o->plugins.rbegin(); it != o->plugins.rend(); ++it)
-      if (*it && (*it)->IsLoaded())
-         o->manager->UnloadPlugin(**it);
-   o->plugins.clear();
-   if (o->flexdmdPlugin && o->flexdmdPlugin->IsLoaded())
-      o->manager->UnloadPlugin(*o->flexdmdPlugin);
+   msgApi.FlushPendingCallbacks(o->vpxPlugin->m_endpointId);
    msgApi.UnsubscribeMsg(o->getVpxApiId, &OnGetVpxAPI, nullptr);
    msgApi.ReleaseMsgID(o->getVpxApiId);
    msgApi.UnsubscribeMsg(o->getMediaApiId, &OnGetMediaAPI, nullptr);

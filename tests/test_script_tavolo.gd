@@ -383,8 +383,9 @@ func _prova_plugin_riscrittura() -> void:
 	_prova("plugin riscrittura: classe fuori elenco NON riscritta (Scripting.FileSystemObject)",
 		ScriptTavoloVPX._riscrivi_createobject(fso) == fso, ScriptTavoloVPX._riscrivi_createobject(fso))
 	var vpm := "Set m = CreateObject(\"VPinMAME.Controller\")"
-	_prova("plugin riscrittura: VPinMAME.Controller NON riscritto",
-		ScriptTavoloVPX._riscrivi_createobject(vpm) == vpm, ScriptTavoloVPX._riscrivi_createobject(vpm))
+	_prova("plugin riscrittura: VPinMAME.Controller -> vpinmame.controller (P1e-b, come VUPIICS)",
+		ScriptTavoloVPX._riscrivi_createobject(vpm) == "Set m = CreatePluginObject(\"vpinmame.controller\")",
+		ScriptTavoloVPX._riscrivi_createobject(vpm))
 	var varibile := "Set x = CreateObject(progId)"
 	_prova("plugin riscrittura: CreateObject con variabile NON toccato",
 		ScriptTavoloVPX._riscrivi_createobject(varibile) == varibile,

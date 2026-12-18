@@ -63,60 +63,79 @@ if env["platform"] == "linux" and os.path.isfile(vbs_include + "/libwinevbs.h"):
               "vpx_originale/plugins/plugins/ResURIResolver.cpp",
               "src/plugin/plugin_oleauto.cpp", "src/plugin/plugin_ospite.cpp"]:
         sources.append(core_env.SharedObject(f))
-# 2026-12-18 (D1b): FlexDMD plugin of VUPIICS (plugins/flexdmd/, copied unchanged) + the plugin API headers
-# (vpx_originale/plugins/plugins/), pole and unordered_dense/SDL3 headers (vpx_originale/plugins_terze/,
-# vpx_originale/terze_parti/pole/). Compiled from its own environment (NOT vpx_env: our replacement headers in
-# vpx_originale/collegamenti/ must not be seen). Definitions and sources follow VUPIICS make/CMakeLists_plugin_FlexDMD.txt.
-# The plugin is compiled INTO libpinball_vpx (no separate .so); SDL3/SDL3_image are shared libs copied next to it.
+# 2026-12-18 (D1b -> P1e-d): plugins of VUPIICS as SEPARATE shared libraries, as VUPIICS does (each
+# plugins/<nome>/plugin-<nome>.so next to its plugin.cfg copied identical, under bin/plugins/<nome>/). Sources,
+# definitions, includes and libraries follow VUPIICS make/CMakeLists_plugin_<Nome>.txt; headers only from
+# vpx_originale/plugins_terze and vpx_originale/plugins (no folders outside TPS).
+import shutil
 dest = os.environ.get("PINBALL_VPX_BIN", "../editor/addons/themelooh_pinball_studio/motore_vpx/bin")
-fx_env = env.Clone()
-fx_env.Replace(CPPPATH=["vpx_originale/plugins", "vpx_originale/plugins/flexdmd", "vpx_originale/plugins_terze",
-                        "vpx_originale/terze_parti"])
-fx_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
-fx_env.Append(CPPDEFINES=["__forceinline=__attribute__((always_inline)) inline"])
-fx_sources = Glob("vpx_originale/plugins/flexdmd/*.cpp") + Glob("vpx_originale/plugins/flexdmd/*/*.cpp")
-fx_sources.append("vpx_originale/terze_parti/pole/pole.cpp")
-for f in fx_sources:
-    sources.append(fx_env.SharedObject(f))
 if env["platform"] == "linux":
-    env.Append(LIBPATH=[dest], LIBS=["SDL3", "SDL3_image", "SDL3_ttf", "pupdmd"], LINKFLAGS=["-Wl,-rpath,$$ORIGIN"])
-
-# 18/12/2026 (P1b): plugins of VUPIICS copied unchanged, without external libraries: HelloScript, HelloWorld, WMP
-# (miniaudio included), UpscaleDMD, AlphaDMD, Nixie. Same environment as FlexDMD (our replacement headers in
-# vpx_originale/collegamenti/ must not be seen); definitions and sources follow make/CMakeLists_plugin_*.txt.
-pl_env = env.Clone()
-pl_env.Replace(CPPPATH=["vpx_originale/plugins", "vpx_originale/plugins_terze", "vpx_originale/terze_parti",
-                        "vpx_originale/plugins/helloscript", "vpx_originale/plugins/helloworld",
-                        "vpx_originale/plugins/wmp", "vpx_originale/plugins/upscaledmd",
-                        "vpx_originale/plugins/alphadmd", "vpx_originale/plugins/nixie"])
-pl_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
-pl_env.Append(CPPDEFINES=["__forceinline=__attribute__((always_inline)) inline"])
-if env["arch"] == "x86_64":
-    pl_env.Append(CCFLAGS=["-mssse3"]) # CMakeLists_plugin_UpscaleDMD.txt: linux x64 -mssse3
-pl_sources = (Glob("vpx_originale/plugins/helloscript/*.cpp") + Glob("vpx_originale/plugins/helloworld/*.cpp")
-              + Glob("vpx_originale/plugins/wmp/*.cpp") + ["vpx_originale/plugins/wmp/miniaudio_private.c"]
-              + Glob("vpx_originale/plugins/upscaledmd/*.cpp") + Glob("vpx_originale/plugins/upscaledmd/xbrz/*.cpp")
-              + Glob("vpx_originale/plugins/alphadmd/*.cpp") + Glob("vpx_originale/plugins/nixie/*.cpp"))
-for f in pl_sources:
-    sources.append(pl_env.SharedObject(f))
-# 18/12/2026 (P1c): PUP plugin of VUPIICS (plugins/pup/, copied unchanged): libpupdmd + SDL3 + SDL3_image + SDL3_ttf
-# from the VPX third-party build (headers now in vpx_originale/plugins_terze/, shared libs copied
-# next to libpinball_vpx); rpath $ORIGIN already set for the linux link below.
-pup_env = pl_env.Clone()
-# 18/12 (Opus): headers copied unchanged into vpx_originale/plugins_terze (already in CPPPATH): the public copy builds alone
-pup_sources = Glob("vpx_originale/plugins/pup/*.cpp") + Glob("vpx_originale/plugins/pup/*/*.cpp") + ["vpx_originale/plugins/plugins/B2SPluginEventStream.cpp"] # come CMakeLists_plugin_PUP.txt:9
-for f in pup_sources:
-    sources.append(pup_env.SharedObject(f))
-# 18/12/2026 (P1d): B2S plugin of VUPIICS (plugins/b2s/, copied unchanged) + tinyxml2 (third-party/include).
-# ResURIResolver and nixie/NixieLayoutFile are already compiled in this library (do not compile twice).
-b2s_env = pup_env.Clone()
-b2s_sources = Glob("vpx_originale/plugins/b2s/*.cpp") + Glob("vpx_originale/plugins/b2s/*/*.cpp")
-# DMDOverlay/DMDOverlay.cpp is byte-identical to pup/DMDOverlay/DMDOverlay.cpp (already compiled above): in VUPIICS
-# each plugin is its own module; here one .so must not have two copies of the same symbols.
-b2s_sources = [f for f in b2s_sources if not str(f).endswith("b2s/DMDOverlay/DMDOverlay.cpp")]
-b2s_sources.append("vpx_originale/plugins_terze/tinyxml2/tinyxml2.cpp")
-for f in b2s_sources:
-    sources.append(b2s_env.SharedObject(f))
+    env.Append(LIBPATH=[dest], LINKFLAGS=["-Wl,-rpath,$$ORIGIN"]) # libpinball_vpx: nessun plugin/libreria esterna dentro
+    plug_base = env.Clone()
+    plug_base.Replace(CPPPATH=["vpx_originale/plugins", "vpx_originale/plugins_terze"])
+    plug_base.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
+    plug_base.Append(CPPDEFINES=["__forceinline=__attribute__((always_inline)) inline"])
+    plug_base["SHLIBPREFIX"] = ""
+    plug_base["SHLIBSUFFIX"] = ".so"
+    plug_base.Append(LIBPATH=[dest])
+    # 18/12 (Opus): come VUPIICS i plugin usano la libstdc++ del sistema (niente -static-libstdc++/-static-libgcc
+    # ereditati da godot-cpp: due copie esportate di libstdc++ si scambiavano __once_proxy/__cxa_* -> SIGSEGV in
+    # call_once di PUP e join di un thread «inesistente» alla chiusura). RUNPATH fra apici per la shell (prima usciva
+    # «$ORIGIN:/../..»: la shell svuotava $ORIGIN).
+    plug_base.Replace(LINKFLAGS=[f for f in plug_base["LINKFLAGS"] if "rpath" not in str(f) and "static-lib" not in str(f)]
+                      + ["-Wl,-rpath,'$$ORIGIN/../..'"])
+    plugin_libraries = []
+    def plugin(nome, libnome, fonti, includes=None, libs=None, flags=None):
+        e = plug_base.Clone()
+        if includes:
+            e.Append(CPPPATH=list(includes))
+        if libs:
+            e.Append(LIBS=list(libs))
+        if flags:
+            e.Append(CCFLAGS=list(flags))
+        outdir = os.path.join(dest, "plugins", nome)
+        os.makedirs(outdir, exist_ok=True)
+        cfg_src = os.path.join("vpx_originale", "plugins", nome, "plugin.cfg")
+        if os.path.isfile(cfg_src):
+            shutil.copy2(cfg_src, os.path.join(outdir, "plugin.cfg"))
+        # dati copiati accanto al plugin come i POST_BUILD di VUPIICS (CMakeLists_plugin_FlexDMD.txt:177 assets,
+        # CMakeLists_plugin_Nixie.txt:94 layouts)
+        for dati in ("assets", "layouts"):
+            src_dati = os.path.join("vpx_originale", "plugins", nome, dati)
+            if os.path.isdir(src_dati):
+                shutil.copytree(src_dati, os.path.join(outdir, dati), dirs_exist_ok=True)
+        # un oggetto per plugin (stesso sorgente in due plugin = due copie, come in VUPIICS dove ogni plugin e' un modulo a se')
+        objs = []
+        for f in fonti:
+            fs = str(f)
+            o = os.path.join("build_plugin", nome, os.path.basename(fs) + ".o")
+            objs.append(e.SharedObject(o, fs))
+        lib = e.SharedLibrary(os.path.join(outdir, "plugin-" + libnome), source=objs)
+        plugin_libraries.append(lib)
+    P = "vpx_originale/plugins/"
+    plugin("alphadmd", "alphadmd", [P + "alphadmd/alphadmd.cpp"], [P + "alphadmd"])
+    plugin("helloscript", "helloscript", [P + "helloscript/helloscript.cpp"], [P + "helloscript"])
+    plugin("helloworld", "helloworld", [P + "helloworld/helloworld.cpp"], [P + "helloworld"])
+    plugin("wmp", "wmp", Glob(P + "wmp/*.cpp") + [P + "wmp/miniaudio_private.c"], [P + "wmp"])
+    up_flags = ["-mssse3"] if env["arch"] == "x86_64" else None # CMakeLists_plugin_UpscaleDMD.txt: linux x64 -mssse3
+    plugin("upscaledmd", "upscaledmd", Glob(P + "upscaledmd/*.cpp") + Glob(P + "upscaledmd/xbrz/*.cpp")
+           + [P + "plugins/ResURIResolver.cpp"], [P + "upscaledmd", P + "upscaledmd/xbrz"], None, up_flags)
+    plugin("nixie", "nixie", Glob(P + "nixie/*.cpp") + [P + "plugins/ResURIResolver.cpp"], [P + "nixie"])
+    plugin("flexdmd", "flexdmd", Glob(P + "flexdmd/*.cpp") + Glob(P + "flexdmd/*/*.cpp")
+           + ["vpx_originale/terze_parti/pole/pole.cpp"], [P + "flexdmd", "vpx_originale/terze_parti"],
+           ["SDL3", "SDL3_image"])
+    plugin("pup", "pup", Glob(P + "pup/*.cpp") + Glob(P + "pup/*/*.cpp")
+           + [P + "nixie/NixieLayoutFile.cpp", P + "plugins/B2SPluginEventStream.cpp", P + "plugins/ResURIResolver.cpp"],
+           [P + "pup", P + "nixie"], ["SDL3", "SDL3_image", "SDL3_ttf", "pupdmd"])
+    plugin("b2s", "b2s", Glob(P + "b2s/*.cpp") + Glob(P + "b2s/*/*.cpp")
+           + [P + "nixie/NixieLayoutFile.cpp", P + "plugins/ResURIResolver.cpp",
+              "vpx_originale/plugins_terze/tinyxml2/tinyxml2.cpp"], [P + "b2s", P + "nixie"])
+    plugin("pinmame", "pinmame", Glob(P + "pinmame/*.cpp"), [P + "pinmame"], ["pinmame"])
+    Default(plugin_libraries)
+# 18/12 (Opus): libpinball_vpx esporta SOLO pinball_vpx_init (la sua libstdc++ statica resta interna): prima
+# esportava ~5000 simboli (__cxa_*, __once_proxy, std::…) che si mescolavano con quelli dei plugin.
+if env["platform"] == "linux":
+    env.Append(LINKFLAGS=["-Wl,--version-script=" + File("esporta_solo_ingresso.map").abspath])
 library = env.SharedLibrary("{}/libpinball_vpx{}{}".format(dest, env["suffix"], env["SHLIBSUFFIX"]), source=sources)
 env.NoCache(library)
 Default(library)

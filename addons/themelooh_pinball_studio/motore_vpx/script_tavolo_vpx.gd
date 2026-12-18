@@ -126,6 +126,8 @@ static func codice_tasto(azione_vpx: String) -> int:
 ## «vpinmame.controller» (niente ROM per ora).
 const CLASSI_PLUGIN := [
 	"pinupplayer.pindisplay", "flexdmd.flexdmd", "ultradmd.dmdobject", "b2s.server", "wmplayer.ocx",
+	# P1e-b: PinMAME registra VPinMAME.Controller come VUPIICS (ApplyScriptCOMObjectOverrides)
+	"vpinmame.controller",
 ]
 
 ## Limite di oggetti muti dei plugin per caricamento (S2b5): oltre, CreatePluginObject e i membri a catena
@@ -227,6 +229,12 @@ func _init() -> void:
 
 
 ## S2c2a: la fisica del tavolo (la passa PonteScriptFisica, non si leggono variabili globali).
+## P1e-c: true se lo script del tavolo ha creato VPinMAME.Controller (PinMAME gira a tempo vero: il banco deve
+## avanzare al passo del tempo vero come VUPIICS, PhysicsEngine/player: il controller PinMAME va col tempo reale).
+func usa_pinmame() -> bool:
+	return _oggetti_plugin.has("vpinmame.controller")
+
+
 func imposta_fisica(fisica) -> void:
 	_fisica = fisica
 	_palline_parte.clear()
@@ -2035,6 +2043,16 @@ func _trova_vpx_tavolo() -> String:
 			var fn := str(e["tavolo"]["proprieta"].get("FileName", ""))
 			if fn != "":
 				nomi.append(_normalizza_nome(fn))
+	# P1e-b: pacchetto.json (accanto al pack: <cartella>/pacchetto.json) porta il nome del .vpx d'origine.
+	for pac in [_pack.path_join("pacchetto.json"), _pack.path_join("..").path_join("pacchetto.json"),
+			_cottura.path_join("pacchetto.json") if _cottura != "" else ""]:
+		if str(pac) == "" or not FileAccess.file_exists(str(pac)):
+			continue
+		var pj = JSON.parse_string(_leggi_testo(str(pac)))
+		if pj is Dictionary and (pj as Dictionary).get("origine") is Dictionary:
+			var ot := str((pj["origine"] as Dictionary).get("tavolo", ""))
+			if ot != "":
+				nomi.append(_normalizza_nome(str(ot).get_file().get_basename()))
 	var t_json := _pack.path_join("table.json")
 	if FileAccess.file_exists(t_json):
 		var j = JSON.parse_string(_leggi_testo(t_json))
@@ -2065,6 +2083,33 @@ func _trova_vpx_tavolo() -> String:
 			if f.get_extension().to_lower() == "vpx" and nomi.has(_normalizza_nome(f.get_basename())):
 				var base := str(b)
 				return _relativo_a_cwd(base.path_join(f.get_basename()))
+	# P1e-b: il .vpx puo' stare in una sottocartella di una base (es. afm_linux e rom_afm/Attack from Mars (Bally 1995)/
+	# accanto): si scende fino a 2 livelli (PinMAME cerca i rom in pinmame/roms accanto al .vpx).
+	for b in basi:
+		var sotto := _cerca_vpx_sotto(str(b), nomi, 2)
+		if sotto != "":
+			return _relativo_a_cwd(sotto)
+	return ""
+
+
+static func _cerca_vpx_sotto(dir: String, nomi: Array, liv: int) -> String:
+	var da := DirAccess.open(dir)
+	if da == null:
+		return ""
+	for sub in da.get_directories():
+		if sub.begins_with("."):
+			continue
+		var d2 := dir.path_join(sub)
+		var dentro := DirAccess.open(d2)
+		if dentro == null:
+			continue
+		for f in dentro.get_files():
+			if f.get_extension().to_lower() == "vpx" and nomi.has(_normalizza_nome(f.get_basename())):
+				return d2.path_join(f)
+		if liv > 0:
+			var r := _cerca_vpx_sotto(d2, nomi, liv - 1)
+			if r != "":
+				return r
 	return ""
 
 static func _normalizza_nome(s: String) -> String:

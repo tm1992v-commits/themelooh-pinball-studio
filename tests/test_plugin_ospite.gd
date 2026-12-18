@@ -56,9 +56,47 @@ func _ready() -> void:
 		print("FALLITO  seconda avvia_plugin: ", n2)
 	m = null
 	_prova_script_plugin()
+	_prova_vpinmame_senza_rom()
 	_prova_dmd_chiusura()
 	print("==== PLUGIN OSPITE: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
+
+## P1e-b: VPinMAME.Controller oggetto VERO senza ROM (nessuna ROM scaricata): nessun crash e errore come VUPIICS.
+func _prova_vpinmame_senza_rom() -> void:
+	var pack := "user://prova_vpinmame_senza_rom"
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	var f := FileAccess.open(pack.path_join("table.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"name": "Tavolo1"}))
+	f.close()
+	f = FileAccess.open(pack.path_join("script.vbs"), FileAccess.WRITE)
+	f.store_string("""Option Explicit
+Sub Tavolo1_Init
+	Dim v
+	Set v = CreateObject("VPinMAME.Controller")
+	Debug.Print "VPM=" & TypeName(v)
+	v.GameName = "nonesiste"
+	v.Run
+	Debug.Print "DOPO"
+	Set v = Nothing
+End Sub
+""")
+	f.close()
+	var motore = ClassDB.instantiate("MotoreVPX")
+	var st := ScriptTavoloVPX.new()
+	var caricato: bool = st.carica(motore, pack, [])
+	st.avvia()
+	var r: Dictionary = st.rapporto()
+	var uscita := str(r["uscita"])
+	var errori := str(r["errori"])
+	var vpm_vero := uscita.contains("VPM=Object")
+	var errore_giusto := errori.contains("Game name not found") or (r["errori"] as Array).is_empty()
+	if caricato and vpm_vero and errore_giusto:
+		ok += 1
+		print("OK       VPinMAME senza ROM: oggetto vero e ", "errore «Game name not found» come VUPIICS" if not (r["errori"] as Array).is_empty() else "Run senza errore")
+	else:
+		falliti += 1
+		print("FALLITO  VPinMAME senza ROM: uscita ", uscita, " errori ", errori)
+
 
 func _conta_classi_vupiics() -> int:
 	var percorso := ProjectSettings.globalize_path("res://").path_join(
@@ -73,7 +111,7 @@ func _conta_classi_vupiics() -> int:
 	var n := re.search_all(testo).size()
 	# P1b: HelloScript registra 1 classe (RegisterScriptClass), WMP 3 (RegisterWMP_*(regLambda)); gli altri plugin
 	# copiati (HelloWorld, UpscaleDMD, AlphaDMD, Nixie) non registrano classi script.
-	for coppia in [["helloscript/helloscript.cpp", "RegisterScriptClass\\(&"], ["wmp/WMPPlugin.cpp", "RegisterWMP_[A-Za-z0-9_]+\\(regLambda\\)"], ["pup/PUPPlugin.cpp", "RegisterPUP_[A-Za-z0-9_]+\\("], ["b2s/B2SPlugin.cpp", "RegisterB2S_[A-Za-z0-9_]+\\(classLambda\\)"]]:
+	for coppia in [["helloscript/helloscript.cpp", "RegisterScriptClass\\(&"], ["wmp/WMPPlugin.cpp", "RegisterWMP_[A-Za-z0-9_]+\\(regLambda\\)"], ["pup/PUPPlugin.cpp", "RegisterPUP_[A-Za-z0-9_]+\\("], ["b2s/B2SPlugin.cpp", "RegisterB2S_[A-Za-z0-9_]+\\(classLambda\\)"], ["pinmame/PinMAMEPlugin.cpp", "RegisterPinMAME_[A-Za-z0-9_]+\\(regLambda\\)"]]:
 		var f2 := FileAccess.open(ProjectSettings.globalize_path("res://").path_join(
 			"../motore_cpp/vpx_originale/plugins/" + coppia[0]).simplify_path(), FileAccess.READ)
 		if f2 == null:
