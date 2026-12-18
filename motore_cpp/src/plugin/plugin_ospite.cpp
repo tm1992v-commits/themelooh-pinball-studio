@@ -44,6 +44,8 @@ extern "C" void MSGPIAPI NixiePluginLoad(const uint32_t sessionId, const MsgPlug
 extern "C" void MSGPIAPI NixiePluginUnload();
 extern "C" void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 extern "C" void MSGPIAPI PUPPluginUnload();
+extern "C" void MSGPIAPI B2SPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+extern "C" void MSGPIAPI B2SPluginUnload();
 
 namespace {
 
@@ -478,6 +480,7 @@ static void assicura_ospite(void)
       { "AlphaDMD", "AlphaDMD", "Render alphanumeric segment displays on a DMD", "", &AlphaDMDPluginLoad, &AlphaDMDPluginUnload },
       { "Nixie", "Nixie", "Renders layouts of score displays (DMD, segments, images) on ancillary windows", "https://github.com/vpinball/vpinball", &NixiePluginLoad, &NixiePluginUnload },
       { "PUP", "Pin Up Player", "Pin Up Player renderer", "", &PUPPluginLoad, &PUPPluginUnload },
+      { "B2S", "B2S", "B2S renderer (Backglass Second Screen)", "", &B2SPluginLoad, &B2SPluginUnload },
    };
    for (const Voce& v : voci)
    {

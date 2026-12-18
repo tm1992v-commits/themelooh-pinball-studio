@@ -1545,6 +1545,11 @@ func _nuovo_oggetto_muto(classe: String) -> int:
 ## CreatePluginObject("classe"): come VPXPluginAPIImpl::CreateCOMPluginObject, crea (una volta per chiamata) una parte
 ## nuova muta per una classe registrata; classe non registrata → [false] (nessun oggetto). Restituisce l'oggetto
 ## come {"parte": n}, come fanno le raccolte. Oltre il limite degli oggetti muti → vuoto.
+## 18/12 (P1d): falso = non chiedere l'oggetto vero all'ospite dei plugin (dove l'ospite non c'è, es. Android, o nelle
+## prove degli oggetti muti): tutte le classi di CLASSI_PLUGIN diventano oggetti muti come prima di D1c3.
+var plugin_veri := true
+
+
 func _crea_oggetto_plugin(args: Array) -> Array:
 	var classe := ""
 	if args.size() >= 1 and args[0] != null:
@@ -1554,7 +1559,7 @@ func _crea_oggetto_plugin(args: Array) -> Array:
 	# D1c3 (18/12/2026): se l'ospite dei plugin conosce la classe (FlexDMD/UltraDMD, come CreateCOMPluginObject di
 	# VUPIICS) l'oggetto e' quello VERO (DynamicDispatch, tipo 5 del ponte); le altre classi (B2S, PinUP, WMP...)
 	# restano oggetti muti come prima.
-	if _motore != null:
+	if plugin_veri and _motore != null:
 		var vero = _motore.crea_plugin(classe)
 		if vero is Dictionary and (vero as Dictionary).has("estraneo"):
 			if not _oggetti_plugin.has(classe):

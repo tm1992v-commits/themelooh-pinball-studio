@@ -420,6 +420,7 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
 	var r: Dictionary = st.rapporto()
@@ -450,6 +451,7 @@ func _prova_plugin_non_elenco() -> void:
 		"Sub Tavolo1_Init\n\tSet x = CreateObject(\"Non.Esiste.ProgID\")\nEnd Sub\n")
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin ignoto: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin ignoto: avvia() falso", not st.avvia())
 	var r: Dictionary = st.rapporto()
@@ -475,6 +477,7 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	st.severo = true
 	_prova("plugin severa: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin severa: avvia() falso (membro sconosciuto)", not st.avvia())
@@ -525,6 +528,7 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin catena: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin catena: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
 	var r: Dictionary = st.rapporto()
@@ -573,6 +577,7 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	st.plugin_attivi = false
 	_prova("plugin spenti: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin spenti: avvia() falso", not st.avvia())
@@ -594,6 +599,7 @@ End Sub
 	# Lo stesso pack con plugin_attivi = true (predefinito) prosegue.
 	var motore2 = ClassDB.instantiate("MotoreVPX")
 	var st2 := ScriptTavoloVPX.new()
+	st2.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin attivi: carica() vero", st2.carica(motore2, pack, []), str(st2.rapporto()["errori"]))
 	_prova("plugin attivi: avvia() vero", st2.avvia(), str(st2.rapporto()["errori"]))
 	var r2: Dictionary = st2.rapporto()
@@ -618,6 +624,7 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	st.severo = true
 	_prova("plugin severa catena: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin severa catena: avvia() falso (metodo sconosciuto)", not st.avvia())
@@ -658,6 +665,7 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("versione: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("versione: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
 	var u: Array = st.rapporto()["uscita"]
@@ -700,6 +708,7 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin figlio: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin figlio: avvia() vero (nessun limite raggiunto)", st.avvia(), str(st.rapporto()["errori"]))
 	var r: Dictionary = st.rapporto()
@@ -727,6 +736,7 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
+	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin limite: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin limite: avvia() falso (errore annotato)", not st.avvia())
 	var r: Dictionary = st.rapporto()
@@ -768,6 +778,7 @@ End Sub
 		var etichetta := "severa" if severo else "permissiva"
 		var motore = ClassDB.instantiate("MotoreVPX")
 		var st := ScriptTavoloVPX.new()
+		st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 		st.severo = severo
 		_prova("costanti %s: carica() vero" % etichetta, st.carica(motore, pack, []),
 			str(st.rapporto()["errori"]))

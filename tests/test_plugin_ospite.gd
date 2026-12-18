@@ -34,9 +34,9 @@ func _ready() -> void:
 		falliti += 1
 		print("FALLITO  classi registrate ", n, " != ", atteso)
 	var o_b2s: Dictionary = m.call("crea_plugin", "b2s.server")
-	if o_b2s.is_empty():
+	if o_b2s.has("estraneo"):
 		ok += 1
-		print("OK       crea_plugin(b2s.server) vuoto (classe non del plugin ospite)")
+		print("OK       crea_plugin(b2s.server) = estraneo ", o_b2s["estraneo"])
 	else:
 		falliti += 1
 		print("FALLITO  crea_plugin(b2s.server) = ", o_b2s)
@@ -73,7 +73,7 @@ func _conta_classi_vupiics() -> int:
 	var n := re.search_all(testo).size()
 	# P1b: HelloScript registra 1 classe (RegisterScriptClass), WMP 3 (RegisterWMP_*(regLambda)); gli altri plugin
 	# copiati (HelloWorld, UpscaleDMD, AlphaDMD, Nixie) non registrano classi script.
-	for coppia in [["helloscript/helloscript.cpp", "RegisterScriptClass\\(&"], ["wmp/WMPPlugin.cpp", "RegisterWMP_[A-Za-z0-9_]+\\(regLambda\\)"], ["pup/PUPPlugin.cpp", "RegisterPUP_[A-Za-z0-9_]+\\("]]:
+	for coppia in [["helloscript/helloscript.cpp", "RegisterScriptClass\\(&"], ["wmp/WMPPlugin.cpp", "RegisterWMP_[A-Za-z0-9_]+\\(regLambda\\)"], ["pup/PUPPlugin.cpp", "RegisterPUP_[A-Za-z0-9_]+\\("], ["b2s/B2SPlugin.cpp", "RegisterB2S_[A-Za-z0-9_]+\\(classLambda\\)"]]:
 		var f2 := FileAccess.open(ProjectSettings.globalize_path("res://").path_join(
 			"../motore_cpp/vpx_originale/plugins/" + coppia[0]).simplify_path(), FileAccess.READ)
 		if f2 == null:
@@ -115,6 +115,14 @@ Sub Tavolo1_Init
 	Debug.Print "WMP=" & TypeName(w) & "|" & TypeName(c)
 	Set c = Nothing
 	Set w = Nothing
+	Dim b
+	Set b = CreateObject("B2S.Server")
+	b.B2SName = "x"
+	b.Run = True
+	b.B2SSetData 1, 1
+	b.Stop
+	Debug.Print "B2S=" & TypeName(b)
+	Set b = Nothing
 	Dim p
 	Set p = CreateObject("PinUpPlayer.PinDisplay")
 	p.B2SInit "", "x"
