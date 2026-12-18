@@ -106,6 +106,10 @@ public:
 	int sensore_cerchio(int p, Vector2 c, double r, double zl, double zh, PackedFloat32Array mat);
 	int paletta(int p, PackedFloat32Array dati, bool attiva);
 	void premi(int i, bool su);
+	// P1f: script write/read of a flipper property as VUPIICS Flipper::put_/get_ (mondo_vpx::imposta_paletta).
+	// imposta_paletta returns false if the name is not a flipper property; leggi_paletta_proprieta returns NAN then.
+	bool imposta_paletta(int i, const String &chiave, double valore);
+	double leggi_paletta_proprieta(int i, const String &chiave) const;
 	PackedFloat32Array stato_paletta(int i) const;
 	void scrivi_paletta(int i, double angolo, double velocita, double momento);
 	int spinner(int p, PackedFloat32Array dati, PackedFloat32Array mat);

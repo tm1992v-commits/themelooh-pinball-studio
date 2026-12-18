@@ -18,6 +18,8 @@ var end_radius := 0.0
 var flipper_radius := 0.0
 var angle_start := 0.0
 var angle_end := 0.0
+var angle_start_gradi := 0.0             # P1f: i gradi esatti della cottura (Flipper::m_d.m_StartAngle)
+var angle_end_gradi := 0.0               # P1f: Flipper::m_d.m_EndAngle
 var angle_cur := 0.0
 var angle_speed := 0.0
 var angular_momentum := 0.0
@@ -53,8 +55,10 @@ func _init(d: Dictionary, zl: float, zh: float, prof: int) -> void:
 	end_radius = float(d.get("raggio_punta", 13.0))
 	flipper_radius = maxf(float(d.get("lunghezza", 130.0)), 0.01)
 	# ANGTORAD come parts/flipper.cpp 266: HitFlipper(..., ANGTORAD(m_d.m_StartAngle), ANGTORAD(m_d.m_EndAngle), ...)
-	angle_start = U.angtorad(float(d.get("angolo_inizio", 121.0)))
-	angle_end = U.angtorad(float(d.get("angolo_fine", 70.0)))
+	angle_start_gradi = float(d.get("angolo_inizio", 121.0))
+	angle_end_gradi = float(d.get("angolo_fine", 70.0))
+	angle_start = U.angtorad(angle_start_gradi)
+	angle_end = U.angtorad(angle_end_gradi)
 	strength = float(d.get("forza", 2200.0))
 	return_ratio = float(d.get("ritorno", 0.058))
 	mass = float(d.get("massa", 1.0))
@@ -114,6 +118,74 @@ func update_inertia() -> void:
 	inertia_shape = (i_t + i_b + i_e) / (a_t + a_b + a_e)
 	inertia = mass * inertia_shape
 	angular_momentum = angle_speed * inertia
+
+## P1f: scrittura di una proprietà fisica dallo script, come VUPIICS Flipper::put_* (src/parts/flipper.cpp) e
+## Flipper::SetMass/SetReturn/SetElasticityFalloff di flipper.h. `chiave` = nome minuscolo del membro.
+## Restituisce false se la chiave non è una proprietà fisica della paletta.
+func imposta_proprieta(chiave: String, valore: float) -> bool:
+	match chiave:
+		"strength": strength = valore                                   # put_Strength: m_d.m_strength
+		"elasticity": elasticity = valore                               # put_Elasticity: HitFlipper::m_elasticity
+		"elasticityfalloff": elasticity_falloff = valore                # put_ElasticityFalloff
+		"friction":                                                      # put_Friction: max(newVal, 0)
+			friction = valore if valore > 0.0 else 0.0
+		"scatter":                                                       # put_Scatter: ANGTORAD
+			scatter_gradi = valore
+			scatter = U.angtorad(valore)
+		"return":                                                        # put_Return: saturate(0..1)
+			return_ratio = clampf(valore, 0.0, 1.0)
+		"rampup": ramp_up = valore                                       # put_RampUp
+		"mass":                                                          # put_Mass -> FlipperMoverObject::SetMass
+			mass = valore
+			if profilo == U.Profilo.V10_9:
+				inertia = mass * inertia_shape
+			else:
+				inertia = (1.0 / 3.0) * mass * (flipper_radius * flipper_radius)
+		"eostorque": torque_damping = valore                             # put_EOSTorque: m_d.m_torqueDamping
+		"eostorqueangle":                                                # put_EOSTorqueAngle (gradi -> radianti)
+			torque_damping_angle = valore
+			eos_angle = U.angtorad(valore)
+		"startangle":                                                    # put_StartAngle -> SetStartAngle (clampa l'angolo vivo)
+			angle_start_gradi = valore
+			angle_start = U.angtorad(valore)
+			var amin := minf(angle_start, angle_end)
+			var amax := maxf(angle_start, angle_end)
+			angle_cur = clampf(angle_cur, amin, amax)
+		"endangle":                                                      # put_EndAngle -> SetEndAngle (clampa l'angolo vivo)
+			angle_end_gradi = valore
+			angle_end = U.angtorad(valore)
+			var amin2 := minf(angle_start, angle_end)
+			var amax2 := maxf(angle_start, angle_end)
+			angle_cur = clampf(angle_cur, amin2, amax2)
+		"enabled": enabled = valore != 0.0                               # put_Enabled -> m_flipperMover.m_enabled
+		"overridephysics": return true                                   # put_OverridePhysics (in GDScript nessun set del giocatore)
+		"baseradius", "endradius", "length", "x", "y": return true       # solo m_d in VPX: nessun effetto in corsa
+		_: return false
+	return true
+
+## P1f: lettura di una proprietà fisica come VUPIICS Flipper::get_* (usata quando la paletta non è nel mondo C++).
+func leggi_proprieta(chiave: String) -> Variant:
+	match chiave:
+		"strength": return strength
+		"elasticity": return elasticity
+		"elasticityfalloff": return elasticity_falloff
+		"friction": return friction
+		"scatter": return scatter_gradi
+		"return": return return_ratio
+		"rampup": return ramp_up
+		"mass": return mass
+		"eostorque": return torque_damping
+		"eostorqueangle": return torque_damping_angle
+		"startangle": return angle_start_gradi
+		"endangle": return angle_end_gradi
+		"enabled": return enabled
+		"overridephysics": return 0
+		"baseradius": return base.radius
+		"endradius": return end_radius
+		"length": return flipper_radius
+		"x": return base.center.x
+		"y": return base.center.y
+	return null
 
 ## Pulsante (SetSolenoidState)
 func premi(s: bool) -> void:

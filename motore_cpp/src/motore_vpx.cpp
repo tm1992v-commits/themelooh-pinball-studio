@@ -591,6 +591,9 @@ int MotoreVPX::paletta(int p, PackedFloat32Array a, bool attiva)
 	d.centro[0] = a[0]; d.centro[1] = a[1];
 	d.raggio_base = a[2]; d.raggio_punta = a[3]; d.lunghezza = a[4];
 	d.angolo_inizio = a[5]; d.angolo_fine = a[6];
+	// P1f: the exact degrees of the bake (a[19], a[20], optional) for the Flipper m_d of the world
+	d.angolo_inizio_gradi = a.size() > 19 ? a[19] : a[5];
+	d.angolo_fine_gradi = a.size() > 20 ? a[20] : a[6];
 	d.massa = a[7]; d.forza = a[8]; d.ritorno = a[9]; d.salita = a[10]; d.smorzamento = a[11]; d.angolo_smorzamento = a[12];
 	d.elasticita = a[13]; d.calo = a[14]; d.attrito = a[15]; d.dispersione = a[16];
 	d.zlow = a[17]; d.zhigh = a[18];
@@ -598,6 +601,19 @@ int MotoreVPX::paletta(int p, PackedFloat32Array a, bool attiva)
 }
 
 void MotoreVPX::premi(int i, bool su) { mondo_vpx::premi(mondo, i, su); }
+
+bool MotoreVPX::imposta_paletta(int i, const String &chiave, double valore)
+{
+	return mondo_vpx::imposta_paletta(mondo, i, chiave.utf8().get_data(), (float)valore);
+}
+
+double MotoreVPX::leggi_paletta_proprieta(int i, const String &chiave) const
+{
+	float v = 0.f;
+	if (!mondo_vpx::leggi_paletta_proprieta(mondo, i, chiave.utf8().get_data(), v))
+		return (double)NAN;
+	return (double)v;
+}
 
 PackedFloat32Array MotoreVPX::stato_paletta(int i) const
 {
@@ -1287,6 +1303,8 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("sensore_cerchio", "p", "c", "r", "zl", "zh", "mat"), &MotoreVPX::sensore_cerchio);
 	ClassDB::bind_method(D_METHOD("paletta", "p", "dati", "attiva"), &MotoreVPX::paletta);
 	ClassDB::bind_method(D_METHOD("premi", "i", "su"), &MotoreVPX::premi);
+	ClassDB::bind_method(D_METHOD("imposta_paletta", "i", "chiave", "valore"), &MotoreVPX::imposta_paletta);
+	ClassDB::bind_method(D_METHOD("leggi_paletta_proprieta", "i", "chiave"), &MotoreVPX::leggi_paletta_proprieta);
 	ClassDB::bind_method(D_METHOD("stato_paletta", "i"), &MotoreVPX::stato_paletta);
 	ClassDB::bind_method(D_METHOD("scrivi_paletta", "i", "angolo", "velocita", "momento"), &MotoreVPX::scrivi_paletta);
 	ClassDB::bind_method(D_METHOD("spinner", "p", "dati", "mat"), &MotoreVPX::spinner);

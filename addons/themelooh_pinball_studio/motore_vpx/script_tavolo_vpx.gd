@@ -2004,6 +2004,12 @@ static func _radtoang(rad: float) -> float:
 	var r := PackedFloat32Array([rad])[0]
 	return PackedFloat32Array([r * c2])[0]
 
+## P1f: proprietà fisiche della paletta che lo script può scrivere/leggere a partita in corso (VUPIICS
+## Flipper::put_/get_, src/parts/flipper.cpp 792-1198): ognuna arriva alla fisica come in VPX.
+const PROP_PALETTA := ["strength", "elasticity", "elasticityfalloff", "friction", "scatter", "return", "rampup",
+	"mass", "eostorque", "eostorqueangle", "startangle", "endangle", "enabled", "overridephysics",
+	"baseradius", "endradius", "length", "x", "y"]
+
 func _azione_flipper(parte: int, nome: String, m: String, modo: int, args: Array):
 	# Flipper::get_CurrentAngle (VUPIICS src/parts/flipper.cpp 884-891): se la paletta ha il suo oggetto fisico
 	# (m_phitflipper) risponde `RADTOANG(m_flipperMover.m_angleCur)`, cioè l'angolo VIVO in gradi; se non ce l'ha
@@ -2013,6 +2019,26 @@ func _azione_flipper(parte: int, nome: String, m: String, modo: int, args: Array
 		if pv == null:
 			return null
 		return [true, _radtoang(pv.angle_cur)]
+	# P1f: put_/get_ delle proprietà fisiche della paletta: come VPX, la scrittura va alla fisica e la lettura dà il
+	# valore che la fisica ha davvero (m_d o HitFlipper). Senza paletta nella fisica si scende nel comportamento di sempre.
+	if PROP_PALETTA.has(m) and (modo == 0 or modo == 1 or modo == 2):
+		var pp = _paletta_di(nome)
+		if pp == null:
+			return null
+		if modo == 0 or modo == 2:
+			return [true, _fisica.leggi_paletta_proprieta(pp, m)]
+		var v := 0.0
+		var a0 = args[0] if args.size() > 0 else null
+		if m == "enabled":
+			v = 1.0 if _vero(a0) else 0.0
+		elif a0 is bool:
+			v = 1.0 if a0 else 0.0
+		elif a0 is int or a0 is float:
+			v = float(a0)
+		elif a0 is String and (a0 as String).is_valid_float():
+			v = float(a0)
+		_fisica.imposta_paletta(pp, m, v)
+		return [true]
 	if not (modo == 2 or modo == 0) or (m != "rotatetoend" and m != "rotatetostart"):
 		return null
 	var pt = _paletta_di(nome)

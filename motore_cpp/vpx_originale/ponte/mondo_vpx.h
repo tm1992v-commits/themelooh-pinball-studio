@@ -31,6 +31,7 @@ struct Paletta {
 	float centro[2] = {0.f, 0.f};
 	float raggio_base = 21.5f, raggio_punta = 13.f, lunghezza = 130.f;
 	float angolo_inizio = 2.1f, angolo_fine = 1.2f; // radians
+	float angolo_inizio_gradi = 120.f, angolo_fine_gradi = 70.f; // degrees, the Flipper m_d values (P1f)
 	float massa = 1.f, forza = 2200.f, ritorno = 0.058f, salita = 3.f, smorzamento = 0.75f, angolo_smorzamento = 6.f; // degrees
 	float elasticita = 0.8f, calo = 0.43f, attrito = 0.6f, dispersione = 0.f; // dispersione in DEGREES (as the VPX part)
 	float zlow = 0.f, zhigh = 50.f;
@@ -98,6 +99,11 @@ int sensore_cerchio(Mondo *m, int parte, const float c[2], float r, float zl, fl
 // flippers (original HitFlipper), returns the flipper id
 int paletta(Mondo *m, int parte, const Paletta &d, bool attiva);
 void premi(Mondo *m, int paletta, bool su);
+// P1f: script write/read of a flipper property, as VUPIICS Flipper::put_*/get_* (src/parts/flipper.cpp). `chiave` is
+// the lowercase property name (strength, elasticity, elasticityfalloff, friction, scatter, return, rampup, mass,
+// eostorque, eostorqueangle, startangle, endangle, enabled, overridephysics). Both return false for an unknown name.
+bool imposta_paletta(Mondo *m, int paletta, const char *chiave, float valore);
+bool leggi_paletta_proprieta(const Mondo *m, int paletta, const char *chiave, float &valore);
 StatoPaletta leggi_paletta(const Mondo *m, int paletta);
 // sets the flipper angle, angular speed and momentum (bench: flipper back at rest between two shots)
 void scrivi_paletta(Mondo *m, int paletta, float angolo, float velocita, float momento);

@@ -376,6 +376,35 @@ func premi_paletta(p, su: bool) -> void:
 		if i >= 0:
 			mondo.premi(i, su)
 
+## P1f: scrittura di una proprietà fisica di una paletta dallo script (Flipper::put_* di VUPIICS). Aggiorna la
+## PalettaVPX (motore GDScript) e, se c'è il mondo C++, la paletta del mondo con la stessa put_, poi riallinea la
+## PalettaVPX al valore che il mondo ha davvero (es. Friction negativa clampata, Return saturato, OverridePhysics).
+func imposta_paletta(p, chiave: String, valore: float) -> void:
+	if p == null:
+		return
+	if mondo != null:
+		var i := palette.find(p)
+		if i >= 0:
+			if mondo.imposta_paletta(i, chiave, valore):
+				var vero: float = mondo.leggi_paletta_proprieta(i, chiave)
+				if not is_nan(vero):
+					p.imposta_proprieta(chiave, vero)
+				return
+	p.imposta_proprieta(chiave, valore)
+
+## P1f: lettura di una proprietà fisica di una paletta (Flipper::get_* di VUPIICS): dal mondo C++ se c'è, altrimenti
+## dalla PalettaVPX. null se la chiave non è una proprietà fisica della paletta.
+func leggi_paletta_proprieta(p, chiave: String) -> Variant:
+	if p == null:
+		return null
+	if mondo != null:
+		var i := palette.find(p)
+		if i >= 0:
+			var v: float = mondo.leggi_paletta_proprieta(i, chiave)
+			if not is_nan(v):
+				return bool(v != 0.0) if chiave == "enabled" else v
+	return p.leggi_proprieta(chiave)
+
 ## Prepara la griglia: va chiamata dopo aver aggiunto gli oggetti statici
 func prepara() -> void:
 	if _prepara_mondo():
@@ -853,7 +882,8 @@ func _mondo_mobile(mv) -> void:
 		mondo.paletta(pp, PackedFloat32Array([pv.base.center.x, pv.base.center.y, pv.base.radius, pv.end_radius,
 			pv.flipper_radius, pv.angle_start, pv.angle_end, pv.mass, pv.strength, pv.return_ratio, pv.ramp_up,
 			pv.torque_damping, pv.torque_damping_angle, pv.elasticity, pv.elasticity_falloff, pv.friction,
-			pv.scatter_gradi, pv.base.bb_min.z, pv.base.bb_max.z]), pv.enabled)
+			pv.scatter_gradi, pv.base.bb_min.z, pv.base.bb_max.z,
+			pv.angle_start_gradi, pv.angle_end_gradi]), pv.enabled)
 		_letto_pal.append([pv.angle_cur, pv.angle_speed, pv.angular_momentum])
 		return
 	var d: Dictionary = mv.dati

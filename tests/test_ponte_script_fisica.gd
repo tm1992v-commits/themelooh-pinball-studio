@@ -97,6 +97,7 @@ func _ready() -> void:
 	_prova_fisica_comandi()
 	_prova_fisica_muro()
 	_prova_flipper_current_angle()
+	_prova_flipper_proprieta()
 	_cancella(RADICE)
 	print("==== PONTE SCRIPT FISICA: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -740,3 +741,51 @@ func _prova_fisica_muro() -> void:
 	f1.avanza_ms(120)
 	_prova("muro: con Collidable=True il muro ferma e rimbalza la pallina", b1.pos.x < 480.0 and b1.vel.x < 0.0, str(b1.pos) + " " + str(b1.vel))
 	_prova("muro: nessun errore dallo script", (st0.rapporto()["errori"] as Array).is_empty() and (st1.rapporto()["errori"] as Array).is_empty(), str(st0.rapporto()["errori"]) + str(st1.rapporto()["errori"]))
+
+## P1f: lo script che cambia Strength a metà corsa (trucco «Real Time Flipper» di Attack from Mars) arriva alla fisica
+## C++ come VPX (Flipper::put_Strength): la paletta accelera di più; put_/get_ delle altre proprietà fisiche seguono
+## Flipper::put_*/get_* (Friction clampata a 0, Return saturato a 1, Enabled).
+func _flipper_prop(nome: String, script_vbs: String, con_timer: bool) -> Array:
+	var pezzi := {
+		"Paletta1": {"tipo": "flipper", "tipo_cot": "paletta", "prop": {"Name": "Paletta1",
+			"StartAngle": 120.0, "EndAngle": 60.0, "TimerEnabled": false, "TimerInterval": 100}},
+	}
+	if con_timer:
+		pezzi["T1"] = {"tipo": "timer", "prop": {"Name": "T1", "Enabled": true, "Interval": 20}}
+	var fjs := {"fisica": {"palette": [{"parte": "Paletta1", "centro": [150.0, 600.0], "raggio_base": 20.0,
+		"raggio_punta": 10.0, "lunghezza": 100.0, "angolo_inizio": 120.0, "angolo_fine": 60.0, "forza": 500.0,
+		"ritorno": 0.07, "massa": 1.0, "salita_bobina": 0.0, "smorzamento_fine": 0.75, "angolo_smorzamento": 10.0,
+		"elasticita": 0.7, "caduta_elasticita": 0.5, "attrito": 0.25, "dispersione_gradi": 0.0}]},
+		"urti_tutti": [{"tipo": "paletta", "parte": "Paletta1", "box": [40.0, 500.0, 0.0, 260.0, 700.0, 50.0],
+			"attivo": true, "elasticita": 0.7, "caduta_elasticita": 0.5, "attrito": 0.25, "dispersione_gradi": 0.0,
+			"soglia": 0.0}]}
+	var r := _prepara_fisica(nome, script_vbs, pezzi, fjs)
+	var st = r[0]
+	var fisica: FisicaVPX = r[1]
+	var pt = fisica.palette[0] if fisica.palette.size() > 0 else null
+	for _ms in 30:
+		st.scatta_timer(fisica.tempo_ms)
+		fisica.avanza_ms(1)
+	return [st, fisica, pt, r]
+
+
+func _prova_flipper_proprieta() -> void:
+	var init := "Option Explicit\nSub Tavolo1_Init\n\tPaletta1.RotateToEnd\nEnd Sub\n"
+	var script_cambia := init + "Sub T1_Timer\n\tT1.TimerEnabled = False\n\tPaletta1.Strength = 5000\n\tPaletta1.Friction = -1\n\tPaletta1.Return = 5\nEnd Sub\n"
+	var ra := _flipper_prop("pack_flprop_a", script_cambia, true)
+	var sa = ra[0]
+	var pa = ra[2]
+	_prova("paletta proprieta: carica() e avvia() veri", bool(ra[3][3]) and bool(ra[3][4]), str(sa.rapporto()["errori"]))
+	var rb := _flipper_prop("pack_flprop_b", init, false)
+	var pb = rb[2]
+	_prova("paletta proprieta: senza cambio di Strength la paletta e' piu' lenta",
+		pa != null and pb != null and absf(pa.angle_cur - 2.0943951) > 0.05 and absf(pa.angle_cur - pa.angle_start) > 1.2 * absf(pb.angle_cur - pb.angle_start),
+		"con cambio %.5f, senza %.5f (partenza %.5f)" % [pa.angle_cur if pa else -1.0, pb.angle_cur if pb else -1.0, pa.angle_start if pa else -1.0])
+	var parte: int = int(sa._per_nome.get("paletta1", -1))
+	var vs: Array = sa._chiamata(parte, "Strength", 0, [])
+	_prova("paletta proprieta: get Strength = valore scritto (5000)", vs.size() > 1 and vs[1] != null and absf(float(vs[1]) - 5000.0) < 0.01, str(vs))
+	var vf: Array = sa._chiamata(parte, "Friction", 0, [])
+	_prova("paletta proprieta: get Friction = 0 (clampata come put_Friction)", vf.size() > 1 and vf[1] != null and absf(float(vf[1])) < 0.0001, str(vf))
+	var vr: Array = sa._chiamata(parte, "Return", 0, [])
+	_prova("paletta proprieta: get Return = 1 (saturate come put_Return)", vr.size() > 1 and vr[1] != null and absf(float(vr[1]) - 1.0) < 0.0001, str(vr))
+	_prova("paletta proprieta: nessun errore dallo script", (sa.rapporto()["errori"] as Array).is_empty(), str(sa.rapporto()["errori"]))

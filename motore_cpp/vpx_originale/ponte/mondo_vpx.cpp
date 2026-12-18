@@ -30,6 +30,7 @@
 #include "parts/trigger.h"
 #include "mondo_vpx.h"
 
+#include <cstring>
 #include <memory>
 #include <unordered_map>
 
@@ -533,6 +534,27 @@ int paletta(Mondo *m, int p, const Paletta &d, bool attiva)
 	f->m_d.m_elasticityFalloff = d.calo;
 	f->m_d.m_friction = d.attrito;
 	f->m_d.m_scatter = d.dispersione;
+	// P1f: the rest of the VUPIICS FlipperData the put_/get_ code reads (geometry and angles in degrees, enabled),
+	// and the override fields: TPS has no player physics sets, so they hold the values in use of the part
+	f->m_d.m_BaseRadius = d.raggio_base;
+	f->m_d.m_EndRadius = d.raggio_punta;
+	f->m_d.m_FlipperRadiusMax = d.lunghezza;
+	f->m_d.m_FlipperRadiusMin = 0.f;
+	f->m_d.m_StartAngle = d.angolo_inizio_gradi;
+	f->m_d.m_EndAngle = d.angolo_fine_gradi;
+	f->m_d.m_CenterX = d.centro[0];
+	f->m_d.m_CenterY = d.centro[1];
+	f->m_d.m_enabled = attiva;
+	f->m_d.m_OverrideMass = f->m_d.m_mass;
+	f->m_d.m_OverrideStrength = f->m_d.m_strength;
+	f->m_d.m_OverrideReturnStrength = f->m_d.m_return;
+	f->m_d.m_OverrideCoilRampUp = f->m_d.m_rampUp;
+	f->m_d.m_OverrideTorqueDamping = f->m_d.m_torqueDamping;
+	f->m_d.m_OverrideTorqueDampingAngle = f->m_d.m_torqueDampingAngle;
+	f->m_d.m_OverrideElasticity = f->m_d.m_elasticity;
+	f->m_d.m_OverrideElasticityFalloff = f->m_d.m_elasticityFalloff;
+	f->m_d.m_OverrideFriction = f->m_d.m_friction;
+	f->m_d.m_OverrideScatterAngle = f->m_d.m_scatter;
 	// as VPX Flipper::PhysicSetup: radii at least 0.01, flipper length at least 0.01
 	HitFlipper *h = new HitFlipper(Vertex2D(d.centro[0], d.centro[1]), std::max(d.raggio_base, 0.01f), std::max(d.raggio_punta, 0.01f),
 		std::max(d.lunghezza, 0.01f), d.angolo_inizio, d.angolo_fine, d.zlow, d.zhigh, f, m->profilo);
@@ -544,6 +566,134 @@ int paletta(Mondo *m, int p, const Paletta &d, bool attiva)
 	parte_di(m, p)->hitable->lista.push_back(h);
 	m->palette.emplace_back(h);
 	return (int)m->palette.size() - 1;
+}
+
+// P1f: script write/read of a flipper property as VUPIICS Flipper::put_*/get_* (src/parts/flipper.cpp 792-1198 and
+// flipper.h 116-160). Our Flipper is the stand-in of collegamenti/parts/flipper.h (no COM), the HitFlipper is the
+// ORIGINAL hitflipper.cpp of VUPIICS: every write lands on the same fields VPX's put_ writes (m_d or the HitFlipper),
+// with the same OverridePhysics guards and the same clamps.
+namespace {
+inline float angtorad_vpx(float a) { return a * (float)(M_PI / 180.0); } // ANGTORAD (core/def_fisica.h)
+inline float radtoang_vpx(float a) { return a * (float)(180.0 / M_PI); } // RADTOANG
+inline bool override_fisica(const Flipper *f)
+{
+	return f->m_d.m_OverridePhysics != 0 || (f->m_ptable->m_overridePhysicsFlipper && f->m_ptable->m_overridePhysics != 0);
+}
+} // namespace
+
+bool imposta_paletta(Mondo *m, int i, const char *k, float v)
+{
+	if (m == nullptr || k == nullptr || i < 0 || i >= (int)m->palette.size())
+		return false;
+	HitFlipper *h = m->palette[i].get();
+	Flipper *f = h ? h->m_flipperMover.m_pflipper : nullptr;
+	if (f == nullptr)
+		return false;
+	const bool ov = override_fisica(f);
+	// put_BaseRadius / EndRadius / Length / X / Y / Height: VPX stores in m_d and does not rebuild the collider
+	if (!strcmp(k, "strength")) { if (h && ov) return true; f->m_d.m_strength = v; return true; }            // put_Strength
+	if (!strcmp(k, "elasticity")) {                                                                          // put_Elasticity
+		if (h) { if (!ov) h->m_elasticity = v; } else f->m_d.m_elasticity = v;
+		return true;
+	}
+	if (!strcmp(k, "elasticityfalloff")) {                                                                   // put_ElasticityFalloff
+		if (h) { if (!ov) h->m_elasticityFalloff = v; } else f->m_d.m_elasticityFalloff = v;
+		return true;
+	}
+	if (!strcmp(k, "friction")) {                                                                            // put_Friction
+		const float w = v > 0.f ? v : 0.f;
+		if (h) h->SetFriction(w); else f->m_d.m_friction = w;
+		return true;
+	}
+	if (!strcmp(k, "scatter")) {                                                                             // put_Scatter
+		if (h) { if (!ov) h->m_scatter = angtorad_vpx(v); } else f->m_d.m_scatter = v;
+		return true;
+	}
+	if (!strcmp(k, "return")) {                                                                              // put_Return -> SetReturn
+		if (h && ov) return true;
+		f->m_d.m_return = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);                                               // saturate
+		return true;
+	}
+	if (!strcmp(k, "rampup")) {                                                                              // put_RampUp -> SetRampUp
+		if (h && ov) return true;
+		f->m_d.m_rampUp = v;
+		return true;
+	}
+	if (!strcmp(k, "mass")) {                                                                                // put_Mass
+		if (h) { if (!ov) h->m_flipperMover.SetMass(v); } else f->m_d.m_mass = v;
+		return true;
+	}
+	if (!strcmp(k, "eostorque")) {                                                                           // put_EOSTorque
+		if (h && ov) return true;
+		f->m_d.m_torqueDamping = v;
+		return true;
+	}
+	if (!strcmp(k, "eostorqueangle")) {                                                                      // put_EOSTorqueAngle
+		if (h && ov) return true;
+		f->m_d.m_torqueDampingAngle = v;
+		return true;
+	}
+	if (!strcmp(k, "startangle")) {                                                                          // put_StartAngle
+		f->m_d.m_StartAngle = v;
+		if (h) h->m_flipperMover.SetStartAngle(angtorad_vpx(v));
+		return true;
+	}
+	if (!strcmp(k, "endangle")) {                                                                            // put_EndAngle
+		f->m_d.m_EndAngle = v;
+		if (h) h->m_flipperMover.SetEndAngle(angtorad_vpx(v));
+		return true;
+	}
+	if (!strcmp(k, "enabled")) {                                                                             // put_Enabled
+		if (h) h->m_flipperMover.m_enabled = v != 0.f; else f->m_d.m_enabled = v != 0.f;
+		return true;
+	}
+	if (!strcmp(k, "overridephysics")) {                                                                     // put_OverridePhysics
+		f->m_d.m_OverridePhysics = (int)v;
+		if (h) {
+			// UpdatePhysicsSettings() of VUPIICS reads the player's physics sets (g_settingsService), which TPS does
+			// not have: the part's Override* fields already hold the values in use (see paletta()).
+			h->UpdatePhysicsFromFlipper();
+		}
+		return true;
+	}
+	// put_BaseRadius / put_EndRadius / put_Length / put_X / put_Y / put_Height: stored in m_d, no physics change
+	if (!strcmp(k, "baseradius")) { f->m_d.m_BaseRadius = v; return true; }
+	if (!strcmp(k, "endradius")) { f->m_d.m_EndRadius = v; return true; }
+	if (!strcmp(k, "length")) { f->m_d.m_FlipperRadiusMax = v; return true; }
+	if (!strcmp(k, "x")) { f->m_d.m_CenterX = v; return true; }
+	if (!strcmp(k, "y")) { f->m_d.m_CenterY = v; return true; }
+	return false;
+}
+
+bool leggi_paletta_proprieta(const Mondo *m, int i, const char *k, float &out)
+{
+	if (m == nullptr || k == nullptr || i < 0 || i >= (int)m->palette.size())
+		return false;
+	const HitFlipper *h = m->palette[i].get();
+	const Flipper *f = h ? h->m_flipperMover.m_pflipper : nullptr;
+	if (f == nullptr)
+		return false;
+	const bool ov = override_fisica(f);
+	if (!strcmp(k, "strength")) { out = h ? h->m_flipperMover.GetStrength() : f->m_d.m_strength; return true; }
+	if (!strcmp(k, "elasticity")) { out = h ? h->m_elasticity : f->m_d.m_elasticity; return true; }
+	if (!strcmp(k, "elasticityfalloff")) { out = h ? h->m_elasticityFalloff : f->m_d.m_elasticityFalloff; return true; }
+	if (!strcmp(k, "friction")) { out = h ? h->m_friction : f->m_d.m_friction; return true; }
+	if (!strcmp(k, "scatter")) { out = h ? radtoang_vpx(h->m_scatter) : f->m_d.m_scatter; return true; }
+	if (!strcmp(k, "return")) { out = h ? h->m_flipperMover.GetReturnRatio() : f->m_d.m_return; return true; }
+	if (!strcmp(k, "rampup")) { out = ov ? f->m_d.m_OverrideCoilRampUp : f->m_d.m_rampUp; return true; }
+	if (!strcmp(k, "mass")) { out = h ? h->m_flipperMover.GetMass() : f->m_d.m_mass; return true; }
+	if (!strcmp(k, "eostorque")) { out = ov ? f->m_d.m_OverrideTorqueDamping : f->m_d.m_torqueDamping; return true; }
+	if (!strcmp(k, "eostorqueangle")) { out = ov ? f->m_d.m_OverrideTorqueDampingAngle : f->m_d.m_torqueDampingAngle; return true; }
+	if (!strcmp(k, "startangle")) { out = f->m_d.m_StartAngle; return true; }
+	if (!strcmp(k, "endangle")) { out = f->m_d.m_EndAngle; return true; }
+	if (!strcmp(k, "enabled")) { out = (h ? h->m_flipperMover.m_enabled : f->m_d.m_enabled) ? 1.f : 0.f; return true; }
+	if (!strcmp(k, "overridephysics")) { out = (float)f->m_d.m_OverridePhysics; return true; }
+	if (!strcmp(k, "baseradius")) { out = f->m_d.m_BaseRadius; return true; }
+	if (!strcmp(k, "endradius")) { out = f->m_d.m_EndRadius; return true; }
+	if (!strcmp(k, "length")) { out = f->m_d.m_FlipperRadiusMax; return true; }
+	if (!strcmp(k, "x")) { out = f->m_d.m_CenterX; return true; }
+	if (!strcmp(k, "y")) { out = f->m_d.m_CenterY; return true; }
+	return false;
 }
 
 void premi(Mondo *m, int i, bool su)
