@@ -411,11 +411,11 @@ Sub Tavolo1_Init
 	Else
 		Debug.Print "oggetto"
 	End If
-	p.Init 0, "x"
+	p.B2SInit "", "x"
 	Set q = CreateObject( "b2s.server" )
 	q.Init 0
-	p.Settings = 1
-	Debug.Print p.Settings
+	q.Settings = 1
+	Debug.Print q.Settings
 End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
@@ -427,13 +427,13 @@ End Sub
 	_prova("plugin: p is Nothing falso (uscita oggetto) e memoria Settings letta",
 		str(r["uscita"]) == str(["oggetto", "1"]), str(r["uscita"]))
 	var uso: Dictionary = r["uso"]
-	_prova("plugin: uso plugin.pinupplayer.pindisplay.init:2",
-		int(uso.get("plugin.pinupplayer.pindisplay.init:2", 0)) == 1, str(uso))
 	_prova("plugin: uso plugin.b2s.server.init:2",
 		int(uso.get("plugin.b2s.server.init:2", 0)) == 1, str(uso))
-	_prova("plugin: uso plugin.pinupplayer.pindisplay.settings:1 e :0",
-		int(uso.get("plugin.pinupplayer.pindisplay.settings:1", 0)) == 1
-			and int(uso.get("plugin.pinupplayer.pindisplay.settings:0", 0)) == 1, str(uso))
+	_prova("plugin: uso plugin.b2s.server.init:2",
+		int(uso.get("plugin.b2s.server.init:2", 0)) == 1, str(uso))
+	_prova("plugin: uso plugin.b2s.server.settings:1 e :0",
+		int(uso.get("plugin.b2s.server.settings:1", 0)) == 1
+			and int(uso.get("plugin.b2s.server.settings:0", 0)) == 1, str(uso))
 	_prova("plugin: uso globale.createpluginobject:2 (2 chiamate)",
 		int(uso.get("globale.createpluginobject:2", 0)) == 2, str(uso))
 	_prova("plugin: oggetti_plugin = classi create",
@@ -469,7 +469,7 @@ func _prova_plugin_severa() -> void:
 	_scritti(pack.path_join("script.vbs"), """Option Explicit
 Sub Tavolo1_Init
 	Dim p
-	Set p = CreateObject("PinUpPlayer.PinDisplay")
+	Set p = CreateObject("B2S.Server")
 	Debug.Print p.Qualcosa
 End Sub
 """)
@@ -483,10 +483,10 @@ End Sub
 	if not (r["errori"] as Array).is_empty():
 		errore = str((r["errori"] as Array)[0])
 	_prova("plugin severa: l'errore nomina la riga 5", errore.contains("riga 5"), errore)
-	_prova("plugin severa: uso plugin.pinupplayer.pindisplay.qualcosa:0",
-		int((r["uso"] as Dictionary).get("plugin.pinupplayer.pindisplay.qualcosa:0", 0)) == 1, str(r["uso"]))
+	_prova("plugin severa: uso plugin.b2s.server.qualcosa:0",
+		int((r["uso"] as Dictionary).get("plugin.b2s.server.qualcosa:0", 0)) == 1, str(r["uso"]))
 	_prova("plugin severa: l'oggetto è stato creato prima dell'errore",
-		str(r["oggetti_plugin"]) == str(["pinupplayer.pindisplay"]), str(r["oggetti_plugin"]))
+		str(r["oggetti_plugin"]) == str(["b2s.server"]), str(r["oggetti_plugin"]))
 
 
 ## S2b5: oggetti muti a catena (solo per le parti dei plugin, permissiva). Un membro letto o un metodo chiamato
@@ -611,7 +611,7 @@ func _prova_plugin_severa_catena() -> void:
 	_scritti(pack.path_join("script.vbs"), """Option Explicit
 Sub Tavolo1_Init
 	Dim p, g
-	Set p = CreateObject("PinUpPlayer.PinDisplay")
+	Set p = CreateObject("B2S.Server")
 	Set g = p.NewGroup("S")
 	Debug.Print "dopo"
 End Sub
@@ -627,10 +627,10 @@ End Sub
 		errore = str((r["errori"] as Array)[0])
 	_prova("plugin severa catena: l'errore nomina la riga 5", errore.contains("riga 5"), errore)
 	_prova("plugin severa catena: nessun oggetto figlio creato (solo p)",
-		st._plugin.size() == 1 and str(r["oggetti_plugin"]) == str(["pinupplayer.pindisplay"]),
+		st._plugin.size() == 1 and str(r["oggetti_plugin"]) == str(["b2s.server"]),
 		"%d / %s" % [st._plugin.size(), str(r["oggetti_plugin"])])
-	_prova("plugin severa catena: uso plugin.pinupplayer.pindisplay.newgroup:2",
-		int((r["uso"] as Dictionary).get("plugin.pinupplayer.pindisplay.newgroup:2", 0)) == 1, str(r["uso"]))
+	_prova("plugin severa catena: uso plugin.b2s.server.newgroup:2",
+		int((r["uso"] as Dictionary).get("plugin.b2s.server.newgroup:2", 0)) == 1, str(r["uso"]))
 	_prova("plugin severa catena: lo script si ferma all'errore",
 		not (r["uscita"] as Array).has("dopo"), str(r["uscita"]))
 

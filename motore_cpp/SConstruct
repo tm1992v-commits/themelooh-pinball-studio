@@ -79,7 +79,7 @@ fx_sources.append("vpx_originale/terze_parti/pole/pole.cpp")
 for f in fx_sources:
     sources.append(fx_env.SharedObject(f))
 if env["platform"] == "linux":
-    env.Append(LIBPATH=[dest], LIBS=["SDL3", "SDL3_image"], LINKFLAGS=["-Wl,-rpath,$$ORIGIN"])
+    env.Append(LIBPATH=[dest], LIBS=["SDL3", "SDL3_image", "SDL3_ttf", "pupdmd"], LINKFLAGS=["-Wl,-rpath,$$ORIGIN"])
 
 # 18/12/2026 (P1b): plugins of VUPIICS copied unchanged, without external libraries: HelloScript, HelloWorld, WMP
 # (miniaudio included), UpscaleDMD, AlphaDMD, Nixie. Same environment as FlexDMD (our replacement headers in
@@ -99,6 +99,14 @@ pl_sources = (Glob("vpx_originale/plugins/helloscript/*.cpp") + Glob("vpx_origin
               + Glob("vpx_originale/plugins/alphadmd/*.cpp") + Glob("vpx_originale/plugins/nixie/*.cpp"))
 for f in pl_sources:
     sources.append(pl_env.SharedObject(f))
+# 18/12/2026 (P1c): PUP plugin of VUPIICS (plugins/pup/, copied unchanged): libpupdmd + SDL3 + SDL3_image + SDL3_ttf
+# from VPC_COMUNE_sorgente_privato/third-party (headers in include/, shared libs in runtime-libs/linux-x64/ copied
+# next to libpinball_vpx); rpath $ORIGIN already set for the linux link below.
+pup_env = pl_env.Clone()
+pup_env.Append(CPPPATH=["../../VPC_VPCommunity/VPC_COMUNE_sorgente_privato/third-party/include"])
+pup_sources = Glob("vpx_originale/plugins/pup/*.cpp") + Glob("vpx_originale/plugins/pup/*/*.cpp") + ["vpx_originale/plugins/plugins/B2SPluginEventStream.cpp"] # come CMakeLists_plugin_PUP.txt:9
+for f in pup_sources:
+    sources.append(pup_env.SharedObject(f))
 library = env.SharedLibrary("{}/libpinball_vpx{}{}".format(dest, env["suffix"], env["SHLIBSUFFIX"]), source=sources)
 env.NoCache(library)
 Default(library)

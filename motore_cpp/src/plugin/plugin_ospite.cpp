@@ -15,10 +15,13 @@
 #include "plugins/VPXPlugin.h"
 #include "plugins/MediaPlugin.h"
 #include "plugins/LoggingPlugin.h"
+#include "plugins/PagedUIPlugin.h"
 #include "core/DynamicScript.h"
 #include "plugins/ResURIResolver.h"
 
+#include <chrono>
 #include <cstdio>
+#include <deque>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -39,6 +42,8 @@ extern "C" void MSGPIAPI AlphaDMDPluginLoad(const uint32_t sessionId, const MsgP
 extern "C" void MSGPIAPI AlphaDMDPluginUnload();
 extern "C" void MSGPIAPI NixiePluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 extern "C" void MSGPIAPI NixiePluginUnload();
+extern "C" void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+extern "C" void MSGPIAPI PUPPluginUnload();
 
 namespace {
 
@@ -48,10 +53,15 @@ struct Ospite {
    std::shared_ptr<MsgPI::MsgPlugin> flexdmdPlugin;
    std::vector<std::shared_ptr<MsgPI::MsgPlugin>> plugins; // P1b: gli altri plugin, in ordine di carico
    unsigned int getVpxApiId = 0, getMediaApiId = 0, getScriptApiId = 0, getLoggingApiId = 0;
+   unsigned int getPagedUIApiId = 0;
    DynamicTypeLibrary typeLibrary;
    VPXPluginAPI vpxApi {};
    ScriptablePluginAPI scriptApi {};
    LoggingPluginAPI loggingApi {};
+   MediaAPI mediaApi {}; // P1c: come VUPIICS; senza FFmpeg le funzioni rispondono «non disponibile»
+   PagedUIPluginAPI pagedUIApi {}; // P1c: registro delle pagine, nessuna finestra
+   std::map<unsigned int, std::map<std::string, std::string>> pagine; // endpoint -> (id -> nome)
+   std::chrono::steady_clock::time_point avvio = std::chrono::steady_clock::now();
    std::map<std::string, const ScriptClassDef*> comOverrides;
    std::unique_ptr<PinballPlugin::ResURIResolver> resolver;
    unsigned int classi = 0;
@@ -122,18 +132,126 @@ void MSGPIAPI GetInputState(VPXInputState* state)
 }
 void MSGPIAPI SetInputState(VPXInputState* state) { (void)state; } // da fare: input dai plugin (RemoteControl)
 
-// --- Game state ---
-double MSGPIAPI GetGameTime() { return 0.0; } // da fare: tempo di gioco in secondi (PUP)
+// --- Game state: come VPXPluginAPIImpl::GetGameTime (secondi dall'avvio della partita; qui dall'avvio dell'ospite) ---
+double MSGPIAPI GetGameTime()
+{
+   if (g_ospite == nullptr)
+      return 0.0;
+   return std::chrono::duration<double>(std::chrono::steady_clock::now() - g_ospite->avvio).count();
+}
 
-// --- Rendering: da fare (TPS non ha renderer VPX: texture dei plugin B2S/Nixie/PUP) ---
-VPXTexture MSGPIAPI CreateTexture(uint8_t* rawData, int size) { (void)rawData; (void)size; return nullptr; } // da fare: texture
+// --- Rendering: P1c, texture in memoria (come BaseTexture, ma senza GPU: dati consultabili dal C++) ---
+struct NostraTexture
+{
+   VPXTextureInfo info {};
+   std::vector<uint8_t> dati;
+};
+
+static int byte_per_pixel(VPXTextureFormat format)
+{
+   switch (format)
+   {
+   case VPXTEXFMT_BW32F: return 4;
+   case VPXTEXFMT_sRGB8: return 3;
+   case VPXTEXFMT_sRGBA8: return 4;
+   case VPXTEXFMT_sRGB565: return 2;
+   default: return 4;
+   }
+}
+
+VPXTexture MSGPIAPI CreateTexture(uint8_t* rawData, int size)
+{
+   // da fare: decodifica di immagini codificate (webp, exr…): serve un decodificatore, TPS non ce l'ha
+   (void)rawData; (void)size;
+   return nullptr;
+}
 void MSGPIAPI UpdateTexture(VPXTexture* texture, int width, int height, VPXTextureFormat format, const void* image)
-{ (void)texture; (void)width; (void)height; (void)format; (void)image; } // da fare: texture
-VPXTextureInfo* MSGPIAPI GetTextureInfo(VPXTexture texture) { (void)texture; return nullptr; } // da fare: texture
-void MSGPIAPI DeleteTexture(VPXTexture texture) { (void)texture; } // da fare: texture
+{
+   if (texture == nullptr || width <= 0 || height <= 0 || image == nullptr)
+      return;
+   NostraTexture* tex = static_cast<NostraTexture*>(*texture);
+   if (tex == nullptr)
+   {
+      tex = new NostraTexture();
+      *texture = tex;
+   }
+   const size_t n = (size_t)width * (size_t)height * (size_t)byte_per_pixel(format);
+   tex->dati.resize(n);
+   memcpy(tex->dati.data(), image, n);
+   tex->info.width = (unsigned int)width;
+   tex->info.height = (unsigned int)height;
+   tex->info.format = format;
+   tex->info.data = tex->dati.data();
+}
+VPXTextureInfo* MSGPIAPI GetTextureInfo(VPXTexture texture)
+{
+   NostraTexture* tex = static_cast<NostraTexture*>(texture);
+   return tex ? &tex->info : nullptr;
+}
+void MSGPIAPI DeleteTexture(VPXTexture texture)
+{
+   delete static_cast<NostraTexture*>(texture);
+}
 void MSGPIAPI RunScript(const char* script) { (void)script; } // da fare: script da un plugin
+int MSGPIAPI MediaGetFramePixels(Media media, MediaFrame frame, const uint8_t** data, unsigned int* width, unsigned int* height);
 void MSGPIAPI UpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* texture)
-{ (void)media; (void)frame; (void)texture; } // da fare: texture da frame video (PUP)
+{
+   // come VPXPluginAPIImpl::MediaUpdateTextureFromFrame, con la MediaAPI dell'ospite (che senza decodifica dà errore)
+   if (media == nullptr || frame == nullptr || texture == nullptr)
+      return;
+   const uint8_t* data = nullptr;
+   unsigned int w = 0, h = 0;
+   if (MediaGetFramePixels(media, frame, &data, &w, &h) == 0)
+      UpdateTexture(texture, (int)w, (int)h, VPXTEXFMT_sRGBA8, data);
+}
+
+// --- MediaAPI: come VPXPluginAPIImpl (MediaOpen…), ma senza decodificatore: risponde «non disponibile» ---
+Media MSGPIAPI MediaOpen(const char* path, unsigned int flags)
+{
+   (void)flags;
+   // da fare: decodifica video/audio (FFmpeg: libavcodec/format/util/swscale sono in third-party/runtime-libs, ma la
+   // classe VPX::MediaPlayer non e' compilata qui). Risponde nullptr = nessun media: FlexDMD fa video nero.
+   static bool avvisato = false;
+   if (!avvisato)
+   {
+      avvisato = true;
+      fprintf(stderr, "[vpx] MediaAPI: decodifica non disponibile (nessun FFmpeg collegato): %s\n", path ? path : "");
+   }
+   return nullptr;
+}
+void MSGPIAPI MediaGetInfo(Media media, MediaInfo* info)
+{
+   (void)media;
+   if (info != nullptr)
+      memset(info, 0, sizeof(MediaInfo));
+}
+int MSGPIAPI MediaRead(Media media, MediaOutput* output) { (void)media; (void)output; return -1; }
+int MSGPIAPI MediaSeek(Media media, double position) { (void)media; (void)position; return -1; }
+void MSGPIAPI MediaSetVideoFrameSize(Media media, unsigned int width, unsigned int height) { (void)media; (void)width; (void)height; }
+void MSGPIAPI MediaReleaseFrame(Media media, MediaFrame frame) { (void)media; (void)frame; }
+int MSGPIAPI MediaGetFramePixels(Media media, MediaFrame frame, const uint8_t** data, unsigned int* width, unsigned int* height)
+{
+   (void)media; (void)frame; (void)data; (void)width; (void)height;
+   return -1;
+}
+void MSGPIAPI MediaClose(Media media) { (void)media; }
+
+// --- PagedUI: P1c, registro delle pagine dei plugin (nessuna finestra: le pagine si potranno mostrare dopo) ---
+void MSGPIAPI RegisterSheet(const uint32_t endpointId, const PagedUISheetDef* sheet)
+{
+   if (g_ospite == nullptr || sheet == nullptr || sheet->id == nullptr)
+      return;
+   g_ospite->pagine[endpointId][sheet->id] = sheet->name ? sheet->name : "";
+}
+void MSGPIAPI UnregisterSheet(const uint32_t endpointId, const char* sheetId)
+{
+   if (g_ospite == nullptr || sheetId == nullptr)
+      return;
+   auto it = g_ospite->pagine.find(endpointId);
+   if (it != g_ospite->pagine.end())
+      it->second.erase(sheetId);
+}
+void MSGPIAPI RequestSheetRefresh(const uint32_t endpointId, const char* sheetId) { (void)endpointId; (void)sheetId; } // da fare: finestra pagine
 
 void MSGPIAPI OnGetVpxAPI(const unsigned int, void*, void* msgData)
 {
@@ -142,7 +260,13 @@ void MSGPIAPI OnGetVpxAPI(const unsigned int, void*, void* msgData)
 
 void MSGPIAPI OnGetMediaAPI(const unsigned int, void*, void* msgData)
 {
-   *static_cast<MediaAPI**>(msgData) = nullptr; // FlexDMD: nullptr -> black video (actors/Video.cpp 29-37)
+   // P1c: MediaAPI dell'ospite (senza decodifica: Open->nullptr, FlexDMD fa video nero come con nullptr)
+   *static_cast<MediaAPI**>(msgData) = &g_ospite->mediaApi;
+}
+
+void MSGPIAPI OnGetPagedUIAPI(const unsigned int, void*, void* msgData)
+{
+   *static_cast<PagedUIPluginAPI**>(msgData) = &g_ospite->pagedUIApi;
 }
 
 void MSGPIAPI OnGetScriptAPI(const unsigned int, void*, void* msgData)
@@ -306,6 +430,22 @@ static void assicura_ospite(void)
    o->loggingApi.version = 1;
    o->loggingApi.Log = PluginLog;
 
+   o->mediaApi.version = 1;
+   o->mediaApi.Open = MediaOpen;
+   o->mediaApi.GetInfo = MediaGetInfo;
+   o->mediaApi.Read = MediaRead;
+   o->mediaApi.Seek = MediaSeek;
+   o->mediaApi.SetVideoFrameSize = MediaSetVideoFrameSize;
+   o->mediaApi.ReleaseFrame = MediaReleaseFrame;
+   o->mediaApi.GetFramePixels = MediaGetFramePixels;
+   o->mediaApi.Close = MediaClose;
+
+   o->pagedUIApi.version = 1;
+   o->pagedUIApi.RegisterSheet = RegisterSheet;
+   o->pagedUIApi.UnregisterSheet = UnregisterSheet;
+   o->pagedUIApi.RequestSheetRefresh = RequestSheetRefresh;
+   o->avvio = std::chrono::steady_clock::now();
+
    o->manager = std::make_unique<MsgPI::MsgPluginManager>();
    const MsgPluginAPI& msgApi = o->manager->GetMsgAPI();
 
@@ -317,10 +457,12 @@ static void assicura_ospite(void)
    o->getMediaApiId = msgApi.GetMsgID(MEDIAPI_NAMESPACE, MEDIAPI_MSG_GET_API);
    o->getScriptApiId = msgApi.GetMsgID(SCRIPTPI_NAMESPACE, SCRIPTPI_MSG_GET_API);
    o->getLoggingApiId = msgApi.GetMsgID(LOGPI_NAMESPACE, LOGPI_MSG_GET_API);
+   o->getPagedUIApiId = msgApi.GetMsgID(PAGEDUIPI_NAMESPACE, PAGEDUIPI_MSG_GET_API);
    msgApi.SubscribeMsg(o->vpxPlugin->m_endpointId, o->getVpxApiId, &OnGetVpxAPI, nullptr);
    msgApi.SubscribeMsg(o->vpxPlugin->m_endpointId, o->getMediaApiId, &OnGetMediaAPI, nullptr);
    msgApi.SubscribeMsg(o->vpxPlugin->m_endpointId, o->getScriptApiId, &OnGetScriptAPI, nullptr);
    msgApi.SubscribeMsg(o->vpxPlugin->m_endpointId, o->getLoggingApiId, &OnGetLoggingAPI, nullptr);
+   msgApi.SubscribeMsg(o->vpxPlugin->m_endpointId, o->getPagedUIApiId, &OnGetPagedUIAPI, nullptr);
 
    // P1b: plugin copiati identici da VUPIICS/plugins/, con gli stessi id/nome/Load/Unload di plugin.cfg e della
    // make/CMakeLists_plugin_*.txt. FlexDMD per primo (come prima), poi quelli senza librerie esterne.
@@ -335,6 +477,7 @@ static void assicura_ospite(void)
       { "UpscaleDMD", "DMD Upscaler", "Upscale DMD output either to a regular LCD/CRT display or a high res DMD", "", &UpscaleDMDPluginLoad, &UpscaleDMDPluginUnload },
       { "AlphaDMD", "AlphaDMD", "Render alphanumeric segment displays on a DMD", "", &AlphaDMDPluginLoad, &AlphaDMDPluginUnload },
       { "Nixie", "Nixie", "Renders layouts of score displays (DMD, segments, images) on ancillary windows", "https://github.com/vpinball/vpinball", &NixiePluginLoad, &NixiePluginUnload },
+      { "PUP", "Pin Up Player", "Pin Up Player renderer", "", &PUPPluginLoad, &PUPPluginUnload },
    };
    for (const Voce& v : voci)
    {
@@ -446,6 +589,8 @@ extern "C" int plugin_ospite_ferma(void)
    msgApi.ReleaseMsgID(o->getScriptApiId);
    msgApi.UnsubscribeMsg(o->getLoggingApiId, &OnGetLoggingAPI, nullptr);
    msgApi.ReleaseMsgID(o->getLoggingApiId);
+   msgApi.UnsubscribeMsg(o->getPagedUIApiId, &OnGetPagedUIAPI, nullptr);
+   msgApi.ReleaseMsgID(o->getPagedUIApiId);
    g_ospite = nullptr;
    delete o;
    return 1;

@@ -73,7 +73,7 @@ func _conta_classi_vupiics() -> int:
 	var n := re.search_all(testo).size()
 	# P1b: HelloScript registra 1 classe (RegisterScriptClass), WMP 3 (RegisterWMP_*(regLambda)); gli altri plugin
 	# copiati (HelloWorld, UpscaleDMD, AlphaDMD, Nixie) non registrano classi script.
-	for coppia in [["helloscript/helloscript.cpp", "RegisterScriptClass\\(&"], ["wmp/WMPPlugin.cpp", "RegisterWMP_[A-Za-z0-9_]+\\(regLambda\\)"]]:
+	for coppia in [["helloscript/helloscript.cpp", "RegisterScriptClass\\(&"], ["wmp/WMPPlugin.cpp", "RegisterWMP_[A-Za-z0-9_]+\\(regLambda\\)"], ["pup/PUPPlugin.cpp", "RegisterPUP_[A-Za-z0-9_]+\\("]]:
 		var f2 := FileAccess.open(ProjectSettings.globalize_path("res://").path_join(
 			"../motore_cpp/vpx_originale/plugins/" + coppia[0]).simplify_path(), FileAccess.READ)
 		if f2 == null:
@@ -115,6 +115,12 @@ Sub Tavolo1_Init
 	Debug.Print "WMP=" & TypeName(w) & "|" & TypeName(c)
 	Set c = Nothing
 	Set w = Nothing
+	Dim p
+	Set p = CreateObject("PinUpPlayer.PinDisplay")
+	p.B2SInit "", "x"
+	p.B2SData "D", 1
+	Debug.Print "PUP=" & TypeName(p)
+	Set p = Nothing
 	Set u = CreateObject("UltraDMD.DMDObject")
 	u.Init
 	Debug.Print "U=" & TypeName(u)
