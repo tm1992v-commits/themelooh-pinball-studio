@@ -89,6 +89,7 @@ func _ready() -> void:
 	_cancella(RADICE)
 	_prova_eventi()
 	_prova_timer_100()
+	_prova_timer_fotogramma()
 	_prova_timer_zero()
 	_prova_timer_spegne()
 	_prova_timer_cambia_intervallo()
@@ -269,6 +270,24 @@ func _prova_eventi() -> void:
 			and int(ec.get("Bersaglio1_Slingshot", 0)) == 1 and int(ec.get("Spinner1_LimitEOS", 0)) == 1
 			and int(ec.get("Spinner1_LimitBOS", 0)) == 1 and int(ec.get("Paletta1_Collide", 0)) == 1, str(ec))
 	_prova("eventi: timer_scattati 0", int(rp["timer_scattati"]) == 0, str(rp["timer_scattati"]))
+
+
+## S5 (18/12): timer -1 e -2 (Player::FireTimers(-1/-2), hittimer.h 17-18): non scattano col tempo (scatta_timer),
+## -2 solo con scatta_timer_fotogramma(-2), -1 solo con (-1). Prima di S5 non scattavano mai (core.vbs: PinMAMEInterval -2).
+func _prova_timer_fotogramma() -> void:
+	var script := "Sub TimerA_Timer\n\tDebug.Print \"A\"\nEnd Sub\nSub TimerB_Timer\n\tDebug.Print \"B\"\nEnd Sub\n"
+	var r := _prepara("pack_tfot", script, {
+		"TimerA": {"$type": "timer", "timer_enabled": true, "timer_interval": -1},
+		"TimerB": {"$type": "timer", "timer_enabled": true, "timer_interval": -2}}, {})
+	var st = r[0]
+	_prova("timer -1/-2: carica() e avvia() veri", bool(r[3]) and bool(r[4]), str(st.rapporto()["errori"]))
+	for t in [1, 2, 50, 100]:
+		st.scatta_timer(t)
+	_prova("timer -1/-2: col tempo non scattano", (st.rapporto()["uscita"] as Array).is_empty(), str(st.rapporto()["uscita"]))
+	st.scatta_timer_fotogramma(-2)
+	_prova("timer -1/-2: FireTimers(-2) fa scattare solo il -2", str(st.rapporto()["uscita"]) == str(["B"]), str(st.rapporto()["uscita"]))
+	st.scatta_timer_fotogramma(-1)
+	_prova("timer -1/-2: FireTimers(-1) fa scattare solo il -1", str(st.rapporto()["uscita"]) == str(["B", "A"]), str(st.rapporto()["uscita"]))
 
 
 ## S2c1a punto 4: timer 100 → scatta a 100 e 200 (scatta_timer(50), (100), (150), (200)).

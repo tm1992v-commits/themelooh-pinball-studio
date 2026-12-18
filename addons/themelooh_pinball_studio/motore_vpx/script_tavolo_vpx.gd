@@ -738,6 +738,24 @@ func scatta_timer(tempo_ms: int) -> void:
 		if _timer.has(parte):
 			_timer_update(int(parte))
 	_defer_timer_changes = false
+	_applica_cambi_timer()
+
+
+## S5 (18/12/2026): Player::FireTimers(-1) e (-2) (player.cpp 1797-1830). -1 = HitTimer::OnNewFrame, a ogni fotogramma
+## nuovo (player.cpp 2781); -2 = HitTimer::OnGameSync, dopo la fisica del fotogramma (player.cpp 2483). Scattano solo
+## i timer attivi con QUELL'intervallo (hittimer.h 17-18), coi cambi differiti come FireTimers(0). core.vbs usa -2 per il
+## timer che legge i solenoidi della ROM (PinMAMEInterval, VP 10.8+): senza, i comandi della ROM non arrivano allo script.
+func scatta_timer_fotogramma(modo: int) -> void:
+	_defer_timer_changes = true
+	for parte in _timers_attivi.duplicate():
+		if _timer.has(parte) and int(_timer[parte]["interval"]) == modo:
+			_timer_fire(int(parte))
+	_defer_timer_changes = false
+	_applica_cambi_timer()
+
+
+## Player::FireTimers, fine (player.cpp 1820-1830): i timer accesi o spenti durante gli scatti entrano o escono adesso.
+func _applica_cambi_timer() -> void:
 	var cambi := _changed_timer.duplicate()
 	_changed_timer.clear()
 	for c in cambi:

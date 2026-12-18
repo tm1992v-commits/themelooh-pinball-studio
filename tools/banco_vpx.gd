@@ -373,6 +373,18 @@ func _avanza(f: FisicaVPX, caso: Dictionary, da_ms: int, n: int) -> void:
 ## Senza PinMAME (i tavoli senza ROM) resta veloce come prima.
 var _pace_t0 := 0
 var _pace_ms0 := 0
+## S5 (18/12/2026): fotogrammi come la misura di VUPIICS («Synchronization mode: 3 with maximum FPS: 60.02» nel suo
+## registro): dopo la fisica di ogni fotogramma FireTimers(-2) (player.cpp 2483), poi il fotogramma nuovo FireTimers(-1)
+## (player.cpp 2781). Il punto esatto dei fotogrammi rispetto ai ms di fisica in VUPIICS dipende dall'orologio vero.
+const MS_FOTOGRAMMA := 1000.0 / 60.02
+var _prossimo_fotogramma := 0.0
+func _fotogramma(f: FisicaVPX) -> void:
+	if script_tavolo == null or float(f.tempo_ms) < _prossimo_fotogramma:
+		return
+	while _prossimo_fotogramma <= float(f.tempo_ms):
+		_prossimo_fotogramma += MS_FOTOGRAMMA
+	script_tavolo.scatta_timer_fotogramma(-2)
+	script_tavolo.scatta_timer_fotogramma(-1)
 func _attesa_tempo_vero(f: FisicaVPX) -> void:
 	if script_tavolo == null or not script_tavolo.usa_pinmame():
 		return
@@ -400,6 +412,7 @@ func _un_ms(f: FisicaVPX) -> void:
 	if script_tavolo != null:
 		script_tavolo.scatta_timer(f.tempo_ms)
 	f.avanza_ms(1)
+	_fotogramma(f)
 	_traccia_in_passo = false
 	if mostra:
 		_stampa_traccia_ms(f, el, eventi_prima)
@@ -456,6 +469,7 @@ func _passo(f: FisicaVPX, caso: Dictionary, el: int) -> void:
 				caso_diversi += 1
 				if caso_primo < 0:
 					caso_primo = el
+	_fotogramma(f)
 	_traccia_in_passo = false
 	if mostra:
 		_stampa_traccia_ms(f, el, eventi_prima)

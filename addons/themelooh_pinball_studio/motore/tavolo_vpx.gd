@@ -569,6 +569,10 @@ func _physics_process(delta: float) -> void:
 		for _q in n:
 			_script_tavolo.scatta_timer(fisica.tempo_ms)
 			fisica.avanza_ms(1)
+		# S5 (18/12/2026): dopo la fisica del fotogramma i timer -2 (OnGameSync, player.cpp 2483: il timer di core.vbs che
+		# legge i solenoidi della ROM), poi il fotogramma nuovo coi timer -1 (OnNewFrame, player.cpp 2781)
+		_script_tavolo.scatta_timer_fotogramma(-2)
+		_script_tavolo.scatta_timer_fotogramma(-1)
 	if OS.has_environment("TAVOLO_VPX_LENTO") and Time.get_ticks_usec() - t0 > 20000:
 		for vb in fisica.palline:
 			print("LENTO %d ms di fisica in %.1f ms, giri %d, test %d, pallina %s vel %s presa %s" % [n, (Time.get_ticks_usec() - t0) / 1000.0, fisica.conta_giri - g0, fisica.conta_test - c0, vb.pos, vb.vel, vb.locked_in_kicker])
