@@ -237,6 +237,12 @@ func play2d_vista():
 	return _play2d
 
 
+## G8 (19/12/2026): la fonte dello stato vivo di Play2D (Play2DFonteTPS, null col disegno vecchio): per la prova
+## --foto_tavolo (play2d_foto_tavolo.gd) e le prove.
+func play2d_fonte():
+	return _fonte_play2d
+
+
 ## G7: prepara il disegno del tavolo con Play2DVista. Regia e guida restano (la regia tiene le LuciVPX che ricevono lo
 ## stato dallo script, L1, e che Play2DFonteTPS legge; la regia NON disegna: le luci le disegna Play2D). Gli strati
 ## vecchi del tavolo (statico, inserti, dinamico, rampe, sopra, giocattoli, pezzi vivi, flasher vivi, palline) NON si

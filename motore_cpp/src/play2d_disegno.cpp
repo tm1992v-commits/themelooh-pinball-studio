@@ -27,6 +27,14 @@ constexpr double LARGO_NEUTRO = -1e9;
 std::string daString(const String &s) {
 	return std::string(s.utf8().get_data());
 }
+
+// G8 (19/12/2026): COLORREF di VPX (0x00BBGGRR) arrivato come double da PackedFloat64Array. Il cast diretto
+// (int)double e' indefinito in C++ quando il valore non entra in int (2^31): su x86 dava 0x80000000, cioe' nero.
+// I colori dei flasher di alcune tavole (es. 0x804040FF) hanno il bit 31 acceso: si passa da uint32 (come COLORREF,
+// a 32 bit) e si tengono i 32 bit, come (int)light->m_d.m_color in VUPIICS Play2D.cpp:2899.
+inline int coloreDaDouble(double v) {
+	return (int)(uint32_t)(int64_t)v;
+}
 } // namespace
 
 void Play2DDisegnoCpp::_bind_methods() {
@@ -787,7 +795,7 @@ void Play2DDisegnoCpp::disegnaLuci(Array &out, const Stato &sv) {
 		const double viva = lv[0];
 		const Frame *pfr = &p.frames[0];
 		if (p.frames.size() > 1) {
-			const int vivo = (int)lv[1];
+			const int vivo = coloreDaDouble(lv[1]);
 			const Frame *vicino = nullptr;
 			int distanza = 1 << 30;
 			for (const Frame &f : p.frames) {
@@ -956,7 +964,7 @@ void Play2DDisegnoCpp::disegnaFlashers(Array &out, const Stato &sv, bool overBal
 			continue;
 		// 3260-3262: FlasherAlphaFull (not clamped), colour and modulate_vs_add
 		const double alphaPiena = alpha_eff * scala / 100.0;
-		const int colore_i = (int)v[2];
+		const int colore_i = coloreDaDouble(v[2]);
 		const Color col((float)((colore_i & 0xFF) / 255.0), (float)(((colore_i >> 8) & 0xFF) / 255.0),
 			(float)(((colore_i >> 16) & 0xFF) / 255.0), (float)alphaPiena);
 		const double modula = std::min(std::max(v[6], 0.0001), 0.9999);

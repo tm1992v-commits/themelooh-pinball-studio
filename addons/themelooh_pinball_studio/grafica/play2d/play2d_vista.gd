@@ -62,8 +62,14 @@ const SHADER_COPIA := preload("res://addons/themelooh_pinball_studio/grafica/pla
 const SHADER_DST_ALPHA := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_quad_add_dst_alpha.gdshader")
 ## Q1: shader dell'alfa finale (Play2D.cpp 4177-4196): rilegge i colori dello schermo e scrive gli stessi con alfa 1
 const SHADER_ALFA := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_alfa.gdshader")
-## F1b: shader del flasher vivo (grafica/flasher_vivo.gdshader), usato dal flasher vivo di G2b/G4
-const SHADER_FLASHER := preload("res://addons/themelooh_pinball_studio/grafica/flasher_vivo.gdshader")
+## G8 (19/12/2026): shader del flasher vivo, uno per fusione di VUPIICS (Play2D.cpp:3285-3310): AB_NONE (mix) e
+## AB_ABSORB (premul_alpha) sono formule chiuse che non leggono lo schermo; AB_ADD legge lo schermo e vuole una copia
+## fresca prima di ogni flasher (vedi _copia_schermo). Prima un solo shader (grafica/flasher_vivo.gdshader) leggeva
+## lo schermo per tutti: la copia resta la stessa fra un canvas item e l'altro, cosi' i flasher si sovrascrivevano a
+## vicenda e il passaggio finale dell'alfa (Q1) li cancellava tutti.
+const SHADER_FLASHER_MIX := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_mix.gdshader")
+const SHADER_FLASHER_ADD := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_add.gdshader")
+const SHADER_FLASHER_ABS := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_abs.gdshader")
 
 ## Play2D.cpp:2727 (constexpr float DZ = 10.f, misura dei pixel per unita' alle due altezze di DrawMovedFrame)
 const DZ_MOBILE := 10.0
@@ -101,9 +107,13 @@ var _s_parti: Array = []      # s_parts (Play2D.cpp:1257): parti di dati.parti c
 var _parti_per_voce := {}     # "nome\tipo" -> Dictionary della parte (luce/luce_alone e script/script_rot hanno lo stesso nome!)
 var _img_cache := {}          # nome immagine tavolo -> Texture2D (flasher vivi)
 var _materiali := {}          # "mix"/"add"/"copia"/"add_dst_alpha" -> ShaderMaterial
-var _voci: Array = []         # canvas item di RenderingServer (pool): {rid: RID, mat_proprio: ShaderMaterial}
+var _voci: Array = []         # canvas item di RenderingServer (pool): {rid: RID, mats: {mix, add, abs} di SHADER_FLASHER_*}
 var _alfa_rid := RID()        # Q1: canvas item dell'alfa finale (a tutto schermo, sopra tutti i comandi)
 var _alfa_mat: ShaderMaterial = null
+## G8 (19/12/2026): nodi BackBufferCopy del pool per la copia fresca dello schermo (una per flasher AB_ADD e una per
+## l'alfa finale). _bb_usate conta quelle di questo fotogramma; _inizia_copie/_fine_copie le preparano e nascondono.
+var _copie_bb: Array = []
+var _bb_usate := 0
 var _covers := {}             # indice pallina visibile -> {img: Image PATCH x PATCH, tex: Array[ImageTexture]} (s_covers, 628-632)
 var _cover_frame := 0         # s_coverFrame (Play2D.cpp:626): fotogramma del giro COVER_RING
 var _velo_imgs := {}          # "flasher|immagine" -> Texture2D della copia velata (s_veloImgs, Play2D.cpp:82)
@@ -996,11 +1006,13 @@ func _aggiorna_disegno() -> void:
 		return
 	var cmds := comandi()
 	var t1 := _t_inizio()
+	_inizia_copie()
 	_disegna_comandi(cmds)
 	_t_fine("_disegna_comandi", t1)
 	var t2 := _t_inizio()
 	_disegna_alfa()
 	_t_fine("_disegna_alfa", t2)
+	_fine_copie()
 	if misura:
 		misura_fotogrammi += 1
 	disegni_eseguiti += 1
@@ -1033,6 +1045,8 @@ func _disegna_alfa() -> void:
 		inv * Vector2(0.0, dim.y), inv * Vector2(dim.x, dim.y)])
 	var colori := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
 	var uvs := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)])
+	# G8: copia fresca dello schermo subito prima dell'alfa finale (dopo tutti i flasher), z 4095 sotto l'alfa (4096)
+	_copia_schermo(4095)
 	RenderingServer.canvas_item_add_triangle_array(_alfa_rid, PackedInt32Array([0, 1, 2, 2, 1, 3]), punti, colori,
 		uvs, PackedInt32Array(), PackedFloat32Array(), RID())
 
@@ -1045,18 +1059,54 @@ func _voce_libera(indice: int) -> Dictionary:
 		# SF_BILINEAR, SA_CLAMP (Play2D.cpp:1466, 3050, 3156)
 		RenderingServer.canvas_item_set_default_texture_filter(rid, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_LINEAR)
 		RenderingServer.canvas_item_set_default_texture_repeat(rid, RenderingServer.CANVAS_ITEM_TEXTURE_REPEAT_DISABLED)
-		var mat_proprio := ShaderMaterial.new()
-		mat_proprio.shader = SHADER_FLASHER
-		_voci.append({"rid": rid, "mat_proprio": mat_proprio})
+		# G8: un materiale per fusione, tutti di questa voce (i parametri non si mescolano fra flasher dello stesso giro)
+		_voci.append({"rid": rid, "mats": {
+			"mix": _nuovo_materiale(SHADER_FLASHER_MIX),
+			"add": _nuovo_materiale(SHADER_FLASHER_ADD),
+			"abs": _nuovo_materiale(SHADER_FLASHER_ABS),
+		}})
 	var v: Dictionary = _voci[indice]
 	RenderingServer.canvas_item_clear(v["rid"])
 	return v
+
+
+## G8 (19/12/2026): copia fresca dello schermo per il prossimo canvas item che legge hint_screen_texture. In Godot 4.7
+## (2D) la copia dello schermo resta quella del primo item che la chiede finche' non si incontra un BackBufferCopy:
+## senza, ogni flasher AB_ADD leggeva lo schermo di prima dei flasher e scriveva sopra quello del precedente, e il
+## passaggio finale dell'alfa riscriveva lo schermo di prima dei flasher cancellandoli (provato: due flasher additivi
+## davano 0.5 invece di 1.0). I nodi del pool hanno z_index proprio, crescente con l'ordine dei comandi.
+func _copia_schermo(z: int) -> void:
+	while _copie_bb.size() <= _bb_usate:
+		var b := BackBufferCopy.new()
+		b.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+		b.z_as_relative = false
+		b.visible = false
+		add_child(b)
+		_copie_bb.append(b)
+	var n: BackBufferCopy = _copie_bb[_bb_usate]
+	n.z_as_relative = false
+	n.z_index = z
+	n.visible = true
+	_bb_usate += 1
+
+
+func _inizia_copie() -> void:
+	_bb_usate = 0
+
+
+func _fine_copie() -> void:
+	while _bb_usate < _copie_bb.size():
+		(_copie_bb[_bb_usate] as BackBufferCopy).visible = false
+		_bb_usate += 1
 
 
 func _disegna_comandi(cmds: Array) -> void:
 	# Play2D.cpp:4104: s_coverFrame++ una volta per fotogramma (giro delle texture della toppa)
 	_cover_frame += 1
 	var indice_voce := 0
+	## G8: z_index dei canvas item in ordine di disegno; i BackBufferCopy prendono lo z successivo (distinto dal canvas
+	## item che precede e da quello che segue). I gruppi restano nell'ordine di prima, solo con z distanziati.
+	var z_voce := 0
 	var i := 0
 	while i < cmds.size():
 		var fus := str((cmds[i] as Dictionary)["fusione"])
@@ -1064,12 +1114,20 @@ func _disegna_comandi(cmds: Array) -> void:
 		if fus != "flasher_vivo":
 			while j < cmds.size() and str((cmds[j] as Dictionary)["fusione"]) == fus:
 				j += 1
+		# G8: il flasher vivo AB_ADD legge lo schermo (Play2D.cpp:3306): copia fresca subito prima, nello stesso punto
+		# della sequenza in cui il C++ legge il dst.
+		var modo_fl := int((cmds[i] as Dictionary).get("add_blend", 0)) if fus == "flasher_vivo" else 0
+		if modo_fl == 1:
+			_copia_schermo(z_voce)
+			z_voce += 1
 		var voce := _voce_libera(indice_voce)
 		var rid: RID = voce["rid"]
-		RenderingServer.canvas_item_set_z_index(rid, indice_voce)
+		RenderingServer.canvas_item_set_z_index(rid, z_voce)
+		z_voce += 1
 		var mat: ShaderMaterial = _materiali.get(fus, null)
 		if fus == "flasher_vivo":
-			mat = voce["mat_proprio"]
+			var mats: Dictionary = voce["mats"]
+			mat = mats["add"] if modo_fl == 1 else (mats["abs"] if modo_fl == 2 else mats["mix"])
 		if mat != null:
 			RenderingServer.canvas_item_set_material(rid, mat.get_rid())
 		else:
@@ -1164,8 +1222,8 @@ func _aggiungi_poligono(rid: RID, cmd: Dictionary, mat: ShaderMaterial) -> void:
 		var c: Color = cmd["colore"]
 		mat.set_shader_parameter("colore", Color(c.r, c.g, c.b, 1.0))
 		mat.set_shader_parameter("alfa_piena", c.a)
-		mat.set_shader_parameter("m", float(cmd.get("modula", 0.9)))
-		mat.set_shader_parameter("modo", int(cmd.get("add_blend", 0)))
+		if int(cmd.get("add_blend", 0)) == 1:
+			mat.set_shader_parameter("m", float(cmd.get("modula", 0.9)))
 	elif tipo == "palla_toppa":
 		# G5: la texture della toppa e' quella di _texture_toppa (una per pallina, giro COVER_RING)
 		tex = _texture_toppa(int(cmd.get("indice", 0)), cmd["pixel"], int(cmd["w"]), int(cmd["h"]))

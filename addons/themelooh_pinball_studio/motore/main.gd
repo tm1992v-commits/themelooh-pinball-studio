@@ -335,6 +335,18 @@ func _ready() -> void:
 		prova_f.name = "prova_fionde"          # nome fisso: le prove controllano che senza argomento NON ci sia
 		add_child(prova_f)
 		prova_f.avvia(self, int(Parametri.arg("prova_fionde")))
+	# G8 (19/12/2026): PROVA --foto_tavolo=<json> (tradotta da VUPIICS Play2D.cpp FotoTavolo): foto della finestra del
+	# tavolo, niente pallina, stati di luce fissi. Si accende SOLO con l'argomento, in finestra e col disegno Play2D;
+	# senza, il gioco normale non cambia.
+	if Parametri.arg("foto_tavolo") != "" and not headless and vista != null:
+		var foto_t: Node = load("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_foto_tavolo.gd").new()
+		foto_t.name = "foto_tavolo"            # nome fisso: le prove controllano che senza argomento NON ci sia
+		add_child(foto_t)
+		# G8: nella foto solo cio' che c'e' anche nella foto di VUPIICS: i pulsanti rotondi del menu (telecamera, ☰)
+		# non ci sono nel gioco 2D di VUPIICS e restano fuori dalla prova. Solo qui: il gioco normale non cambia.
+		if menu != null:
+			menu.visible = false
+		foto_t.avvia(vista, Parametri.arg("foto_tavolo"))
 	# R14F (12/12/2026): PARTITA GUIDATA DENTRO IL GIOCO (`--partita_guidata`, oppure `--partita_guidata=eventi|pallina`):
 	# lo STESSO strumento delle prove (addons/themelooh_pinball_studio/motore/partita_guidata.gd, riusato: una copia sola) gioca
 	# una partita mirata su questo tavolo e stampa nel log il copione e il riepilogo. È così che si prova sul telefono, dove

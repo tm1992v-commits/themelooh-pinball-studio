@@ -37,6 +37,16 @@ var _luci_ms := 0
 ## che la fonte aggiunge alla stessa LuciVPX (sincronizzate qui, senza avanzare il tempo).
 var _luci_condivisa := false
 var _luci_mie := {}
+## G8 (19/12/2026): PROVA --foto_tavolo, tradotta da VUPIICS Play2D.cpp FotoTavolo (3748-3761): a ogni fotogramma
+## ogni luce e' forzata a <frazione> * (Intensity * IntensityScale), oppure a quella sola piena con «una» e le altre
+## a 0, oppure ai valori di un file registrato, e le palline sono nascoste (b->m_d.m_visible = false, 3776-3778).
+## Spenta di default (_foto_attiva = false): il gioco normale non cambia.
+var _foto_attiva := false
+var _foto_luci := 0.0
+var _foto_una := ""                  # nome (minuscolo) dell'unica luce accesa; "" = nessuna
+var _foto_stato := {}                # nome minuscolo -> intensita' corrente registrata
+var _foto_stato_attivo := false
+var _foto_palline_nascoste := false
 ## G5b (prestazioni, stessi risultati): cache dei dati FISSI del tavolo (pack/editor2d) e dei nomi in minuscolo.
 ## Le proprieta' dello script (valore_pezzo) si leggono sempre dal vivo: qui si tiene solo cio' che non cambia
 ## durante la partita (geometrie, tipi, nomi dei flasher, e il ripiego editor2d di _prop, gia' in minuscolo).
@@ -837,6 +847,8 @@ func palline() -> Array:
                         if v_dec is String:
                             dec = str(v_dec)
                         dm = 1 if _mem_bool(_mem_pallina(mem, "decalmode")) else 0
+        if _foto_palline_nascoste:
+            vis = false                     # G8: VUPIICS Play2D.cpp:3776-3778 (b->m_d.m_visible = false)
         out.append({"pos": p.pos, "raggio": float(p.radius), "visibile": vis,
             "immagine": img, "decal": dec, "decal_mode": dm})
     return out
@@ -1019,7 +1031,16 @@ func _sincronizza_luci() -> void:
 ## Play2D.cpp:2940,3108,3123 (light->m_currentIntensity): LuciVPX.intensita del light.cpp di VUPIICS (fade, blink,
 ## fader). Senza LuciVPX: intensità * scala * stato (clampLightState).
 ## G7: con la LuciVPX della regia (usa_luci_vpx) si legge solo: stato e tempo li gestisce la regia (L1).
+## G8: con la prova --foto_tavolo accesa il valore e' quello forzato (foto_tavolo_luci), come light->m_currentIntensity
+## che FotoTavolo riscrive a ogni fotogramma prima di disegnare (Play2D.cpp:3748-3761).
 func luce_intensita_viva(nome: String) -> float:
+    var viva := _luce_intensita_viva(nome)
+    if not _foto_attiva:
+        return viva
+    return _foto_viva(nome, _int_luce(nome, "Intensity", 10.0), _int_luce(nome, "IntensityScale", 1.0), viva)
+
+
+func _luce_intensita_viva(nome: String) -> float:
     _assicura_luci()
     if _luci == null:
         var st := _int_luce(nome, "State", 0.0)
@@ -1039,6 +1060,38 @@ func luce_intensita_viva(nome: String) -> float:
         return float(_luci.intensita(int(_luci_id[k])))
     _sincronizza_luci()
     return 0.0 if not _luci_id.has(k) else float(_luci.intensita(int(_luci_id[k])))
+
+
+## G8 (19/12/2026): prova --foto_tavolo (VUPIICS Play2D.cpp FotoTavolo 3748-3761). libere=true lascia le luci come
+## le ha il gioco; altrimenti ogni luce vale «luci» * (Intensity * IntensityScale), oppure — se «una» non e' vuoto —
+## quella sola a livello pieno e le altre a 0, oppure i valori del file registrato («stato», registrato=true).
+## I nomi si confrontano senza maiuscole come GetLight() di VPX (pintable.cpp:5029): in C++ le luci del tavolo si
+## cercano cosi' e lo script (VBScript) non distingue le maiuscole.
+func foto_tavolo_luci(libere: bool, luci: float, una: String, stato: Dictionary, registrato: bool) -> void:
+    _foto_attiva = not libere
+    _foto_luci = luci
+    _foto_una = una.to_lower()
+    _foto_stato = stato
+    _foto_stato_attivo = registrato
+
+
+## G8: nasconde tutte le palline (VUPIICS Play2D.cpp 3776-3778: b->m_d.m_visible = false).
+func foto_tavolo_nascondi_palline(si: bool) -> void:
+    _foto_palline_nascoste = si
+
+
+## G8: l'intensita' corrente forzata di una luce della prova foto (0 se spenta). «inten» e «scala» sono Intensity e
+## IntensityScale vivi (light->m_d.m_intensity * m_intensity_scale, Play2D.cpp:3757).
+func _foto_viva(nome: String, inten: float, scala: float, viva: float) -> float:
+    if not _foto_attiva:
+        return viva
+    var k := nome.to_lower()
+    if _foto_stato_attivo:
+        return float(_foto_stato.get(k, 0.0))
+    var full := inten * scala
+    if _foto_una != "":
+        return full if k == _foto_una else 0.0
+    return _foto_luci * full
 
 
 ## Play2D.cpp:3107,3122 (g_pplayer->m_ptable->GetLight(d.m_szLightmap) != nullptr): esiste una luce del tavolo con
@@ -2257,6 +2310,8 @@ func istantanea_play2d(palline: Array) -> Dictionary:
             elif st_cl > 1.0:
                 st_cl = 1.0
             viva = inte * scal * st_cl
+        if _foto_attiva:
+            viva = _foto_viva(luci_nl[u], inte, scal, viva)   # G8: luci forzate (Play2D.cpp:3748-3761)
         var o7 := u * 7
         luci_f[o7] = viva
         luci_f[o7 + 1] = float(col)
@@ -2390,6 +2445,8 @@ func istantanea_play2d(palline: Array) -> Dictionary:
                 elif st_c2 > 1.0:
                     st_c2 = 1.0
                 lm_viva = lm_int * lm_scala * st_c2
+        if _foto_attiva:
+            lm_viva = _foto_viva(fla_lm_nl[kf], lm_int, lm_scala, lm_viva)   # G8: luce della lightmap forzata come le altre
         fla_f[o16b] = 1.0 if vis else 0.0
         fla_f[o16b + 1] = float(modo)
         fla_f[o16b + 2] = float(col_f)
