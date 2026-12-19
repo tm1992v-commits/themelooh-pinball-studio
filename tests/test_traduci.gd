@@ -41,6 +41,9 @@ func _ready() -> void:
 		_prova_pezzi_campi()
 		_prova_mondo_pezzi()
 		_prova_pezzi_campi2()
+		_prova_senso_unico()
+		_prova_porte_vpx()
+		_prova_elastici()
 		_prova_mondo_pezzi2()
 		_prova_benchmark_motore()
 		_prova_rampa_campi()
@@ -50,6 +53,7 @@ func _ready() -> void:
 		_prova_nastri()
 		_prova_lancio_corsia()
 		await _prova_partita_vpx()
+		await _prova_giochi_vpx()
 		await _prova_gravita()
 	print("==== TRADUCI: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -267,6 +271,23 @@ func _prova_fionda() -> void:
 		_prova("fionda: il tratto e' quello disegnato fra (200,300) e (100,300) mm", ok_p, str(pp))
 		_prova("fionda: la forma manda eventi (eventi = vero) e ha la soglia del pezzo (2)",
 			bool(forma_f.get("eventi", false)) and is_equal_approx(float(forma_f.get("soglia", -1)), 2.0), str(forma_f))
+	# F12 (19/12/2026): la conversione della forza fionda, MISURATA nel mondo C++: la pallina che colpisce il tratto
+	# dal lato attivo a 500 mm/s esce a ≈ 0.3×500 (rimbalzo della surface, elasticità 0.3) + la forza del pezzo
+	# convertita con importa_vpx al contrario (80 VPU/VPT → 647,7 mm/s; qui `forza_fionda` 680 mm/s → 83,98 VPU/VPT).
+	var tav_m := {"muri": [{"id": "fionda", "tipo": "gomma", "altezza": 25.0, "chiuso": true,
+		"punti": PackedVector2Array([Vector2(100, 300), Vector2(150, 220), Vector2(200, 300), Vector2(100, 300)]),
+		"fionde_tratti": [[Vector2(200, 300), Vector2(100, 300)]], "forza_fionda": 680.0}]}
+	var fm: FisicaVPX = CaricaVPX.da_info(TraduciEditor.dati_motore(tav_m))["fisica"]
+	var bf: PallaVPX = fm.nuova_pallina(Vector3(150.0 * S, 340.0 * S, VS_PALLINA), Vector3(0.0, -500.0 * S / 100.0, 0.0))
+	var uscita := 0.0
+	for t in 400:
+		fm.avanza_ms(1)
+		if bf.vel.y > 0.0:
+			uscita = bf.vel.y * VS_MM
+			break
+	print("  fionda (forza_fionda 680 mm/s): pallina a 500 mm/s → esce a %.1f mm/s (atteso ≈ 0.3×500 + 680 = 830)" % uscita)
+	_prova("fionda: la conversione della forza è misurata nel mondo (uscita %.0f mm/s ≈ 0,3×500 + 680)" % uscita,
+		uscita > 740.0 and uscita < 920.0)
 
 
 func _prova_gomma() -> void:
@@ -454,6 +475,22 @@ func _prova_pezzi_campi() -> void:
 	var b2: Dictionary = TraduciEditor.bumper({"bumper": [{"id": "b", "pos": Vector2(0, 0), "raggio": 26.0, "forza": 1000.0}]})[0]
 	_prova("bumper con forza sua (1000 mm/s → %.3f VPU/VPT)" % float(b2.get("force", 0.0)),
 		absf(float(b2.get("force", 0.0)) - 1000.0 * 0.01 / MM) < 1e-3)
+	# F13: bumper ovale → VPX solo cerchio (resta il `raggio`), rimbalzo → VPX ha elasticità 0.3 fissa di HitObject;
+	# soglia in fisica.bumper = Bumper::Threshold (1.0 di VUPIICS, Export2D.cpp 6158)
+	var tav_ov := {"bumper": [{"id": "ov", "pos": Vector2(0, 0), "raggio": 30.0, "raggio_y": 18.0,
+		"angolo_coll": 0.4, "rimbalzo": 0.6}]}
+	var b_ov: Dictionary = TraduciEditor.bumper(tav_ov)[0]
+	var f_ov: Array = TraduciEditor.forme(tav_ov)
+	var r_ov: float = float((f_ov[0] as Dictionary).get("p", [0.0, 0.0, -1.0])[2]) if f_ov.size() > 0 else -1.0
+	_prova("bumper ovale: VPX ha solo il cerchio → raggio = `raggio` (30 mm), raggio_y/angolo_coll non tradotti",
+		absf(float(b_ov.get("radius", 0.0)) - 30.0 * S) < 1e-3 and f_ov.size() == 1
+		and absf(r_ov - 30.0 * S) < 1e-3, str(b_ov))
+	_prova("bumper: rimbalzo dell'editor NON tradotto (VPX Bumper = Force + elasticità 0.3 di HitObject)",
+		is_equal_approx(float(f_ov[0].get("elasticita", -1.0)), 0.3), str(f_ov[0].get("elasticita", "")))
+	var js_ov := TraduciEditor.dati_motore(tav_ov)
+	var fb_ov: Dictionary = (js_ov["fisica"]["bumper"] as Array)[0]
+	_prova("bumper: fisica/bumper.soglia = 1.0 (Bumper::Threshold di VUPIICS; prima era 0)",
+		is_equal_approx(float(fb_ov.get("soglia", -1.0)), 1.0), str(fb_ov))
 
 	# --- fionda (gruppo fionde): surface con slingshot sul lato che chiude (3° → 1° punto)
 	var fio := TraduciEditor.fionde(tav)
@@ -512,8 +549,9 @@ func _prova_pezzi_campi() -> void:
 	var fb: Dictionary = (fis.get("bumper", []) as Array)[0] if (fis.get("bumper", []) as Array).size() > 0 else {}
 	var fm: Dictionary = (fis.get("molle", []) as Array)[0] if (fis.get("molle", []) as Array).size() > 0 else {}
 	var ff: Dictionary = (fis.get("fionde", []) as Array)[0] if (fis.get("fionde", []) as Array).size() > 0 else {}
-	_prova("dati_motore: fisica.bumper / fionde / molle con parte, forza, corsa, riposo",
+	_prova("dati_motore: fisica.bumper / fionde / molle con parte, forza, soglia, corsa, riposo",
 		str(fb.get("parte", "")) == "bumper_1" and absf(float(fb.get("forza", 0.0)) - 760.0 * 0.01 / MM) < 1e-3
+		and is_equal_approx(float(fb.get("soglia", 0.0)), 1.0)
 		and str(ff.get("parte", "")) == "fionda_sx" and is_equal_approx(float(ff.get("forza", 0.0)), 80.0)
 		and str(fm.get("parte", "")) == "molla" and is_equal_approx(float(fm.get("corsa", 0.0)), 80.0)
 		and is_equal_approx(float(fm.get("riposo", 0.0)), 0.5 / 3.0), str(fm))
@@ -788,12 +826,20 @@ func _prova_pezzi_campi2() -> void:
 			gb = p
 	_prova("muro `senso_unico`: 1 gate lungo 300 mm (nome muro_su#0), a senso unico",
 		not gs.is_empty() and not bool(gs.get("two_way", true)) and absf(float(gs.get("length", 0.0)) - 300.0 * S) < 1e-3, str(gs))
-	_prova("porta a barra: gate a DUE sensi lungo 100 mm (barra_1)", not gb.is_empty() and bool(gb.get("two_way", false))
-		and absf(float(gb.get("length", 0.0)) - 100.0 * S) < 1e-3, str(gb))
+	_prova("porta a barra: NON è un Gate (in VPX il Gate non è un muro che ferma la pallina)", gb.is_empty(), str(gb))
 	var ps := TraduciEditor.porte_surface(tav)
-	var p1: Dictionary = ps[0] if ps.size() > 0 else {}
+	var p1: Dictionary = {}
+	var p2: Dictionary = {}
+	for p in ps:
+		if str(p.get("name", "")) == "porta_1":
+			p1 = p
+		if str(p.get("name", "")) == "barra_1":
+			p2 = p
 	_prova("porta «porta»: surface col `collidable` = not `aperta` (aperta → spenta)",
-		ps.size() == 1 and str(p1.get("$type", "")) == "surface" and not bool(p1.get("collidable", true)), str(p1.get("collidable", "")))
+		not p1.is_empty() and str(p1.get("$type", "")) == "surface" and not bool(p1.get("collidable", true)), str(p1.get("collidable", "")))
+	_prova("porta a barra: surface (muro) con `collidable` = not `aperta` (chiusa → accesa), larga 100 mm",
+		not p2.is_empty() and str(p2.get("$type", "")) == "surface" and bool(p2.get("collidable", false))
+		and (p2.get("dragpoints", []) as Array).size() > 4, str(p2.get("collidable", "")))
 
 	# --- bersagli → hittarget
 	var bz := TraduciEditor.bersagli(tav)
@@ -829,15 +875,15 @@ func _prova_pezzi_campi2() -> void:
 	var js := TraduciEditor.dati_motore(tav)
 	var cu := _conta(js.get("urti_tutti", []))
 	print("  pezzi 2: urti_tutti %d forme (%s)" % [(js.get("urti_tutti", []) as Array).size(), _testo_conta(cu)])
-	_prova("dati_motore: forme di ogni tipo (spinner 1 + 2 staffe, cancello 3 + 3 linee, sensore 4 + 2 kicker 2, poligono, triangoli e fili dei 2 bersagli, cerchio del kicker)",
-		int(cu.get("spinner", 0)) == 1 and int(cu.get("cancello", 0)) == 3 and int(cu.get("sensore", 0)) == 4 + 2
+	_prova("dati_motore: forme di ogni tipo (spinner 1 + 2 staffe, cancello 2 + 2 linee — barra = surface, sensore 4 + 2 kicker 2, poligono, triangoli e fili dei 2 bersagli, cerchio del kicker)",
+		int(cu.get("spinner", 0)) == 1 and int(cu.get("cancello", 0)) == 2 and int(cu.get("sensore", 0)) == 4 + 2
 		and int(cu.get("poligono", 0)) >= 1 + 1 and int(cu.get("triangolo", 0)) > 100 and int(cu.get("filo", 0)) > 100
 		and int(cu.get("punto3d", 0)) >= 161, _testo_conta(cu))
 	var tipi := {}
 	for e in js.get("elementi", []):
 		tipi[str(e.get("tipo", ""))] = int(tipi.get(str(e.get("tipo", "")), 0)) + 1
-	_prova("dati_motore: elementi per ogni tipo (spinner 1, cancello 3, kicker 2, bersaglio 2, sensore 1)",
-		int(tipi.get("spinner", 0)) == 1 and int(tipi.get("cancello", 0)) == 3 and int(tipi.get("kicker", 0)) == 2
+	_prova("dati_motore: elementi per ogni tipo (spinner 1, cancello 2, kicker 2, bersaglio 2, sensore 1)",
+		int(tipi.get("spinner", 0)) == 1 and int(tipi.get("cancello", 0)) == 2 and int(tipi.get("kicker", 0)) == 2
 		and int(tipi.get("bersaglio", 0)) == 2 and int(tipi.get("sensore", 0)) == 1, str(tipi))
 	var eb: Dictionary = {}
 	for e in js.get("elementi", []):
@@ -848,6 +894,107 @@ func _prova_pezzi_campi2() -> void:
 		and is_equal_approx(float(eb.get("DropSpeed", 0.0)), 0.2) and int(eb.get("RaiseDelay", 0)) == 100
 		and bool(eb.get("HasHitEvent", false)) and absf(float(eb.get("X", 0.0)) - 200.0 * S) < 1e-3
 		and absf(float(eb.get("ScaleX", 0.0)) - 24.0 * S) < 1e-3, str(eb))
+
+
+## F12 (19/12/2026): muro `senso_unico` → SOLO Gate a senso unico (niente surface solida), col verso che ferma la
+## pallina che scende anche se il muro è disegnato da destra a sinistra (l'ordine dei punti non conta nell'editor).
+func _prova_senso_unico() -> void:
+	var tav := {"centro_x": 300.0, "dimensioni": Vector2(600, 900), "muri": [
+		{"id": "su", "tipo": "metallo", "senso_unico": true, "altezza": 25.0,
+			"punti": PackedVector2Array([Vector2(400, 400), Vector2(100, 400)])}]}
+	var muri_pezzi := TraduciEditor.muri(tav)
+	_prova("muro senso_unico: NON diventa una surface solida (in VPX il senso unico è solo il Gate)",
+		muri_pezzi.is_empty(), "pezzi muri %d" % muri_pezzi.size())
+	var ga := TraduciEditor.cancelli(tav)
+	var g: Dictionary = ga[0] if ga.size() > 0 else {}
+	_prova("muro senso_unico disegnato da destra a sinistra: 1 Gate a senso unico orientato per fermare chi scende (rotazione 0°)",
+		ga.size() == 1 and str(g.get("$type", "")) == "gate" and not bool(g.get("two_way", true))
+		and absf(float(g.get("rotation", 99.0))) < 1e-3 and absf(float(g.get("length", 0.0)) - 300.0 * S) < 1e-3, str(g))
+	# in gioco col mondo C++: la pallina che scende è fermata, quella che sale passa
+	var js := TraduciEditor.dati_motore(tav)
+	var r := CaricaVPX.da_info(js)
+	var f: FisicaVPX = r["fisica"]
+	if f == null or f.mondo == null:
+		_prova("muro senso_unico: mondo C++ costruito", false, str(r))
+		return
+	var y_gate := 400.0 * S
+	var b1: PallaVPX = f.nuova_pallina(Vector3(250.0 * S, 330.0 * S, VS_PALLINA), Vector3(0.0, 400.0 * S / 100.0, 0.0))
+	var max_y := b1.pos.y
+	for t in 600:
+		f.avanza_ms(1)
+		max_y = maxf(max_y, b1.pos.y)
+	var fermata := max_y < y_gate - 20.0
+	var f2: FisicaVPX = CaricaVPX.da_info(TraduciEditor.dati_motore(tav))["fisica"]
+	var b2: PallaVPX = f2.nuova_pallina(Vector3(250.0 * S, 440.0 * S, VS_PALLINA), Vector3(0.0, -800.0 * S / 100.0, 0.0))
+	var min_y := b2.pos.y
+	for t in 600:
+		f2.avanza_ms(1)
+		min_y = minf(min_y, b2.pos.y)
+	print("  muro senso_unico (punti da destra a sinistra): pallina che scende → y massima %.2f VPU (gate a %.2f, fermata %s); pallina che sale → y minima %.2f VPU (passata %s)" % [
+		max_y, y_gate, str(fermata), min_y, str(min_y < y_gate - 25.0)])
+	_prova("muro senso_unico: la pallina che scende è fermata, quella che sale passa", fermata and min_y < y_gate - 25.0)
+
+
+## E10 (19/12/2026): elastici (paletti di gomma) → Rubber di VUPIICS; in gioco il colpo manda l'evento e rimbalza.
+func _prova_elastici() -> void:
+	var tav := _scatola()
+	tav["elastici"] = [{"id": "elastico_1", "pos": Vector2(250, 400), "raggio": 8.0}]
+	var pezzi := TraduciEditor.elastici(tav)
+	var p: Dictionary = pezzi[0] if pezzi.size() > 0 else {}
+	_prova("elastico: 1 pezzo rubber di VUPIICS con 16 punti (cerchio) e hitEvent vero",
+		pezzi.size() == 1 and str(p.get("$type", "")) == "rubber" and (p.get("dragpoints", []) as Array).size() == 16
+		and bool(p.get("hitEvent", false)), str(p.get("$type", "")))
+	var forme := TraduciEditor.forme(tav)
+	var cf := _conta(forme)
+	var con_eventi := false
+	var ruolo_prim := false
+	for f in forme:
+		if str(f.get("parte", "")) == "elastico_1" and str(f.get("tipo", "")) == "triangolo":
+			if bool(f.get("eventi", false)):
+				con_eventi = true
+			if str(f.get("ruolo", "")) == "primitiva":
+				ruolo_prim = true
+	print("  elastico: %d forme (%s), triangoli con eventi %s, ruolo primitiva %s" % [forme.size(), _testo_conta(cf), str(con_eventi), str(ruolo_prim)])
+	_prova("elastico: forme rubber con eventi e ruolo «primitiva» (Rubber::SetupHitObject: ePrimitive + m_fe)", con_eventi and ruolo_prim)
+	var f: FisicaVPX = CaricaVPX.da_info(TraduciEditor.dati_motore(tav))["fisica"]
+	var b: PallaVPX = f.nuova_pallina(Vector3(250.0 * S, 365.0 * S, VS_PALLINA), Vector3(0.0, 300.0 * S / 100.0, 0.0))
+	var colpito := false
+	var rimbalzata := false
+	var vel_prima := 0.0
+	for t in 500:
+		vel_prima = maxf(vel_prima, b.vel.y * VS_MM)
+		f.avanza_ms(1)
+		if b.vel.y < 0.0:
+			rimbalzata = true
+		for e in f.eventi:
+			if str(e[0]) == "colpito" and str(e[1]) == "elastico_1":
+				colpito = true
+		f.eventi.clear()
+	print("  elastico: pallina a 300 mm/s → rimbalzata %s (velocità massima %.1f mm/s), evento colpito %s" % [
+		str(rimbalzata), vel_prima, str(colpito)])
+	_prova("elastico: la pallina rimbalza e arriva l'evento «colpito» dell'elastico", rimbalzata and colpito)
+
+
+## F14 (19/12/2026): porta a BARRA nel mondo C++: chiusa ferma la pallina, aperta la lascia passare (come nell'editor).
+func _prova_porte_vpx() -> void:
+	var y_porta := 400.0 * S
+	for stile in ["barra", "porta"]:
+		var chiusa := {"centro_x": 300.0, "dimensioni": Vector2(600, 900), "porte": [
+			{"id": "p1", "stile": stile, "aperta": false, "punti": PackedVector2Array([Vector2(100, 400), Vector2(500, 400)])}]}
+		var aperta := chiusa.duplicate(true)
+		(aperta["porte"] as Array)[0]["aperta"] = true
+		var f1: FisicaVPX = CaricaVPX.da_info(TraduciEditor.dati_motore(chiusa))["fisica"]
+		var b1: PallaVPX = f1.nuova_pallina(Vector3(300.0 * S, 330.0 * S, VS_PALLINA), Vector3(0.0, 400.0 * S / 100.0, 0.0))
+		var max_y := b1.pos.y
+		for t in 600:
+			f1.avanza_ms(1)
+			max_y = maxf(max_y, b1.pos.y)
+		var f2: FisicaVPX = CaricaVPX.da_info(TraduciEditor.dati_motore(aperta))["fisica"]
+		var b2: PallaVPX = f2.nuova_pallina(Vector3(300.0 * S, 330.0 * S, VS_PALLINA), Vector3(0.0, 400.0 * S / 100.0, 0.0))
+		for t in 600:
+			f2.avanza_ms(1)
+		print("  porta «%s»: chiusa → pallina fermata a y %.2f VPU (porta a %.2f); aperta → pallina a y %.2f VPU" % [stile, max_y, y_porta, b2.pos.y])
+		_prova("porta «%s»: chiusa ferma la pallina, aperta la lascia passare" % stile, max_y < y_porta - 20.0 and b2.pos.y > y_porta + 50.0)
 
 
 func _prova_mondo_pezzi2() -> void:
@@ -1517,6 +1664,10 @@ func _prova_gravita() -> void:
 # almeno 2 tipi).
 func _apri_partita_vpx(nome: String) -> Dictionary:
 	var tav := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/%s.tavolo" % nome)
+	return await _apri_partita_vpx_tavolo(tav)
+
+
+func _apri_partita_vpx_tavolo(tav: Dictionary) -> Dictionary:
 	tav["motore_fisico"] = "vpx"
 	# F16: questo collaudo F4d prova le MECCANICHE di gioco (punteggio, eventi, palette, scarico) su tavoli disegnati
 	# per la gravità predefinita di VUPIICS (pendenza 4,8°, forza 0,97·1,81751 → pallina che rotola 568,8 mm/s²).
@@ -1667,6 +1818,368 @@ static func _tiro_diretto(tav: Dictionary, e: Dictionary, gruppo: String) -> Dic
 			return {}
 	var distanza := sporgenza + r + TIRO_DAVANTI
 	return {"pos": punto - verso * distanza, "dir": verso, "vel": verso * TIRO_VELOCITA, "distanza": distanza}
+
+
+## E10 (19/12/2026): tavolo minimo per le prove di gioco dei pezzi (scatola di 4 muri + tutti i gruppi vuoti che il
+## gioco si aspetta). Nessun numero o nome scritto apposta per un tavolo: è solo un campo di prova.
+static func _tavolo_di_prova() -> Dictionary:
+	var t := _scatola()
+	t["raggio_pallina"] = 13.5
+	t["dimensioni"] = Vector2(600, 900)
+	t["lancio"] = {"pos": Vector2(550, 800), "corsia_x": 520.0}
+	t["paletta_angoli"] = Vector2(0.5, -0.5)
+	t["palette"] = []
+	t["bumper"] = []
+	t["fionde"] = []
+	t["bersagli"] = []
+	t["passaggi"] = []
+	t["buche"] = []
+	t["rampe"] = []
+	t["sensori"] = []
+	t["cancello"] = [Vector2(590, 0), Vector2(590, 1)]
+	t["porte"] = []
+	t["kickback"] = []
+	t["spinner"] = []
+	t["cancelli"] = []
+	t["elastici"] = []
+	return t
+
+
+## E10 (19/12/2026): i pezzi dell'editor col motore VPX nel gioco VERO (scenes/main.tscn): ogni prova usa il tavolo di
+## prova col solo pezzo che serve, una pallina creata con `genera_pallina` (l'API del motore) e guarda gli eventi del
+## gioco e la velocità/posizione della pallina.
+func _prova_giochi_vpx() -> void:
+	# ---- 1) BUCA «tiene»: prende la pallina, il gioco la calcia dopo il tempo con uscita_dir/uscita_vel
+	var t1 := _tavolo_di_prova()
+	t1["buche"] = [{"id": "buca_1", "pos": Vector2(250, 350), "raggio": 14.0, "tipo": "tiene", "tempo": 0.3,
+		"uscita_dir": Vector2(0, -1), "uscita_vel": 650.0, "uscita": Vector2(250, 350)}]
+	var d1 := await _apri_partita_vpx_tavolo(t1)
+	var m1 = d1["m"]
+	var g1: TavoloVPX = d1["t"]
+	var ev1: Array = []
+	g1.evento.connect(func(tipo: String, id: String, _p): ev1.append([g1.t_gioco, tipo, id]))
+	g1.togli_tutte()
+	var b1: Pallina = g1.genera_pallina(Vector2(250, 315), Vector2(0, 300))
+	var t0 := g1.t_gioco
+	var vel_su := 0.0
+	var venuta := -1.0
+	var uscita_t := -1.0
+	while g1.t_gioco - t0 < 2.0:
+		await get_tree().physics_frame
+		for e in ev1:
+			if str(e[1]) == "buca" and str(e[2]) == "buca_1" and venuta < 0.0:
+				venuta = float(e[0]) - t0
+		if venuta >= 0.0 and is_instance_valid(b1):
+			var vv: Vector2 = g1.velocita_pallina(b1)
+			if vv.y < -50.0:
+				vel_su = maxf(vel_su, -vv.y)
+				if uscita_t < 0.0:
+					uscita_t = g1.t_gioco - t0
+		if vel_su > 0.0 and uscita_t >= 0.0 and g1.t_gioco - t0 > uscita_t + 0.25:
+			break
+	print("  gioco VPX buca tiene: evento a %.3f s, calcio a %.3f s, velocità in su %.1f mm/s, pallina a (%.1f, %.1f)" % [
+		venuta, uscita_t, vel_su, b1.global_position.x if is_instance_valid(b1) else -1.0, b1.global_position.y if is_instance_valid(b1) else -1.0])
+	_prova("gioco VPX buca «tiene»: la pallina entra (evento buca), il gioco la calcia verso l'alto a ~650 mm/s",
+		venuta >= 0.0 and vel_su > 585.0 and vel_su < 760.0 and uscita_t >= 0.2)
+	await _chiudi_partita_vpx(m1)
+
+	# ---- 2) BUCA «passaggio»: sotto il piano fino a uscita, eventi passaggio_entrata / passaggio_uscita
+	var t2 := _tavolo_di_prova()
+	t2["buche"] = [{"id": "buca_p", "pos": Vector2(250, 300), "raggio": 14.0, "tipo": "passaggio", "tempo": 1.0,
+		"uscita_dir": Vector2(0, -1), "uscita_vel": 500.0, "uscita": Vector2(250, 600), "passaggio": "p1"}]
+	t2["passaggi"] = [{"id": "p1", "percorso": PackedVector2Array([Vector2(250, 300), Vector2(250, 600)]),
+		"uscita": Vector2(250, 600), "uscita_dir": Vector2(0, -1), "uscita_vel": 500.0, "variazione": 0.0,
+		"vel_interna": 1000.0, "uscita_livello": 0}]
+	var d2 := await _apri_partita_vpx_tavolo(t2)
+	var m2 = d2["m"]
+	var g2: TavoloVPX = d2["t"]
+	var ev2: Array = []
+	g2.evento.connect(func(tipo: String, id: String, _p): ev2.append([g2.t_gioco, tipo, id]))
+	g2.togli_tutte()
+	var b2: Pallina = g2.genera_pallina(Vector2(250, 265), Vector2(0, 300))
+	var t0b := g2.t_gioco
+	var v_entr := -1.0
+	var v_usc := -1.0
+	var usc_pos := Vector2.ZERO
+	var usc_vel := 0.0
+	var visibile_uscita := false
+	var nascosta_in_viaggio := false
+	while g2.t_gioco - t0b < 2.0:
+		await get_tree().physics_frame
+		if is_instance_valid(b2) and b2.nascosta:
+			nascosta_in_viaggio = true
+		for e in ev2:
+			if str(e[1]) == "passaggio_entrata" and str(e[2]) == "buca_p" and v_entr < 0.0:
+				v_entr = float(e[0]) - t0b
+			if str(e[1]) == "passaggio_uscita" and str(e[2]) == "p1" and v_usc < 0.0:
+				v_usc = float(e[0]) - t0b
+				visibile_uscita = not b2.nascosta
+				usc_pos = b2.global_position
+				usc_vel = g2.velocita_pallina(b2).length()
+		if v_usc >= 0.0:
+			break
+	print("  gioco VPX buca passaggio: entrata %.3f s (nascosta in viaggio %s), uscita %.3f s a (%.1f, %.1f) velocità %.1f mm/s, visibile %s" % [
+		v_entr, str(nascosta_in_viaggio), v_usc, usc_pos.x, usc_pos.y, usc_vel, str(visibile_uscita)])
+	_prova("gioco VPX buca «passaggio»: sparisce, eventi passaggio_entrata e passaggio_uscita (~0,3 s), riappare a uscita visibile a ~500 mm/s",
+		v_entr >= 0.0 and v_usc >= 0.0 and absf((v_usc - v_entr) - 0.3) < 0.1 and nascosta_in_viaggio
+		and visibile_uscita and usc_pos.distance_to(Vector2(250, 600)) < 25.0 and usc_vel > 400.0 and usc_vel < 580.0)
+	await _chiudi_partita_vpx(m2)
+
+	# ---- 3) BUCA «cannone»: tiene la pallina, la canna punta a destra, il tasto di lancio (spara_cannoni) la spara
+	var t3 := _tavolo_di_prova()
+	t3["buche"] = [{"id": "can", "pos": Vector2(250, 350), "raggio": 14.0, "tipo": "cannone", "tempo": 5.0,
+		"angolo_a": 0.0, "angolo_b": 0.0, "periodo": 4.0, "uscita_dir": Vector2(0, 1), "uscita_vel": 600.0,
+		"uscita": Vector2(250, 350)}]
+	var d3 := await _apri_partita_vpx_tavolo(t3)
+	var m3 = d3["m"]
+	var g3: TavoloVPX = d3["t"]
+	var ev3: Array = []
+	g3.evento.connect(func(tipo: String, id: String, _p): ev3.append([g3.t_gioco, tipo, id]))
+	g3.togli_tutte()
+	var b3: Pallina = g3.genera_pallina(Vector2(250, 310), Vector2(0, 300))
+	var t0c := g3.t_gioco
+	var caricato := false
+	var sparato := false
+	var chiamato_sparo := false
+	var vel_can := Vector2.ZERO
+	while g3.t_gioco - t0c < 1.0:
+		await get_tree().physics_frame
+		for e in ev3:
+			if str(e[1]) == "buca" and str(e[2]) == "can" and not chiamato_sparo:
+				chiamato_sparo = true
+				caricato = g3.cannone_carico()
+				g3.spara_cannoni()
+		if caricato and not sparato:
+			for e in ev3:
+				if str(e[1]) == "cannone" and str(e[2]) == "can":
+					sparato = true
+					vel_can = g3.velocita_pallina(b3)
+		if sparato:
+			break
+	print("  gioco VPX buca cannone: carica %s, cannone_carico() %s, sparo %s, velocità (%.1f, %.1f) mm/s" % [
+		str(caricato), str(g3.cannone_carico()), str(sparato), vel_can.x, vel_can.y])
+	_prova("gioco VPX buca «cannone»: la pallina è carica (cannone_carico vero), il lancio la spara a destra a ~600 mm/s con evento cannone",
+		caricato and sparato and absf(vel_can.x - 600.0) < 80.0 and absf(vel_can.y) < 80.0)
+	await _chiudi_partita_vpx(m3)
+
+	# ---- 4) KICKBACK: armato calcia in su a ~kickback (1500 mm/s), poi spento lascia passare, riacceso ricaccia
+	var t4 := _tavolo_di_prova()
+	t4["kickback"] = [{"id": "kb", "pos": Vector2(250, 350), "dim": Vector2(40, 12)}]
+	var d4 := await _apri_partita_vpx_tavolo(t4)
+	var m4 = d4["m"]
+	var g4: TavoloVPX = d4["t"]
+	var ev4: Array = []
+	g4.evento.connect(func(tipo: String, id: String, _p): ev4.append([g4.t_gioco, tipo, id]))
+	g4.togli_tutte()
+	var b4: Pallina = g4.genera_pallina(Vector2(250, 300), Vector2(0, 400))
+	var t0d := g4.t_gioco
+	var kick_ev := 0
+	var vel_kick := 0.0
+	while g4.t_gioco - t0d < 1.0:
+		await get_tree().physics_frame
+		var vv: Vector2 = g4.velocita_pallina(b4)
+		if vv.y < -100.0:
+			vel_kick = maxf(vel_kick, -vv.y)
+		kick_ev = 0
+		for e in ev4:
+			if str(e[1]) == "kickback" and str(e[2]) == "kb":
+				kick_ev += 1
+		if kick_ev >= 1 and vel_kick > 0.0 and g4.t_gioco - t0d > 0.3:
+			break
+	# seconda pallina, kickback spento: deve passare oltre senza evento né calcio
+	var ev_prima := kick_ev
+	var t_dopo_prima := g4.t_gioco
+	g4.togli_tutte()
+	var b4b: Pallina = g4.genera_pallina(Vector2(250, 300), Vector2(0, 400))
+	var t0e := g4.t_gioco
+	var y_passata := 0.0
+	while g4.t_gioco - t0e < 0.8:
+		await get_tree().physics_frame
+		if is_instance_valid(b4b):
+			y_passata = b4b.global_position.y
+	var ev_durante := 0
+	for e in ev4:
+		if str(e[1]) == "kickback" and str(e[2]) == "kb" and float(e[0]) > t_dopo_prima:
+			ev_durante += 1
+	# terza pallina, riacceso da accendi_kickback (come fa il gioco a inizio partita): calcia di nuovo
+	var t_dopo_seconda := g4.t_gioco
+	g4.togli_tutte()
+	g4.accendi_kickback("kb")
+	await get_tree().physics_frame
+	var b4c: Pallina = g4.genera_pallina(Vector2(250, 300), Vector2(0, 400))
+	var t0f := g4.t_gioco
+	var vel_kick2 := 0.0
+	while g4.t_gioco - t0f < 1.0:
+		await get_tree().physics_frame
+		var vv2: Vector2 = g4.velocita_pallina(b4c)
+		if vv2.y < -100.0:
+			vel_kick2 = maxf(vel_kick2, -vv2.y)
+		if vel_kick2 > 0.0 and g4.t_gioco - t0f > 0.3:
+			break
+	var kick_dopo := 0
+	for e in ev4:
+		if str(e[1]) == "kickback" and str(e[2]) == "kb" and float(e[0]) > t_dopo_seconda:
+			kick_dopo += 1
+	print("  gioco VPX kickback: 1ª pallina evento %d, velocità %.1f mm/s; 2ª (spento) y %.1f mm (oltre il kickback a 350), eventi dopo %d; 3ª (riacceso) evento %d, velocità %.1f mm/s" % [
+		ev_prima, vel_kick, y_passata, ev_durante, kick_dopo, vel_kick2])
+	_prova("gioco VPX kickback: armato calcia in su a ~1500 mm/s con evento kickback; spento lascia passare la pallina; riacceso ricaccia",
+		ev_prima == 1 and absf(vel_kick - 1500.0) < 150.0 and y_passata > 430.0 and ev_durante == 0
+		and kick_dopo == 1 and absf(vel_kick2 - 1500.0) < 150.0)
+	await _chiudi_partita_vpx(m4)
+
+	# ---- 5) BERSAGLIO A MOLLA: colpito sulla faccia, il gioco respinge la pallina a ~spinta_molla (760 mm/s)
+	var t5 := _tavolo_di_prova()
+	t5["bersagli"] = [{"id": "bm", "pos": Vector2(250, 350), "angolo": 0.0, "dim": Vector2(24, 8),
+		"abbattibile": false, "molla": true}]
+	var d5 := await _apri_partita_vpx_tavolo(t5)
+	var m5 = d5["m"]
+	var g5: TavoloVPX = d5["t"]
+	var ev5: Array = []
+	g5.evento.connect(func(tipo: String, id: String, _p): ev5.append([g5.t_gioco, tipo, id]))
+	g5.togli_tutte()
+	var b5: Pallina = g5.genera_pallina(Vector2(250, 395), Vector2(0, -400))
+	var t0g := g5.t_gioco
+	var colpito_m := false
+	var vel_molla := 0.0
+	while g5.t_gioco - t0g < 1.0:
+		await get_tree().physics_frame
+		for e in ev5:
+			if str(e[1]) == "bersaglio" and str(e[2]) == "bm":
+				colpito_m = true
+		if colpito_m:
+			var vv: Vector2 = g5.velocita_pallina(b5)
+			vel_molla = maxf(vel_molla, vv.y)
+			if vel_molla > 700.0:
+				break
+	print("  gioco VPX bersaglio a molla: colpito %s, velocità verso il basso %.1f mm/s (spinta_molla %.1f)" % [
+		str(colpito_m), vel_molla, Parametri.f("spinta_molla", 760.0)])
+	_prova("gioco VPX bersaglio a molla: colpito, la pallina respinta lungo la faccia a ~760 mm/s",
+		colpito_m and absf(vel_molla - Parametri.f("spinta_molla", 760.0)) < 120.0)
+	await _chiudi_partita_vpx(m5)
+
+	# ---- 6) SENSORI col verso: contano solo nel verso di dir; con dir zero da tutte e due le parti
+	var t6 := _tavolo_di_prova()
+	t6["sensori"] = [{"id": "se", "pos": Vector2(250, 350), "dim": Vector2(60, 8), "dir": Vector2(0, 1)}]
+	var d6 := await _apri_partita_vpx_tavolo(t6)
+	var m6 = d6["m"]
+	var g6: TavoloVPX = d6["t"]
+	var n6 := [0]
+	g6.evento.connect(func(tipo: String, id: String, _p):
+		if tipo == "sensore" and id == "se":
+			n6[0] += 1)
+	g6.togli_tutte()
+	g6.genera_pallina(Vector2(250, 300), Vector2(0, 300))      # scende: conta
+	var t0h := g6.t_gioco
+	while g6.t_gioco - t0h < 0.5:
+		await get_tree().physics_frame
+	var n_giu: int = int(n6[0])
+	g6.togli_tutte()
+	n6[0] = 0
+	g6.genera_pallina(Vector2(250, 400), Vector2(0, -300))     # sale: NON conta (dir verso il basso)
+	var t0i := g6.t_gioco
+	while g6.t_gioco - t0i < 0.5:
+		await get_tree().physics_frame
+	var n_su: int = int(n6[0])
+	print("  gioco VPX sensore dir (0,1): pallina che scende → eventi %d; pallina che sale → eventi %d" % [n_giu, n_su])
+	_prova("gioco VPX sensore con «dir»: conta solo nel verso scelto (scendendo sì, salendo no)", n_giu >= 1 and n_su == 0)
+	await _chiudi_partita_vpx(m6)
+
+	# ---- 7) PORTA A BARRA nel gioco: chiusa ferma, aperta (imposta_solido) passa
+	var t7 := _tavolo_di_prova()
+	t7["porte"] = [{"id": "barra", "stile": "barra", "aperta": false, "apre_con": "missioni",
+		"punti": PackedVector2Array([Vector2(150, 400), Vector2(350, 400)])}]
+	var d7 := await _apri_partita_vpx_tavolo(t7)
+	var m7 = d7["m"]
+	var g7: TavoloVPX = d7["t"]
+	g7.togli_tutte()
+	var b7: Pallina = g7.genera_pallina(Vector2(250, 330), Vector2(0, 400))
+	var t0j := g7.t_gioco
+	var max_y7 := 0.0
+	while g7.t_gioco - t0j < 0.5:
+		await get_tree().physics_frame
+		max_y7 = maxf(max_y7, b7.global_position.y)
+	var chiusa_ferma := max_y7 <= 386.0   # centro pallina fermo a 400 − 1,5 (lamina) − 13,5 (raggio) = 385 mm
+	g7.togli_tutte()
+	g7.imposta_solido("barra", false)
+	await get_tree().physics_frame
+	var b7b: Pallina = g7.genera_pallina(Vector2(250, 330), Vector2(0, 400))
+	var t0k := g7.t_gioco
+	var y7b := 0.0
+	while g7.t_gioco - t0k < 0.5:
+		await get_tree().physics_frame
+		if is_instance_valid(b7b):
+			y7b = b7b.global_position.y
+	print("  gioco VPX porta a barra: chiusa → y massima %.1f mm (ferma %s); aperta (collisione spenta %s) → y %.1f mm" % [
+		max_y7, str(chiusa_ferma), str(not g7.solido_acceso("barra")), y7b])
+	_prova("gioco VPX porta a barra: chiusa ferma la pallina, aperta la lascia passare",
+		chiusa_ferma and not g7.solido_acceso("barra") and y7b > 500.0)
+	await _chiudi_partita_vpx(m7)
+
+	# ---- 8) GRUPPO DI BERSAGLI (banco): rialza(gruppo) rialza tutti gli abbattibili del gruppo nel motore VPX
+	var t8 := _tavolo_di_prova()
+	t8["bersagli"] = [
+		{"id": "bg1", "pos": Vector2(220, 350), "angolo": 0.0, "dim": Vector2(24, 8), "abbattibile": true, "gruppo": "banco"},
+		{"id": "bg2", "pos": Vector2(280, 350), "angolo": 0.0, "dim": Vector2(24, 8), "abbattibile": true, "gruppo": "banco"}]
+	var d8 := await _apri_partita_vpx_tavolo(t8)
+	var m8 = d8["m"]
+	var g8: TavoloVPX = d8["t"]
+	g8.togli_tutte()
+	var f8: FisicaVPX = g8.fisica
+	f8.bersaglio("bg1").imposta_giu(true)
+	f8.bersaglio("bg2").imposta_giu(true)
+	var giu_prima: bool = f8.bersaglio("bg1").is_dropped and f8.bersaglio("bg2").is_dropped
+	g8.rialza("banco")
+	var su_dopo: bool = not f8.bersaglio("bg1").is_dropped and not f8.bersaglio("bg2").is_dropped
+	print("  gioco VPX banco di bersagli: giù prima %s, rialza(«banco») → su dopo %s" % [str(giu_prima), str(su_dopo)])
+	_prova("gioco VPX bersagli in gruppo: rialza(gruppo) li rialza tutti nel motore", giu_prima and su_dopo)
+	await _chiudi_partita_vpx(m8)
+
+	# ---- 9) ELASTICO nel gioco: il contatto col Rubber manda l'evento «elastico» dell'editor
+	var t9 := _tavolo_di_prova()
+	t9["elastici"] = [{"id": "el", "pos": Vector2(250, 350), "raggio": 8.0}]
+	var d9 := await _apri_partita_vpx_tavolo(t9)
+	var m9 = d9["m"]
+	var g9: TavoloVPX = d9["t"]
+	var ev9: Array = []
+	g9.evento.connect(func(tipo: String, id: String, _p): ev9.append([tipo, id]))
+	g9.togli_tutte()
+	g9.genera_pallina(Vector2(250, 315), Vector2(0, 300))
+	var t0m := g9.t_gioco
+	var visto_e := false
+	while g9.t_gioco - t0m < 1.0:
+		await get_tree().physics_frame
+		for e in ev9:
+			if str(e[0]) == "elastico" and str(e[1]) == "el":
+				visto_e = true
+		if visto_e:
+			break
+	_prova("gioco VPX elastico: il colpo manda l'evento «elastico» con l'id del pezzo", visto_e)
+	await _chiudi_partita_vpx(m9)
+
+	# ---- 10) BUCA «scarico»: la pallina è persa e NON arriva l'evento «buca» (come l'editor, `_prova_buca` 694-696)
+	var t10 := _tavolo_di_prova()
+	t10["buche"] = [{"id": "drain", "pos": Vector2(250, 350), "raggio": 14.0, "tipo": "scarico", "tempo": 1.0,
+		"uscita_dir": Vector2(0, 1), "uscita_vel": 650.0, "uscita": Vector2(250, 350)}]
+	var d10 := await _apri_partita_vpx_tavolo(t10)
+	var m10 = d10["m"]
+	var g10: TavoloVPX = d10["t"]
+	var ev10: Array = []
+	var persa := [false]
+	g10.evento.connect(func(tipo: String, id: String, _p): ev10.append([tipo, id]))
+	g10.pallina_persa.connect(func(_b, _r): persa[0] = true)
+	g10.togli_tutte()
+	g10.genera_pallina(Vector2(250, 315), Vector2(0, 300))
+	var t0n := g10.t_gioco
+	while g10.t_gioco - t0n < 1.0 and not persa[0]:
+		await get_tree().physics_frame
+	await get_tree().physics_frame
+	var ev_buca_scarico := false
+	for e in ev10:
+		if str(e[0]) == "buca" and str(e[1]) == "drain":
+			ev_buca_scarico = true
+	print("  gioco VPX buca scarico: pallina persa %s, evento buca %s" % [str(persa[0]), str(ev_buca_scarico)])
+	_prova("gioco VPX buca «scarico»: la pallina è persa e non manda l'evento «buca»", persa[0] and not ev_buca_scarico)
+	await _chiudi_partita_vpx(m10)
 
 
 ## F17b (16/12/2026): PER OGNI TIPO (bumper, bersaglio, spinner, sensore, fionda) un tiro diretto su t2_medio: la pallina

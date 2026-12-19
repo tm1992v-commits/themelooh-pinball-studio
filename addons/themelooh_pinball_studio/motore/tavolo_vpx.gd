@@ -37,6 +37,15 @@ var _anima_ms := 0
 var _id_di := {}                     # nome VPX (minuscolo) -> [categoria, id nell'editor]
 var _palette_vpx := {}               # id paletta dell'editor -> PalettaVPX
 var _tenute_vpx := {}                # BucaVPX -> secondi prima del calcio
+## E10 (19/12/2026): passaggi sotterranei (buca «passaggio» e kickback con «passaggio»): BucaVPX -> [secondi rimasti,
+## voce di `passaggi`, id del pezzo d'entrata, PallaVPX]. Il tempo è la lunghezza del percorso / vel_interna, come
+## `TavoloFisico._entra_passaggio`; allo scadere la pallina riappare a `uscita` con direzione e velocità del passaggio.
+var _passaggi_vpx := {}
+## E10 (19/12/2026): velocità delle palline all'inizio del passo di fisica. Nel motore C++ l'evento d'urto arriva al
+## gioco quando la pallina è già stata fermata/centrata dal kicker (`m_vel.SetZero()` prima del ritorno): per sapere
+## se una pallina scendeva (kickback, buche oltre 1800 mm/s) o con che velocità stava passando si usa questa, come
+## l'editor legge `b.linear_velocity` nel contatto. PallaVPX → Vector3 (unità VPX).
+var _vel_prima_passo := {}
 var _molla = null                    # PezziVPX.MollaVPX della corsia di lancio
 var _tirata := false
 ## E7 (19/12/2026): posizione della punta della molla a cui il GIOCATORE AUTOMATICO la lascia (unità VPX, fra il
@@ -597,6 +606,13 @@ func _physics_process(delta: float) -> void:
 		if _tenute_vpx[k] <= 0.0:
 			_tenute_vpx.erase(k)
 			_calcia(k)
+	# passaggi sotterranei: allo scadere la pallina riappare dall'uscita
+	for k in _passaggi_vpx.keys():
+		_passaggi_vpx[k][0] -= delta
+		if float(_passaggi_vpx[k][0]) <= 0.0:
+			var pp: Array = _passaggi_vpx[k]
+			_passaggi_vpx.erase(k)
+			_esci_passaggio_vpx(k, pp)
 	# fisica VPX: passi fissi da 1 ms
 	# al massimo 25 ms di fisica per fotogramma (come il tetto di VPX al tempo di fisica per fotogramma): se il
 	# calcolo resta indietro il gioco rallenta un attimo invece di accumulare ritardo («effetto valanga»)
@@ -604,6 +620,9 @@ func _physics_process(delta: float) -> void:
 	var n := int(_acc_ms)
 	_acc_ms -= n
 	fisica.eventi.clear()
+	_vel_prima_passo.clear()
+	for vbp in fisica.palline:
+		_vel_prima_passo[vbp] = vbp.vel
 	var t0 := Time.get_ticks_usec()
 	var c0 := fisica.conta_test
 	var g0 := fisica.conta_giri
@@ -836,22 +855,176 @@ func abilita_buca(id: String, acceso: bool) -> void:
 				fisica.solido(v, acceso)
 			return
 
+## Voce dell'editor di un bersaglio col suo id ("" se non c'è).
+func _info_bersaglio(id: String) -> Dictionary:
+	for e in d.get("bersagli", []):
+		if e is Dictionary and str(e.get("id", "")) == id:
+			return e
+	return {}
+
+
+## Voce dell'editor (buca o kickback) che ha dato un pezzo VPX col nome `parte` ("" se non c'è).
+func _info_di_parte(parte: String) -> Dictionary:
+	var p := parte.to_lower()
+	for g in ["buche", "kickback"]:
+		for e in d.get(g, []):
+			if e is Dictionary and nome_vpx(e).to_lower() == p:
+				return e
+	return {}
+
+
+static func _vec2(v) -> Vector2:
+	if v is Vector2:
+		return v
+	if v is Dictionary:
+		return Vector2(float(v.get("x", 0.0)), float(v.get("y", 0.0)))
+	if v is Array and (v as Array).size() >= 2:
+		return Vector2(float(v[0]), float(v[1]))
+	return Vector2.ZERO
+
+
 func _calcia(k) -> void:
-	var info := {}
-	for bu in d.get("buche", []):
-		if nome_vpx(bu).to_lower() == k.parte.to_lower():
-			info = bu
+	var info := _info_di_parte(k.parte)
 	var sc = _calci.get(k.parte.to_lower())
 	if sc != null:
 		k.kick(float(sc[0]), float(sc[1]), float(sc[2]))   # calcio scritto nello script del tavolo (come in VPX)
 	else:
-		var dir: Vector2 = Vector2(info.get("uscita_dir", Vector2(0, -1))).normalized()
-		var vel := float(info.get("uscita_vel", 650.0)) / MM * 0.01
-		k.kick(rad_to_deg(atan2(dir.x, -dir.y)), vel)
+		var vel_mm := float(info.get("uscita_vel", 650.0)) if not info.is_empty() else 650.0
+		var vel := vel_mm / MM * 0.01
+		if str(info.get("tipo", "")) == "cannone":
+			# v0.31 (tavolo_fisico.gd 1957-1960): il cannone spara dove punta la canna (nessuna dispersione), con
+			# l'angolo oscillante al momento dello sparo, e manda l'evento «cannone»
+			var dir_c := Vector2.RIGHT.rotated(angolo_oscillante(info, t_gioco))
+			_segnala("cannone", str(info.get("id", "")), _vec2(info.get("pos", Vector2.ZERO)))
+			k.kick(rad_to_deg(atan2(dir_c.x, -dir_c.y)), vel)
+		else:
+			# uscita_dir dell'editor (predefinito (0,1), schede.gd 51) con la dispersione ±0,12 rad di _tenute
+			var dir := _vec2(info.get("uscita_dir", Vector2(0, 1))).normalized()
+			if dir == Vector2.ZERO:
+				dir = Vector2(0, 1)
+			dir = dir.rotated(randf_range(-0.12, 0.12))
+			k.kick(rad_to_deg(atan2(dir.x, -dir.y)), vel)
 	# R11C: il corpo del timer che ricalcia la pallina chiede anche altre palline (`AddMultiball n`): le mette in gioco
 	# il multiball delle regole (come per i ritorni fra buche di R11A)
 	if int(info.get("multiball_al_ritorno", 0)) > 0:
 		palline_multiball_attese += int(info["multiball_al_ritorno"])
+
+
+## E10 (19/12/2026): la pallina entra in un passaggio sotterraneo (buca «passaggio» o kickback con «passaggio»).
+## Come `TavoloFisico._entra_passaggio` (788-795): sparisce, il tempo è la lunghezza del percorso / vel_interna,
+## evento «passaggio_entrata» con l'id del pezzo d'entrata; allo scadere `_esci_passaggio_vpx` la fa riapparire.
+func _entra_passaggio_vpx(k, vb, info: Dictionary) -> void:
+	var id_p := str(info.get("passaggio", ""))
+	var p: Dictionary = passaggi.get(id_p, {}) if passaggi.has(id_p) else {}
+	if p.is_empty():
+		# nessun percorso disegnato: non si perde la pallina, si comporta come una buca «tiene»
+		var id_b := str(info.get("id", ""))
+		_segnala("buca", id_b, _vec2(info.get("pos", Vector2.ZERO)))
+		if k != null:
+			_tenute_vpx[k] = float(info.get("tempo", 1.0))
+		return
+	var perc: Array = []
+	for q in p.get("percorso", []):
+		perc.append(_vec2(q))
+	var lung := 0.0
+	for i in range(1, perc.size()):
+		lung += (perc[i] as Vector2).distance_to(perc[i - 1])
+	var durata := lung / maxf(float(p.get("vel_interna", 900.0)), 1.0)
+	var b = _pallina_di.get(vb)
+	var dove: Vector2 = a_mm(vb.pos) if vb != null else _vec2(info.get("pos", Vector2.ZERO))
+	if b != null:
+		b.nascondi(dove)
+	var chiave = k if k != null else vb
+	_passaggi_vpx[chiave] = [durata, p, str(info.get("id", "")), vb]
+	_segnala("passaggio_entrata", str(info.get("id", "")), dove)
+
+
+## E10: fine del passaggio: la pallina di gioco resta la stessa (la Pallina di Godot), nel motore VPX si distrugge quella
+## presa dal kicker (Kicker::DestroyBall) e se ne crea una all'uscita (CreateSizedBallWithMass), come `_esci_ritorno`,
+## poi si riappare con la velocità del passaggio (variazione e ±8 % come `TavoloFisico` 1996-2003).
+func _esci_passaggio_vpx(k, pp: Array) -> void:
+	var p: Dictionary = pp[1]
+	var vb = pp[3]
+	var b: Pallina = _pallina_di.get(vb)
+	if b == null or not is_instance_valid(b) or fisica == null or not fisica.palline.has(vb):
+		return
+	var uscita := _vec2(p.get("uscita", Vector2.ZERO))
+	var var_ang := float(p.get("variazione", 0.0))
+	var dir := _vec2(p.get("uscita_dir", Vector2(0, -1))).normalized().rotated(randf_range(-var_ang, var_ang))
+	var vel_mm := dir * float(p.get("uscita_vel", 300.0)) * randf_range(0.92, 1.08)
+	var lu := int(p.get("uscita_livello", 0))
+	var q := quota_livello(lu)
+	if k is BucaVPX:
+		(k as BucaVPX).distruggi_pallina()
+	fisica.togli_pallina(vb)
+	_vpx_di.erase(b)
+	_pallina_di.erase(vb)
+	_stato_rampe.erase(vb)
+	var rv := r_pallina / MM
+	var vb2 = fisica.nuova_pallina(Vector3(uscita.x / MM, uscita.y / MM, q / MM + rv),
+		Vector3(vel_mm.x, vel_mm.y, 0.0) / MM * 0.01, rv, fisica.massa_pallina)
+	_registra_palla(b, vb2)
+	b.riappari(uscita, vel_mm, lu, q)
+	b.ignora_buche = 0.8
+	b.global_position = uscita
+	b.quota_vpx = vb2.pos.z
+	b.raggio_vpx = vb2.radius
+	b.altezza = maxf(0.0, (vb2.pos.z - vb2.radius) * MM / 1000.0)
+	_segnala("passaggio_uscita", str(p.get("id", "")), uscita)
+
+
+## E10: resiste (respinge) la pallina del motore VPX come `Pallina.respingi`: porta la componente di velocità lungo
+## `dir` (mm/s) ad almeno `velocita_min` (mm/s) — serve ai bersagli a molla dell'editor.
+func _respingi_vpx(vb, dir: Vector2, velocita_min: float) -> void:
+	if vb == null:
+		return
+	var v_mm := Vector2(vb.vel.x, vb.vel.y) * MM * 100.0
+	var vn := v_mm.dot(dir)
+	if vn < velocita_min:
+		v_mm += dir * (velocita_min - vn)
+	vb.vel.x = v_mm.x / (MM * 100.0)
+	vb.vel.y = v_mm.y / (MM * 100.0)
+
+
+## E10: spegne/riaccende il kicker di un kickback nel motore (dopo l'uso l'editor lo lascia spento finché
+## `accendi_kickback` non lo riaccende; da spento la pallina ci passa sopra senza niente, `tavolo_fisico.gd` 1033-1039).
+func _kickback_vpx(info: Dictionary, acceso: bool) -> void:
+	if fisica == null:
+		return
+	var v := nome_vpx(info)
+	if v != "":
+		fisica.solido(v, acceso)
+
+
+func accendi_kickback(id := "") -> void:
+	super.accendi_kickback(id)
+	if fisica == null:
+		return
+	for k in d.get("kickback", []):
+		if k is Dictionary:
+			var kid := str(k.get("id", "kickback"))
+			if (id == "" or id == kid) and bool(kickback_accesi.get(kid, false)):
+				_kickback_vpx(k, true)
+
+
+## E10: cannone dell'editor con pallina in attesa nel motore VPX (l'inventario delle tenute è `_tenute_vpx`, non
+## `_tenute` del motore dell'editor: qui si guarda in tutti e due).
+func cannone_carico() -> bool:
+	if super.cannone_carico():
+		return true
+	for k in _tenute_vpx.keys():
+		if k is BucaVPX and str(_info_di_parte((k as BucaVPX).parte).get("tipo", "")) == "cannone":
+			return true
+	return false
+
+
+func spara_cannoni() -> bool:
+	var fatto := super.spara_cannoni()
+	for k in _tenute_vpx.keys():
+		if k is BucaVPX and str(_info_di_parte((k as BucaVPX).parte).get("tipo", "")) == "cannone":
+			_tenute_vpx[k] = 0.0
+			fatto = true
+	return fatto
 
 ## R6 (04/12/2026): i ritorni fra buche per NOME di VPX, dallo script del tavolo (ScriptVPX.ritorni: la buca che
 ## distrugge, i timer accesi in catena con i loro intervalli, la buca che crea e il suo calcio). Per i tavoli importati
@@ -1055,6 +1228,7 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 	var cat: String = cat_id[0]
 	var id: String = cat_id[1]
 	var pos := a_mm(vb.pos) if vb != null else Vector2.ZERO
+	var vel_in: Vector3 = _vel_prima_passo.get(vb, vb.vel if vb != null else Vector3.ZERO)
 	match cat:
 		"bumper":
 			if tipo == "colpito":
@@ -1071,11 +1245,26 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 				_segnala("fionda", id, pos)
 		"bersagli":
 			if tipo == "colpito":
+				var binfo := _info_bersaglio(id)
+				# E10 (19/12/2026): BERSAGLIO A MOLLA dell'editor (tavolo_fisico.gd `_colpo_bersaglio` 634-644). In VPX
+				# un HitTarget non ha la molla: la spinta la dà il gioco, come una fionda piccola (spinta_molla, 760
+				# mm/s di predefinito), verso la faccia (+y locale) o verso `molla_verso`, con la deviazione ±0,1 rad.
+				if bool(binfo.get("molla", false)) and not tilt and vb != null:
+					var n := normale_bersaglio(binfo)
+					var dir := n
+					if binfo.has("molla_verso"):
+						var v := (_vec2(binfo["molla_verso"]) - a_mm(vb.pos)).normalized()
+						dir = v if v.dot(n) > 0.25 else (v + n).normalized()
+					_respingi_vpx(vb, dir.rotated(randf_range(-0.1, 0.1)), Parametri.f("spinta_molla", 760.0))
 				_segnala("bersaglio", id, pos)
 			elif tipo == "abbattuto":
 				bersagli_giu[id] = true
 			elif tipo == "rialzato":
 				bersagli_giu[id] = false
+		"elastici":
+			# E10: elastico = Rubber di VUPIICS con HitEvent: il contatto arriva come «colpito», l'editor manda «elastico»
+			if tipo == "colpito":
+				_segnala("elastico", id, pos)
 		"sensori":
 			if tipo == "entra":
 				# G6-E: i sensori di un tavolo DISEGNATO con «dir» contano solo nel verso scelto (in salita non scattano,
@@ -1109,30 +1298,83 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 		"buche":
 			if tipo != "entra":
 				return
-			_segnala("buca", id, pos)
 			var info := {}
 			for bu in d.get("buche", []):
-				if str(bu.get("id", "")) == id:
+				if bu is Dictionary and str(bu.get("id", "")) == id:
 					info = bu
+			var tipo_b := str(info.get("tipo", "tiene"))
 			# S2c3: con lo script vero acceso la buca la comanda lo SCRIPT (Kicker.Hit, CreateBall, Kick, DestroyBall
 			# attraverso il ponte): il gioco non tiene né calcia la pallina per conto suo. Resta solo lo scarico
 			# dell'editor (pallina persa), che in VPX non esiste.
-			if _script_tavolo != null and str(info.get("tipo", "")) != "scarico":
+			if _script_tavolo != null and tipo_b != "scarico":
+				_segnala("buca", id, pos)
+				return
+			# `_prova_buca` 692-693: una pallina oltre 1800 mm/s non cade nelle buche normali (passa sopra); lo
+			# scarico e la prigione la prendono sempre. Nel motore VPX il kicker la prenderebbe: si rimette in moto
+			# con la sua velocità (stessa direzione e modulo).
+			if tipo_b != "scarico" and vb != null and Vector2(vel_in.x, vel_in.y).length() * MM * 100.0 > 1800.0:
+				var kf = fisica.buca(parte)
+				if kf != null:
+					var spf := Vector2(vel_in.x, vel_in.y).length()
+					kf.kick(rad_to_deg(atan2(vel_in.x, -vel_in.y)) if spf > 1e-6 else 0.0, spf)
+				return
+			# v0.33: lo SCARICO dell'editor non manda l'evento «buca» (`_prova_buca` 694-696 fa solo `_scarica`):
+			# la pallina è persa e basta.
+			if tipo_b == "scarico":
+				var ks = fisica.buca(parte)
+				if ks:
+					ks.distruggi_pallina()
+				var bs = _pallina_di.get(vb)
+				if bs:
+					_perdi(bs)
+				return
+			var k = fisica.buca(parte)
+			# E10: buca «passaggio»: la pallina viaggia sotto il piano fino a `uscita` (passaggio in d["passaggi"]),
+			# non è una buca che tiene e calcia dal suo centro (tavolo_fisico.gd `_prova_buca` 697-698, prima dei
+			# ritorni 701).
+			if tipo_b == "passaggio":
+				_entra_passaggio_vpx(k, vb, info)
 				return
 			if ritorni.has(str(info.get("id", ""))):
 				var bp: Pallina = _pallina_di.get(vb)
 				if bp != null:
 					_entra_ritorno(bp, ritorni[str(info["id"])], info)
 				return
-			var k = fisica.buca(parte)
-			if str(info.get("tipo", "")) == "scarico":
-				if k:
-					k.distruggi_pallina()
-				var b = _pallina_di.get(vb)
-				if b:
-					_perdi(b)
-			elif k:
+			# «tiene» e «cannone»: l'editor manda «buca» all'ingresso e poi tiene la pallina nel suo tempo
+			_segnala("buca", id, pos)
+			if k:
 				_tenute_vpx[k] = float(info.get("tempo", 1.0))
+		"kickback":
+			# E10 (19/12/2026): KICKER DI RECUPERO dell'editor (`tavolo_fisico.gd _crea_kickback` 1028-1039). In VPX
+			# il kickback non è un pezzo: è un Kicker che lo script calcia (`Kick 0, forza`). Qui lo fa il gioco, con
+			# la stessa condizione dell'editor: armato (`kickback_accesi`), pallina che scende (vy > 0), non in tilt.
+			if tipo != "entra" or _script_tavolo != null:
+				return
+			var kinfo := _info_di_parte(parte)
+			var kk = fisica.buca(parte)
+			var armato := bool(kickback_accesi.get(id, true))
+			# `_vel_prima_passo`: nel motore C++ l'evento arriva dopo che il kicker ha azzerato la velocità
+			var vy := float(vel_in.y)
+			if armato and not tilt and vy > 0.0:
+				kickback_accesi[id] = false
+				_segnala("kickback", id, _vec2(kinfo.get("pos", Vector2.ZERO)))
+				# da spento il kicker non deve più prendere la pallina (l'editor fa passare sopra senza niente)
+				_kickback_vpx(kinfo, false)
+				if kinfo.has("passaggio") and not str(kinfo.get("passaggio", "")) == "":
+					_entra_passaggio_vpx(kk, vb, kinfo)
+					return
+				# `b.metti(pos, Vector2(0, -kickback))`: in VPX il calcio con angolo 0 = verso −Y
+				var vel_k := Parametri.f("kickback", 1500.0) / MM * 0.01
+				if kk != null:
+					kk.kick(0.0, vel_k)
+				elif vb != null:
+					vb.vel = Vector3(0.0, -vel_k, 0.0)
+					vb.locked_in_kicker = false
+			elif kk != null and vb != null:
+				# pallina che sale (vy <= 0) o kickback non armato ma ancora dentro il kicker: l'editor non la tocca,
+				# si rimette in moto con la velocità che aveva entrando
+				var sp := Vector2(vel_in.x, vel_in.y).length()
+				kk.kick(rad_to_deg(atan2(vel_in.x, -vel_in.y)) if sp > 1e-6 else 0.0, sp)
 
 ## Rialza i bersagli abbattuti di un gruppo (regole): nel motore VPX come IsDropped = False dello script
 ## 29/11 (punto C): un pezzo dello script abbassato (IsDropped) perde le sue collisioni come in VPX; Visible non le cambia

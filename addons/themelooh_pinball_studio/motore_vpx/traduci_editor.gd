@@ -261,6 +261,12 @@ static func muri(tavolo: Dictionary) -> Array:
 			da_nastro_gia[str(m["da_nastro"])] = true
 		if bool(m.get("passa_pallina", false)):
 			continue
+		# F12: un muro `senso_unico` non è un muro solido con un verso: nell'editor è il SegmentShape2D a senso unico
+		# (una sola collisione, `one_way_collision`), che ferma la pallina che scende. In VUPIICS l'unico pezzo a senso
+		# unico è il Gate (cancello che si apre e `blockseg` rigido dal lato chiuso): qui NON si crea anche la surface
+		# (altrimenti il muro fermerebbe la pallina da tutti e due i lati), solo i Gate di `cancelli()`.
+		if bool(m.get("senso_unico", false)):
+			continue
 		var pezzo := _pezzo(tavolo, m, i)
 		if not pezzo.is_empty():
 			out.append(pezzo)
@@ -300,6 +306,8 @@ static func forme(tavolo: Dictionary) -> Array:
 	if ClassDB.class_exists("MotoreVPX"):
 		for p in fionde(tavolo):
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+		for p in elastici(tavolo):
+			out.append_array(MotoreVPX.forme_gomma(_dati_gomma(p)))
 		for p in porte_surface(tavolo):
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
 		for p in rampe(tavolo):
@@ -362,6 +370,46 @@ static func bumper(tavolo: Dictionary) -> Array:
 		if not e is Dictionary:
 			continue
 		out.append(_pezzo_bumper(tavolo, e, i))
+	return out
+
+
+## Gli elastici del tavolo (paletti di gomma: cerchio `pos` + `raggio`) → pezzi «rubber» di VUPIICS (un Rubber è
+## sempre un anello chiuso: `Rubber::GetSplineVertex`). È l'inverso di importa_vpx.gd 612-616, che da un rubber piccolo
+## (riquadro dei punti < 20 mm) ricava `raggio = max(size.x, size.y)/2 + thickness × MM / 2`: qui il raggio della
+## circonferenza dei dragpoint (la linea media del tubo) è `raggio − thickness/2`, così il bordo esterno del tubo che
+## la pallina tocca cade sul raggio del paletto. Predefiniti di VUPIICS per il resto (gomma 0.8 / 0.3 / 0.6 / 5°,
+## spessore 8, colpita a 25 VPU); `hitEvent` vero perché l'editor manda l'evento «elastico» al contatto.
+static func elastici(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("elastici", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "elastico%d" % i
+		var pos := _v2(e.get("pos", Vector2.ZERO))
+		var r_mm := maxf(float(e.get("raggio", 6.0)) - GOMMA_SPESSORE * MM * 0.5, 0.5)
+		var giri: Array = []
+		var quanti := 16
+		for k in quanti:
+			var a := TAU * float(k) / float(quanti)
+			giri.append(pos + Vector2(cos(a), sin(a)) * r_mm)
+		var flag: Array = []
+		flag.resize(quanti)
+		flag.fill(false)
+		var hb := _quota_livello_mm(tavolo, e) * VPU_PER_MM
+		var pez := _pezzo_gomma(nome, giri, flag, hb, hb + GOMMA_ALTEZZA, bool(e.get("solido_iniziale", true)))
+		pez["hitEvent"] = true
+		pez["livello"] = int(e.get("livello", 0))
+		# cerchio liscio (Catmull, come i dragpoint smooth di VUPIICS): il paletto resta tondo
+		for d in pez.get("dragpoints", []):
+			if d is Dictionary:
+				d["smooth"] = true
+		out.append(pez)
 	return out
 
 
@@ -1317,24 +1365,22 @@ static func cancelli(tavolo: Dictionary) -> Array:
 			var b: Vector2 = punti[(k + 1) % punti.size()]
 			if a.distance_to(b) < EPS_PUNTI:
 				continue
+			# F12: il senso unico dell'editor (SegmentShape2D.one_way_collision) blocca la pallina che scende (+y) e
+			# lascia salire quella che va su (−y), qualunque sia l'ordine dei punti del muro. Il Gate di VUPIICS blocca
+			# il verso che va contro la sua normale: con il segmento orientato con x crescente (b.x > a.x) la normale
+			# ha y < 0 e il `blockseg` (parts/gate.cpp 268-278) ferma proprio chi scende. Per un segmento verticale
+			# (x uguale) non c'è verso «in giù»: si sceglie quello con y crescente (scelta documentata nel rapporto).
+			if b.x < a.x - 1e-9 or (absf(b.x - a.x) <= 1e-9 and b.y < a.y):
+				var tmp := a
+				a = b
+				b = tmp
 			out.append(_pezzo_gate("%s#%d" % [base, k], (a + b) * 0.5, a.distance_to(b) * VPU_PER_MM,
 				rad_to_deg((b - a).angle()), false, int(m.get("livello", 0))))
-	# porte a barra (ruotano sulla cerniera): gate a due sensi
-	for e in tavolo.get("porte", []):
-		if not e is Dictionary or str(e.get("stile", "porta")) != "barra":
-			continue
-		var punti: Array = []
-		for q in e.get("punti", []):
-			punti.append(_v2(q))
-		if punti.size() < 2:
-			continue
-		var nome := str(e.get("id", ""))
-		if nome == "":
-			nome = "barra"
-		var a2: Vector2 = punti[0]
-		var b2: Vector2 = punti[punti.size() - 1]
-		out.append(_pezzo_gate(nome, (a2 + b2) * 0.5, a2.distance_to(b2) * VPU_PER_MM,
-			rad_to_deg((b2 - a2).angle()), true, int(e.get("livello", 0))))
+	# F14 (19/12/2026): le porte a BARRA non sono Gate. Nell'editor la barra è un muro a segmenti (`_crea_porta`,
+	# tavolo_fisico.gd 1286-1302) che, aperto, si spegne del tutto (`apri_porta`, disabled = aperta): la rotazione sulla
+	# cerniera è solo disegno (grafica/vista_2d.gd `_barra_mobile`). Un Gate di VUPIICS invece è un filo che oscilla e
+	# NON ferma la pallina (HitGate::Collide, physics/collideex.cpp 619-666): qui diventa una Surface come le porte
+	# «porta» (`porte_surface`), col `collidable` acceso quando è chiusa e spento quando è aperta.
 	# F4c: cancelletto della corsia di lancio (`tavolo["cancello"]`: i due capi del varco fra l'arco interno e quello
 	# esterno del canale curvo, tavoli/base/forma_tavolo.gd riga 114). Nel motore dell'editor è un segmento che la
 	# pallina in corsia attraversa e che poi resta solido (tavolo_fisico.gd 2035-2041: non si rientra nel canale):
@@ -1351,8 +1397,10 @@ static func cancelli(tavolo: Dictionary) -> Array:
 	return out
 
 
-## Le porte dell'editor che restano muri (stile «porta»: spariscono quando sono aperte) → pezzi «surface» di VUPIICS
+## Le porte dell'editor (stile «porta» e stile «barra»: spariscono quando sono aperte) → pezzi «surface» di VUPIICS
 ## con `collidable` = not `aperta` (in VPX lo script fa `Wall.Collidable = 0/1`).
+## F14: anche la barra mobile è un muro che sparisce da aperto (vedi `cancelli`): la sua `angolo_apertura`/`cerniera`
+## sono solo il disegno della rotazione, che in gioco lo fa già `vista_2d` da `porte_aperte`.
 static func porte_surface(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	var elenco = tavolo.get("porte", [])
@@ -1360,7 +1408,7 @@ static func porte_surface(tavolo: Dictionary) -> Array:
 		return out
 	for i in elenco.size():
 		var e = elenco[i]
-		if not e is Dictionary or str(e.get("stile", "porta")) == "barra":
+		if not e is Dictionary:
 			continue
 		var punti: Array = []
 		for q in e.get("punti", []):
@@ -1951,7 +1999,13 @@ static func _pezzo_bumper(tavolo: Dictionary, e: Dictionary, indice: int) -> Dic
 	if nome == "":
 		nome = "bumper%d" % indice
 	var pos := _v2(e.get("pos", Vector2.ZERO))
-	# raggio: importa_vpx.gd 645 `"raggio": clampf(radius * MM, 12, 45)` → radius = raggio × VPU_PER_MM
+	# raggio: importa_vpx.gd 645 `"raggio": clampf(radius * MM, 12, 45)` → radius = raggio × VPU_PER_MM.
+	# F13 (19/12/2026), scelte documentate (VPX non ha il campo, non si inventa):
+	#  - bumper OVALE dell'editor (`raggio_y`, `angolo_coll`): il Bumper di VUPIICS è solo un cerchio
+	#    (Bumper::PhysicSetup, parts/bumper.cpp 124-128: HitCircle col solo Radius) → resta il cerchio col `raggio`
+	#    (asse x); `raggio_y` e `angolo_coll` non hanno equivalente e si perdono;
+	#  - `rimbalzo` dell'editor: il Bumper di VUPIICS non ha un campo elasticità (Bumper::PhysicSetup lascia i
+	#    predefiniti di HitObject: 0.3, collide.h 141-144) e spinge con Force → qui resta 0.3 (BUMPER_ELASTICITA).
 	var r := float(e.get("raggio", 26.0)) * VPU_PER_MM
 	return {
 		"$type": "bumper",
@@ -1989,9 +2043,11 @@ static func _forza_bumper(tavolo: Dictionary, e: Dictionary) -> float:
 	return maxf(mm_s, 0.0) * VPT / MM
 
 
-## La riga di `fisica.bumper` (Export2D.cpp 6098-6100: parte, forza, soglia, dispersione_gradi).
+## La riga di `fisica.bumper` (Export2D.cpp 6158: parte, forza, soglia, dispersione_gradi). F13 (19/12/2026): la
+## soglia è Bumper::m_d.m_threshold (predefinito 1.0, Settings_properties.inl 950), la stessa del pezzo; prima qui
+## c'era 0.0 (il vecchio Export2D esportava per sbaglio ho->m_threshold, sempre 0: Export2D.cpp 6155-6157).
 static func _fisica_bumper(p: Dictionary) -> Dictionary:
-	return {"parte": str(p["name"]), "forza": float(p["force"]), "soglia": 0.0,
+	return {"parte": str(p["name"]), "forza": float(p["force"]), "soglia": float(p.get("threshold", BUMPER_SOGLIA)),
 		"dispersione_gradi": float(p["scatter"])}
 
 
