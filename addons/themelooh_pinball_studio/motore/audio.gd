@@ -52,6 +52,7 @@ var _tw_musica: Tween                # dissolvenza in corso tra due brani
 var _tw_stacco: Tween                # abbassamento breve (jackpot)
 var _tono := 1.0
 var _pronti := false
+var _compito_segnaposto := -1       # id del compito in WorkerThreadPool (-1 = nessuno in corso)
 var _mutex := Mutex.new()
 
 func _ready() -> void:
@@ -89,7 +90,21 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		_genera_segnaposto()
 	else:
-		WorkerThreadPool.add_task(_genera_segnaposto)
+		_compito_segnaposto = WorkerThreadPool.add_task(_genera_segnaposto)
+
+## I segnaposto si generano in un thread del WorkerThreadPool: quel compito chiama _wav/_note su questo nodo.
+## Se il nodo viene liberato prima che il compito finisca (uscita del gioco), il thread lavora su un oggetto
+## «previously freed» (SCRIPT ERROR su _wav e, a volte, crash). Qui si aspetta che finisca PRIMA di uscire
+## dall'albero: _exit_tree() arriva quando il nodo lascia la scena ed è ancora interamente valido (invece
+## NOTIFICATION_PREDELETE arriva a distruzione già iniziata), così il thread può completare in sicurezza.
+## wait_for_task_completion(id) va chiamato SEMPRE una volta, anche se il compito è già finito (libera le
+## risorse del compito); il -1 subito prima garantisce di non chiamarlo due volte sullo stesso id.
+func _exit_tree() -> void:
+	if _compito_segnaposto == -1:
+		return
+	var id := _compito_segnaposto
+	_compito_segnaposto = -1
+	WorkerThreadPool.wait_for_task_completion(id)
 
 func _applica_volume(canale: String) -> void:
 	var i := AudioServer.get_bus_index(canale)
