@@ -140,6 +140,7 @@ addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_abs.gdshader,our c
 addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_add.gdshader,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_mix.gdshader,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte.gd,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
+addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte_editor.gd,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte_tps.gd,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 addons/themelooh_pinball_studio/grafica/play2d/play2d_foto_tavolo.gd,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK
 addons/themelooh_pinball_studio/grafica/play2d/play2d_luci.gd,our code,GPL-3.0-or-later,Themelooh and contributors,SPDX header,OK

@@ -101,6 +101,10 @@ var fit_y := 1.0
 var adatta_da_sola := true
 ## G7: nel gioco il nodo ridisegna a ogni fotogramma (comandi() + _draw dopo la fisica, dallo stato vivo della fonte)
 var ridisegna_ogni_fotogramma := false
+## E1 (19/12/2026): il passaggio dell'alfa finale (Play2D.cpp:4177-4196, _disegna_alfa) copre TUTTA la finestra e serve
+## al gioco a schermo intero: quando Play2DVista è dentro un'altra vista (l'EDITOR) coprirebbe tutto, quindi lì si spegne.
+## Predefinito true = come sempre nel gioco.
+var alfa_finale := true
 
 var _pagine := {}             # chiave (int pagina o "fondo"/"sopra"/"palla") -> Texture2D
 var _s_parti: Array = []      # s_parts (Play2D.cpp:1257): parti di dati.parti con almeno un fotogramma
@@ -1024,6 +1028,8 @@ func _aggiorna_disegno() -> void:
 ## schermo dello stesso fotogramma (play2d_alfa.gdshader). Il rettangolo e' in coordinate dello schermo: lo si riporta
 ## nelle coordinate locali del nodo (che adatta_a scala e trasla sui pixel della cottura).
 func _disegna_alfa() -> void:
+	if not alfa_finale:
+		return
 	if not _alfa_rid.is_valid():
 		_alfa_rid = RenderingServer.canvas_item_create()
 		RenderingServer.canvas_item_set_parent(_alfa_rid, get_canvas_item())

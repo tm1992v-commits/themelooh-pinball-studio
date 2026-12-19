@@ -118,6 +118,10 @@ func _ready() -> void:
 	_apri_scheda(Parametri.arg("scheda"))
 	if Parametri.argomenti.has("schede_alte") and _schede.get_parent() is SplitContainer:
 		(_schede.get_parent() as SplitContainer).split_offset = -420      # v0.32: foto di prova delle schede in basso
+	# E1 (19/12/2026): argomento di prova --e1_solo_play2d = nell'editor si disegna SOLO Play2D, senza i disegni
+	# dell'editor sopra (serve a misurare quanto pesano i contorni/griglia/scritte sulla cottura)
+	if Parametri.argomenti.has("e1_solo_play2d"):
+		vista.solo_play2d = true
 	if Parametri.arg("foto") != "":
 		_foto.call_deferred(Parametri.arg("foto"))
 

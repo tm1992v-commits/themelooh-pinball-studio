@@ -165,3 +165,12 @@ Other editors studied for ideas only: listed in `../research/VPX_RESEARCH.md`.
 - `addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_mix.gdshader`: G8 (19/12/2026), GPL-3.0-or-later; translation of VUPIICS `src/renderer/Play2D.cpp` (FotoTavolo, DrawFlashers / fs_dmd.sc), see the file header.
 - `addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_add.gdshader`: G8 (19/12/2026), GPL-3.0-or-later; translation of VUPIICS `src/renderer/Play2D.cpp` (FotoTavolo, DrawFlashers / fs_dmd.sc), see the file header.
 - `addons/themelooh_pinball_studio/grafica/play2d/play2d_flasher_abs.gdshader`: G8 (19/12/2026), GPL-3.0-or-later; translation of VUPIICS `src/renderer/Play2D.cpp` (FotoTavolo, DrawFlashers / fs_dmd.sc), see the file header.
+
+## E1 (19/12/2026) - the editor draws baked tables with Play2D
+- `addons/themelooh_pinball_studio/editor/vista_tavolo.gd`: E1 (19/12/2026), GPL-3.0-or-later; our code. It places the
+  Play2D view (translation of VUPIICS `src/renderer/Play2D.cpp`) under the editor drawing; the table-to-pixel mapping
+  uses the bake camera matrix (`vp`) of `play2d.json`, the same projection as VPX/VUPIICS.
+- `addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte_editor.gd`: E1 (19/12/2026), GPL-3.0-or-later; rest pose
+  source for Play2D (VUPIICS `Play2D.cpp` 2388-2405: flippers, spinners and gates need an angle to be drawn).
+- `tests/test_editor_play2d.gd`, `tests/test_editor_play2d.tscn`: E1 (19/12/2026), GPL-3.0-or-later; our tests (they
+  name VPX units only).

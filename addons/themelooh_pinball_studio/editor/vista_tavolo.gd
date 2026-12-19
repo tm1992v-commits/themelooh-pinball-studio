@@ -29,6 +29,19 @@ const PRIORITA := ["palette", "captive", "bumper", "torrette", "bersagli", "spin
 const C_SFONDO := Color(0.09, 0.09, 0.11)
 const C_SEL := Color(1.0, 0.9, 0.2)
 
+## E1 (19/12/2026): il disegno Play2D del tavolo dentro l'editor (PIANO_EDITOR_PLAY2D.md, passo E1). Stesse classi del
+## gioco (grafica/play2d/), caricate per percorso come fa vista_2d.gd: Play2DVista = la traduzione di VUPIICS
+## Play2D.cpp; Play2DDati = il lettore della cottura (play2d.json); Play2DFonteEditor = lo stato di riposo.
+const Play2DDati := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_dati.gd")
+const Play2DVista := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_vista.gd")
+const Play2DFonteEditor := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte_editor.gd")
+## cotture già lette (Play2DDati costa: distanza.bin e trasparenza.bin sono milioni di byte): "cartella|modifica" -> dati
+static var _p2d_dati_cache := {}
+## Tolleranza (pixel della cottura) con cui si accetta che il tavolo sia visto piatto dall'alto: la stessa di
+## ImportaCottura.importa (importa_cottura.gd:50) per i pezzi e le immagini cotte.
+const P2D_SCARTO_ALTO := 2.0
+const P2D_SCARTO_LARGHEZZA := 0.01
+
 var progetto: ProgettoEditor
 var scala := 0.7                       # pixel per mm
 var origine := Vector2(40, 20)         # pixel dove sta lo 0,0 del tavolo
@@ -73,11 +86,27 @@ var _testo_disegno: Label
 var _scorri_x: HScrollBar
 var _scorri_y: VScrollBar
 var _misura_prima := Vector2.ZERO
+## E1: si sta disegnando il tavolo con Play2D (e perché no, se no): vedi _aggiorna_play2d().
+var play2d := false                    # true = l'ultimo disegno del tavolo è quello di Play2D
+var play2d_motivo := ""                 # perché NON si usa Play2D ("" = si usa, o il tavolo non è cotto / non ha la cottura)
+var _p2d = null                         # Play2DVista (null = disegno di sempre)
+var _p2d_dati = null                    # Play2DDati della cottura
+var _p2d_fonte = null                   # Play2DFonteEditor (posa di riposo)
+var _p2d_mappa := {}                    # millimetri del tavolo -> pixel della cottura: {asse_x, asse_y, origine}
+var _p2d_firma := "@"                  # tavolo+cottura per cui è stato preparato Play2D (per non rifarlo a ogni fotogramma)
+var _sotto: Node2D                      # strato SOTTO il disegno di VistaTavolo (fondo, piano del tavolo, Play2D)
+var _p2d_fondo: ColorRect               # fondo dell'editor (C_SFONDO), sotto Play2D
+var _p2d_piano: ColorRect               # rettangolo del tavolo, sotto Play2D
+var _p2d_ritaglio: Control              # taglia Play2D sul rettangolo del tavolo: la fascia del tabellone resta fuori
+## prova --e1_solo_play2d: si disegna SOLO Play2D (nessun pezzo, contorno o scritta dell'editor): serve a misurare
+## quanto pesano i disegni dell'editor sopra la cottura
+var solo_play2d := false
 
 func _ready() -> void:
 	clip_contents = true
 	focus_mode = Control.FOCUS_ALL
 	_font = get_theme_default_font()
+	_prepara_sotto()
 	# ricostruito, cambiava larghezza e la vista si riadattava da capo. Ora si riadatta solo la prima volta; dopo il
 	# punto del tavolo al centro resta al centro.
 	resized.connect(_ridimensionata)
@@ -226,10 +255,15 @@ func _aggiorna_scorrimento() -> void:
 	for coppia in [[_scorri_x, 0], [_scorri_y, 1]]:
 		var sb: ScrollBar = coppia[0]
 		var a: int = coppia[1]
+		# E1 (19/12/2026): i segnali delle barre sono per il MOUSE. Cambiare page (e i limiti) fa emettere
+		# value_changed da Godot con il valore VECCHIO, che qui rimetterebbe origine indietro: dopo uno zoom (rotella
+		# o --zoom) il tavolo saltava via. Si aggiornano i valori con i segnali spenti.
+		sb.set_block_signals(true)
 		sb.min_value = campo.position[a]
 		sb.max_value = campo.end[a]
 		sb.page = vista_mm[a]
 		sb.set_value_no_signal(da[a])
+		sb.set_block_signals(false)
 
 ## Punto del tavolo (mm) al centro della vista: dove nascono gli elementi nuovi.
 func centro_vista() -> Vector2:
@@ -455,26 +489,250 @@ func _disegna_telefono() -> void:
 	draw_rect(r.grow(6.0), Color(0.85, 0.85, 0.9), false, 6.0)
 	draw_string(_font, r.position + Vector2(4, -10), "📱 telefono %s" % ("20:9" if anteprima_tel > 1500.0 else "16:9"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.85, 0.9))
 
+# ================================================================ E1 (19/12/2026): disegno Play2D nell'editor
+## Lo strato che sta SOTTO il disegno di VistaTavolo (show_behind_parent): fondo dell'editor, rettangolo del tavolo e il
+## disegno Play2D dentro un riquadro che lo taglia sul tavolo (la fascia del tabellone e i margini della cottura non si
+## disegnano). Sopra resta tutto quello che disegna VistaTavolo: griglia, contorni, maniglie, selezioni, scritte.
+func _prepara_sotto() -> void:
+	if _sotto != null:
+		return
+	_sotto = Node2D.new()
+	_sotto.name = "SottoPlay2D"
+	_sotto.show_behind_parent = true
+	_sotto.visible = false
+	add_child(_sotto)
+	_p2d_fondo = ColorRect.new()
+	_p2d_fondo.name = "FondoEditor"
+	_p2d_fondo.color = C_SFONDO
+	_p2d_fondo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sotto.add_child(_p2d_fondo)
+	_p2d_piano = ColorRect.new()
+	_p2d_piano.name = "PianoTavolo"
+	_p2d_piano.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sotto.add_child(_p2d_piano)
+	_p2d_ritaglio = Control.new()
+	_p2d_ritaglio.name = "RitaglioTavolo"
+	_p2d_ritaglio.clip_contents = true
+	_p2d_ritaglio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sotto.add_child(_p2d_ritaglio)
+
+
+## Il tavolo si disegna con Play2D? (per le prove e per chi guarda da fuori)
+func usa_play2d() -> bool:
+	return play2d
+
+
+## Il Play2DVista in uso (null se il tavolo si disegna col disegno di sempre): per le prove e la diagnosi.
+func play2d_vista():
+	return _p2d if play2d else null
+
+
+func _process(_delta: float) -> void:
+	# E1: il disegno Play2D si prepara/rifà qui (mai dentro _draw: lì non si aggiungono nodi) e si tiene allineato a
+	# zoom e scorrimento. Play2D NON ridisegna a ogni fotogramma (ridisegna_ogni_fotogramma = false).
+	_aggiorna_play2d()
+
+
+## E1: guarda se il tavolo aperto ha una cottura con play2d.json da mostrare con Play2DVista e, se sì, la prepara.
+## Rifà il lavoro solo quando cambiano il tavolo o la cottura (firma); se la cottura non c'è, o non si può allineare ai
+## pezzi dell'editor, il tavolo si disegna come sempre e il motivo resta in play2d_motivo.
+func _aggiorna_play2d() -> void:
+	var d: Dictionary = progetto.desc if progetto != null else {}
+	var cartella := str(d.get("vpx_cottura", "")) if bool(d.get("grafica_cotta", false)) else ""
+	var firma := "%s|%s|%s" % [cartella, str(d.get("vpx_tavolo", Vector2.ZERO)), str(d.get("dimensioni", Vector2.ZERO))]
+	if firma == _p2d_firma:
+		if play2d:
+			_disponi_play2d()
+		return
+	_p2d_firma = firma
+	_smonta_play2d()
+	play2d = false
+	play2d_motivo = ""
+	if cartella == "":
+		return                          # tavolo non cotto, o cotto senza la cartella della cottura: tutto come oggi
+	if not FileAccess.file_exists(cartella.path_join("play2d.json")):
+		play2d_motivo = "la cottura «%s» non ha play2d.json" % cartella
+		return
+	var dati = _p2d_dati_di(cartella)
+	if dati == null or not dati.pronto:
+		play2d_motivo = "la cottura «%s» non è leggibile (play2d.json / fondo.png)" % cartella
+		return
+	var dim: Vector2 = d.get("dimensioni", Vector2.ZERO)
+	if not dati.ha_vp:
+		play2d_motivo = "la cottura «%s» non ha la telecamera (servono camera, inv_vp e distanza.bin)" % cartella
+		return
+	var tv: Vector2 = Vector2(d.get("vpx_tavolo", dim / ImportaVPX.MM))
+	var mappa := mappa_cottura(dati, tv)
+	if mappa.is_empty():
+		play2d_motivo = "la cottura non è vista piatta dall'alto (prospettiva o tavolo girato): Play2D non si può allineare ai pezzi dell'editor"
+		return
+	_p2d_dati = dati
+	_p2d_mappa = mappa
+	_p2d_fonte = Play2DFonteEditor.new(dati)
+	_p2d = Play2DVista.new(dati, _p2d_fonte)
+	_p2d.name = "Play2D"
+	_p2d.adatta_da_sola = false            # l'inquadratura la dà l'editor: millimetri del tavolo, zoom e scorrimento
+	_p2d.alfa_finale = false               # il passaggio dell'alfa finale è del gioco a schermo intero (coprirebbe l'editor)
+	_p2d.ridisegna_ogni_fotogramma = false # si ridisegna solo quando cambia la vista o il tavolo, non a ogni fotogramma
+	# le immagini del tavolo per i flasher vivi (come vista_2d.gd: desc["vpx_immagini"], poi il pack dello script)
+	_p2d.cartella_immagini = str(d.get("vpx_immagini", ""))
+	_p2d_ritaglio.add_child(_p2d)
+	play2d = true
+	_disponi_play2d()
+	_p2d.queue_redraw()
+	queue_redraw()                         # il disegno di VistaTavolo cambia: sotto c'è Play2D, i pezzi non si rifanno
+
+
+## E1: toglie il disegno Play2D (tavolo chiuso, non cotto o cottura diversa).
+func _smonta_play2d() -> void:
+	if _p2d != null:
+		if _p2d.get_parent() != null:
+			_p2d.get_parent().remove_child(_p2d)
+		_p2d.queue_free()
+	_p2d = null
+	_p2d_dati = null
+	_p2d_fonte = null
+	_p2d_mappa = {}
+	if _sotto != null:
+		_sotto.visible = false
+
+
+## E1: allinea Play2D ai millimetri del tavolo con la scala e lo scorrimento di adesso (px(mm)).
+## Play2DVista disegna in pixel della cottura: la trasformazione del nodo è l'inverso di mappa_cottura (pixel della
+## cottura -> mm del tavolo) seguito da quella dell'editor (mm -> pixel dello schermo).
+func _disponi_play2d() -> void:
+	if _sotto == null:
+		return
+	_sotto.visible = play2d
+	if not play2d:
+		return
+	var d: Dictionary = progetto.desc
+	var dim: Vector2 = d.get("dimensioni", Vector2(635, 1240))
+	var col: Dictionary = d.get("colori", {}) if d.get("colori", {}) is Dictionary else {}
+	var piano: Color = col.get("piano", Color(0.15, 0.15, 0.18))
+	_p2d_fondo.position = Vector2.ZERO
+	_p2d_fondo.size = size
+	_p2d_piano.color = piano.lightened(0.05)
+	_p2d_piano.position = px(Vector2.ZERO)
+	_p2d_piano.size = dim * scala
+	_p2d_ritaglio.position = px(Vector2.ZERO)
+	_p2d_ritaglio.size = dim * scala
+	if _p2d == null:
+		return
+	var da_cottura := Transform2D(_p2d_mappa["asse_x"], _p2d_mappa["asse_y"], _p2d_mappa["origine"]).affine_inverse()
+	var t := Transform2D(0.0, Vector2(scala, scala), 0.0, Vector2.ZERO) * da_cottura
+	if t != _p2d.transform:
+		_p2d.transform = t
+		_p2d.queue_redraw()             # la scala è cambiata: si ridisegna (non a ogni fotogramma)
+
+
+## E1: la cottura già letta (Play2DDati) di una cartella, o null. Si rilegge se play2d.json è cambiato.
+static func _p2d_dati_di(cartella: String):
+	var chiave := "%s|%d" % [cartella, FileAccess.get_modified_time(cartella.path_join("play2d.json"))]
+	if _p2d_dati_cache.has(chiave):
+		return _p2d_dati_cache[chiave]
+	var d = Play2DDati.carica(cartella)
+	_p2d_dati_cache[chiave] = d
+	return d
+
+
+## E1: millimetri del tavolo -> pixel della cottura: {asse_x, asse_y (pixel per mm lungo x e y), origine (angolo (0,0)
+## del tavolo nell'immagine), mm (misura del tavolo in mm)}. Ricavata dalla telecamera della cottura (Play2DDati.vp =
+## inversa di inv_vp di play2d.json) proiettando gli angoli del tavolo sul piano z = 0, come fa ImportaCottura.importa
+## (importa_cottura.gd:44-55). I millimetri sono quelli dei pezzi dell'editor: pos_mm = pos_vpx * ImportaVPX.MM, quindi
+## la misura esatta del tavolo è vpx_tavolo * MM (NON le «dimensioni» arrotondate al millimetro: con quelle la cottura
+## sarebbe stirata di qualche centesimo di millimetro e l'allineamento non sarebbe esatto).
+## {} se la cottura non è vista piatta dall'alto (in prospettiva, girata o senza telecamera): lì Play2D non si può
+## allineare ai pezzi dell'editor e resta il disegno di sempre.
+static func mappa_cottura(dati, t_vpx: Vector2) -> Dictionary:
+	if dati == null or not dati.ha_vp or t_vpx.x <= 0.0 or t_vpx.y <= 0.0:
+		return {}
+	var W := float(dati.baked_w)
+	var H := float(dati.baked_h)
+	var vp: PackedFloat64Array = dati.vp
+	var p00 := _proietta_piano(vp, W, H, Vector2.ZERO)
+	var p10 := _proietta_piano(vp, W, H, Vector2(t_vpx.x, 0.0))
+	var p01 := _proietta_piano(vp, W, H, Vector2(0.0, t_vpx.y))
+	var p11 := _proietta_piano(vp, W, H, t_vpx)
+	if is_inf(p00.x) or is_inf(p10.x) or is_inf(p01.x) or is_inf(p11.x):
+		return {}
+	var largo_su := p10.x - p00.x
+	var largo_giu := p11.x - p01.x
+	if absf(largo_su) < 1e-6 or absf(largo_giu / largo_su - 1.0) > P2D_SCARTO_LARGHEZZA \
+			or absf(p10.y - p00.y) > P2D_SCARTO_ALTO or absf(p01.x - p00.x) > P2D_SCARTO_ALTO:
+		return {}
+	var mm := t_vpx * ImportaVPX.MM
+	return {"asse_x": (p10 - p00) / mm.x, "asse_y": (p01 - p00) / mm.y, "origine": p00, "mm": mm}
+
+
+## E1: un punto del piano del tavolo (unità VPX, z = 0) in pixel della cottura. Stessa formula di
+## ImportaCottura._px (importa_cottura.gd:1157-1163) e di Play2DVista._proietta_bake_pixel: q = p * vp, poi clip -> pixel.
+## La convenzione del pixel è quella di Play2D (bordo dell'immagine: clip -1 -> 0, clip +1 -> larghezza).
+static func _proietta_piano(vp: PackedFloat64Array, W: float, H: float, p: Vector2) -> Vector2:
+	if vp.size() != 16:
+		return Vector2(INF, INF)
+	var q0 := p.x * vp[0] + p.y * vp[4] + vp[12]
+	var q1 := p.x * vp[1] + p.y * vp[5] + vp[13]
+	var q3 := p.x * vp[3] + p.y * vp[7] + vp[15]
+	if absf(q3) < 1e-12:
+		return Vector2(INF, INF)
+	return Vector2((q0 / q3 + 1.0) * 0.5 * W, (1.0 - q1 / q3) * 0.5 * H)
+
+
+## E1 (19/12/2026, correzione): con Play2D acceso la grafica del tavolo la fa SOLO Play2D (come nel gioco): nessun
+## pezzo si ridisegna pieno sopra la cottura. VistaTavolo disegna ogni pezzo come CONTORNO trasparente (lo stesso stile
+## dei pezzi «solo fisica» in modalità editor; tratteggiato per i pezzi invisibili). Vale per ogni tipo di pezzo:
+## palette, bumper, bersagli, spinner, cancelli, muri, rampe, piani, buche, fionde, elastici, kickback.
+func _contorno_pezzo(chiave: String, e, d: Dictionary, base: Transform2D) -> void:
+	if not e is Dictionary:
+		return
+	draw_set_transform_matrix(base)
+	if PittorePezzi.invisibile(e):
+		PittorePezzi.contorno_invisibile(self, chiave, e, d)
+	else:
+		PittorePezzi.contorno_fisica(self, chiave, e, d)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## E1: contorno di una luce del piano (inserti): con Play2D non si riempie, si mostra solo la sagoma
+func _contorno_luce(i: Dictionary) -> void:
+	var f := PittorePezzi.forma_luce(i)
+	if f.size() < 3:
+		return
+	var g := PackedVector2Array(f)
+	g.append(f[0])
+	draw_polyline(g, Color(1.0, 0.9, 0.4, 0.8), 1.0, true)
+
+
 func _draw() -> void:
 	_aggiorna_scorrimento()
-	draw_rect(Rect2(Vector2.ZERO, size), C_SFONDO)
+	_disponi_play2d()
+	if not play2d:
+		draw_rect(Rect2(Vector2.ZERO, size), C_SFONDO)
 	if progetto == null or progetto.desc.is_empty():
 		draw_string(_font, Vector2(30, 60), "Nessun tavolo aperto: premi NUOVO o APRI", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.8, 0.8, 0.8))
+		return
+	if solo_play2d:
+		PittorePezzi.editor = false
 		return
 	PittorePezzi.editor = true            # v0.34: i pezzi «solo fisica» si vedono come contorno
 	var d := _desc_visibile()
 	var dim: Vector2 = d.get("dimensioni", Vector2(635, 1240))
 	var col: Dictionary = d.get("colori", {}) if d.get("colori", {}) is Dictionary else {}
 	var piano: Color = col.get("piano", Color(0.15, 0.15, 0.18))
-	draw_rect(Rect2(px(Vector2.ZERO), dim * scala), piano.lightened(0.05))
+	if not play2d:
+		draw_rect(Rect2(px(Vector2.ZERO), dim * scala), piano.lightened(0.05))
 	var base := Transform2D(0.0, Vector2(scala, scala), 0.0, origine)
-	# v0.6: fondo dipinto e immagini sul piano (sotto tutti i pezzi)
-	if PittorePezzi.fondo(self, d, base):
-		draw_set_transform_matrix(Transform2D.IDENTITY)
-	for de in d.get("decorazioni", []):
-		if not bool(de.get("sopra", false)):
-			_disegna_decorazione(de, d, base)
-	PittorePezzi.ambiente_sul_piano(self, d, base)
+	# v0.6: fondo dipinto e immagini sul piano (sotto tutti i pezzi). E1: con Play2D il fondo e le immagini del piano
+	# (decorazioni) sono già dentro il disegno di Play2D (fondo cotto + pezzi): qui non si rifanno.
+	if not play2d:
+		if PittorePezzi.fondo(self, d, base):
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+		for de in d.get("decorazioni", []):
+			if not bool(de.get("sopra", false)):
+				_disegna_decorazione(de, d, base)
+	if not play2d:
+		PittorePezzi.ambiente_sul_piano(self, d, base)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if griglia:
 		_disegna_griglia(dim)
@@ -507,7 +765,10 @@ func _draw() -> void:
 	# luci del piano: la forma vera (v0.8), mezze accese per vederne il colore
 	for i in d.get("inserti", []):
 		draw_set_transform_matrix(base)
-		PittorePezzi.luce(self, i, d, 0.7)
+		if play2d:
+			_contorno_luce(i)
+		else:
+			PittorePezzi.luce(self, i, d, 0.7)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for s in d.get("sensori", []):
 		# R10C: un sensore invisibile (nel formato del pezzo: `visible: false`) si vede come CONTORNO TRATTEGGIATO solo qui
@@ -517,12 +778,18 @@ func _draw() -> void:
 		else:
 			_rettangolo(s["pos"], s["dim"], 0.0, Color(0.4, 1.0, 0.5), false)
 	for k in d.get("kickback", []):
-		PittorePezzi.disegna(self, "kickback", k, d, base)
+		if play2d:
+			_contorno_pezzo("kickback", k, d, base)
+		else:
+			PittorePezzi.disegna(self, "kickback", k, d, base)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for nn in d.get("nastri", []):
 		if CurveEditor.nastro_alto(nn):
 			continue                    # i nastri sollevati si disegnano dopo i pezzi del piano (sono sopra)
-		CurveEditor.disegna_nastro(self, nn, px, scala)
+		if play2d:
+			_contorno_nastro(nn)
+		else:
+			CurveEditor.disegna_nastro(self, nn, px, scala)
 	for r in d.get("rampe", []):
 		_disegna_rampa(r)
 	for m in d.get("muri", []):
@@ -530,7 +797,10 @@ func _draw() -> void:
 			_disegna_muro(m, d, base)
 	# v0.9: piani rialzati (sopra i pezzi del tavolo, sotto i pezzi che stanno sul piano)
 	for pr in d.get("piani", []):
-		PittorePezzi.disegna(self, "piani", pr, d, base)
+		if play2d:
+			_contorno_pezzo("piani", pr, d, base)
+		else:
+			PittorePezzi.disegna(self, "piani", pr, d, base)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for po in d.get("porte", []):
 		# G6-F: sul tavolo con la grafica cotta la porta è già nel fondo: non si ridisegna sopra
@@ -558,9 +828,13 @@ func _draw() -> void:
 		draw_circle(px(Vector2(cb["casa"])), 13.5 * scala, Color(0.78, 0.8, 0.85))
 		draw_circle(px(Vector2(cb["casa"]) + Vector2(-4, -4)), 4.0 * scala, Color(1, 1, 1, 0.8))
 	# pezzi col disegno del gioco (PittorePezzi: piatto o effetto 3D, colore proprio o del tavolo)
+	# E1: con Play2D acceso la grafica la fa Play2D: qui solo il CONTORNO, nessun riempimento sopra la cottura
 	for chiave in ["buche", "fionde", "bumper", "elastici", "bersagli", "spinner", "cancelli", "palette"]:
 		for e in d.get(chiave, []):
-			PittorePezzi.disegna(self, chiave, e, d, base)
+			if play2d:
+				_contorno_pezzo(chiave, e, d, base)
+			else:
+				PittorePezzi.disegna(self, chiave, e, d, base)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	# cancelletti: freccia del verso in cui passa la pallina (solo nell'editor)
 	for cg in d.get("cancelli", []):
@@ -573,16 +847,22 @@ func _draw() -> void:
 	for nn in d.get("nastri", []):
 		if not CurveEditor.nastro_alto(nn):
 			continue
-		CurveEditor.disegna_nastro(self, nn, px, scala)
+		if play2d:
+			_contorno_nastro(nn)
+		else:
+			CurveEditor.disegna_nastro(self, nn, px, scala)
 		# v0.5: il nastro sollevato si vede più in alto (vista 3D): qui la sua «pianta» sul piano, dove stanno i punti
 		if not PittorePezzi.piatto(nn, d):
 			var eb := CurveEditor.espandi_nastro(nn)
 			var bb := CurveEditor.bordi_nastro(eb[0], eb[1])
 			_linea_tratteggiata(bb[0], Color(1, 1, 1, 0.35), 1.0)
 			_linea_tratteggiata(bb[1], Color(1, 1, 1, 0.35), 1.0)
-	for de in d.get("decorazioni", []):
-		if bool(de.get("sopra", false)):
-			_disegna_decorazione(de, d, base)
+	# E1: le decorazioni del piano (cotto_sopra, flasher, pezzi dello script) sono già nella cottura: con Play2D non si
+	# ridisegnano
+	if not play2d:
+		for de in d.get("decorazioni", []):
+			if bool(de.get("sopra", false)):
+				_disegna_decorazione(de, d, base)
 	_disegna_lancio(d)
 	_disegna_collisioni(d)
 	_disegna_selezione()
@@ -758,6 +1038,16 @@ func _disegna_decorazione(de: Dictionary, d: Dictionary, base: Transform2D) -> v
 		draw_string(_font, px(de["pos"]) + Vector2(-40, 4), "scegli l'immagine", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.7, 0.95, 0.7))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
+## E1: contorno di un nastro (due bordi): con Play2D il nastro non si riempie
+func _contorno_nastro(n: Dictionary) -> void:
+	var e := CurveEditor.espandi_nastro(n)
+	if (e[0] as PackedVector2Array).size() < 2:
+		return
+	var b := CurveEditor.bordi_nastro(e[0], e[1])
+	_polilinea(b[0], Color(0.65, 0.85, 1.0, 0.75), 1.2)
+	_polilinea(b[1], Color(0.65, 0.85, 1.0, 0.75), 1.2)
+
+
 func _disegna_griglia(dim: Vector2) -> void:
 	var passo := 10.0 if scala > 1.2 else 50.0
 	var c := Color(1, 1, 1, 0.05)
@@ -771,8 +1061,11 @@ func _disegna_griglia(dim: Vector2) -> void:
 		y += passo
 
 func _disegna_muro(m: Dictionary, d: Dictionary, base: Transform2D) -> void:
-	PittorePezzi.disegna(self, "muri", m, d, base)
-	PittorePezzi.gomme_tratti(self, m, PittorePezzi.piatto(m, d))
+	if play2d:
+		_contorno_pezzo("muri", m, d, base)
+	else:
+		PittorePezzi.disegna(self, "muri", m, d, base)
+		PittorePezzi.gomme_tratti(self, m, PittorePezzi.piatto(m, d))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if bool(m.get("senso_unico", false)):
 		_linea_tratteggiata(m["punti"], Color(0.5, 1.0, 1.0), 2.0)
@@ -784,12 +1077,12 @@ func _disegna_rampa(r: Dictionary) -> void:
 		return
 	# v0.19: rampa da immagine: si vede l'immagine; sopra resta solo la linea del percorso (guida dell'editor)
 	# v0.34: rampa «solo fisica» (la grafica è nel fondo cotto): solo la linea del percorso e i bordi
-	if PittorePezzi.ha_immagine(r) or PittorePezzi.solo_fisica(r):
-		if PittorePezzi.ha_immagine(r):
+	if play2d or PittorePezzi.ha_immagine(r) or PittorePezzi.solo_fisica(r):
+		if PittorePezzi.ha_immagine(r) and not play2d:
 			var base := Transform2D(0.0, Vector2(scala, scala), 0.0, origine)
 			PittorePezzi.disegna_immagine(self, r, progetto.desc, PittorePezzi.ancora("rampe", r, progetto.desc), base)
 			draw_set_transform_matrix(Transform2D.IDENTITY)
-		if PittorePezzi.sostituisce(r) or PittorePezzi.solo_fisica(r):
+		if play2d or PittorePezzi.sostituisce(r) or PittorePezzi.solo_fisica(r):
 			_linea_tratteggiata(_linea_rampa(r), Color(0.2, 1.0, 0.95, 0.9), 2.0)
 			var mz := float(r.get("larghezza", 38.0)) * 0.5
 			for lato in [1.0, -1.0]:
@@ -841,7 +1134,10 @@ func _disegna_lancio(d: Dictionary) -> void:
 	var l: Dictionary = d.get("lancio", {})
 	if l.has("pos"):
 		var lp: Vector2 = l["pos"]
-		draw_circle(px(lp), 13.5 * scala, Color(0.75, 0.75, 0.8))
+		if play2d:
+			draw_arc(px(lp), 13.5 * scala, 0.0, TAU, 24, Color(0.75, 0.75, 0.8, 0.9), 1.5)
+		else:
+			draw_circle(px(lp), 13.5 * scala, Color(0.75, 0.75, 0.8))
 		if scala > 0.5:
 			draw_string(_font, px(lp) + Vector2(-20, 30), "lancio", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.7, 0.7, 0.75))
 
