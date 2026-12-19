@@ -2207,6 +2207,10 @@ static func _normalizza_nome(s: String) -> String:
 
 ## D1c3: path relativo alla cartella di lavoro (dove gira Godot: FlexDMD lo antepone a "./"): un path assoluto
 static func _relativo_a_cwd(p: String) -> String:
+	# E5 (19/12/2026): nel gioco esportato la cartella del tavolo è «res://gioco/»: il motore C++ e FlexDMD non
+	# sanno aprire «res://»/«user://», quindi si converte PRIMA in percorso di disco (es. /…/x/y) e poi si fa il resto.
+	if p.begins_with("res://") or p.begins_with("user://"):
+		p = ProjectSettings.globalize_path(p)
 	var q := p.simplify_path()
 	if not q.begins_with("/"):
 		return q

@@ -89,6 +89,15 @@ func _ready() -> void:
 		PercorsiVPX.percorso_vpx(desc, "vpx_immagini", cart) == cart.path_join("pack/images").simplify_path())
 	Parametri.argomenti.erase("vpx_cottura")
 	Parametri.argomenti.erase("vpx_pack")
+	# E5 (19/12/2026): le risorse Godot (res://, user://) vanno convertite in percorso di disco, come globalize_path
+	var r_res := ScriptTavoloVPX._relativo_a_cwd("res://x/y")
+	_prova("E5: _relativo_a_cwd(res://x/y) non inizia più con res:// ed è come passare globalize_path",
+		not r_res.begins_with("res://")
+		and r_res == ScriptTavoloVPX._relativo_a_cwd(ProjectSettings.globalize_path("res://x/y")), r_res)
+	var r_user := ScriptTavoloVPX._relativo_a_cwd("user://a/b")
+	_prova("E5: _relativo_a_cwd(user://a/b) non inizia più con user:// ed è come passare globalize_path",
+		not r_user.begins_with("user://")
+		and r_user == ScriptTavoloVPX._relativo_a_cwd(ProjectSettings.globalize_path("user://a/b")), r_user)
 
 	# ---------------------------------------------------------------- 2) copia nell'esportato (solo file usati)
 	var cot := base.path_join("sorgente").path_join("cottura")
