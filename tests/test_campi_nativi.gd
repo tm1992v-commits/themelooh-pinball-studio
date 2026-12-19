@@ -230,8 +230,9 @@ func _valore_speed(st: ScriptTavoloVPX):
 func _prova_senza_campi() -> void:
 	var st := ScriptTavoloVPX.new()
 	_prova("rischio 5: ScriptCampi.testo vuoto se non ci sono campi nativi (nessuno script da accendere)",
-		ScriptCampi.testo(_tavolo({"id": "c3", "tipo": "pozzo", "pos": Vector2(100, 100), "raggio": 60.0})) == ""
-		and ScriptCampi.testo({"campi": []}) == "" and st != null)
+		ScriptCampi.testo({"campi": []}) == ""
+		and ScriptCampi.testo({"campi": [{"id": "c3", "tipo": "sconosciuto", "pos": Vector2(100, 100)}]}) == ""
+		and st != null)
 
 
 ## E11a passo 5: campo nativo acceso da un sensore del tavolo (accendi_con) per una durata (acceso_per): Sub

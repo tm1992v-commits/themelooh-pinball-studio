@@ -151,11 +151,11 @@ const SENSORE_FORMA := 1
 # E11a (19/12/2026): CAMPI dell'editor con un equivalente NATIVO in VUPIICS. Il campo va su un pezzo Trigger CERCHIO
 # (TriggerShape 4 = TriggerButton, core/vpinball.idl 83-95: in VUPIICS parts/trigger.cpp 152-166 crea un
 # TriggerHitCircle dal centro al raggio, in z dal piano fino a piano + hit_height) e la fisica la fa la classe di
-# core.vbs: «attira» -> cvpmMagnet (core.vbs 1361-1434), «gira» -> cvpmTurntable (1439-1534). «pozzo» e «magnete»
-# non hanno equivalente nativo: restano come prima (E11b).
+# core.vbs: «attira»/«pozzo»/«magnete» -> cvpmMagnet (core.vbs 1361-1434), «gira» -> cvpmTurntable (1439-1534).
+# E11b: anche «pozzo» (cvpmMagnet senza GrabCenter) e «magnete» (cvpmMagnet con GrabCenter) sono Trigger + core.vbs.
 # TurnTable: TriggerShape 4, hit_height 50, Visible false; parts/magna1.json: timer_enabled false, timer_interval 100;
 # il timer vero lo accende core.vbs con InitTimer: 40 \ 4 = 10 ms, core.vbs 198).
-const CAMPO_TIPI_NATIVI := ["attira", "gira"]
+const CAMPO_TIPI_NATIVI := ["attira", "gira", "pozzo", "magnete"]
 const CAMPO_TRIGGER_PREFISSO := "tps_campo_"
 const CAMPO_TRIGGER_FORMA := 4            # TriggerShape::TriggerButton (core/vpinball.idl 83-95)
 const CAMPO_TRIGGER_ALTEZZA := 50.0
@@ -255,6 +255,15 @@ const CANCELLO_CORSIA := "cancello_corsia"
 const LAMINA_PREDEFINITA := 1.5       # mezzo spessore della lamina metallo (tavolo_fisico.gd: clamp 0,1..3 mm)
 const LAMINA_MIN := 0.1
 const LAMINA_MAX := 3.0
+# E11b (19/12/2026): pezzi ESCLUSIVI di TPS fatti con pezzi nativi di VUPIICS (+ core.vbs dallo script generato).
+const LAMINA_LAME := 2.0              # mezzo spessore della lama (tavolo_fisico.gd:1416 `_lamina(..., 2.0)`)
+const CAPTIVE_PASSI_COLLARE := 12     # passi del semicerchio del collare (mWall di cvpmCaptiveBall)
+const CAPTIVE_TRIGGER_RAGGIO := 30.0  # mm dal centro di casa: il Trigger (mTrig) vede la pallina prima del collare
+const CAPTIVE_BERSAGLIO_EXTRA := 4.0  # mm oltre il raggio della pallina (tavolo_fisico.gd:1692 `r_pallina + 4.0`)
+# E11b: il collare (mWall di cvpmCaptiveBall) sta 2 mm FUORI dalla pallina prigioniera: la pallina prigioniera e' una
+# pallina vera del motore VPX (raggio r_pallina) e non deve toccare la pallina di gioco prima del collare; la pallina
+# di gioco tocca cosi' il collare a r_pallina + 2 mm + r_pallina (differenza dichiarata di 2 mm rispetto all'editor).
+const CAPTIVE_GIOCO_COLLARE := 2.0
 const LEGNO_SPESSORE := 80.0          # blocco di legno dietro la linea (come l'editor: 80 mm)
 const GOMMA_APERTA_SEPARAZIONE := 0.1 # metà distanza fra le due tratte del giro sottile di una gomma aperta (mm)
 const PASSI_RACCORDO := 8             # suddivisioni del semicerchio alle punte della lamina metallica
@@ -333,6 +342,12 @@ static func forme(tavolo: Dictionary) -> Array:
 		# E8: le pareti solide dove la rampa è bassa (regola dell'editor, tradotta in Surface di VUPIICS)
 		for p in muri_rampe_solide(tavolo):
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+		# E11b: le lame (due surface per posizione) e il collare della pallina prigioniera
+		for p in lame(tavolo):
+			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+		for p in captive(tavolo):
+			if str(p.get("$type", "")) == "surface":
+				out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
 	for p in bumper(tavolo):
 		out.append(_urto_bumper(tavolo, p))
 	for p in palette(tavolo):
@@ -357,6 +372,17 @@ static func forme(tavolo: Dictionary) -> Array:
 	# E11a: i Trigger cerchio dei campi nativi (magnete, piatto rotante)
 	for p in campi(tavolo):
 		out.append_array(_urti_sensore(tavolo, p))
+	# E11b: territori (Trigger), torrette (Bumper), pallina prigioniera (kicker + Trigger; il collare e' sopra)
+	for p in territori(tavolo):
+		out.append_array(_urti_sensore(tavolo, p))
+	for p in torrette(tavolo):
+		out.append(_urto_bumper(tavolo, p))
+	for p in captive(tavolo):
+		match str(p.get("$type", "")):
+			"kicker":
+				out.append(_urti_kicker(tavolo, p))
+			"trigger":
+				out.append_array(_urti_sensore(tavolo, p))
 	return out
 
 
@@ -1168,7 +1194,7 @@ static func dati_motore(tavolo: Dictionary) -> Dictionary:
 	for p in palette(tavolo):
 		(fis["palette"] as Array).append(_fisica_paletta(p))
 	fis["bumper"] = []
-	for p in bumper(tavolo):
+	for p in bumper(tavolo) + torrette(tavolo):
 		(fis["bumper"] as Array).append(_fisica_bumper(p))
 	fis["fionde"] = _fisica_fionde(tavolo, urti)
 	fis["molle"] = []
@@ -1217,7 +1243,11 @@ static func elementi(tavolo: Dictionary) -> Array:
 			"DrawStyle": int(p["type"]), "Elasticity": float(p["elasticity"]),
 			"Friction": float(p["friction"]), "Scatter": float(p["scatter"]),
 			"ShowBracket": bool(p["show_bracket"]), "Visible": bool(p["visible"]), "Surface": ""}})
-	for p in buche(tavolo) + kickback(tavolo):
+	var kickers_el: Array = buche(tavolo) + kickback(tavolo)
+	for p in captive(tavolo):
+		if str(p.get("$type", "")) == "kicker":
+			kickers_el.append(p)
+	for p in kickers_el:
 		out.append({"nome": str(p["name"]), "tipo": "kicker", "proprieta": {
 			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
 			"Radius": float(p["radius"]), "Orientation": float(p["orientation"]),
@@ -1241,6 +1271,15 @@ static func elementi(tavolo: Dictionary) -> Array:
 			"PhysicsMaterial": "", "Material": "", "Surface": ""}})
 	for p in sensori(tavolo):
 		out.append(_elemento_sensore(p))
+	# E11b: territori (Trigger) e Trigger/collare della pallina prigioniera
+	for p in territori(tavolo):
+		out.append(_elemento_sensore(p))
+	for p in captive(tavolo):
+		match str(p.get("$type", "")):
+			"trigger":
+				out.append(_elemento_sensore(p))
+			"surface":
+				out.append(_elemento_superficie(p))
 	# E9: i Trigger degli eventi di rampa sono sensori di VUPIICS come gli altri
 	for e in trigger_rampe(tavolo):
 		out.append(_elemento_sensore(e["pezzo"]))
@@ -1306,7 +1345,8 @@ static func scena_script(tavolo: Dictionary) -> Dictionary:
 	var visti := {}
 	var gruppi: Array = [muri(tavolo), rampe(tavolo), nastri(tavolo), palette(tavolo), bumper(tavolo),
 		elastici(tavolo), fionde(tavolo), lanciatore(tavolo), buche(tavolo), kickback(tavolo), spinner(tavolo),
-		cancelli(tavolo), porte_surface(tavolo), bersagli(tavolo), sensori(tavolo), campi(tavolo), timer_pulse(tavolo)]
+		cancelli(tavolo), porte_surface(tavolo), bersagli(tavolo), sensori(tavolo), campi(tavolo), timer_pulse(tavolo),
+		captive(tavolo)]
 	for g in gruppi:
 		for p in g:
 			if not p is Dictionary:
@@ -1591,6 +1631,199 @@ static func campi(tavolo: Dictionary) -> Array:
 			"quota": float(e.get("quota", 0.0)),
 			"campo": str(e.get("id", "")),
 		})
+	return out
+
+
+# ================================================================================================================
+# E11b (19/12/2026): PEZZI ESCLUSIVI DI TPS come pezzi nativi di VUPIICS (territori, torrette, lame, pallina
+# prigioniera). Nessun nome di tavolo qui dentro: vale per qualunque tavolo disegnato.
+
+## I TERRITORI (solo regole, nessuna collisione) -> Trigger di VUPIICS col poligono ellittico a 24 punti come l'Area2D
+## dell'editor (tavolo_fisico.gd:1087-1094). Solo i territori con `pallina_sopra` (tavolo_fisico.gd:203-205). Il nome
+## e' l'id del territorio, cosi' `_id_di` di TavoloVPX lo mappa da solo alla categoria «territori».
+static func territori(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("territori", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary or not bool(e.get("pallina_sopra", false)):
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "territorio%d" % i
+		var pos := _v2(e.get("pos", Vector2.ZERO))
+		var dim := _v2(e.get("dim", Vector2(90, 70)))
+		var ang := float(e.get("angolo", 0.0))
+		var hx := absf(dim.x) * 0.5
+		var hy := absf(dim.y) * 0.5
+		var punti: Array = []
+		for k in 24:
+			var a := TAU * float(k) / 24.0
+			punti.append(pos + Vector2(cos(a) * hx, sin(a) * hy).rotated(ang))
+		var flag: Array = []
+		flag.resize(punti.size())
+		flag.fill(false)
+		var canon := _canonico(punti, flag)
+		var drag: Array = []
+		for q in canon["punti"]:
+			drag.append({"center": {"x": (q as Vector2).x * VPU_PER_MM, "y": (q as Vector2).y * VPU_PER_MM},
+				"position_z": 0.0, "smooth": false, "slingshot": false})
+		out.append({
+			"$type": "trigger", "name": nome,
+			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
+			"radius": 0.0, "hit_height": SENSORE_ALTEZZA, "rotation": 0.0, "shape": SENSORE_FORMA,
+			"dragpoints": drag, "enabled": true, "visible": false, "wire_thickness": 0.0, "surface": "",
+			"livello": int(e.get("livello", 0)), "quota": float(e.get("quota", 0.0)),
+		})
+	return out
+
+
+## Le TORRETTE -> Bumper di VUPIICS (solo fisica: piede tondo che respinge dal centro + evento «colpito»,
+## BumperHitCircle::Collide physics/collideex.cpp:28-52). Stessi campi/forza dei bumper dell'editor (_forza_bumper:
+## `forza` in mm/s -> VPU/VPT, tavolo_fisico.gd:1078-1081); `forza` assente = 420 mm/s come l'editor.
+static func torrette(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("torrette", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "torretta%d" % i
+		var pos := _v2(e.get("pos", Vector2.ZERO))
+		var r := maxf(float(e.get("raggio", 13.0)), 1.0) * VPU_PER_MM
+		var e2: Dictionary = e.duplicate()
+		if not e2.has("forza"):
+			e2["forza"] = 420.0
+		out.append({
+			"$type": "bumper", "name": nome,
+			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
+			"radius": r, "force": _forza_bumper(tavolo, e2),
+			"threshold": BUMPER_SOGLIA, "scatter": BUMPER_DISPERSIONE_GRADI,
+			"height_scale": BUMPER_ALTEZZA, "ring_speed": 0.5, "orientation": 0.0,
+			"collidable": true, "hit_event": true,
+			"cap_visible": false, "base_visible": false, "ring_visible": false, "skirt_visible": false,
+			"surface": "", "livello": int(e.get("livello", 0)),
+		})
+	return out
+
+
+## Le LAME (deviatore sul piano) -> due Surface di VUPIICS, una per posizione (`<id>@a` e `<id>@b`): la lamina di
+## metallo di 2 mm dal perno (stessa banda con punte tonde di _banda_metallo), con HasHitEvent; TPS accende/spegne
+## il `Collidable` di quella giusta (come lo script di un tavolo VPX: `Muro.Collidable = 0/1`).
+static func lame(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("lame", [])
+	if not elenco is Array:
+		return out
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		var nome := str(e.get("id", ""))
+		if nome == "":
+			nome = "lama%d" % i
+		var perno := _v2(e.get("perno", Vector2.ZERO))
+		var lung := maxf(float(e.get("lunghezza", 55.0)), 1.0)
+		var hb := _quota_livello_mm(tavolo, e) * VPU_PER_MM
+		var ht := hb + MURO_ALTEZZA
+		var in_b := str(e.get("posizione", "a")) == "b"
+		for lato in ["a", "b"]:
+			var ang := float(e.get("angolo_b" if lato == "b" else "angolo_a", 0.0))
+			var linea: Array = [perno, perno + Vector2(lung, 0.0).rotated(ang)]
+			var seg: Array = []
+			seg.resize(linea.size() - 1)
+			seg.fill(false)
+			var pol := _banda_metallo(linea, seg, LAMINA_LAME)
+			var pez := _pezzo_surface("%s@%s" % [nome, lato], pol, hb, ht, MURO_FORZA_FIONDA, (lato == "b") == in_b)
+			pez["hitEvent"] = true
+			pez["livello"] = int(e.get("livello", 0))
+			pez["lama"] = nome
+			pez["lato"] = lato
+			out.append(pez)
+	return out
+
+
+## Un Trigger cerchio (TriggerShape 4 = TriggerButton) di un pezzo esclusivo: centro in mm, raggio in mm.
+static func _trigger_cerchio(nome: String, centro: Vector2, raggio_mm: float, liv: int,
+		pezzo_id: String, parte: String) -> Dictionary:
+	return {
+		"$type": "trigger", "name": nome,
+		"center": {"x": centro.x * VPU_PER_MM, "y": centro.y * VPU_PER_MM},
+		"radius": raggio_mm * VPU_PER_MM, "hit_height": SENSORE_ALTEZZA, "rotation": 0.0,
+		"shape": CAMPO_TRIGGER_FORMA, "dragpoints": [], "enabled": true, "visible": false,
+		"wire_thickness": 0.0, "surface": "", "timer_enabled": false, "timer_interval": CAMPO_TRIGGER_INTERVALLO,
+		"livello": liv, "quota": 0.0, "captive": pezzo_id, "parte_captive": parte,
+	}
+
+
+## Un nome riservato ed eseguibile in VBScript per una parte della pallina prigioniera n (1, 2, ...):
+## tps_prig_<n>_casa | _muro | _trig | _bers (come tps_campo_<n> di E11a).
+static func nome_captive(indice: int, parte: String) -> String:
+	return "tps_prig_%d_%s" % [indice + 1, parte]
+
+
+## un collare di metallo con HasHitEvent attorno a casa (mWall: la pallina di gioco lo colpisce al posto della
+## prigioniera), un Trigger attorno a casa (mTrig: TrigHit) e un Trigger al `bersaglio` (l'evento «captive»).
+## Un solo kicker: con NailedBalls=0 cvpmCaptiveBall.Start crea la pallina sul kicker, BallHit la calcia nella
+## direzione `angolo` (mBallDir) e BallReturn (sul ritorno al kicker) la riarma.
+static func captive(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("captive", [])
+	if not elenco is Array:
+		return out
+	var r_pallina := float(tavolo.get("raggio_pallina", PALLINA_RAGGIO * MM))
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary or not e.has("casa"):
+			continue
+		var id := str(e.get("id", ""))
+		if id == "":
+			id = "captive%d" % i
+		var casa := _v2(e.get("casa", Vector2.ZERO))
+		var ang := float(e.get("angolo", 0.0))
+		var dir := Vector2(sin(ang), -cos(ang))
+		var lat := dir.orthogonal()
+		var corsa := maxf(float(e.get("corsa", 90.0)), 10.0)
+		var bersaglio: Vector2 = _v2(e["bersaglio"]) if e.has("bersaglio") else casa + dir * corsa
+		var liv := int(e.get("livello", 0))
+		var zl := _quota_livello_mm(tavolo, e) * VPU_PER_MM
+		var rb := r_pallina * VPU_PER_MM
+		out.append({
+			"$type": "kicker", "name": nome_captive(i, "casa"),
+			"center": {"x": casa.x * VPU_PER_MM, "y": casa.y * VPU_PER_MM},
+			"radius": rb, "radius_urto": rb * BUCA_RIDUZIONE_LEGACY,
+			"orientation": rad_to_deg(atan2(dir.x, -dir.y)) if dir != Vector2.ZERO else 0.0,
+			"hit_height": BUCA_ALTEZZA, "hit_accuracy": BUCA_ACCURATEZZA,
+			"fall_through": false, "legacy": BUCA_LEGACY, "enabled": true,
+			"scatter": BUCA_DISPERSIONE, "type": 0, "surface": "", "livello": liv, "uscita_vel": 0.0,
+			"captive": id, "parte_captive": "casa",
+		})
+		var r_collare := maxf(r_pallina + CAPTIVE_GIOCO_COLLARE - LAMINA_PREDEFINITA, 1.0)
+		var linea: Array = []
+		for k in CAPTIVE_PASSI_COLLARE + 1:
+			var t := -PI * 0.5 + PI * float(k) / float(CAPTIVE_PASSI_COLLARE)
+			linea.append(casa + (-dir) * (cos(t) * r_collare) + lat * (sin(t) * r_collare))
+		var seg: Array = []
+		seg.resize(linea.size() - 1)
+		seg.fill(false)
+		var pol := _banda_metallo(linea, seg, LAMINA_PREDEFINITA)
+		var pez_muro := _pezzo_surface(nome_captive(i, "muro"), pol, zl, zl + MURO_ALTEZZA, MURO_FORZA_FIONDA, true)
+		pez_muro["elasticity"] = 0.3       # tavolo_fisico.gd:1669 `_materiale(0.3, 0.1)`
+		pez_muro["friction"] = 0.1
+		pez_muro["scatter"] = 0.0
+		pez_muro["hitEvent"] = true
+		pez_muro["livello"] = liv
+		pez_muro["captive"] = id
+		pez_muro["parte_captive"] = "muro"
+		out.append(pez_muro)
+		out.append(_trigger_cerchio(nome_captive(i, "trig"), casa, CAPTIVE_TRIGGER_RAGGIO, liv, id, "trig"))
+		out.append(_trigger_cerchio(nome_captive(i, "bers"), bersaglio, r_pallina + CAPTIVE_BERSAGLIO_EXTRA, liv, id, "bers"))
 	return out
 
 
@@ -2839,6 +3072,18 @@ static func _dati_rampa(pezzo: Dictionary) -> Dictionary:
 		"playfield": true,
 		"profilo_109": false,
 	}
+
+
+## E11b: le proprieta' di una Surface per `elementi` (stessi nomi di IWall, vpinball_script_api.inc:393-432).
+static func _elemento_superficie(p: Dictionary) -> Dictionary:
+	return {"nome": str(p["name"]), "tipo": "superficie", "proprieta": {
+		"Name": str(p["name"]), "Collidable": bool(p.get("collidable", true)),
+		"IsDropped": false, "CanDrop": bool(p.get("droppable", false)),
+		"HasHitEvent": bool(p.get("hitEvent", false)), "Threshold": float(p.get("threshold", MURO_SOGLIA)),
+		"Elasticity": float(p.get("elasticity", MURO_ELASTICITA)),
+		"Friction": float(p.get("friction", MURO_ATTRITO)),
+		"Scatter": float(p.get("scatter", MURO_DISPERSIONE_GRADI)),
+		"HeightBottom": float(p.get("height_bottom", 0.0)), "HeightTop": float(p.get("height_top", MURO_ALTEZZA))}}
 
 
 static func _v2(v) -> Vector2:

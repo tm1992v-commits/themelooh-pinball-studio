@@ -89,6 +89,20 @@ var _ritorni_vpx: Array = []         # [secondi rimasti, ritorno]
 ## I ritorni per NOME di VPX (minuscolo): servono quando la buca non esiste come pezzo dell'editor (in Ombra K9 e K10
 ## non ci sono: il tiro finisce in un kicker che nel tavolo dell'editor non è un pezzo). Vengono dallo script del tavolo.
 var _ritorni_nomi := {}              # nome VPX che distrugge → {"a": nome VPX, "tempo": s, "angolo": °, "forza": mm/s, "inclinazione": °}
+## E11b (19/12/2026): PEZZI ESCLUSIVI di TPS nei tavoli DISEGNATI (solo quando `_disegnato`).
+var _campo_vpx := {}                 # id campo -> nome del Trigger tps_campo_<n>
+var _lame_vpx := {}                  # id lama -> {"a": nome, "b": nome}
+var _lame_nomi := {}                 # nome VPX (minuscolo) -> id lama
+var _kicker_captive := {}            # nome VPX (minuscolo) del kicker casa -> id captive
+var _prigioni_vpx := {}              # nome VPX (minuscolo) del Trigger bersaglio -> id captive
+var _palle_captive := {}             # PallaVPX della prigioniera -> id captive (mai pallina di gioco)
+var _ultimo_captive := {}            # id captive -> istante dell'ultimo evento «captive»
+var _ultima_torretta_vpx := {}       # id torretta -> istante dell'ultimo evento «torretta»
+var _ultimo_territorio_vpx := {}     # id territorio -> istante dell'ultimo evento «territorio»
+var _magnete_nativo := {}            # id campo «magnete» nativo -> [fase, secondi, Pallina]
+var _deviatori_vpx := {}             # id rampa dove finisce il deviatore -> [voce di d["deviatori"]]
+var _dev_pendenti := {}               # id deviatore -> voce: cambio di Collidable da applicare appena la giunzione e' libera
+var _campi_prova := 0
 
 ## Il tavolo può usare il motore VPX? Vero per un tavolo importato da una cottura (forma d'urto dentro il tavolo, o nel
 ## file della cottura) e, da F4d, per un tavolo DISEGNATO nell'editor quando lo si è scelto (desc["motore_fisico"]="vpx").
@@ -154,6 +168,15 @@ func _ready() -> void:
 		push_warning("TavoloVPX: " + str(a))
 	_palline_senza_collisioni = fisica != null
 	super._ready()
+	# E11b: col motore VPX la pallina prigioniera di Godot non collide (la pallina di gioco ha layer 0) e non ha muri:
+	# si congela e si lascia alla grafica (posizione copiata dalla pallina vera del motore VPX).
+	for cid in captive:
+		var cb = captive[cid]
+		if is_instance_valid(cb):
+			cb.freeze = true
+			cb.collision_layer = 0
+			cb.collision_mask = 0
+			cb.gravity_scale = 0.0
 	m.call("pezzi godot")
 	if fisica == null:
 		errore = str(r.get("errore", "cottura non leggibile"))
@@ -203,6 +226,8 @@ func _ready() -> void:
 		var cat_id: Array = _id_di[k]
 		if cat_id.size() == 2:
 			_vpx_di_id[str(cat_id[1])] = k
+	if _disegnato:
+		_prepara_pezzi_esclusivi()
 	# 0.37 (02/12, PERF-006): col motore VPX in C++ il gioco lo chiama UNA volta per fotogramma (60 al secondo, come fa
 	# VPX: la fisica avanza dentro a passi fissi da 1 ms, che non cambiano), non 240: un quarto del lavoro GDScript e
 	# della fisica di Godot (pezzi che qui non muovono la pallina). Si rimette com'era quando il tavolo si chiude.
@@ -331,6 +356,8 @@ func _accendi_campi_disegnato() -> void:
 	_script_tavolo = st
 	_script_generato = true
 	# i campi con equivalente nativo li fa lo script: _campi_passo (TavoloFisico) e l'accensione da sensore li saltano
+	for p in TraduciEditor.campi(d):
+		_campo_vpx[str(p.get("campo", ""))] = str(p.get("name", ""))
 	for id in campi.keys():
 		var cp: Dictionary = campi[id]
 		if TraduciEditor.CAMPO_TIPI_NATIVI.has(str(cp.get("tipo", ""))):
@@ -455,6 +482,8 @@ func _sincronizza_palline_script() -> void:
 	for vb in fisica.palline:
 		if _pallina_di.has(vb):
 			continue
+		if _palla_captive(vb):
+			continue
 		var b: Pallina = super._nuova_pallina(a_mm(vb.pos))
 		_prepara_pallina(b)
 		_registra_palla(b, vb)
@@ -550,7 +579,13 @@ func togli_tutte() -> void:
 		return
 	super.togli_tutte()
 	if fisica:
+		var tenute_cattive: Array = []
+		for vb in fisica.palline:
+			if _palle_captive.has(vb):
+				tenute_cattive.append(vb)
 		fisica.palline.clear()
+		for vb in tenute_cattive:
+			fisica.palline.append(vb)
 	_vpx_di.clear()
 	_pallina_di.clear()
 	_tenute_vpx.clear()
@@ -584,6 +619,7 @@ func _physics_process(delta: float) -> void:
 			_ritorni_vpx.remove_at(i)
 			_nasce_da_ritorno(r_rit)
 	_solidi_passo()          # G6 (a-3): richieste di collisione in attesa o scadute (anche col motore VPX)
+	_deviatori_passo()       # E11b: cambi di ramo dei deviatori in attesa che la pallina abbia lasciato la giunzione
 	# G6-F: le porte automatiche hanno il loro passo anche qui: prima `_porte_passo` girava solo nel motore dell'editor e
 	# col motore VPX una porta che si apre da sola restava aperta per sempre (la sua scadenza non arrivava mai).
 	if not _porte_auto.is_empty():
@@ -724,6 +760,7 @@ func _physics_process(delta: float) -> void:
 	# qui: la fisica è la stessa di TavoloFisico, cambia solo come si legge e si muove la pallina (funzioni «_campo_…»).
 	# Va dopo la fisica di questo fotogramma, così un magnete acceso da un sensore vale già da subito.
 	_campi_passo(delta)
+	_magnete_nativo_passo(delta)
 	_allinea_dal_motore()
 	# cancelletti: apertura vera (angolo del motore rispetto all'angolo massimo), per la lamina che si alza
 	for cg in d.get("cancelli", []):
@@ -764,6 +801,14 @@ func _physics_process(delta: float) -> void:
 		if pp.y > dim.y + 200.0 or pp.x < -50.0 or pp.x > dim.x + 50.0 or pp.y < -150.0:
 			_intervento(b, "FUORI")
 			_perdi(b)
+	# E11b: la pallina prigioniera del motore VPX porta la pallina di Godot (solo disegno: vista_2d legge tavolo.captive)
+	if not _palle_captive.is_empty() and fisica != null:
+		for vbc in _palle_captive:
+			if not fisica.palline.has(vbc):
+				continue
+			var cic := str(_palle_captive[vbc])
+			if captive.has(cic) and is_instance_valid(captive[cic]):
+				(captive[cic] as Node2D).position = a_mm(vbc.pos)
 
 ## F4d: l'area di scarico che l'editor costruisce sotto il tavolo (`tavolo_fisico.gd` `_ready`: rettangolo centrato a
 ## `(corsia_x/2, dim.y + 45)`, largo `corsia_x + 40` e alto 40 mm): la pallina che la tocca è persa. Qui si usa la stessa
@@ -1260,6 +1305,7 @@ func _evento_rampa_vpx(tipo: String, e: Dictionary, vb) -> void:
 			stato.erase(rampa)
 			if stato.is_empty():
 				_stato_rampe.erase(vb)
+			_deviatori_su_rampa(rampa)
 			_segnala("rampa", rampa, pos)
 			return
 		if lato == entrata and vel.dot(Vector2(e["verso"])) <= 0.0:
@@ -1285,6 +1331,23 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 	if tipo == "entra" and _ritorni_nomi.has(parte.to_lower()):
 		_entra_ritorno_vpx(parte.to_lower(), vb)
 		return
+	# E11b: pezzi esclusivi (lame, pallina prigioniera) hanno nomi propri, gestiti qui prima di _id_di
+	var pl := parte.to_lower()
+	if _lame_nomi.has(pl):
+		if tipo == "colpito":
+			_colpo_lama_vpx(str(_lame_nomi[pl]))
+		return
+	if _kicker_captive.has(pl):
+		return                      # la prigioniera torna a casa: BallReturn lo fa lo script generato
+	if _prigioni_vpx.has(pl):
+		if tipo == "entra":
+			var cid_t := str(_prigioni_vpx[pl])
+			if t_gioco - float(_ultimo_captive.get(cid_t, -9.0)) > 0.4:
+				_ultimo_captive[cid_t] = t_gioco
+				var cinfo := _info_captive(cid_t)
+				var cpos := a_mm(vb.pos) if vb != null else Vector2.ZERO
+				_segnala("captive", cid_t, _vec2(cinfo.get("bersaglio", cpos)))
+		return
 	var cat_id: Array = _id_di.get(parte.to_lower(), [])
 	if cat_id.is_empty():
 		# buca che nell'editor non c'è (es. sostituita da una prigione): se la prende, la calcia come lo script
@@ -1304,6 +1367,17 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 		"fionde":
 			if tipo == "fionda" or tipo == "colpito":
 				_segnala("fionda", id, pos)
+		"torrette":
+			# E11b: torretta = Bumper di VUPIICS; l'editor dava l'evento al contatto (max 0,2 s, non in tilt)
+			if tipo == "colpito" and not tilt and t_gioco - float(_ultima_torretta_vpx.get(id, -9.0)) > 0.2:
+				_ultima_torretta_vpx[id] = t_gioco
+				var tin := _info_torretta(id)
+				_segnala("torretta", id, _vec2(tin.get("pos", pos)))
+		"territori":
+			# E11b: territorio = Trigger di VUPIICS (nessuna collisione); evento all'ingresso, max ogni 0,6 s
+			if tipo == "entra" and not tilt and t_gioco - float(_ultimo_territorio_vpx.get(id, -9.0)) > 0.6:
+				_ultimo_territorio_vpx[id] = t_gioco
+				_segnala("territorio", id, pos)
 		"muri":
 			# con il lato «fionda» (campo «vpx» = nome dello slingshot), non pezzi della famiglia «fionde». Il motore VPX manda
 			# l'evento «fionda» solo quando la pallina colpisce davvero il lato attivo con forza (come lo script di VPX): da qui
@@ -1443,6 +1517,317 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 				# si rimette in moto con la velocità che aveva entrando
 				var sp := Vector2(vel_in.x, vel_in.y).length()
 				kk.kick(rad_to_deg(atan2(vel_in.x, -vel_in.y)) if sp > 1e-6 else 0.0, sp)
+
+## E11b: mappe dei pezzi esclusivi di un tavolo DISEGNATO (lame, pallina prigioniera, deviatori). Per i tavoli
+## importati non si usa TraduciEditor: tutto resta vuoto e il comportamento e' quello di prima.
+func _prepara_pezzi_esclusivi() -> void:
+	_lame_vpx.clear()
+	_lame_nomi.clear()
+	_kicker_captive.clear()
+	_prigioni_vpx.clear()
+	_palle_captive.clear()
+	_ultimo_captive.clear()
+	_ultima_torretta_vpx.clear()
+	_ultimo_territorio_vpx.clear()
+	_magnete_nativo.clear()
+	_deviatori_vpx.clear()
+	for p in TraduciEditor.lame(d):
+		var lid := str(p.get("lama", ""))
+		var pn := str(p.get("name", ""))
+		var lato := str(p.get("lato", "a"))
+		if lid == "" or pn == "":
+			continue
+		if not _lame_vpx.has(lid):
+			_lame_vpx[lid] = {}
+		_lame_vpx[lid][lato] = pn
+		_lame_nomi[pn.to_lower()] = lid
+	for p in TraduciEditor.captive(d):
+		var pid := str(p.get("captive", ""))
+		var cn := str(p.get("name", ""))
+		if pid == "" or cn == "":
+			continue
+		match str(p.get("parte_captive", "")):
+			"casa":
+				_kicker_captive[cn.to_lower()] = pid
+			"bers":
+				_prigioni_vpx[cn.to_lower()] = pid
+	for dv in d.get("deviatori", []):
+		if not dv is Dictionary:
+			continue
+		var rdv := str(dv.get("rampa", ""))
+		if rdv == "":
+			continue
+		if not _deviatori_vpx.has(rdv):
+			_deviatori_vpx[rdv] = []
+		(_deviatori_vpx[rdv] as Array).append(dv)
+	for rk in _deviatori_vpx:
+		for dv in _deviatori_vpx[rk]:
+			_deviatori_applica(dv)
+
+
+## E11b: la pallina del motore VPX e' quella prigioniera? (creata dal kicker tps_prig_<n>_casa). Si marca una volta
+## sola e non diventa mai una Pallina di gioco (non conta come pallina, non si perde nello scarico).
+func _palla_captive(vb) -> bool:
+	if _palle_captive.has(vb):
+		return true
+	if _kicker_captive.is_empty() or fisica == null:
+		return false
+	for nome in _kicker_captive:
+		var k = fisica.buca(nome)
+		if k != null and k.palla_presa == vb:
+			_palle_captive[vb] = str(_kicker_captive[nome])
+			return true
+	return false
+
+
+func _info_lama(id: String) -> Dictionary:
+	for e in d.get("lame", []):
+		if e is Dictionary and str(e.get("id", "")) == id:
+			return e
+	return {}
+
+
+func _info_captive(id: String) -> Dictionary:
+	for e in d.get("captive", []):
+		if e is Dictionary and str(e.get("id", "")) == id:
+			return e
+	return {}
+
+
+func _info_torretta(id: String) -> Dictionary:
+	for e in d.get("torrette", []):
+		if e is Dictionary and str(e.get("id", "")) == id:
+			return e
+	return {}
+
+
+## E11b: la pallina di gioco ha colpito la lama (Wall con HasHitEvent): come `TavoloFisico._colpo_lama` (1424-1428).
+func _colpo_lama_vpx(id: String) -> void:
+	var info := _info_lama(id)
+	_segnala("lama", id, _vec2(info.get("perno", Vector2.ZERO)))
+	if str(info.get("cambia", "colpo")) == "colpo":
+		muovi_lama(id, "alterna")
+
+
+## E11b: muovi_lama col motore VPX: stessa attesa «zona spazzata libera» dell'editor (tavolo_fisico.gd:1441-1448) e
+## poi si accende/spegne il Collidable delle due Surface (come uno script VPX: `Muro.Collidable = 0/1`).
+func muovi_lama(id: String, verso: String) -> void:
+	if fisica == null or not _disegnato:
+		super.muovi_lama(id, verso)
+		return
+	if not _lame_vpx.has(id) or _lame_occupate.has(id):
+		return
+	var in_b: bool = not bool(lame_in_b.get(id, false)) if verso == "alterna" else verso == "b"
+	if in_b == bool(lame_in_b.get(id, false)):
+		return
+	_lame_occupate[id] = true
+	var info := _info_lama(id)
+	var perno := _vec2(info.get("perno", Vector2.ZERO))
+	var lung := float(info.get("lunghezza", 60.0))
+	var pa: Vector2 = perno + Vector2(lung, 0.0).rotated(float(info.get("angolo_a", 0.0)))
+	var pb: Vector2 = perno + Vector2(lung, 0.0).rotated(float(info.get("angolo_b", 0.0)))
+	var giro := PackedVector2Array([pa, perno, pb, pa])
+	for i in 480:
+		await get_tree().physics_frame
+		if i > 24 and not _pallina_vicino_lama(giro, r_pallina + 4.0, _liv(info)):
+			break
+	lame_in_b[id] = in_b
+	_applica_lama_vpx(id, in_b)
+	_lame_occupate.erase(id)
+	_segnala("lama_mossa", id, perno)
+
+
+func _applica_lama_vpx(id: String, in_b: bool) -> void:
+	if fisica == null:
+		return
+	var nomi: Dictionary = _lame_vpx.get(id, {})
+	if nomi.has("a"):
+		fisica.solido(str(nomi["a"]), not in_b)
+	if nomi.has("b"):
+		fisica.solido(str(nomi["b"]), in_b)
+
+
+## Una pallina e' nella zona spazzata dalla lama? (stessa regola di `TavoloFisico._pallina_vicino_a`, con posizione e
+## quota vere della pallina VPX).
+func _pallina_vicino_lama(linea: PackedVector2Array, dist: float, liv: int) -> bool:
+	var q_liv := quota_livello(liv)
+	for b in palline:
+		if not is_instance_valid(b) or b.nascosta:
+			continue
+		var vb = _vpx_di.get(b)
+		if vb == null:
+			continue
+		var vbp: Vector3 = vb.pos
+		var pq := a_mm(vbp)
+		var zmm: float = (vbp.z - vb.radius) * MM
+		if absf(zmm - q_liv) > 30.0:
+			continue
+		for i in range(linea.size() - 1):
+			var q := Geometry2D.get_closest_point_to_segment(pq, linea[i], linea[i + 1])
+			if q.distance_to(pq) < dist:
+				return true
+	return false
+
+
+## E11b: comando a TPS → Sub dello script generato (`<Trigger>_TpsAccendi`/`_TpsSpegni`), come una regola di un tavolo
+## VPX che accende/spegne il pezzo.
+func _script_campo(id: String, evento: String) -> void:
+	if _script_tavolo == null or not _script_generato:
+		return
+	var nome := str(_campo_vpx.get(id, ""))
+	if nome == "":
+		return
+	_script_tavolo.chiama_evento(nome, evento)
+
+
+## E11b: accensione di un campo nativo comandata da TPS (regole): oltre a `campi_accesi` (segnali di sempre) si
+## comanda il magnete/piatto dello script generato.
+func accendi_campo(id: String, acceso: bool) -> void:
+	var prima := bool(campi_accesi.get(id, not acceso))
+	super.accendi_campo(id, acceso)
+	if fisica != null and campi_nativi.has(id) and prima != acceso:
+		_script_campo(id, "TpsAccendi" if acceso else "TpsSpegni")
+
+
+## E11b: il MAGNA-SAVE nativo: stessa scelta della pallina dell'editor (tavolo_fisico.gd:2275-2284: nel raggio, vel <
+## vel_max_presa) ma la presa e la tenuta le fa cvpmMagnet con GrabCenter (core.vbs 1422-1423); TPS decide quando
+## accendere e quando rilasciare (fasi "prendi"/"lascia" di sempre) e alla fine lancia scrivendo la velocita' della
+## pallina nel motore, come farebbe lo script di un tavolo VPX (ActiveBall.VelX/VelY).
+func attiva_magnete(id: String) -> bool:
+	if fisica == null or not _disegnato or not campi_nativi.has(id) 			or str(campi.get(id, {}).get("tipo", "")) != "magnete":
+		return super.attiva_magnete(id)
+	var cp: Dictionary = campi[id]
+	var c := _vec2(cp["pos"])
+	for b in _campo_corpi():
+		if _campo_muovibile(b, cp) and _campo_pos(b).distance_to(c) < float(cp["raggio"]) \
+				and _campo_vel(b).length() < float(cp.get("vel_max_presa", 900.0)):
+			_magnete_nativo[id] = ["prendi", float(cp.get("tempo_presa", 1.5)), b]
+			_script_campo(id, "TpsAccendi")
+			_segnala("magnete_presa", id, c)
+			return true
+	_segnala("magnete_vuoto", id, c)
+	return false
+
+
+## E11b: fasi del magna-save nativo. Mentre e' acceso cvpmMagnet (GrabCenter) tiene la pallina al centro; scaduti
+## tempo_presa e tempo_rilascio si spegne e si da' alla pallina la velocita' di lancio (lancio_dir * lancio_vel).
+func _magnete_nativo_passo(delta: float) -> void:
+	if _magnete_nativo.is_empty():
+		return
+	for id in _magnete_nativo.keys():
+		var st: Array = _magnete_nativo[id]
+		var cp: Dictionary = campi.get(id, {})
+		var b = st[2]
+		if tilt or not is_instance_valid(b) or not _vpx_di.has(b):
+			_script_campo(id, "TpsSpegni")
+			_magnete_nativo.erase(id)
+			continue
+		var vb = _vpx_di[b]
+		if fisica == null or not fisica.palline.has(vb):
+			_script_campo(id, "TpsSpegni")
+			_magnete_nativo.erase(id)
+			continue
+		st[1] = float(st[1]) - delta
+		if str(st[0]) == "prendi" and float(st[1]) <= 0.0:
+			st[0] = "lascia"
+			st[1] = float(cp.get("tempo_rilascio", 0.5))
+		elif str(st[0]) == "lascia" and float(st[1]) <= 0.0:
+			_script_campo(id, "TpsSpegni")
+			_magnete_nativo.erase(id)
+			var dir := _vec2(cp.get("lancio_dir", Vector2(0, -1))).normalized()
+			if dir == Vector2.ZERO:
+				dir = Vector2(0, -1)
+			_campo_spingi(b, dir * float(cp.get("lancio_vel", 900.0)))
+			_segnala("magnete_lancio", id, _vec2(cp.get("pos", Vector2.ZERO)))
+
+
+## E11b: deviatori a fine rampa. Come un autore VPX: si tiene accesa SOLO la rampa del ramo scelto
+## (`Ramp.Collidable`), l'altra spenta; si commuta quando la pallina completa la rampa (Trigger di fine rampa, E9).
+func _nome_vpx_rampa(id_rampa: String) -> String:
+	for e in d.get("rampe", []):
+		if e is Dictionary and str(e.get("id", "")) == id_rampa:
+			return nome_vpx(e)
+	return id_rampa
+
+
+func _deviatori_applica(dv: Dictionary) -> void:
+	if fisica == null:
+		return
+	var id_dv := str(dv.get("id", ""))
+	var aperto := bool(deviatori.get(id_dv, bool(dv.get("aperto", false))))
+	var scelto := str(dv.get("aperto_verso", "")) if aperto else str(dv.get("chiuso_verso", ""))
+	var altro := str(dv.get("chiuso_verso", "")) if aperto else str(dv.get("aperto_verso", ""))
+	if scelto == "":
+		return
+	var ns := _nome_vpx_rampa(scelto)
+	if ns != "":
+		fisica.solido(ns, true)
+	if altro != "" and altro != scelto:
+		var na := _nome_vpx_rampa(altro)
+		if na != "":
+			fisica.solido(na, false)
+
+
+func _deviatori_su_rampa(rampa: String) -> void:
+	if fisica == null or not _deviatori_vpx.has(rampa):
+		return
+	for dv in _deviatori_vpx[rampa]:
+		# come `TavoloFisico.prossimo_binario` (1275-1282): la pallina che arriva prende il ramo scelto ADESSO, poi
+		# l'alternanza vale per la prossima. Il Collidable si commuta quando la pallina ha lasciato la giunzione.
+		_deviatori_applica(dv)
+		var id := str(dv.get("id", ""))
+		if id != "" and bool(dv.get("alterna", true)) and deviatori.has(id):
+			var nuovo := not bool(deviatori[id])
+			if bool(deviatori[id]) != nuovo:
+				deviatori[id] = nuovo
+				_segnala("deviatore", id, Vector2.ZERO)
+			_dev_pendenti[id] = dv
+
+
+func _punto_fine_rampa_mm(id_rampa: String) -> Vector2:
+	for e in d.get("rampe", []):
+		if e is Dictionary and str(e.get("id", "")) == id_rampa:
+			var pts = e.get("punti_gioco", null)
+			if not pts is Array or (pts as Array).is_empty():
+				pts = e.get("punti", [])
+			if pts is Array and not (pts as Array).is_empty():
+				var q = pts[pts.size() - 1]
+				if q is Vector3:
+					return Vector2(q.x, q.y)
+	return Vector2(-9999.0, -9999.0)
+
+
+func _deviatori_passo() -> void:
+	if _dev_pendenti.is_empty():
+		return
+	for id in _dev_pendenti.keys():
+		var dv: Dictionary = _dev_pendenti[id]
+		var punto := _punto_fine_rampa_mm(str(dv.get("rampa", "")))
+		var libero := true
+		for b in palline:
+			if not is_instance_valid(b) or b.nascosta:
+				continue
+			var vb = _vpx_di.get(b)
+			if vb == null:
+				continue
+			if a_mm(vb.pos).distance_to(punto) < r_pallina + 25.0:
+				libero = false
+				break
+		if libero:
+			_deviatori_applica(dv)
+			_dev_pendenti.erase(id)
+
+
+## Le regole che comandano un deviatore (`imposta_deviatore`): oltre a `deviatori` si commuta il Collidable nel motore.
+func imposta_deviatore(id: String, aperto: bool) -> void:
+	var prima := bool(deviatori.get(id, not aperto))
+	super.imposta_deviatore(id, aperto)
+	if fisica != null and _disegnato and prima != aperto:
+		for rdv in _deviatori_vpx:
+			for dv in _deviatori_vpx[rdv]:
+				if str(dv.get("id", "")) == id:
+					_deviatori_applica(dv)
+
 
 ## Rialza i bersagli abbattuti di un gruppo (regole): nel motore VPX come IsDropped = False dello script
 ## 29/11 (punto C): un pezzo dello script abbassato (IsDropped) perde le sue collisioni come in VPX; Visible non le cambia

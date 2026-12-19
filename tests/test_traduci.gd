@@ -1446,8 +1446,8 @@ func _prova_campi_nativi() -> void:
 	var pezzi := TraduciEditor.campi(tav)
 	var nomi: Array = pezzi.map(func(p): return str(p.get("name", "")))
 	print("  campi nativi: %d pezzi (%s)" % [pezzi.size(), str(nomi)])
-	_prova("campi nativi: solo attira e gira → 3 Trigger (tps_campo_1, tps_campo_2, tps_campo_3), pozzo e magnete nessun pezzo",
-		pezzi.size() == 3 and nomi == ["tps_campo_1", "tps_campo_2", "tps_campo_3"]
+	_prova("campi nativi: tutti e 4 i tipi → 5 Trigger (tps_campo_1..5), pozzo e magnete compresi",
+		pezzi.size() == 5 and nomi == ["tps_campo_1", "tps_campo_2", "tps_campo_3", "tps_campo_4", "tps_campo_5"]
 		and pezzi.all(func(p): return str(p.get("$type", "")) == "trigger"))
 	var p1: Dictionary = pezzi[0]
 	var r_att := 35.08 * S
@@ -1459,7 +1459,7 @@ func _prova_campi_nativi() -> void:
 		and is_equal_approx(float(p1.get("hit_height", 0.0)), 50.0) and str(p1.get("campo", "")) == "campo_1",
 		str(p1))
 	_prova("campi nativi: il Trigger del campo sul piano rialzato porta livello 1 (campo_5)",
-		int(pezzi[2].get("livello", 0)) == 1 and str(pezzi[2].get("campo", "")) == "campo_5")
+		int(pezzi[4].get("livello", 0)) == 1 and str(pezzi[4].get("campo", "")) == "campo_5")
 	# dati_motore: urti «sensore» a 3 valori (TriggerHitCircle) e elementi tipo sensore col timer
 	var js := TraduciEditor.dati_motore(tav)
 	var cerchi: Array = (js.get("urti_tutti", []) as Array).filter(func(u): return str(u.get("tipo", "")) == "sensore")
@@ -1468,20 +1468,20 @@ func _prova_campi_nativi() -> void:
 	var pp: Array = c0.get("p", [])
 	var bb: Array = c0.get("box", [])
 	_prova("campi nativi: urto sensore a 3 valori [cx, cy, raggio] = (200, 300) mm e 35,08 mm in VPU, z 0..50",
-		cerchi.size() == 3 and pp.size() == 3 and absf(float(pp[0]) - 200.0 * S) < 1e-3
+		cerchi.size() == 5 and pp.size() == 3 and absf(float(pp[0]) - 200.0 * S) < 1e-3
 		and absf(float(pp[1]) - 300.0 * S) < 1e-3 and absf(float(pp[2]) - r_att) < 1e-3
 		and absf(float(bb[2])) < 1e-6 and absf(float(bb[5]) - 50.0) < 1e-6 and str(c0.get("parte", "")) == "tps_campo_1",
 		str(c0))
 	var z_liv := -1.0
 	for u in cerchi:
-		if str(u.get("parte", "")) == "tps_campo_3":
+		if str(u.get("parte", "")) == "tps_campo_5":
 			z_liv = float((u.get("box", [0, 0, 0, 0, 0, 0]) as Array)[2])
 	_prova("campi nativi: il Trigger sul piano rialzato (40 mm) sta a z = 40 mm e arriva a 40 mm + 50 VPU (%.3f VPU)" % z_liv,
 		absf(z_liv - 40.0 * S) < 1e-3)
 	var el: Array = (js.get("elementi", []) as Array).filter(func(e): return str(e.get("nome", "")).begins_with("tps_campo_"))
 	var pr: Dictionary = el[0].get("proprieta", {}) if el.size() > 0 else {}
 	_prova("campi nativi: elemento tipo sensore con Radius, TriggerShape 4, TimerEnabled falso e TimerInterval 100",
-		el.size() == 3 and str(el[0].get("tipo", "")) == "sensore" and int(pr.get("TriggerShape", -1)) == 4
+		el.size() == 5 and str(el[0].get("tipo", "")) == "sensore" and int(pr.get("TriggerShape", -1)) == 4
 		and absf(float(pr.get("Radius", 0.0)) - r_att) < 1e-3 and not bool(pr.get("TimerEnabled", true))
 		and int(pr.get("TimerInterval", 0)) == 100 and str(pr.get("Name", "")) == "tps_campo_1", str(pr))
 	# nel mondo C++ (gravità 0): una pallina che attraversa il cerchio dell'attira manda entra e poi esce
@@ -1506,14 +1506,15 @@ func _prova_campi_nativi() -> void:
 func _prova_script_campi() -> void:
 	var tav := _tavolo_campi()
 	print("  script campi: nativi %s, non nativi %s" % [str(ScriptCampi.ha_campi_nativi(tav)), str(ScriptCampi.non_nativi(tav))])
-	_prova("script campi: ha_campi_nativi vero; senza campi nativi falso (lo script non si accende)",
-		ScriptCampi.ha_campi_nativi(tav) and not ScriptCampi.ha_campi_nativi({"campi": [{"id": "c", "tipo": "pozzo"}]})
-		and ScriptCampi.testo({"campi": [{"id": "c", "tipo": "pozzo"}]}) == "")
-	_prova("script campi: pozzo e magnete dichiarati non nativi (nessun pezzo, nessuna riga nello script)",
-		ScriptCampi.non_nativi(tav) == [{"id": "campo_3", "tipo": "pozzo"}, {"id": "campo_4", "tipo": "magnete"}]
-		and ScriptCampi.testo(tav).count("New cvpmMagnet") == 2
+	_prova("script campi: ha_campi_nativi vero; tavolo senza campi né prigioniere: falso (lo script non si accende)",
+		ScriptCampi.ha_campi_nativi(tav) and not ScriptCampi.ha_campi_nativi({"campi": []})
+		and ScriptCampi.testo({"campi": []}) == ""
+		and not ScriptCampi.ha_campi_nativi({"campi": [{"id": "c", "tipo": "sconosciuto"}]}))
+	_prova("script campi: tutti e 4 i tipi nativi (nessun non nativo): 4 cvpmMagnet (2 attira + pozzo + magnete), 1 cvpmTurntable, 5 Sub Hit",
+		ScriptCampi.non_nativi(tav).is_empty()
+		and ScriptCampi.testo(tav).count("New cvpmMagnet") == 4
 		and ScriptCampi.testo(tav).count("New cvpmTurntable") == 1
-		and ScriptCampi.testo(tav).count("_Hit()") == 3)
+		and ScriptCampi.testo(tav).count("_Hit() :") == 5)
 	var s := ScriptCampi.testo(tav)
 	print("---- script generato ----\n%s----" % s)
 	var righe := s.split("\n")
@@ -1531,17 +1532,22 @@ func _prova_script_campi() -> void:
 		"\t.SpinDown = 4",
 		"\t.SpinCW = True",
 		"\t.MotorOn = True",
-		"\t.InitMagnet tps_campo_3, 3",
+		"\t.InitMagnet tps_campo_3, " + str(ScriptCampi.forza_vpx_pozzo(2400.0)),
+		"\t.GrabCenter = False",
+		"\t.InitMagnet tps_campo_4, 15",
+		"\t.GrabCenter = True",
 		"\t\tmtps_campo_1.MagnetOn = False",
 		"\t\tmtps_campo_2.MotorOn = False",
 		"\t\tmtps_campo_3.MagnetOn = False",
+		"\t\tmtps_campo_4.MagnetOn = False",
+		"Sub tps_campo_3_TpsAccendi() : mtps_campo_3.MagnetOn = True : End Sub",
 	]:
 		if not righe.has(attesa):
 			_prova("script campi: riga attesa «%s»" % attesa, false)
 			return
 	_prova("script campi: magneti e piatti con Init, eventi Hit/UnHit e tilt (Table1_KeyDown/MechanicalTilt) come un autore",
 		s.contains("Sub Table1_KeyDown(ByVal keycode)") and s.contains("\tIf keycode = MechanicalTilt Then")
-		and not s.contains(".GrabCenter") and not s.contains(".CreateEvents"))
+		and not s.contains(".CreateEvents"))
 	# GrabCenter si scrive solo se il campo lo dichiara (core.vbs lo mette da sé a forza > 14)
 	var tav2 := {"campi": [{"id": "c1", "tipo": "attira", "pos": Vector2(100, 100), "raggio": 30.0,
 		"forza_vpx": 15.0, "presa_centro": true, "acceso": false}]}
