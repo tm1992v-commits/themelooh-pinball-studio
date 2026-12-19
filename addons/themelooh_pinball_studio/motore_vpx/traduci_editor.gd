@@ -175,6 +175,20 @@ const RAMPA_TIPO_2FILI := 2    # RampType2Wire (riga 673)
 const RAMPA_TIPO_3FILI_SX := 3    # RampType3WireLeft (riga 674)
 const RAMPA_TIPO_3FILI_DX := 4    # RampType3WireRight (riga 675)
 const RAMPA_TIPO_1FILO := 5    # RampType1Wire (riga 676)
+# E8 (19/12/2026): la rampa dell'editor è SOLIDA dove è bassa (`motore/tavolo_fisico.gd` 815-907: `_crea_solido_rampa` /
+# `_pareti_rampa`): sotto `libero_sotto_rampa` mm dal piano del livello due pareti laterali a ±mezza larghezza dal piano
+# fino a oltre la pallina, con invito svasato all'imbocco a terra e chiusure inclinate ai capi del tratto basso. Il pezzo
+# «ramp» di VUPIICS è invece un guscio sottile: fra il diametro della pallina (27 mm) e i 32 mm del margine la pallina
+# entra di lato sotto la rampa e resta incastrata dove il varco si stringe. Questi predefiniti sono quelli dell'editor
+# (`tavolo_fisico.gd` 822-825, 843, 900-907).
+const RAMPA_LIBERO_SOTTO := 32.0   # `tavolo_fisico.gd` 822 LIBERO_SOTTO_RAMPA
+const RAMPA_MEZZA := 19.0          # `tavolo_fisico.gd` 823 MEZZA_RAMPA (rampa disegnata: 38 mm di larghezza)
+const RAMPA_INVITO := 25.0         # `tavolo_fisico.gd` 824 INVITO_RAMPA
+const RAMPA_INVITO_LUNGO := 30.0   # `tavolo_fisico.gd` 825 INVITO_LUNGO
+const RAMPA_CHIUSURA_LUNGO := 30.0 # `tavolo_fisico.gd` 906: punta della chiusura 30 mm verso la parte alta
+const RAMPA_PARETE_SPESSORE := 2.0 # mm: spessore della fascia-parete (Surface chiusa) tradotta
+const RAMPA_PARETE_MARGINE := 0.5  # mm fuori dal bordo: non tocca la pallina che corre SULLA rampa (che arriva al bordo)
+const RAMPA_PARETE_SEMPLIFICA := 0.25 # mm: tolleranza per togliere i punti inutili delle pareti diritte
 
 
 # --- F16 (21/12/2026): la gravità/pendenza PROPRIA del tavolo disegnato arriva al motore VPX ---
@@ -277,6 +291,9 @@ static func forme(tavolo: Dictionary) -> Array:
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
 		for p in rampe(tavolo):
 			out.append_array(MotoreVPX.forme_rampa(_dati_rampa(p)))
+		# E8: le pareti solide dove la rampa è bassa (regola dell'editor, tradotta in Surface di VUPIICS)
+		for p in muri_rampe_solide(tavolo):
+			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
 	for p in bumper(tavolo):
 		out.append(_urto_bumper(tavolo, p))
 	for p in palette(tavolo):
@@ -627,18 +644,9 @@ static func _pezzo_rampa(tavolo: Dictionary, r: Dictionary, indice: int) -> Dict
 			"texture_coordinate": 0.0,
 		})
 	# larghezza
-	var wb := RAMPA_LARGHEZZA_PREDEFINITA * VPU_PER_MM
-	var wt := wb
-	var mezze = r.get("mezze", null)
-	if mezze is Array and (mezze as Array).size() >= 2:
-		var primo = mezze[0]
-		var ultimo = mezze[mezze.size() - 1]
-		if primo is Array and ultimo is Array and (primo as Array).size() >= 2 and (ultimo as Array).size() >= 2:
-			wb = 2.0 * float(primo[1]) * VPU_PER_MM
-			wt = 2.0 * float(ultimo[1]) * VPU_PER_MM
-	elif r.has("larghezza") and float(r["larghezza"]) > 0.0:
-		wb = float(r["larghezza"]) * VPU_PER_MM
-		wt = wb
+	var larg: Array = _larghezze_rampa_mm(r)
+	var wb: float = float(larg[0]) * VPU_PER_MM
+	var wt: float = float(larg[1]) * VPU_PER_MM
 	# tipo (piatta o a fili)
 	var tipo := RAMPA_TIPO_2FILI if str(r.get("stile", "")) == "filo" else RAMPA_TIPO_PIATTA
 	# pareti: da nastro (pareti_sx/dx, altezza_pareti) oppure predefiniti di VUPIICS
@@ -703,6 +711,256 @@ static func _pezzo_rampa(tavolo: Dictionary, r: Dictionary, indice: int) -> Dict
 		"left_wall_height_visible": RAMPA_PARETE_SX_VISIBILE,
 		"right_wall_height_visible": RAMPA_PARETE_DX_VISIBILE,
 	}
+
+
+## Larghezza della rampa in mm: [inizio, fine]. Stesse regole di `_pezzo_rampa`: `mezze`, poi `larghezza`, poi il
+## predefinito del disegno (38 mm).
+static func _larghezze_rampa_mm(r: Dictionary) -> Array:
+	var wb := RAMPA_LARGHEZZA_PREDEFINITA
+	var wt := wb
+	var mezze = r.get("mezze", null)
+	if mezze is Array and (mezze as Array).size() >= 2:
+		var primo = mezze[0]
+		var ultimo = mezze[mezze.size() - 1]
+		if primo is Array and ultimo is Array and (primo as Array).size() >= 2 and (ultimo as Array).size() >= 2:
+			wb = 2.0 * float(primo[1])
+			wt = 2.0 * float(ultimo[1])
+	elif r.has("larghezza") and float(r["larghezza"]) > 0.0:
+		wb = float(r["larghezza"])
+		wt = wb
+	return [wb, wt]
+
+
+## I punti (mm) di una rampa dell'editor come li legge `_pezzo_rampa`: `punti_gioco` se c'è, altrimenti `punti`.
+static func _punti_rampa_mm(r: Dictionary) -> Array:
+	var grezzi = r.get("punti_gioco", null)
+	if not grezzi is Array or (grezzi as Array).is_empty():
+		grezzi = r.get("punti", [])
+	var mm: Array = []
+	for q in grezzi:
+		var v := Vector3.ZERO
+		if q is Vector3:
+			v = q
+		elif q is Dictionary:
+			v = Vector3(float(q.get("x", 0.0)), float(q.get("y", 0.0)), float(q.get("z", 0.0)))
+		elif q is Array and (q as Array).size() >= 3:
+			v = Vector3(float(q[0]), float(q[1]), float(q[2]))
+		else:
+			continue
+		if not mm.is_empty():
+			var ult: Vector3 = mm[mm.size() - 1]
+			if Vector2(ult.x, ult.y).distance_to(Vector2(v.x, v.y)) < EPS_PUNTI and absf(ult.z - v.z) < EPS_PUNTI:
+				continue
+		mm.append(v)
+	return mm
+
+
+## E8: le PARETI SOLIDE delle rampe dell'editor, dove la rampa è bassa, tradotte in pezzi «surface» di VUPIICS.
+## È la regola dell'editor (`motore/tavolo_fisico.gd` 815-907: `_crea_solido_rampa`, `_pareti_rampa`,
+## `_chiusura_rampa`), la stessa per ogni tavolo disegnato:
+##  - si accende per ogni rampa con `solida` vero (predefinito: `tavolo["rampe_solide"]`, come l'editor) e non
+##    `senza_solido`; per i livelli della rampa (`livello`, `livello_fine`, 0), saltando il piano d'arrivo di una rampa
+##    che sale da un altro livello (tavolo_fisico.gd 835-839);
+##  - la rampa è bassa dove l'altezza sul piano del livello sta fra -1 e `libero_sotto_rampa` (27..60 mm, predefinito
+##    32 = pallina 27 + margine; tavolo_fisico.gd 842-846);
+##  - per ogni tratto basso: due pareti laterali (a ±mezza larghezza dalla linea, con l'invito svasato all'imbocco a
+##    terra: `invito`, 30 mm; tavolo_fisico.gd 868-879) dal piano fino a `libero_sotto_rampa` sopra il piano del livello,
+##    e le due chiusure inclinate ai capi (aperte solo dove la rampa tocca terra; tavolo_fisico.gd 881-884, 896-907);
+##  - in VUPIICS le pareti sono Surface: una fascia chiusa spessa `RAMPA_PARETE_SPESSORE` con la faccia interna
+##    `RAMPA_PARETE_MARGINE` FUORI dal bordo della rampa (la pallina che corre SULLA rampa arriva al bordo, non oltre;
+##    così le pareti non la toccano, mentre fermano quella che arriva di lato sul piano). Le chiusure stanno sotto il
+##    pavimento della rampa (altezza = quota del capo del tratto basso) e non toccano chi è sulla rampa.
+## Le quote dei punti sono assolute (come `Binario`: PianiRialzati scrive la quota del livello nei punti).
+static func muri_rampe_solide(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco: Array = []
+	var elenco_t = tavolo.get("rampe", [])
+	var da_nastro_gia := {}
+	if elenco_t is Array:
+		for r in elenco_t:
+			if not r is Dictionary:
+				continue
+			if r.has("da_nastro"):
+				da_nastro_gia[str(r["da_nastro"])] = true
+			elenco.append(r)
+	for rn in _nastri_generati(tavolo)["rampe"]:
+		if not da_nastro_gia.has(str(rn.get("da_nastro", ""))):
+			elenco.append(rn)
+	for r in elenco:
+		out.append_array(_pareti_solide_rampa(tavolo, r))
+	return out
+
+
+static func _pareti_solide_rampa(tavolo: Dictionary, r: Dictionary) -> Array:
+	var out: Array = []
+	var id := str(r.get("id", ""))
+	if id == "":
+		return out
+	if bool(r.get("senza_solido", false)) or not bool(r.get("solida", tavolo.get("rampe_solide", true))):
+		return out
+	var punti := _punti_rampa_mm(r)
+	if punti.size() < 2:
+		return out
+	var bin := Binario.new(id, punti)
+	if r.get("mezze") is Array:
+		bin.imposta_mezze(r["mezze"])
+	var collidable := bool(r.get("solido_iniziale", true))
+	var lv_in := int(r.get("livello", 0))
+	var lv_fin := int(r.get("livello_fine", 0))
+	var livelli := {}
+	for lv in [lv_in, lv_fin, 0]:
+		livelli[lv] = true
+	var libero := clampf(float(tavolo.get("libero_sotto_rampa", RAMPA_LIBERO_SOTTO)), 27.0, 60.0)
+	var larg := _larghezze_rampa_mm(r)
+	var run := 0
+	for lv in livelli:
+		if lv != 0 and lv == lv_fin and lv != lv_in:
+			continue
+		var q := _quota_livello_mm(tavolo, {"livello": lv})
+		var basso := PackedByteArray()
+		for i in bin.punti.size():
+			var h := bin.altezze[i] - q
+			basso.append(1 if h > -1.0 and h < libero else 0)
+		var i := 0
+		while i < bin.punti.size():
+			if basso[i] == 0:
+				i += 1
+				continue
+			var j := i
+			while j + 1 < bin.punti.size() and basso[j + 1] == 1:
+				j += 1
+			if j > i:
+				var aperto_inizio := i == 0 and absf(bin.altezze[0] - q) < 1.0
+				var aperto_fine := j == bin.punti.size() - 1 and absf(bin.altezze[j] - q) < 1.0
+				out.append_array(_pezzi_pareti_rampa(tavolo, r, bin, larg, collidable, i, j, q, libero, aperto_inizio, aperto_fine, run))
+				run += 1
+			i = j + 1
+	return out
+
+
+static func _pezzi_pareti_rampa(tavolo: Dictionary, r: Dictionary, bin: Binario, larg: Array, collidable: bool,
+		i0: int, i1: int, q: float, libero: float, aperto_inizio: bool, aperto_fine: bool, run: int) -> Array:
+	var out: Array = []
+	var nome := str(r.get("id", ""))
+	var invito := float(r.get("invito", RAMPA_INVITO))
+	var spess := RAMPA_PARETE_SPESSORE
+	var marg := RAMPA_PARETE_MARGINE
+	var tot := maxf(bin.lunghezza, 0.001)
+	# le due linee laterali come `_pareti_rampa` dell'editor (868-879), più il margine fuori dal bordo della rampa
+	var lati := {1.0: PackedVector2Array(), -1.0: PackedVector2Array()}
+	for k in range(i0, i1 + 1):
+		var s := float(bin.lunghezze[k])
+		var n := bin.direzione(minf(s, bin.lunghezza - 0.5)).orthogonal()
+		var mezza := RAMPA_MEZZA
+		if bin.larga():
+			mezza = bin.mezza(s)
+		elif aperto_inizio and s - float(bin.lunghezze[i0]) < RAMPA_INVITO_LUNGO:
+			mezza = lerpf(invito, RAMPA_MEZZA, (s - float(bin.lunghezze[i0])) / RAMPA_INVITO_LUNGO)
+		# il bordo vero della rampa in VUPIICS: la parete deve stare almeno fuori da quello
+		var mezza_vpx := 0.5 * lerpf(float(larg[0]), float(larg[1]), clampf(s / tot, 0.0, 1.0))
+		var d := maxf(mezza, mezza_vpx) + marg
+		for lato in [1.0, -1.0]:
+			lati[lato].append(bin.punti[k] + n * (d * float(lato)))
+	var ht_parete := (q + libero) * VPU_PER_MM
+	var hb := q * VPU_PER_MM
+	for lato in [1.0, -1.0]:
+		var linea: PackedVector2Array = lati[lato]
+		var tenere := _semplifica_polilinea(linea, RAMPA_PARETE_SEMPLIFICA)
+		var inner: Array = []
+		var outer: Array = []
+		for ki in tenere:
+			var k: int = int(ki)
+			var s := float(bin.lunghezze[k])
+			var n: Vector2 = bin.direzione(minf(s, bin.lunghezza - 0.5)).orthogonal() * float(lato)
+			inner.append(linea[k])
+			outer.append(linea[k] + n * spess)
+		var poly: Array = inner.duplicate()
+		var i := outer.size() - 1
+		while i >= 0:
+			poly.append(outer[i])
+			i -= 1
+		var suff: String = "sx" if float(lato) > 0.0 else "dx"
+		out.append(_pezzo_surface("%s@solido%d_%s" % [nome, run, suff], {"punti": poly, "fionda": []}, hb, ht_parete, 0.0, collidable))
+	# chiusure ai capi del tratto basso che non toccano terra (`_chiusura_rampa`, tavolo_fisico.gd 881-884, 896-907)
+	var fuori := Vector2.ZERO
+	var h_capo := 0.0
+	if not aperto_inizio:
+		fuori = -bin.direzione(float(bin.lunghezze[i0]))
+		h_capo = float(bin.altezze[i0])
+		for k in _chiusura_rampa(tavolo, r, lati[1.0][0], lati[-1.0][0], fuori):
+			var pz := _pezzo_parete_linea("%s@solido%d_chiusa_in_%d" % [nome, run, out.size()], k, hb, h_capo * VPU_PER_MM, collidable)
+			if not pz.is_empty():
+				out.append(pz)
+	if not aperto_fine:
+		fuori = bin.direzione(minf(float(bin.lunghezze[i1]), bin.lunghezza - 0.5))
+		h_capo = float(bin.altezze[i1])
+		for k in _chiusura_rampa(tavolo, r, lati[1.0][lati[1.0].size() - 1], lati[-1.0][lati[-1.0].size() - 1], fuori):
+			var pz := _pezzo_parete_linea("%s@solido%d_chiusa_fine_%d" % [nome, run, out.size()], k, hb, h_capo * VPU_PER_MM, collidable)
+			if not pz.is_empty():
+				out.append(pz)
+	return out
+
+
+## Le due linee della chiusura inclinata dell'editor (`tavolo_fisico.gd` 896-907).
+static func _chiusura_rampa(tavolo: Dictionary, r: Dictionary, a: Vector2, b: Vector2, fuori: Vector2) -> Array:
+	var cx := float(tavolo.get("centro_x", 0.0))
+	var vicino := a if absf(a.x - cx) < absf(b.x - cx) else b
+	if str(r.get("chiusura", "centro")) == "fuori":
+		vicino = b if vicino == a else a
+	var lontano := b if vicino == a else a
+	var punta := lontano + fuori * RAMPA_CHIUSURA_LUNGO
+	return [PackedVector2Array([vicino, punta]), PackedVector2Array([lontano, punta])]
+
+
+static func _pezzo_parete_linea(nome: String, linea: PackedVector2Array, hb: float, ht: float, collidable: bool) -> Dictionary:
+	var a: Vector2 = linea[0]
+	var b: Vector2 = linea[linea.size() - 1]
+	var d := b - a
+	if d.length() < 1e-6:
+		return {}
+	var n := d.normalized().orthogonal() * (RAMPA_PARETE_SPESSORE * 0.5)
+	var poly: Array = [a + n, b + n, b - n, a - n]
+	return _pezzo_surface(nome, {"punti": poly, "fionda": []}, hb, maxf(ht, hb + 0.01), 0.0, collidable)
+
+
+## Indici dei punti da tenere di una polilinea (Ramer-Douglas-Peucker): toglie i punti inutili dei tratti dritti.
+static func _semplifica_polilinea(p: PackedVector2Array, toll: float) -> Array:
+	var out: Array = []
+	var n := p.size()
+	if n <= 2:
+		for i in n:
+			out.append(i)
+		return out
+	var tenere: Array = []
+	tenere.resize(n)
+	tenere.fill(false)
+	tenere[0] = true
+	tenere[n - 1] = true
+	_rdp(p, 0, n - 1, toll, tenere)
+	for i in n:
+		if tenere[i]:
+			out.append(i)
+	return out
+
+
+static func _rdp(p: PackedVector2Array, a: int, b: int, toll: float, tenere: Array) -> void:
+	if b <= a + 1:
+		return
+	var pa := p[a]
+	var pb := p[b]
+	var d := pb - pa
+	var l := d.length()
+	var imax := -1
+	var dmax := -1.0
+	for i in range(a + 1, b):
+		var dist := p[i].distance_to(pa) if l < 1e-9 else absf(d.cross(p[i] - pa)) / l
+		if dist > dmax:
+			dmax = dist
+			imax = i
+	if imax >= 0 and dmax > toll:
+		tenere[imax] = true
+		_rdp(p, a, imax, toll, tenere)
+		_rdp(p, imax, b, toll, tenere)
 
 
 ## F16: i campi del TAVOLO di VUPIICS (`MotoreVPX.fisica_tavolo`: angle_tilt_min/max, gravity) ricavati dal

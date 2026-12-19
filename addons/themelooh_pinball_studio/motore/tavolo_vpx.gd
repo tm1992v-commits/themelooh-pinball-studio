@@ -39,6 +39,10 @@ var _palette_vpx := {}               # id paletta dell'editor -> PalettaVPX
 var _tenute_vpx := {}                # BucaVPX -> secondi prima del calcio
 var _molla = null                    # PezziVPX.MollaVPX della corsia di lancio
 var _tirata := false
+## E7 (19/12/2026): posizione della punta della molla a cui il GIOCATORE AUTOMATICO la lascia (unità VPX, fra il
+## riposo e il fondo corsa); INF = nessuna scelta (si lascia allo scadere del tempo, per il giocatore umano e per le
+## palline che partono da sole). La forza poi la calcola il motore: vedi `_scegli_carica_molla` e Physics/Plunger.Fire.
+var _auto_carica := INF
 var _calci := {}                     # buca VPX (minuscolo) -> [angolo, forza, inclinazione] dallo script del tavolo
 var _vpx_di_id := {}                 # id del pezzo nell'editor -> nome VPX (minuscolo): serve a imposta_solido
 ## S2c3 (17/12/2026): LO SCRIPT VERO DEL TAVOLO NEL GIOCO. `_script_tavolo` (ScriptTavoloVPX) e `_ponte_script`
@@ -496,6 +500,8 @@ func _physics_process(delta: float) -> void:
 		var auto: bool = _coda.pop_front()
 		pallina_in_corsia = _nuova_pallina(_lancio_pos)
 		_auto_lancio = 2.0 if (auto or autoplay) else -1.0
+		if _auto_lancio > 0.0:
+			_scegli_carica_molla()
 	# pallina tornata ferma sulla molla (lancio troppo debole o ricaduta): di nuovo «in corsia», come TavoloFisico
 	if pallina_in_corsia == null and _molla:
 		for b: Pallina in palline:
@@ -505,20 +511,39 @@ func _physics_process(delta: float) -> void:
 				pallina_in_corsia = b
 				_tirata = false
 				_auto_lancio = 2.0 if autoplay else -1.0
+				if _auto_lancio > 0.0:
+					_scegli_carica_molla()
 				_segnala("ricaduta", "lancio", b.global_position)
 				break
 	if pallina_in_corsia != null:
 		if autoplay and _auto_lancio < 0.0:
 			_auto_lancio = 2.0
+			_scegli_carica_molla()
 		if _auto_lancio > 0.0:
 			_auto_lancio -= delta
-			# molla VPX: tenuta tirata circa 1,4 s (in VPX ci vuole ~1,2 s per mandare la pallina in cima)
+			# E7 (19/12/2026): molla VPX. Il tasto «lancio» si preme come lo preme il giocatore (TavoloFisico.inizia_carica
+			# → TavoloVPX.inizia_carica → Plunger.PullBack) e si lascia con la stessa chiamata del giocatore che lascia il
+			# tasto (TavoloFisico.rilascia_carica → lancia → _molla.fire_script → Plunger::Fire, parts/plunger.cpp 981).
+			# La forza non la scegliamo noi: in VUPIICS `PlungerMoverObject::Fire` (physics/hitplunger.cpp 241-261) dà alla
+			# punta una velocità proporzionale a quanto è tirata (dx = partenza − riposo), e la pallina prende quella
+			# velocità dall'urto col pistone (hitplunger.cpp 800: impulso = dot · −1.45 / (1 + 1/30)). Quindi conta la
+			# POSIZIONE a cui si lascia, non il tempo: la molla di VUPIICS arriva a fondo corsa in ~0,085 s (speed_pull 5,
+			# 80 unità di corsa, massa 30 → 0,1 · 5/30 · n²/2 = 66,7 in 89 ms) e tenendola tirata 1,4 s è sempre tutta
+			# tirata. Col giocatore automatico si lascia a una carica A CASO fra il 40% e il 100% della corsa (la stessa
+			# frazione di forza di TavoloFisico, `lancia(randf_range(0.4, 1.0))` riga 1933): come un giocatore che a
+			# volte lascia il tasto prima. Al più tardi allo scadere del tempo di sempre (1,4 s).
 			if _molla and not _tirata and _auto_lancio < 1.4:
-				_molla.pull_back()
-				_tirata = true
-			if _auto_lancio <= 0.0:
+				if autoplay:
+					inizia_carica()
+				else:
+					_molla.pull_back()
+					_tirata = true
+			if _auto_lancio <= 0.0 or (autoplay and _tirata and _molla.pos >= _auto_carica):
 				_auto_lancio = -1.0
-				lancia(1.0)
+				if autoplay and _molla:
+					rilascia_carica()
+				else:
+					lancia(1.0)
 		elif caricando:
 			carica = minf(1.0, carica + delta / Parametri.f("lancio_tempo_carica", 0.9))
 	# palette: comandi del giocatore (o giocatore automatico) → bobina della paletta VPX. Con lo script vero acceso
@@ -653,6 +678,18 @@ func _nello_scarico(p: Vector2) -> bool:
 ## un'altra pallina, e in multiball le palline si impilavano nella corsia). Come TavoloFisico (_corsia_libera). Una pallina
 ## rimasta ferma in corsia non blocca la coda per sempre: dopo 4 s la pallina nuova nasce lo stesso.
 var _corsia_occupata_s := 0.0
+
+## E7 (19/12/2026): dove il GIOCATORE AUTOMATICO lascia la molla per questa pallina. Col giocatore automatico è una carica
+## a caso fra il 40% e il 100% della corsa — la stessa frazione di forza che usa il motore dell'editor per il giocatore
+## automatico (`TavoloFisico` riga 1933: `lancia(randf_range(0.4, 1.0))`) — come un giocatore che a volte lascia il tasto
+## prima; si guarda la posizione VERA della punta della molla nel motore (unità VPX). Per gli altri (giocatore umano,
+## palline che partono da sole) resta INF: la molla si lascia allo scadere del tempo di sempre.
+func _scegli_carica_molla() -> void:
+	if not autoplay or _molla == null:
+		_auto_carica = INF
+		return
+	var riposo: float = _molla.frame_end + _molla.rest_pos * _molla.frame_len     # la punta a riposo (unità VPX)
+	_auto_carica = riposo + randf_range(0.4, 1.0) * (_molla.frame_start - riposo)
 
 func _corsia_libera_vpx(delta: float) -> bool:
 	if _molla == null or fisica == null:

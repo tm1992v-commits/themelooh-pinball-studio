@@ -45,6 +45,7 @@ func _ready() -> void:
 		_prova_benchmark_motore()
 		_prova_rampa_campi()
 		_prova_rampa_mondo()
+		_prova_rampa_solida_bassa()
 		_prova_nastri()
 		_prova_lancio_corsia()
 		await _prova_partita_vpx()
@@ -1126,6 +1127,61 @@ func _prova_rampa_mondo() -> void:
 	_prova("rampa a fili: la pallina la percorre senza cadere (y max %.1f > 500 mm; z a metà %.1f > 30 VPU; z minima sul tratto %.1f > 30; scarto laterale %.2f mm)" % [
 		ymax3 / S, z_meta3, z_min_sul_filo, dx_max / S],
 		ymax3 > 520.0 * S and z_meta3 > 30.0 and z_min_sul_filo > 30.0 and dx_max < 5.0 * S)
+
+
+func _prova_rampa_solida_bassa() -> void:
+	# E8: la rampa dell'editor è SOLIDA dove è bassa (tavolo_fisico.gd 815-907): in VUPIICS diventa pareti `surface`
+	# lungo i lati (con l'invito all'imbocco a terra) e chiusure ai capi del tratto basso. Una rampa a collina con
+	# l'imbocco a terra (3 punti, come le rampe di t3_complesso) ha il tratto basso (altezza < 32 mm) solido.
+	var tav := {"rampe": [{"id": "collina", "solida": true,
+		"punti": [Vector3(150, 450, 0), Vector3(150, 250, 55), Vector3(150, 100, 32)]}]}
+	var solidi := TraduciEditor.muri_rampe_solide(tav)
+	var nomi: Array = solidi.map(func(x): return str(x.get("name", "")))
+	print("  rampa solida bassa: %d pezzi surface (%s)" % [solidi.size(), ", ".join(nomi)])
+	_prova("rampa solida bassa: 4 pezzi surface (2 pareti laterali + 2 chiusure al capo alto; imbocco a terra aperto)",
+		solidi.size() == 4 and nomi.any(func(n): return str(n).ends_with("_sx"))
+		and nomi.any(func(n): return str(n).ends_with("_dx"))
+		and nomi.filter(func(n): return str(n).contains("chiusa")).size() == 2, ", ".join(nomi))
+	var parete: Dictionary = {}
+	for x in solidi:
+		if str(x.get("name", "")).ends_with("_dx"):
+			parete = x
+	var pareti_ok := not parete.is_empty() and absf(float(parete.get("height_bottom", -1.0))) < 1e-3 \
+		and absf(float(parete.get("height_top", -1.0)) - 32.0 * S) < 1e-3
+	_prova("rampa solida bassa: parete dal piano (height_bottom 0) a 32 mm (libero_sotto_rampa = %.3f VPU)" % (32.0 * S), pareti_ok,
+		str(parete.get("height_top", "")))
+	# con solida spenta (o senza_solido, o rampe_solide spento e nessuna solida sul pezzo) niente pareti
+	var spente := 0
+	for t2 in [{"rampe": [{"id": "c", "solida": false, "punti": [Vector3(150, 450, 0), Vector3(150, 250, 55), Vector3(150, 100, 32)]}]},
+			{"rampe": [{"id": "c", "senza_solido": true, "punti": [Vector3(150, 450, 0), Vector3(150, 250, 55), Vector3(150, 100, 32)]}]},
+			{"rampe_solide": false, "rampe": [{"id": "c", "punti": [Vector3(150, 450, 0), Vector3(150, 250, 55), Vector3(150, 100, 32)]}]}]:
+		spente += TraduciEditor.muri_rampe_solide(t2).size()
+	_prova("rampa solida bassa: con solida spenta / senza_solido / rampe_solide falso nessuna parete", spente == 0, "pezzi %d" % spente)
+	# 1) pallina sul PIANO che arriva di lato dove la rampa è bassa (< 32 mm ma > 27 mm di diametro): senza le pareti
+	#    entra sotto la rampa (e in t3 restava incastrata); con le pareti resta fuori (si ferma a 19.5 mm + raggio dal bordo).
+	var forme := TraduciEditor.forme(tav)
+	var mondo := _mondo(forme)
+	var b: PallaVPX = mondo.nuova_pallina(Vector3(190.0 * S, 340.0 * S, VS_PALLINA), Vector3(-600.0 * S / 100.0, 0.0, 0.0))
+	var xmin := 1e9
+	for t in 400:
+		mondo.avanza_ms(1)
+		xmin = minf(xmin, b.pos.x / S)
+	print("  rampa solida bassa: pallina sul piano a 600 mm/s verso il lato (x=190 mm) → x minima %.2f mm, fine (%.2f, %.2f) mm" % [xmin, b.pos.x / S, b.pos.y / S])
+	_prova("rampa solida bassa: la pallina sul piano NON entra sotto la rampa (x minima %.1f mm > 178; bordo rampa a 169, parete a 169.5)" % xmin,
+		xmin > 178.0 and b.pos.x / S > 175.0)
+	# 2) la pallina che corre SULLA rampa dall'imbocco a terra non è toccata dalle pareti (arriva in alto, z > 30 VPU)
+	var m2 := _mondo(forme)
+	var b2: PallaVPX = m2.nuova_pallina(Vector3(150.0 * S, 470.0 * S, VS_PALLINA), Vector3(0.0, -1500.0 * S / 100.0, 0.0))
+	var ymin := 1e9
+	var z_meta := -1.0
+	for t in 1200:
+		m2.avanza_ms(1)
+		ymin = minf(ymin, b2.pos.y / S)
+		if z_meta < 0.0 and b2.pos.y / S <= 340.0:
+			z_meta = b2.pos.z
+	print("  rampa solida bassa: pallina sulla rampa a 1500 mm/s → y minima %.1f mm, z a y=340 mm %.2f VPU, fine (%.1f, %.1f) mm" % [ymin, z_meta, b2.pos.x / S, b2.pos.y / S])
+	_prova("rampa solida bassa: la pallina SULLA rampa sale oltre il tratto basso (y minima %.1f < 300 mm, z a y=340 %.2f > 30 VPU)" % [ymin, z_meta],
+		ymin < 300.0 and z_meta > 30.0)
 
 
 func _prova_nastri() -> void:
