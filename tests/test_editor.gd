@@ -692,6 +692,7 @@ func _ready() -> void:
 	_prove_sequenze_luci()
 	_prove_regole_vpx()
 	_prove_pallina_nascosta()
+	_prove_pulizia_immagini()
 	# v0.34: grafica cotta da VPX (cottura finta scritta qui: vista dall'alto, 1 unità VPX = 0,5 px, spostata di 10 px)
 	var ck_dir := ProjectSettings.globalize_path("user://prova_cottura_2d")
 	DirAccess.make_dir_recursive_absolute(ck_dir)
@@ -3032,6 +3033,23 @@ func _prove_r14f_buca_quota() -> void:
 	_prova("R14F: quota_superficie legge height_top (%s) e dice «non trovata» per una superficie che non c'è" % str(cit),
 		bool(cit.get("trovata", false)) and absf(float(cit["quota"]) - 320.0 * ImportaVPX.MM) < 0.01
 		and not bool(ImportaVPX.quota_superficie({}, "x", Vector2.ZERO).get("trovata", true)))
+
+## T1 (19/12/2026): la pulizia delle immagini tiene TUTTO quello che il tavolo usa, non solo un elenco di chiavi scritto a
+## mano: un'immagine nominata da luci_grandi, sensori, fotogrammi o maschere_luci resta, una mai nominata sparisce.
+func _prove_pulizia_immagini() -> void:
+	var q := ProgettoEditor.new()
+	q.desc = {
+		"immagini": {"da_luci_grandi": "x", "da_sensori": "x", "da_fotogrammi": "x", "maschere_luci": "x", "non_usata": "x"},
+		"luci_grandi": [{"id": "l1", "img": "da_luci_grandi"}],
+		"sensori": [{"id": "s1", "cotto": {"img": ["da_sensori"]}}],
+		"decorazioni": [{"id": "d1", "fotogrammi": ["altro", "da_fotogrammi"]}],
+		"maschere_luci": {"l1": {"px": Rect2(0, 0, 4, 4), "mm": Rect2(0, 0, 4, 4)}},
+	}
+	q._pulisci_immagini()
+	var r: Dictionary = q.desc["immagini"]
+	_prova("T1 pulizia immagini: restano le 4 usate (luci_grandi, sensori, fotogrammi, maschere_luci) e sparisce la non usata",
+		r.has("da_luci_grandi") and r.has("da_sensori") and r.has("da_fotogrammi") and r.has("maschere_luci")
+		and not r.has("non_usata") and r.size() == 4)
 
 ## Nodo di prova per il disegno: chiama il contorno dei pezzi invisibili dentro `_draw` (dove Godot permette di disegnare).
 class _DisegnoProva extends Node2D:

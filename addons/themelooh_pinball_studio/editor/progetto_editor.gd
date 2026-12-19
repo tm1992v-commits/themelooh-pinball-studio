@@ -2008,38 +2008,56 @@ static func _adatta(prop: Vector2, box: Vector2) -> Vector2:
 	return (prop * f).snapped(Vector2(0.5, 0.5))
 
 ## Toglie dal tavolo le immagini che nessun pezzo usa più (il file resta leggero).
+## T1 (19/12): un'immagine è USATA se il suo nome compare come valore stringa in QUALUNQUE punto del tavolo (visita
+## ricorsiva di Dictionary e Array, escluso il dizionario «immagini» stesso): niente elenchi di chiavi da tenere
+## aggiornati a mano (luci_grandi, maschere_luci, sensori, pezzi_script, fotogrammi, decorazioni…). Restano sempre le
+## immagini di servizio, che il codice prende per nome fisso e che non sono scritte come valore stringa nel tavolo.
 func _pulisci_immagini() -> void:
 	if not desc.get("immagini") is Dictionary:
 		return
+	var presenti: Dictionary = desc["immagini"]
 	var usate := {str(desc.get("fondo", "")): true}
 	# v0.31: gli spruzzi della vernice sono immagini usate anche se nessun pezzo le mostra
 	if desc.get("vernice") is Dictionary:
 		for n in desc["vernice"].get("spruzzi", []):
 			usate[str(n)] = true
-	for k in PittorePezzi.TIPI + ["decorazioni", "rampe"]:
-		for e in desc.get(k, []):
-			if PittorePezzi.ha_immagine(e):
-				usate[str(e["immagine"]["nome"])] = true
-	# v0.34: grafica cotta (fotogrammi dei pezzi, molla, pallina)
+	# v0.34: grafica cotta (molla, pallina)
 	usate[str(desc.get("pallina_img", ""))] = true
 	# G6-C2 (03/12): la MAPPA DELLE QUOTE è un'immagine di servizio (la usa lo shader della pallina per nasconderla dove
 	# un pezzo sta più in alto, e la prova delle rampe): senza questa riga ogni nuova importazione la buttava via, la
 	# pallina sulle rampe non veniva più nascosta e le prove sulle rampe andavano in errore
 	if desc.get("quota_mappa") is Dictionary:
 		usate["cotto_quota"] = true
+	# T1 (19/12): l'atlante delle maschere delle luci (vista_2d lo prende per nome fisso) è un'immagine di servizio
+	if desc.get("maschere_luci") is Dictionary:
+		usate["maschere_luci"] = true
 	if desc.get("tabellone") is Dictionary:
 		usate[str(desc["tabellone"].get("immagine", ""))] = true
-	for k in PittorePezzi.TIPI + ["inserti"]:
-		for e in desc.get(k, []):
-			if Cotto.ha(e):
-				for n in e["cotto"]["img"]:
-					usate[str(n)] = true
-	if Cotto.ha(desc.get("lancio", {})):
-		for n in desc["lancio"]["cotto"]["img"]:
-			usate[str(n)] = true
-	for n in desc["immagini"].keys():
+	# una sola visita del tavolo: ogni valore stringa che è il nome di un'immagine la tiene (si salta «immagini»,
+	# che contiene i dati delle immagini stesse)
+	var pila: Array = []
+	for k in desc:
+		if k != "immagini":
+			pila.append(desc[k])
+	while not pila.is_empty():
+		var v = pila.pop_back()
+		if v is Dictionary:
+			for x in (v as Dictionary).values():
+				if x is Dictionary or x is Array or x is PackedStringArray or x is String:
+					pila.append(x)
+		elif v is Array:
+			for x in v:
+				if x is Dictionary or x is Array or x is PackedStringArray or x is String:
+					pila.append(x)
+		elif v is PackedStringArray:
+			for x in v:
+				if presenti.has(x):
+					usate[x] = true
+		elif v is String and presenti.has(v):
+			usate[v] = true
+	for n in presenti.keys():
 		if not usate.has(n):
-			desc["immagini"].erase(n)
+			presenti.erase(n)
 
 ## Sposta: "pos" = nuovo centro, oppure "di" = spostamento.
 func _sposta(c: Dictionary) -> Dictionary:
