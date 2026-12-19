@@ -18,6 +18,13 @@ var larghezza: int = 0
 var altezza: int = 0
 var formato: int = 0
 var aggiornamenti: int = 0   # quante volte la texture è stata rifatta (per le prove)
+## H1 (19/12/2026): formato di Image dell'ultima texture (L8 o RGB8) e quante volte è stata aggiornata sul posto
+## con `ImageTexture.update()` invece di rifarla (per le prove: a fotogramma nuovo si riusa la stessa texture).
+var formato_img: int = 0
+var aggiornamenti_sul_posto: int = 0
+## H1: in headless il RenderingServer finto ignora texture_2d_update (get_image() resterebbe il primo fotogramma):
+## lì, dove non si disegna, la texture si rifà come prima; con la finestra vera si aggiorna sul posto con update().
+var _aggiorna_sul_posto := DisplayServer.get_name() != "headless"
 
 ## D1c7c: i 7 profili DMD di VUPIICS con i valori PREDEFINITI di src/core/Settings_properties.inl:776-845
 ## (indice = profile di SetupDMDRender; 0 = Profile1 «Legacy Renderer» 0x2D52FF/0x404040/25/0.75/0.90/0.1,
@@ -83,6 +90,11 @@ static func imposta_material_dmd(mat: ShaderMaterial, u: Dictionary) -> void:
 
 ## Image del fotogramma nel formato del sorgente: L8 per LUM32F (il float 0..1 diventa luminanza 8 bit),
 ## RGB8 per SRGB888 e SRGB565 decodificato (bit 15..11 R, 10..5 G, 4..0 B, come la sorgente 5-6-5).
+## H1 (19/12/2026): i byte del fotogramma diventano Image con `Image.create_from_data` (una copia sola, niente
+## `set_pixel` per punto, che costava 3,5 ms su un DMD 256x64). I formati che vanno convertiti (LUM32F -> L8,
+## SRGB565 -> RGB8) si convertono in un PackedByteArray; SRGB888 è già RGB8. Stessi valori di prima:
+## - LUM32F: L8 = uint8_t(clamp(lum,0,1) * 255) (troncamento, come Image::set_pixel su L8: 0,5 -> 127)
+## - SRGB565: bit 15..11 R, 10..5 G, 4..0 B, come prima ((v>>11)&31)*255/31 ecc.
 static func crea_image(d: Dictionary) -> Image:
 	var w := int(d.get("larghezza", 0))
 	var h := int(d.get("altezza", 0))
@@ -95,29 +107,32 @@ static func crea_image(d: Dictionary) -> Image:
 	if fmt == FORMATO_LUM32F:
 		if b.size() < n * 4:
 			return null
-		var img := Image.create(w, h, false, Image.FORMAT_L8)
-		for i in n:
-			var lum := b.decode_float(i * 4)
-			img.set_pixel(i % w, i / w, Color(clampf(lum, 0.0, 1.0), 0.0, 0.0, 1.0))
+		if b.size() > n * 4:
+			b = b.slice(0, n * 4)
+		# H1: RF (un float per punto) -> L8 in C++ con Image.convert: stesso troncamento di set_pixel su L8
+		# (0,5 -> 127, verificato), ma senza il giro di 4096 set_pixel in GDScript.
+		var img := Image.create_from_data(w, h, false, Image.FORMAT_RF, b)
+		if img == null:
+			return null
+		img.convert(Image.FORMAT_L8)
 		return img
 	if fmt == FORMATO_SRGB888:
 		if b.size() < n * 3:
 			return null
-		var img := Image.create(w, h, false, Image.FORMAT_RGB8)
-		for i in n:
-			img.set_pixel(i % w, i / w, Color8(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]))
-		return img
+		if b.size() > n * 3:
+			b = b.slice(0, n * 3)
+		return Image.create_from_data(w, h, false, Image.FORMAT_RGB8, b)
 	if fmt == FORMATO_SRGB565:
 		if b.size() < n * 2:
 			return null
-		var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+		var p := PackedByteArray()
+		p.resize(n * 3)
 		for i in n:
 			var v := int(b[i * 2]) | (int(b[i * 2 + 1]) << 8)
-			var r := ((v >> 11) & 0x1F) * 255 / 31
-			var g := ((v >> 5) & 0x3F) * 255 / 63
-			var bl := (v & 0x1F) * 255 / 31
-			img.set_pixel(i % w, i / w, Color8(r, g, bl))
-		return img
+			p[i * 3] = int(float(((v >> 11) & 0x1F) * 255) / 31.0)
+			p[i * 3 + 1] = int(float(((v >> 5) & 0x3F) * 255) / 63.0)
+			p[i * 3 + 2] = int(float((v & 0x1F) * 255) / 31.0)
+		return Image.create_from_data(w, h, false, Image.FORMAT_RGB8, p)
 	return null
 
 ## Aggiorna la texture se il fotogramma è nuovo (frame_id diverso o dimensioni/formato diversi). true se ha rifatto
@@ -134,7 +149,15 @@ func aggiorna(d: Dictionary) -> bool:
 	var img := crea_image(d)
 	if img == null:
 		return false
-	texture = ImageTexture.create_from_image(img)
+	# H1: se la texture c'è già con la stessa misura e lo stesso formato di Image si aggiorna sul posto con update()
+	# (niente ImageTexture nuova a ogni fotogramma); altrimenti si crea.
+	if _aggiorna_sul_posto and texture != null and texture.get_width() == w and texture.get_height() == h \
+		and formato_img == img.get_format():
+		texture.update(img)
+		aggiornamenti_sul_posto += 1
+	else:
+		texture = ImageTexture.create_from_image(img)
+	formato_img = img.get_format()
 	frame_id = fid
 	larghezza = w
 	altezza = h

@@ -85,6 +85,33 @@ func _ready() -> void:
 	else:
 		falliti += 1
 		print("FALLITO  dizionario vuoto")
+	# H1: SRGB565 (formato 3) decodificato in RGB8 come prima: 5-6-5 espanso con *255/31 e *255/63
+	var d4 := {"larghezza": 4, "altezza": 2, "formato": 3, "frame_id": 12, "dati": PackedByteArray()}
+	var b4 := PackedByteArray()
+	b4.resize(4 * 2 * 2)
+	var colori565 := [0xF800, 0x07E0, 0x001F, 0xFFFF, 0x8410, 0x0000, 0x7BEF, 0x4208]
+	for i in colori565.size():
+		b4[i * 2] = int(colori565[i]) & 0xFF
+		b4[i * 2 + 1] = (int(colori565[i]) >> 8) & 0xFF
+	d4["dati"] = b4
+	var v4 = DmdVista.new()
+	if v4.aggiorna(d4) and v4.texture.get_size() == Vector2(4, 2):
+		var img4: Image = v4.texture.get_image()
+		var c0 := img4.get_pixel(0, 0)
+		var c4b := img4.get_pixel(0, 1)
+		if int(round(c0.r * 255.0)) == 255 and int(round(c0.g * 255.0)) == 0 and int(round(c0.b * 255.0)) == 0 \
+			and int(round(img4.get_pixel(1, 0).g * 255.0)) == 255 and int(round(img4.get_pixel(2, 0).b * 255.0)) == 255 \
+			and int(round(img4.get_pixel(3, 0).r * 255.0)) == 255 and int(round(img4.get_pixel(3, 0).g * 255.0)) == 255 \
+			and int(round(img4.get_pixel(3, 0).b * 255.0)) == 255 \
+			and int(round(c4b.r * 255.0)) == 131 and int(round(c4b.g * 255.0)) == 129 and int(round(c4b.b * 255.0)) == 131:
+			ok += 1
+			print("OK       SRGB565: 4x2, rosso/verde/blu/bianco e 0x8410=(131,129,131) uguali")
+		else:
+			falliti += 1
+			print("FALLITO  SRGB565 pixel: (0,0)=", c0, " (0,1)=", c4b)
+	else:
+		falliti += 1
+		print("FALLITO  SRGB565: texture non creata")
 	_prova_tabellone()
 	_prova_formato2()
 	print("==== DMD VISTA: %d OK, %d FALLITI ====" % [ok, falliti])

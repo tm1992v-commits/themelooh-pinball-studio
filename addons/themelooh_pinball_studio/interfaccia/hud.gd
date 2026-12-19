@@ -29,6 +29,14 @@ var _dmd_nodo: TextureRect = null
 var _dmd_vista = null
 var _dmd_base_pos := Vector2.ZERO
 var _dmd_base_dim := Vector2(720.0, 150.0)
+## H1 (19/12/2026): chiave delle uniformi già messe nel materiale del DMD (profilo, bw, misure): si rimette solo
+## quando cambia (prima si ricreavano dizionario e uniformi a ogni fotogramma).
+var _dmd_uniformi := ""
+## H1: dati del tavolo che non cambiano in partita, letti una volta sola per tavolo (prima si scorrevano i flasher
+var _dmd_tav = null
+var _dmd_flasher_dmd := false
+var _dmd_st = null
+var _dmd_motore = null
 const TABELLONE_LARGO := 720.0
 const TABELLONE_ALTO := 150.0
 
@@ -61,6 +69,17 @@ var _font_titolo: FontFile
 var _font_testo: FontFile
 var _fps: Label
 var _t := 0.0
+## H1 (19/12/2026): cronometro per pezzo del fotogramma dell'HUD, acceso SOLO da `--misura_hud` (a misura spenta
+## resta un controllo booleano per pezzo). Media su 600 fotogrammi, poi stampa e ricomincia.
+const MISURA_FOTOGRAMMI := 600
+var _misura := false
+var _mis_fotogrammi := 0
+var _mis_us := {}
+var _mis_max := {}
+var _mis_cont := {}
+var _mis_rendi := 0
+var _mis_retro_cambi := 0
+var _mis_dmd_visibile := 0
 ## v0.21: tabellone regolabile dall'editor (desc["tabellone"]["altezza"], px su 720 di larghezza) e sempre
 ## CENTRATO sopra il tavolo, anche in una finestra larga del PC. _barra = [nodo, posizione voluta, è_della_barra_alta].
 var _barra: Array = []
@@ -104,7 +123,11 @@ static func velo_di(desc: Dictionary) -> float:
 static func font_di(desc: Dictionary, valore: String, predefinito: String) -> Font:
 	return TabelloneStili.fonte(desc, valore, predefinito)
 
+func _ready() -> void:
+	_misura = Parametri.argomenti.has("misura_hud")
+
 func prepara(r: RegoleBase) -> void:
+	_misura = Parametri.argomenti.has("misura_hud")
 	regole = r
 	# R12A: stile del tabellone scelto dal tavolo ({} = tabellone di sempre, nessuna differenza)
 	_stile = TabelloneStili.per_tavolo(regole.tavolo.d)
@@ -243,6 +266,9 @@ func prepara(r: RegoleBase) -> void:
 	_sistema()
 	_fps = _label(Vector2(8, 1240), Vector2(200, 30), 20, Color(0.6, 1.0, 0.6), _font_testo)
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	# H1: la scritta degli FPS si vede solo se accesa nelle impostazioni: da spenta è un nodo nascosto (niente
+	# assegnazione di testo a ogni fotogramma)
+	_fps.visible = bool(Parametri.valore("sistema", "mostra_fps", false))
 	regole.messaggio.connect(_messaggio)
 	_impronta_fatta = _impronta()
 	# Q1: se la vista è già collegata (collega_vista chiamata prima di prepara) la striscia appena creata si nasconde
@@ -573,67 +599,137 @@ func _messaggio(titolo: String, sotto: String, durata: float) -> void:
 	_sotto.text = sotto
 	_msg_fino = _t + durata
 
+## H1: somma un pezzo del fotogramma (µs) al cronometro di `--misura_hud`.
+func _mis_add(nome: String, us: int) -> void:
+	_mis_us[nome] = int(_mis_us.get(nome, 0)) + us
+	_mis_cont[nome] = int(_mis_cont.get(nome, 0)) + 1
+	if us > int(_mis_max.get(nome, 0)):
+		_mis_max[nome] = us
+
+## H1: media su 600 fotogrammi di ogni pezzo (ms per fotogramma) e del massimo, più i contatori di lavoro fatto e
+## quali nodi dell'HUD sono visibili (per il costo di disegno). Poi ricomincia la finestra di misura.
+func _mis_chiudi(us_process: int) -> void:
+	_mis_fotogrammi += 1
+	_mis_add("TOTALE.process", us_process)
+	if _mis_fotogrammi < MISURA_FOTOGRAMMI:
+		return
+	_mis_fotogrammi = 0
+	var n := float(MISURA_FOTOGRAMMI)
+	var chiavi: Array = _mis_us.keys()
+	chiavi.sort()
+	var parti := PackedStringArray()
+	for k in chiavi:
+		parti.append("%s=%.3f/%.2f" % [str(k), float(_mis_us[k]) / 1000.0 / n, float(_mis_max[k]) / 1000.0])
+	var visibili := PackedStringArray()
+	var n_vis := 0
+	for c in get_children():
+		if c is CanvasItem and (c as CanvasItem).visible:
+			n_vis += 1
+			visibili.append(c.name if c.name != "" else str(c.get_class()))
+	var dmd_agg: int = int(_dmd_vista.aggiornamenti) if _dmd_vista != null else 0
+	var dmd_sul_posto: int = int(_dmd_vista.aggiornamenti_sul_posto) if _dmd_vista != null else 0
+	var rect_dmd := Rect2(_dmd_nodo.position, _dmd_nodo.size) if _dmd_nodo != null else Rect2()
+	var finestra := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+	print("MISURA_HUD fotogrammi=%d [ms/fotogramma media/max] %s | dmd_aggiornamenti=%d (sul_posto=%d) retro_aggiornamenti=%d impaginazioni=%d rendi_backglass=%d retro_cambi=%d dmd_visibile=%d/%d | nodi_visibili=%d/%d [%s] | dmd_riquadro=%s finestra=%s" % [
+		MISURA_FOTOGRAMMI, " ".join(parti), dmd_agg, dmd_sul_posto, aggiornamenti_retro, impaginazioni, _mis_rendi, _mis_retro_cambi,
+		_mis_dmd_visibile, MISURA_FOTOGRAMMI, n_vis, get_child_count(), ", ".join(visibili), str(rect_dmd), str(finestra)])
+	_mis_us.clear()
+	_mis_max.clear()
+	_mis_cont.clear()
+	_mis_rendi = 0
+	_mis_retro_cambi = 0
+	_mis_dmd_visibile = 0
+
 func _process(delta: float) -> void:
+	var us_process := Time.get_ticks_usec() if _misura else 0
+	var t := Time.get_ticks_usec() if _misura else 0
 	_t += delta
 	_aggiorna_play2d()
+	if _misura:
+		_mis_add("hud.play2d", Time.get_ticks_usec() - t)
+		t = Time.get_ticks_usec()
 	_process_dmd()
+	if _misura:
+		_mis_add("hud.dmd", Time.get_ticks_usec() - t)
+		t = Time.get_ticks_usec()
 	_process_retro()
-	_fps.text = ("FPS %d" % Engine.get_frames_per_second()) if bool(Parametri.valore("sistema", "mostra_fps", false)) else ""
-	# R12A: con un effetto, le cifre sono un'immagine rifatta solo quando il punteggio cambia
-	if _punti_img == null:
-		_punti.text = RegoleBase.formatta(regole.punti)
-	else:
-		_aggiorna_effetto(RegoleBase.formatta(regole.punti))
-	if regole.scrive_iniziali():
-		# v0.23: iniziali per la classifica (la lettera scelta è tra parentesi)
-		var lt := ""
-		for i in 3:
-			lt += ("[%s]" % regole.iniziali[i]) if i == regole.iniziali_pos else (" %s " % regole.iniziali[i])
-		_imposta_titolo(Testi.t("CLASSIFICA!"))
-		_sotto.text = lt
-		_info.text = Testi.t("palette = lettera · lancio o START = conferma")
-		_msg_fino = _t
-	elif regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER:
-		var riga_record := Testi.t("RECORD  %s") % RegoleBase.formatta(regole.record)
-		if _record != null:
-			_record.text = riga_record
-			_info.text = ""
-		else:
-			_info.text = riga_record
-		if _t > _msg_fino:
-			if _titolo.text != regole.titolo:
-				_imposta_titolo(regole.titolo)
-			# v0.17: scritta dell'attesa in sala scelta nell'editor, alternata a «premi START»
-			var scritta := str(RegiaDati.attesa(regole.tavolo.d).get("scritta", "")) if regole.tavolo != null else ""
-			if scritta != "" and fmod(_t, 7.0) >= 3.5:
-				_sotto.text = scritta
-			else:
-				_sotto.text = "premi START (Invio)" if fmod(_t, 1.2) < 0.8 else ""
-	else:
-		var info := Testi.t("PALLINA %d / %d      BONUS x%d") % [regole.pallina, regole.palline_max, regole.moltiplicatore]
-		if regole.extra_palline > 0:
-			info += "      EXTRA %d" % regole.extra_palline     # 20/11: palline extra da giocare (TIRA ANCORA)
-		if _info.text != info:
-			_info.text = info
-		if _record != null:
-			_record.text = ""
-		if _t > _msg_fino:
-			_imposta_titolo("")
-			_sotto.text = ""
-	if regole.has_method("riga_missioni"):
-		_missioni.text = regole.riga_missioni()
-	elif "missioni_fatte" in regole:
-		var r = regole
-		var nomi: Array = r.MISSIONI_BREVI if "MISSIONI_BREVI" in r else r.MISSIONI
-		var parti := PackedStringArray()
-		for i in nomi.size():
-			parti.append(("● " if r.missioni_fatte[i] else "○ ") + nomi[i])
-		_missioni.text = "   ".join(parti)
-	_obiettivo.text = regole.obiettivo() if regole.has_method("obiettivo") else ""
-	# mentre c'è una scritta grande, le righe piccole del tabellone lasciano il posto
-	# Q1: in Play2D la striscia del tabellone non si disegna: la sua visibilità non si tocca
-	var scritta := _scritte_in_alto and (_titolo.text != "" or _sotto.text != "")
+	if _misura:
+		_mis_add("hud.retro", Time.get_ticks_usec() - t)
+		t = Time.get_ticks_usec()
+	var mostra_fps := bool(Parametri.valore("sistema", "mostra_fps", false))
+	if _fps.visible != mostra_fps:
+		_fps.visible = mostra_fps
+	if mostra_fps:
+		_fps.text = "FPS %d" % Engine.get_frames_per_second()
+	if _misura:
+		_mis_add("hud.fps", Time.get_ticks_usec() - t)
+		t = Time.get_ticks_usec()
+	# H1: in Play2D la striscia del tabellone è nascosta (fondo, punteggio, info, missioni, obiettivo, titolo, sotto,
+	# record, cornice): niente testo, visibilità, impaginazione né impronta per nodi che non si vedono. Quando si esce
+	# da Play2D (se mai succede) il primo fotogramma li rimette in pari.
 	if not _play2d:
+		# R12A: con un effetto, le cifre sono un'immagine rifatta solo quando il punteggio cambia
+		if _punti_img == null:
+			_punti.text = RegoleBase.formatta(regole.punti)
+		else:
+			_aggiorna_effetto(RegoleBase.formatta(regole.punti))
+		if _misura:
+			_mis_add("hud.punti", Time.get_ticks_usec() - t)
+			t = Time.get_ticks_usec()
+		if regole.scrive_iniziali():
+			# v0.23: iniziali per la classifica (la lettera scelta è tra parentesi)
+			var lt := ""
+			for i in 3:
+				lt += ("[%s]" % regole.iniziali[i]) if i == regole.iniziali_pos else (" %s " % regole.iniziali[i])
+			_imposta_titolo(Testi.t("CLASSIFICA!"))
+			_sotto.text = lt
+			_info.text = Testi.t("palette = lettera · lancio o START = conferma")
+			_msg_fino = _t
+		elif regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER:
+			var riga_record := Testi.t("RECORD  %s") % RegoleBase.formatta(regole.record)
+			if _record != null:
+				_record.text = riga_record
+				_info.text = ""
+			else:
+				_info.text = riga_record
+			if _t > _msg_fino:
+				if _titolo.text != regole.titolo:
+					_imposta_titolo(regole.titolo)
+				# v0.17: scritta dell'attesa in sala scelta nell'editor, alternata a «premi START»
+				var scritta := str(RegiaDati.attesa(regole.tavolo.d).get("scritta", "")) if regole.tavolo != null else ""
+				if scritta != "" and fmod(_t, 7.0) >= 3.5:
+					_sotto.text = scritta
+				else:
+					_sotto.text = "premi START (Invio)" if fmod(_t, 1.2) < 0.8 else ""
+		else:
+			var info := Testi.t("PALLINA %d / %d      BONUS x%d") % [regole.pallina, regole.palline_max, regole.moltiplicatore]
+			if regole.extra_palline > 0:
+				info += "      EXTRA %d" % regole.extra_palline     # 20/11: palline extra da giocare (TIRA ANCORA)
+			if _info.text != info:
+				_info.text = info
+			if _record != null:
+				_record.text = ""
+			if _t > _msg_fino:
+				_imposta_titolo("")
+				_sotto.text = ""
+		if _misura:
+			_mis_add("hud.scritte", Time.get_ticks_usec() - t)
+			t = Time.get_ticks_usec()
+		if regole.has_method("riga_missioni"):
+			_missioni.text = regole.riga_missioni()
+		elif "missioni_fatte" in regole:
+			var r = regole
+			var nomi: Array = r.MISSIONI_BREVI if "MISSIONI_BREVI" in r else r.MISSIONI
+			var parti := PackedStringArray()
+			for i in nomi.size():
+				parti.append(("● " if r.missioni_fatte[i] else "○ ") + nomi[i])
+			_missioni.text = "   ".join(parti)
+		_obiettivo.text = regole.obiettivo() if regole.has_method("obiettivo") else ""
+		if _misura:
+			_mis_add("hud.missioni", Time.get_ticks_usec() - t)
+			t = Time.get_ticks_usec()
+		# mentre c'è una scritta grande, le righe piccole del tabellone lasciano il posto
+		var scritta := _scritte_in_alto and (_titolo.text != "" or _sotto.text != "")
 		if scritta:
 			for l in [_info, _missioni, _obiettivo]:
 				l.visible = false
@@ -642,11 +738,21 @@ func _process(delta: float) -> void:
 				l.visible = true
 		if _record != null:
 			_record.visible = _record.text != "" and not scritta
-	# R13A: se è cambiato un testo (o una visibilità) si rifà l'impaginazione, altrimenti niente
-	var imp := _impronta()
-	if imp != _impronta_fatta:
-		_impronta_fatta = imp
-		_sistema()
+		if _misura:
+			_mis_add("hud.visibilita", Time.get_ticks_usec() - t)
+			t = Time.get_ticks_usec()
+		# R13A: se è cambiato un testo (o una visibilità) si rifà l'impaginazione, altrimenti niente
+		var imp := _impronta()
+		if _misura:
+			_mis_add("hud.impronta", Time.get_ticks_usec() - t)
+			t = Time.get_ticks_usec()
+		if imp != _impronta_fatta:
+			_impronta_fatta = imp
+			_sistema()
+		if _misura:
+			_mis_add("hud.sistema", Time.get_ticks_usec() - t)
+	if _misura:
+		_mis_chiudi(Time.get_ticks_usec() - us_process)
 
 
 ## D1c7b: quando il tabellone mostra il DMD del plugin. Vero se il tavolo ha lo script vero acceso, c'è un fotogramma
@@ -760,7 +866,12 @@ func aggiorna_dmd(fotogramma: Dictionary, mostra: bool) -> bool:
 		return false
 	if _dmd_vista == null:
 		_dmd_vista = DmdVista.new()
-	if not _dmd_vista.aggiorna(fotogramma) and _dmd_vista.texture == null:
+	var t := Time.get_ticks_usec() if _misura else 0
+	var aggiornata: bool = _dmd_vista.aggiorna(fotogramma)
+	if _misura:
+		_mis_add("dmd.texture", Time.get_ticks_usec() - t)
+		t = Time.get_ticks_usec()
+	if not aggiornata and _dmd_vista.texture == null:
 		_dmd_nodo.visible = false
 		return false
 	if _play2d:
@@ -775,14 +886,24 @@ func aggiorna_dmd(fotogramma: Dictionary, mostra: bool) -> bool:
 		_dmd_nodo.position = r.position
 		_dmd_nodo.size = r.size
 		_dmd_nodo.scale = Vector2.ONE
-	_dmd_nodo.texture = _dmd_vista.texture
+	if _misura:
+		_mis_add("dmd.riquadro", Time.get_ticks_usec() - t)
+		t = Time.get_ticks_usec()
+	if _dmd_nodo.texture != _dmd_vista.texture:
+		_dmd_nodo.texture = _dmd_vista.texture
 	var mat: ShaderMaterial = _dmd_nodo.material
 	var bw: bool = _dmd_vista.formato == 1
-	# D1c7c: uniformi come Renderer::RenderBuiltInDisplay (Renderer.cpp:1694: VPXDMDStyle_Plasma = profilo 1,
-	# dispTint=(1,1,1), brightness=1, alpha=1, niente vetro) -> SetupDMDRender (Renderer.cpp:1125-1149).
-	# Profilo 1 = Profile2 «Classic Neon plasma DMD» (Settings_properties.inl:783-790): vedi DmdVista.PROFILI_DMD.
-	DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(1, bw, Color(1, 1, 1), 1.0,
-		_dmd_vista.larghezza, _dmd_vista.altezza, 0.0, 2, Color(1, 1, 1), 0.0, false))
+	# H1: le uniformi dipendono solo da (profilo, bw, misure): si rimettono solo quando cambia la chiave
+	var chiave := "%s|%d|%d" % [str(bw), _dmd_vista.larghezza, _dmd_vista.altezza]
+	if chiave != _dmd_uniformi:
+		_dmd_uniformi = chiave
+		# D1c7c: uniformi come Renderer::RenderBuiltInDisplay (Renderer.cpp:1694: VPXDMDStyle_Plasma = profilo 1,
+		# dispTint=(1,1,1), brightness=1, alpha=1, niente vetro) -> SetupDMDRender (Renderer.cpp:1125-1149).
+		# Profilo 1 = Profile2 «Classic Neon plasma DMD» (Settings_properties.inl:783-790): vedi DmdVista.PROFILI_DMD.
+		DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(1, bw, Color(1, 1, 1), 1.0,
+			_dmd_vista.larghezza, _dmd_vista.altezza, 0.0, 2, Color(1, 1, 1), 0.0, false))
+	if _misura:
+		_mis_add("dmd.uniformi", Time.get_ticks_usec() - t)
 	_dmd_nodo.visible = true
 	return true
 
@@ -790,31 +911,49 @@ func aggiorna_dmd(fotogramma: Dictionary, mostra: bool) -> bool:
 func _process_dmd() -> void:
 	if Engine.is_editor_hint() or regole == null:
 		return
+	var tm := Time.get_ticks_usec() if _misura else 0
 	var tav = regole.tavolo
 	if tav == null:
 		aggiorna_dmd({}, false)
 		return
-	var desc: Dictionary = tav.d if tav.get("d") is Dictionary else {}
+	if tav != _dmd_tav:
+		# tavolo nuovo (o primo fotogramma): si legge una volta sola quali flasher vivi mostrano il DMD
+		_dmd_tav = tav
+		_dmd_st = null
+		_dmd_motore = null
+		_dmd_flasher_dmd = false
+		var desc: Dictionary = tav.d if tav.get("d") is Dictionary else {}
+		if desc.get("flasher_vivi") is Array:
+			for f in desc["flasher_vivi"]:
+				if f is Dictionary and (f.get("proprieta", {}) as Dictionary).get("DMD", false):
+					_dmd_flasher_dmd = true
+					break
 	var script_vero: bool = tav.has_method("script_vero_acceso") and tav.script_vero_acceso()
-	var flasher_dmd := false
-	if desc.get("flasher_vivi") is Array:
-		for f in desc["flasher_vivi"]:
-			if f is Dictionary and (f.get("proprieta", {}) as Dictionary).get("DMD", false):
-				flasher_dmd = true
-				break
+	if _dmd_motore == null and script_vero and tav.has_method("script_tavolo"):
+		var st0 = tav.script_tavolo()
+		if st0 != null:
+			var m0 = st0.get("_motore")
+			if m0 != null:
+				_dmd_st = st0
+				_dmd_motore = m0
 	var fot: Dictionary = {}
-	if script_vero and tav.has_method("script_tavolo"):
-		var st = tav.script_tavolo()
-		if st != null and st.get("_motore") != null:
-			var d = st._motore.call("dammi_dmd")
-			if d is Dictionary:
-				fot = d
-	var mostra := mostra_dmd_in_tabellone(fot, flasher_dmd, script_vero)
+	if _dmd_motore != null:
+		var d = _dmd_motore.call("dammi_dmd")
+		if d is Dictionary:
+			fot = d
+	if _misura:
+		_mis_add("dmd.motore", Time.get_ticks_usec() - tm)
+		tm = Time.get_ticks_usec()
+	var mostra := mostra_dmd_in_tabellone(fot, _dmd_flasher_dmd, script_vero)
 	# Q1: in Play2D il DMD va solo nel riquadro schermo.punteggio della cottura (come VUPIICS: senza fascia/riquadro
 	# nessun DMD embedded)
 	if _play2d and not _ha_riquadro_punteggio():
 		mostra = false
 	aggiorna_dmd(fot, mostra)
+	if _misura:
+		_mis_add("dmd.aggiorna", Time.get_ticks_usec() - tm)
+		if _dmd_nodo != null and _dmd_nodo.visible:
+			_mis_dmd_visibile += 1
 
 # ================================================================ Q2 (18/12/2026): backglass del plugin B2S
 ## In VUPIICS il backglass è la finestra Backglass, disegnata dal plugin B2S con il suo renderer ancillare
@@ -874,6 +1013,7 @@ func aggiorna_retro(d: Dictionary, mostra: bool) -> bool:
 		_retro_nodo.visible = false
 		return false
 	if bool(d.get("cambiato", false)) or _retro_tex == null or _retro_dim != Vector2i(w, h):
+		var t := Time.get_ticks_usec() if _misura else 0
 		var b = d.get("dati", PackedByteArray())
 		if not (b is PackedByteArray) or (b as PackedByteArray).size() < w * h * 4:
 			_retro_nodo.visible = false
@@ -886,6 +1026,9 @@ func aggiorna_retro(d: Dictionary, mostra: bool) -> bool:
 		_retro_tex = ImageTexture.create_from_image(img)
 		_retro_dim = Vector2i(w, h)
 		aggiornamenti_retro += 1
+		if _misura:
+			_mis_add("retro.texture", Time.get_ticks_usec() - t)
+	var tr := Time.get_ticks_usec() if _misura else 0
 	var r := riquadro_retro_play2d()
 	if r.size.x <= 0.0 or r.size.y <= 0.0:
 		_retro_nodo.visible = false
@@ -895,6 +1038,8 @@ func aggiorna_retro(d: Dictionary, mostra: bool) -> bool:
 	_retro_nodo.size = r.size
 	_retro_nodo.scale = Vector2.ONE
 	_retro_nodo.visible = true
+	if _misura:
+		_mis_add("retro.riquadro", Time.get_ticks_usec() - tr)
 	return true
 
 ## Q2: ogni fotogramma, solo in Play2D con il riquadro schermo.backglass e solo se un plugin ha annunciato il renderer
@@ -902,6 +1047,7 @@ func aggiorna_retro(d: Dictionary, mostra: bool) -> bool:
 func _process_retro() -> void:
 	if Engine.is_editor_hint() or regole == null:
 		return
+	var tm := Time.get_ticks_usec() if _misura else 0
 	if not _play2d or not _ha_riquadro_retro():
 		aggiorna_retro({}, false)
 		return
@@ -917,9 +1063,20 @@ func _process_retro() -> void:
 	if not bool(motore.call("ha_backglass")):
 		aggiorna_retro({}, false)
 		return
+	if _misura:
+		_mis_add("retro.stato", Time.get_ticks_usec() - tm)
+		tm = Time.get_ticks_usec()
 	var r := riquadro_retro_play2d()
 	var w := maxi(1, int(round(r.size.x)))
 	var h := maxi(1, int(round(r.size.y)))
 	var d = motore.call("rendi_backglass", w, h)
+	if _misura:
+		_mis_rendi += 1
+		_mis_add("retro.rendi", Time.get_ticks_usec() - tm)
+		tm = Time.get_ticks_usec()
+		if d is Dictionary and bool((d as Dictionary).get("cambiato", false)):
+			_mis_retro_cambi += 1
 	if d is Dictionary:
 		aggiorna_retro(d, true)
+	if _misura:
+		_mis_add("retro.aggiorna", Time.get_ticks_usec() - tm)

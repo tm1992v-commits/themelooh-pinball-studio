@@ -170,6 +170,11 @@ double MSGPIAPI GetGameTime()
 }
 
 // --- Rendering: P1c, texture in memoria (come BaseTexture, ma senza GPU: dati consultabili dal C++) ---
+// H1 (19/12/2026): identità e versione della texture per la memoria del disegno del backglass: se una sequenza di
+// DrawImage riceve le stesse texture (stesso id e stessa versione) con gli stessi argomenti, l'immagine che ne esce è
+// identica a quella del fotogramma prima e non serve ridisegnarla.
+static uint64_t g_id_texture = 0;
+
 struct NostraTexture
 {
    VPXTextureInfo info {};
@@ -181,6 +186,8 @@ struct NostraTexture
    std::vector<std::vector<uint8_t>> mip; // mip[0] = rgba
    bool rgba_pronta = false;
    bool mip_pronte = false;
+   uint64_t id = 0;       // H1: identificatore unico della texture (mai riusato)
+   uint64_t versione = 0; // H1: cresce a ogni UpdateTexture (i pixel sono cambiati)
 };
 
 static void azzera_immagini(NostraTexture* tex)
@@ -226,6 +233,8 @@ VPXTexture MSGPIAPI CreateTexture(uint8_t* rawData, int size)
       return nullptr;
    }
    NostraTexture* const tex = new NostraTexture();
+   tex->id = ++g_id_texture;
+   tex->versione = 1;
    const size_t n = (size_t)w * (size_t)h * 4;
    tex->dati.assign(pixel, pixel + n);
    stbi_image_free(pixel);
@@ -243,8 +252,10 @@ void MSGPIAPI UpdateTexture(VPXTexture* texture, int width, int height, VPXTextu
    if (tex == nullptr)
    {
       tex = new NostraTexture();
+      tex->id = ++g_id_texture;
       *texture = tex;
    }
+   tex->versione++;
    const size_t n = (size_t)width * (size_t)height * (size_t)byte_per_pixel(format);
    tex->dati.resize(n);
    memcpy(tex->dati.data(), image, n);
@@ -283,6 +294,26 @@ void MSGPIAPI UpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* 
 // della misura chiesta, che il gioco mette nel riquadro schermo.backglass della cottura. Le funzioni del contesto
 // sono tradotte una per una da Renderer::DrawImage (Renderer.cpp 1598-1652).
 
+// H1 (19/12/2026): una chiamata DrawImage messa in fila dal renderer durante il suo Render. Il disegno vero
+// (raster su CPU) si fa dopo, una volta sola, e solo se la fila di questo fotogramma è diversa da quella del
+// fotogramma prima (stessi argomenti, stesse texture e stesse versioni): due file uguali danno la stessa immagine.
+struct ChiamataImmagine
+{
+   NostraTexture* tex = nullptr;
+   uint64_t texId = 0, texVersione = 0;
+   float tintR = 0, tintG = 0, tintB = 0, alpha = 0;
+   float texX = 0, texY = 0, texW = 0, texH = 0;
+   float pivotX = 0, pivotY = 0, rotation = 0;
+   float srcX = 0, srcY = 0, srcW = 0, srcH = 0;
+   bool uguale(const ChiamataImmagine& o) const
+   {
+      return texId == o.texId && texVersione == o.texVersione && tintR == o.tintR && tintG == o.tintG && tintB == o.tintB
+         && alpha == o.alpha && texX == o.texX && texY == o.texY && texW == o.texW && texH == o.texH
+         && pivotX == o.pivotX && pivotY == o.pivotY && rotation == o.rotation && srcX == o.srcX && srcY == o.srcY
+         && srcW == o.srcW && srcH == o.srcH;
+   }
+};
+
 struct DisegnoCPU
 {
    VPXRenderContext2D ctx {};
@@ -292,6 +323,7 @@ struct DisegnoCPU
    float limiti[4] = { FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX };
    int chiamate = 0; // quante volte il renderer ha chiamato DrawImage (diagnostica)
    int dipinti = 0; // pixel fusi nell'immagine (diagnostica)
+   std::vector<ChiamataImmagine> registro; // H1: le chiamate DrawImage di questo fotogramma
 };
 
 // Riga 0 in alto: i byte per pixel della texture come VPX li dà all'indice del contesto (VPXTextureFormat,
@@ -550,7 +582,8 @@ static void triangolo(DisegnoCPU* const d, NostraTexture* const tex, const Verti
       }
 }
 
-// Renderer::DrawImage (src/renderer/Renderer.cpp 1598-1652).
+// Renderer::DrawImage (src/renderer/Renderer.cpp 1598-1652), prima parte: la chiamata del renderer si mette in
+// fila con tutti i suoi argomenti; il disegno vero lo fa `disegna_immagine_ora` dopo, solo se la fila è cambiata.
 static void MSGPIAPI DisegnaImmagine(VPXRenderContext2D* const ctx, const VPXTexture texture, const float tintR, const float tintG,
    const float tintB, const float alpha, const float texX, const float texY, const float texW, const float texH, const float pivotX,
    const float pivotY, const float rotation, const float srcX, const float srcY, const float srcW, const float srcH)
@@ -559,6 +592,19 @@ static void MSGPIAPI DisegnaImmagine(VPXRenderContext2D* const ctx, const VPXTex
       return;
    DisegnoCPU* const d = static_cast<DisegnoCPU*>(ctx->rendererData);
    d->chiamate++;
+   NostraTexture* const tex = static_cast<NostraTexture*>(texture);
+   ChiamataImmagine c;
+   c.tex = tex;
+   if (tex != nullptr)
+   {
+      c.texId = tex->id;
+      c.texVersione = tex->versione;
+   }
+   c.tintR = tintR; c.tintG = tintG; c.tintB = tintB; c.alpha = alpha;
+   c.texX = texX; c.texY = texY; c.texW = texW; c.texH = texH;
+   c.pivotX = pivotX; c.pivotY = pivotY; c.rotation = rotation;
+   c.srcX = srcX; c.srcY = srcY; c.srcW = srcW; c.srcH = srcH;
+   d->registro.push_back(c);
    if (alpha <= 0.f) // Renderer.cpp 1601: fusione alfa, alfa 0 = non si vede
       return;
    // Renderer.cpp 1603 -> AddAncillaryContent (Renderer.cpp 1585-1592); la rotazione non entra, come in VPX
@@ -569,12 +615,24 @@ static void MSGPIAPI DisegnaImmagine(VPXRenderContext2D* const ctx, const VPXTex
       d->limiti[2] = std::max(d->limiti[2], (srcX + srcW) / ctx->srcWidth);
       d->limiti[3] = std::max(d->limiti[3], (srcY + srcH) / ctx->srcHeight);
    }
-   NostraTexture* const tex = static_cast<NostraTexture*>(texture);
-   if (tex == nullptr || ctx->srcWidth <= 0.f || ctx->srcHeight <= 0.f || texW <= 0.f || texH <= 0.f)
+}
+
+// Renderer::DrawImage, seconda parte: il disegno su CPU di una chiamata messa in fila (stesso codice di prima).
+static void disegna_immagine_ora(DisegnoCPU* const d, const ChiamataImmagine& c)
+{
+   VPXRenderContext2D* const ctx = &d->ctx;
+   if (c.alpha <= 0.f)
+      return;
+   NostraTexture* const tex = c.tex;
+   if (tex == nullptr || ctx->srcWidth <= 0.f || ctx->srcHeight <= 0.f || c.texW <= 0.f || c.texH <= 0.f)
       return;
    if (!prepara_rgba(tex))
       return;
    const float tw = (float)tex->info.width, th = (float)tex->info.height;
+   const float tintR = c.tintR, tintG = c.tintG, tintB = c.tintB, alpha = c.alpha;
+   const float texX = c.texX, texY = c.texY, texW = c.texW, texH = c.texH;
+   const float pivotX = c.pivotX, pivotY = c.pivotY, rotation = c.rotation;
+   const float srcX = c.srcX, srcY = c.srcY, srcW = c.srcW, srcH = c.srcH;
 
    // Renderer.cpp 1624-1627: rettangolo di destinazione in parti 0..1 dell'uscita
    const float vx1 = srcX / ctx->srcWidth;
@@ -1064,6 +1122,10 @@ extern "C" int plugin_ospite_ha_backglass(void)
    return g_ospite->renderAncillari[VPXWindowId::VPXWINDOW_Backglass].empty() ? 0 : 1;
 }
 
+// H1 (19/12/2026): la memoria del disegno del backglass si butta quando l'ospite si ferma (le texture dei plugin
+// spariscono: gli id non valgono più e il primo fotogramma dopo un avvio deve dirsi «cambiato»).
+static bool g_backglassDaAzzera = false;
+
 extern "C" int plugin_ospite_disegna_backglass(int larghezza, int altezza, unsigned char* pixel, int* cambiato)
 {
    if (cambiato != nullptr)
@@ -1081,7 +1143,6 @@ extern "C" int plugin_ospite_disegna_backglass(int larghezza, int altezza, unsig
    DisegnoCPU d;
    d.larghezza = larghezza;
    d.altezza = altezza;
-   d.pixel.assign((size_t)larghezza * (size_t)altezza * 4, 0);
    d.ctx.window = VPXWindowId::VPXWINDOW_Backglass;
    d.ctx.srcWidth = (float)larghezza;
    d.ctx.srcHeight = (float)altezza;
@@ -1104,31 +1165,92 @@ extern "C" int plugin_ospite_disegna_backglass(int larghezza, int altezza, unsig
          break;
       }
    }
+
+   // H1: memoria fra i fotogrammi. Il renderer gira SEMPRE come in VPX (animazioni e ROM si aggiornano lì), ma qui
+   // ha solo messo in fila le chiamate DrawImage; il raster su CPU (la parte che costa diversi ms) si fa solo se la
+   // fila è diversa da quella dell'ultimo fotogramma disegnato (stessi argomenti, stesse texture e versioni).
+   // I buffer si riusano (nessuna allocazione a ogni fotogramma).
+   static std::vector<uint8_t> s_ultima;            // l'ultima immagine uscita
+   static std::vector<uint8_t> s_lavoro;            // buffer di lavoro (riusato)
+   static std::vector<ChiamataImmagine> s_registro; // le chiamate dell'ultimo fotogramma disegnato
+   static bool s_registroValido = false;
+   static bool s_ultimoReso = false;
+   static int s_ultimaL = 0, s_ultimaA = 0;
+   static int s_ultimiDipinti = 0;
+   if (g_backglassDaAzzera)
+   {
+      g_backglassDaAzzera = false;
+      s_registroValido = false;
+      s_ultimoReso = false;
+      s_ultimaL = s_ultimaA = 0;
+      s_registro.clear();
+      s_ultima.clear();
+   }
+   const size_t bytes = (size_t)larghezza * (size_t)altezza * 4;
+   int cambiata = 0;
+
+   if (!reso)
+   {
+      // nessun renderer disegna: finestra vuota (trasparente), come Renderer.cpp 2296-2300
+      s_registro.clear();
+      if (!s_registroValido || s_ultimoReso || s_ultimaL != larghezza || s_ultimaA != altezza || s_ultima.size() != bytes)
+      {
+         s_ultima.assign(bytes, 0);
+         memset(pixel, 0, bytes);
+         cambiata = 1;
+      }
+      s_registroValido = true;
+      s_ultimoReso = false;
+      s_ultimaL = larghezza;
+      s_ultimaA = altezza;
+      s_ultimiDipinti = 0;
+   }
+   else
+   {
+      bool stessaFila = s_registroValido && s_ultimoReso && s_ultimaL == larghezza && s_ultimaA == altezza
+         && s_registro.size() == d.registro.size();
+      if (stessaFila)
+         for (size_t i = 0; i < s_registro.size(); i++)
+            if (!s_registro[i].uguale(d.registro[i]))
+            {
+               stessaFila = false;
+               break;
+            }
+      if (!stessaFila)
+      {
+         s_lavoro.assign(bytes, 0);
+         d.pixel.swap(s_lavoro); // d.pixel è il buffer azzerato riusato; s_lavoro tiene quello vecchio
+         for (const ChiamataImmagine& c : d.registro)
+            disegna_immagine_ora(&d, c);
+         s_ultimiDipinti = d.dipinti;
+         if (s_ultima.size() != bytes || memcmp(s_ultima.data(), d.pixel.data(), bytes) != 0)
+         {
+            cambiata = 1;
+            s_ultima.assign(d.pixel.begin(), d.pixel.end());
+            memcpy(pixel, d.pixel.data(), bytes);
+         }
+         s_lavoro.swap(d.pixel); // il buffer grande torna in s_lavoro per il prossimo fotogramma
+         s_registro = d.registro;
+         s_registroValido = true;
+         s_ultimoReso = true;
+         s_ultimaL = larghezza;
+         s_ultimaA = altezza;
+      }
+   }
+   if (cambiato != nullptr)
+      *cambiato = cambiata;
+
    // Q2 diagnosi: si stampa solo quando cambia chi risponde (una riga per cambio, non a ogni fotogramma)
    {
       static std::string s_ultimo;
       const std::string ora = std::string(reso ? "reso=1 " : "reso=0 ") + chi + " chiamate=" + std::to_string(d.chiamate)
-         + " pixel=" + std::to_string(d.dipinti);
+         + " pixel=" + std::to_string(reso ? s_ultimiDipinti : 0);
       if (ora != s_ultimo)
       {
          s_ultimo = ora;
          fprintf(stderr, "[vpx] backglass finestra Backglass: %s (renderer raccolti: %zu)\n", ora.c_str(), renderers.size());
       }
    }
-   memcpy(pixel, d.pixel.data(), d.pixel.size());
-
-   // Q2: «cambiato» = l'immagine è diversa da quella dell'ultima chiamata della stessa misura (il gioco rifà la
-   // texture solo quando cambia, come DmdVista fa con frame_id).
-   static std::vector<uint8_t> s_ultima;
-   static int s_ultimaL = 0, s_ultimaA = 0;
-   if (cambiato != nullptr)
-   {
-      *cambiato = (s_ultimaL != larghezza || s_ultimaA != altezza || s_ultima.size() != d.pixel.size()
-         || memcmp(s_ultima.data(), d.pixel.data(), d.pixel.size()) != 0) ? 1 : 0;
-   }
-   s_ultima = std::move(d.pixel);
-   s_ultimaL = larghezza;
-   s_ultimaA = altezza;
    return reso ? 1 : 0;
 }
 
@@ -1168,5 +1290,6 @@ extern "C" int plugin_ospite_ferma(void)
    msgApi.ReleaseMsgID(o->getPagedUIApiId);
    g_ospite = nullptr;
    delete o;
+   g_backglassDaAzzera = true;
    return 1;
 }

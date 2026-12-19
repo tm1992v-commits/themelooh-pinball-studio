@@ -273,15 +273,24 @@ Dictionary MotoreVPX::rendi_backglass(int larghezza, int altezza)
 #if defined(__linux__) && !defined(__ANDROID__)
 	if (larghezza <= 0 || altezza <= 0 || !plugin_ospite_ha_backglass())
 		return r;
-	PackedByteArray b;
-	b.resize(larghezza * altezza * 4);
+	// H1: il buffer si riusa fra i fotogrammi; i byte tornano al gioco solo quando l'immagine è cambiata (quando non
+	// cambia, il plugin non lo tocca e il gioco non rifà la texture: non serve copiare 128 KB a ogni fotogramma).
+	const int64_t byte = (int64_t)larghezza * (int64_t)altezza * 4;
+	if ((int64_t)_backglass_pixel.size() != byte)
+		_backglass_pixel.assign((size_t)byte, 0);
 	int cambiato = 0;
-	const int reso = plugin_ospite_disegna_backglass(larghezza, altezza, (unsigned char *)b.ptrw(), &cambiato);
+	const int reso = plugin_ospite_disegna_backglass(larghezza, altezza, _backglass_pixel.data(), &cambiato);
 	r["reso"] = reso != 0;
 	r["cambiato"] = cambiato != 0;
 	r["larghezza"] = larghezza;
 	r["altezza"] = altezza;
-	r["dati"] = b;
+	if (cambiato != 0)
+	{
+		PackedByteArray b;
+		b.resize(byte);
+		memcpy(b.ptrw(), _backglass_pixel.data(), (size_t)byte);
+		r["dati"] = b;
+	}
 #else
 	(void)larghezza;
 	(void)altezza;

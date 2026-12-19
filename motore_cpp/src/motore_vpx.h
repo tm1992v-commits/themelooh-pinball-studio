@@ -23,6 +23,8 @@
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
+#include <vector>
+
 namespace mondo_vpx { struct Mondo; }
 
 namespace godot {
@@ -196,9 +198,11 @@ public:
 	// Q2: draws the Backglass window into an RGBA8 CPU image of the given size, like VUPIICS
 	// Renderer::RenderAncillaryWindow (renderer/Renderer.cpp 2239-2330). Dictionary:
 	// {reso (bool, the return value of AncillaryRendererDef::Render), cambiato (bool, image differs from the previous
-	// call of the same size), larghezza, altezza, dati (PackedByteArray RGBA8, row 0 at the top)}. Empty if the plugin
+	// call of the same size), larghezza, altezza, dati (PackedByteArray RGBA8, row 0 at the top; only when cambiato,
+	// H1: when the image is the same as the previous call the bytes are not copied nor sent)}. Empty if the plugin
 	// host is not there or the size is not valid.
 	Dictionary rendi_backglass(int larghezza, int altezza);
+	std::vector<unsigned char> _backglass_pixel; // H1: buffer riusato da rendi_backglass (nessuna allocazione a ogni fotogramma)
 };
 
 } // namespace godot
