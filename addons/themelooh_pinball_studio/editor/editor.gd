@@ -2835,6 +2835,20 @@ func _pannello_tavolo() -> void:
 	_bottone(_pannello, "⇄ Cosa è cambiato dall'ultimo salvataggio", _confronta_salvato, "Elenco dei pezzi aggiunti, tolti, spostati o cambiati (nella scheda Diario)")
 	var n_lic := progetto.avvisi_licenze().size()
 	_bottone(_pannello, "📜 LICENZE di immagini e musiche" + ("  (%d da dichiarare)" % n_lic if n_lic > 0 else ""), func(): _apri_licenze(true), "Da dove viene ogni immagine e musica del tavolo (serve per pubblicare)")
+	# E11b fase 3, Passo A (19/12/2026): i pezzi dell'editor che col motore VPX NON sono nativi (oggi gli `innesti`).
+	# Detto qui, nel pannello del tavolo, senza nascondere niente (e anche nel suggerimento di «⚙ Motore»).
+	var non_nativi_vpx: Array = TavoloVPX.non_nativi(progetto.desc)
+	if not non_nativi_vpx.is_empty():
+		_pannello.add_child(HSeparator.new())
+		_titolo_pannello("NON NATIVI COL MOTORE VPX")
+		for t_nn in non_nativi_vpx:
+			var et_nn := Label.new()
+			et_nn.text = str(t_nn)
+			et_nn.autowrap_mode = TextServer.AUTOWRAP_WORD
+			et_nn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			et_nn.custom_minimum_size = Vector2(260, 0)
+			et_nn.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
+			_pannello.add_child(et_nn)
 	_etichetta("Lingua del tabellone (nel gioco)")
 	var ob_l2 := OptionButton.new()
 	ob_l2.add_item("italiano")
@@ -3746,6 +3760,10 @@ func _aggiorna_motore() -> void:
 	_ob_motore.select(1 if adatto and str(progetto.desc.get("motore_fisico", "")) == "vpx" else 0)
 	_ob_motore.tooltip_text = ("Motore che muove la pallina in GIOCA e nel gioco esportato. Godot = motore dell'editor; VPX = fisica di Visual Pinball X (codice originale, in C++ dove possibile). Vale per i tavoli importati da VPX e per i tavoli disegnati nell'editor (i pezzi diventano pezzi di VUPIICS). Con «🐞 Debug» acceso vedi in partita quale motore gira." if adatto
 		else "Motore che muove la pallina: questo tavolo usa il motore dell'editor (Godot).")
+	# E11b fase 3, Passo A: gli avvisi dei pezzi non nativi col motore VPX si vedono anche qui (suggerimento di «⚙ Motore»)
+	var nn_m: Array = TavoloVPX.non_nativi(progetto.desc)
+	if not nn_m.is_empty():
+		_ob_motore.tooltip_text += "\n\nNON NATIVI COL MOTORE VPX:\n- " + "\n- ".join(nn_m)
 
 func _gioca() -> void:
 	vista.chiudi_disegno()

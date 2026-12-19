@@ -103,6 +103,13 @@ var _magnete_nativo := {}            # id campo «magnete» nativo -> [fase, sec
 var _deviatori_vpx := {}             # id rampa dove finisce il deviatore -> [voce di d["deviatori"]]
 var _dev_pendenti := {}               # id deviatore -> voce: cambio di Collidable da applicare appena la giunzione e' libera
 var _campi_prova := 0
+## E11b fase 3 (19/12/2026): BANCHE DEI BERSAGLI MOBILI dei tavoli DISEGNATI (solo con `_disegnato`). Vedi
+## TraduciEditor.bersagli_mobili: N HitTarget `<id>@k` lungo da→a, uno solo in piedi alla volta (IsDropped).
+## id -> {"info", "n", "nomi", "posizioni", "attivo" (indice in piedi, -1 = tutti giù), "ultimo" (t_gioco dell'ultimo
+## evento «bersaglio», per l'anti-ripetizione 0,3 s come TavoloFisico._contatto_mobile 1727), "pos" (posizione continua
+## in mm, formula dell'editor), "via_fino" (t_gioco del ritorno dopo `sparisce`)}.
+var _bersagli_mobili := {}
+var _bersagli_mobili_nomi := {}      # nome VPX minuscolo ("<id>@<k>") -> [id, k] (evento «colpito» → «bersaglio»)
 
 ## Il tavolo può usare il motore VPX? Vero per un tavolo importato da una cottura (forma d'urto dentro il tavolo, o nel
 ## file della cottura) e, da F4d, per un tavolo DISEGNATO nell'editor quando lo si è scelto (desc["motore_fisico"]="vpx").
@@ -134,6 +141,24 @@ static func dati_motore(desc: Dictionary, cartella := "") -> Dictionary:
 static func nome_vpx(e: Dictionary) -> String:
 	var v := str(e.get("vpx", ""))
 	return v if v != "" else str(e.get("id", ""))
+
+## E11b fase 3, Passo A (19/12/2026): pezzi dell'editor che col motore VPX NON sono nativi. Oggi gli `innesti`
+## (incroci comunicanti a metà rampa): in VPX due rampe sovrapposte sono due pezzi indipendenti e non si biforcano
+## (la pallina resta sulla sua rampa; alla stessa quota le pareti di una fermano l'altra: misure in
+## tests/test_incroci_vpx). Elenco di testi per il pannello del tavolo, gli avvisi del motore e il rapporto; vuoto se
+## il tavolo non ha questi pezzi (tavoli importati e tavoli disegnati normali restano come prima).
+static func non_nativi(desc: Dictionary) -> Array:
+	var out: Array = []
+	var inn = desc.get("innesti", [])
+	if inn is Array and not (inn as Array).is_empty():
+		var nomi: Array = []
+		for i in inn:
+			if i is Dictionary:
+				nomi.append(str(i.get("id", "")))
+		out.append("Incroci comunicanti (innesti): %d%s. Con il motore VPX NON sono nativi: in VPX due rampe che si incrociano restano due pezzi indipendenti, la pallina non cambia strada e alla stessa quota le pareti di una fermano l'altra (misurato in tests/test_incroci_vpx). La scelta del deviatore (alterna/sempre/mai/comandato) non viene applicata." % [
+			nomi.size(), (" (" + ", ".join(nomi) + ")") if not nomi.is_empty() else ""])
+	return out
+
 
 static func file_fisica(desc: Dictionary, cartella := "") -> String:
 	for f in [PercorsiVPX.percorso_vpx(desc, "vpx_fisica", cartella),
@@ -182,6 +207,10 @@ func _ready() -> void:
 		errore = str(r.get("errore", "cottura non leggibile"))
 		push_warning("TavoloVPX: " + errore)
 		return
+	# E11b fase 3, Passo A: gli `innesti` restano dichiarati non nativi col motore VPX (nessun silenzio)
+	if _disegnato:
+		for av in non_nativi(d):
+			push_warning("TavoloVPX: " + str(av))
 	# E9: i Trigger di rampa tradotti dall'editor per questo tavolo (stessa traduzione di `dati_motore`)
 	_rampe_eventi = {}
 	_stato_rampe = {}
@@ -620,6 +649,7 @@ func _physics_process(delta: float) -> void:
 			_nasce_da_ritorno(r_rit)
 	_solidi_passo()          # G6 (a-3): richieste di collisione in attesa o scadute (anche col motore VPX)
 	_deviatori_passo()       # E11b: cambi di ramo dei deviatori in attesa che la pallina abbia lasciato la giunzione
+	_bersagli_mobili_passo() # E11b fase 3: banca dei bersagli mobili (un HitTarget in piedi alla volta, formula dell'editor)
 	# G6-F: le porte automatiche hanno il loro passo anche qui: prima `_porte_passo` girava solo nel motore dell'editor e
 	# col motore VPX una porta che si apre da sola restava aperta per sempre (la sua scadenza non arrivava mai).
 	if not _porte_auto.is_empty():
@@ -1333,6 +1363,12 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 		return
 	# E11b: pezzi esclusivi (lame, pallina prigioniera) hanno nomi propri, gestiti qui prima di _id_di
 	var pl := parte.to_lower()
+	# E11b fase 3: banca dei bersagli mobili: il nome VPX è `<id>@k`, l'evento del gioco torna `<id>` (vedi
+	# `_evento_bersaglio_mobile`: filtro faccia davanti / `due_facce`, anti-ripetizione 0,3 s, `sparisce`).
+	if _bersagli_mobili_nomi.has(pl):
+		if tipo == "colpito":
+			_evento_bersaglio_mobile(str(_bersagli_mobili_nomi[pl][0]), vb)
+		return
 	if _lame_nomi.has(pl):
 		if tipo == "colpito":
 			_colpo_lama_vpx(str(_lame_nomi[pl]))
@@ -1531,6 +1567,17 @@ func _prepara_pezzi_esclusivi() -> void:
 	_ultimo_territorio_vpx.clear()
 	_magnete_nativo.clear()
 	_deviatori_vpx.clear()
+	_bersagli_mobili.clear()
+	_bersagli_mobili_nomi.clear()
+	for v in TraduciEditor.bersagli_mobili_voci(d):
+		var mid := str(v.get("id", ""))
+		if mid == "":
+			continue
+		var bnomi: Array = v["nomi"]
+		_bersagli_mobili[mid] = {"info": v["info"], "n": int(v["n"]), "nomi": bnomi, "posizioni": v["posizioni"],
+			"attivo": 0, "ultimo": -9.0, "pos": _vec2((v["info"] as Dictionary).get("da", Vector2.ZERO)), "via_fino": 0.0}
+		for k in bnomi.size():
+			_bersagli_mobili_nomi[str(bnomi[k]).to_lower()] = [mid, k]
 	for p in TraduciEditor.lame(d):
 		var lid := str(p.get("lama", ""))
 		var pn := str(p.get("name", ""))
@@ -1816,6 +1863,89 @@ func _deviatori_passo() -> void:
 		if libero:
 			_deviatori_applica(dv)
 			_dev_pendenti.erase(id)
+
+
+## E11b fase 3 (19/12/2026): BANCA DEI BERSAGLI MOBILI. Stessa formula dell'editor (`tavolo_fisico.gd` 1903-1906):
+## fase = 0,5 − 0,5·cos(2π·t/periodo), posizione = lerp(da, a, fase). Il disegno del bersaglio mobile resta quello di
+## sempre (si sposta `mobili[id]` come fa TavoloFisico). La FISICA è la banca di HitTarget di TraduciEditor.bersagli_mobili:
+## l'indice k = round(fase·(N−1)) sceglie quale `<id>@k` sta in piedi (IsDropped = falso); si commuta SOLO quando la
+## pallina non è sulla strada (stessa regola di TavoloFisico._ritorno_mobili 1762-1775: nessuna pallina a meno di 30 mm
+## dal segmento da→a) e SOLO se l'indice è cambiato. `sparisce` (TavoloFisico._contatto_mobile 1731-1736): colpito,
+## tutti i bersagli della banca vanno giù per i secondi chiesti e si riaccende quello giusto quando la strada è libera.
+func _bersagli_mobili_passo() -> void:
+	if _bersagli_mobili.is_empty() or fisica == null:
+		return
+	for mid in _bersagli_mobili:
+		var st: Dictionary = _bersagli_mobili[mid]
+		var info: Dictionary = st["info"]
+		var da: Vector2 = _vec2(info.get("da", Vector2.ZERO))
+		var a: Vector2 = _vec2(info.get("a", da))
+		var periodo := maxf(float(info.get("periodo", 2.0)), 0.001)
+		var fase := 0.5 - 0.5 * cos(TAU * t_gioco / periodo)
+		var pos := da.lerp(a, fase)
+		st["pos"] = pos
+		if mobili.has(mid) and is_instance_valid(mobili[mid]):
+			(mobili[mid] as Node2D).position = pos
+		var n := int(st["n"])
+		var idx := clampi(int(round(fase * float(n - 1))), 0, n - 1)
+		if mobili_via.has(mid):
+			if t_gioco < float(st["via_fino"]) or not _bersaglio_mobile_libero(da, a):
+				continue
+			mobili_via.erase(mid)
+			st["via_fino"] = 0.0
+			_bersaglio_banca(mid, idx)
+		elif idx != int(st["attivo"]) and _bersaglio_mobile_libero(da, a):
+			_bersaglio_banca(mid, idx)
+
+
+## La strada del bersaglio mobile è libera? (nessuna pallina a meno di 30 mm dal segmento da→a, come _ritorno_mobili)
+func _bersaglio_mobile_libero(da: Vector2, a: Vector2) -> bool:
+	for vb in fisica.palline:
+		var p := a_mm(vb.pos)
+		if Geometry2D.get_closest_point_to_segment(p, da, a).distance_to(p) < 30.0:
+			return false
+	return true
+
+
+## Accende il bersaglio `<id>@idx` della banca e spegne quello che era in piedi (idx < 0: tutti giù).
+func _bersaglio_banca(mid: String, idx: int) -> void:
+	var st: Dictionary = _bersagli_mobili[mid]
+	var vecchio := int(st.get("attivo", -1))
+	var nomi: Array = st["nomi"]
+	if vecchio >= 0 and vecchio != idx and vecchio < nomi.size():
+		var pv = fisica.bersaglio(str(nomi[vecchio]))
+		if pv != null:
+			pv.imposta_giu(true)
+	if idx >= 0 and idx < nomi.size():
+		var pn = fisica.bersaglio(str(nomi[idx]))
+		if pn != null:
+			pn.imposta_giu(false)
+	st["attivo"] = idx
+
+
+## Colpo su un bersaglio della banca (evento «colpito» di `<id>@k`): diventa l'evento «bersaglio:<id>» dell'editor.
+## Stesse regole di TavoloFisico._contatto_mobile (1721-1736): conta solo la faccia davanti salvo `due_facce` (normale
+## (0,1) ruotata di `angolo`, pallina davanti se il prodotto scalare > 0), massimo un evento ogni 0,3 s, e con
+## `sparisce` > 0 la banca va giù per quel tempo.
+func _evento_bersaglio_mobile(mid: String, vb) -> void:
+	if not _bersagli_mobili.has(mid):
+		return
+	var st: Dictionary = _bersagli_mobili[mid]
+	var info: Dictionary = st["info"]
+	var pos: Vector2 = st.get("pos", _vec2(info.get("da", Vector2.ZERO)))
+	if vb != null and not bool(info.get("due_facce", false)):
+		var n := Vector2(0.0, 1.0).rotated(float(info.get("angolo", 0.0)))
+		if (a_mm(vb.pos) - pos).dot(n) <= 0.0:
+			return
+	if t_gioco - float(st.get("ultimo", -9.0)) < 0.3:
+		return
+	st["ultimo"] = t_gioco
+	_segnala("bersaglio", mid, pos)
+	var sparisce := float(info.get("sparisce", 0.0))
+	if sparisce > 0.0:
+		st["via_fino"] = t_gioco + sparisce
+		mobili_via[mid] = t_gioco + sparisce
+		_bersaglio_banca(mid, -1)
 
 
 ## Le regole che comandano un deviatore (`imposta_deviatore`): oltre a `deviatori` si commuta il Collidable nel motore.

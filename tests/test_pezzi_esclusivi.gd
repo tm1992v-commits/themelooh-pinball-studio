@@ -45,6 +45,8 @@ func _ready() -> void:
 	await _prova_in_gioco_magnete()
 	await _prova_in_gioco_captive()
 	await _prova_in_gioco_deviatori()
+	_prova_bersagli_mobili_traduzione()
+	await _prova_in_gioco_bersagli_mobili()
 	print("==== PEZZI ESCLUSIVI: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
 
@@ -539,3 +541,282 @@ func _prova_in_gioco_deviatori() -> void:
 	t.queue_free()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+
+
+## E11b fase 3 — BERSAGLI MOBILI (banca di HitTarget `<id>@k` con IsDropped): traduzione e regola di N.
+func _prova_bersagli_mobili_traduzione() -> void:
+	var info := {"id": "bm1", "da": Vector2(100, 400), "a": Vector2(240, 400), "periodo": 2.0,
+		"dim": Vector2(40, 10), "angolo": 0.0, "due_facce": false, "sparisce": 0.5}
+	var tav := _tavolo({"bersagli_mobili": [info]})
+	var voci := TraduciEditor.bersagli_mobili_voci(tav)
+	var pz := TraduciEditor.bersagli_mobili(tav)
+	var nomi: Array = pz.map(func(p): return str(p.get("name", "")))
+	var passo_atteso := 140.0 / 20.0
+	var passo_ok := true
+	for k in pz.size():
+		var pos: Dictionary = pz[k].get("position", {})
+		var attesa := Vector2(100.0 + 7.0 * k, 400.0)
+		if absf(float(pos.get("x", 0.0)) / S - attesa.x) > 1e-3 or absf(float(pos.get("y", 0.0)) / S - attesa.y) > 1e-3:
+			passo_ok = false
+	# regola di N: passo <= metà larghezza della faccia (20 mm) e <= 7 mm; 140 mm → 21 posizioni (passo 7 mm)
+	print("  bersagli mobili: voci %d, N %d, passo %.3f mm (max %.3f = min(metà larghezza 20, 7))" % [
+		voci.size(), int(voci[0].get("n", -1)) if voci.size() > 0 else -1,
+		float(voci[0].get("passo_mm", -1.0)) if voci.size() > 0 else -1.0,
+		float(voci[0].get("passo_max_mm", -1.0)) if voci.size() > 0 else -1.0])
+	_prova("bersagli mobili: 1 voce, N = ceil(140/7)+1 = 21 HitTarget bm1@0..bm1@20, passo %.3f mm, da (100,400) ad (240,400)" % passo_atteso,
+		voci.size() == 1 and int(voci[0].get("n", -1)) == 21 and pz.size() == 21
+		and nomi == range(21).map(func(k): return "bm1@%d" % k) and passo_ok
+		and absf(float(voci[0].get("passo_max_mm", -1.0)) - 7.0) < 1e-6)
+	var tipo_ok := true
+	for p in pz:
+		if str(p.get("$type", "")) != "hittarget" or int(p.get("target_type", -1)) != 4 \
+				or not bool(p.get("hit_event", false)) or str(p.get("bersaglio_mobile", "")) != "bm1":
+			tipo_ok = false
+	var giu_ok := not bool(pz[0].get("is_dropped", true))
+	for p in pz.slice(1):
+		if not bool(p.get("is_dropped", false)):
+			giu_ok = false
+	_prova("bersagli mobili: tutti HitTarget tipo 4 con hitEvent; solo bm1@0 in piedi (IsDropped falso), gli altri giù; bersaglio_mobile = bm1",
+		tipo_ok and giu_ok and absf(float(pz[0].get("size", {}).get("x", 0.0)) - 40.0 * S) < 1e-3)
+	# forme d'urto e proprietà dei pezzi (elementi) per il motore VPX
+	var js := TraduciEditor.dati_motore(tav)
+	var el_bz: Array = (js.get("elementi", []) as Array).filter(func(e): return str(e.get("tipo", "")) == "bersaglio")
+	var un_giu := 0
+	for e in el_bz:
+		if not bool((e.get("proprieta", {}) as Dictionary).get("IsDropped", true)):
+			un_giu += 1
+	var parti: Array = (js.get("urti_tutti", []) as Array).map(func(u): return str(u.get("parte", "")))
+	print("  bersagli mobili: %d elementi bersaglio, %d in piedi; forme per bm1@0 %s, bm1@10 %s, bm1@20 %s" % [
+		el_bz.size(), un_giu, str(parti.has("bm1@0")), str(parti.has("bm1@10")), str(parti.has("bm1@20"))])
+	_prova("bersagli mobili: 21 elementi bersaglio con DrawStyle 4, HasHitEvent vero, un solo IsDropped falso (bm1@0); forme d'urto per tutti i pezzi",
+		el_bz.size() == 21 and un_giu == 1 and parti.has("bm1@0") and parti.has("bm1@10") and parti.has("bm1@20")
+		and str(el_bz[0].get("nome", "")) == "bm1@0"
+		and int((el_bz[0].get("proprieta", {}) as Dictionary).get("DrawStyle", -1)) == 4
+		and bool((el_bz[0].get("proprieta", {}) as Dictionary).get("HasHitEvent", false)))
+	# regola di N: bersaglio piccolo (dim.x 10 → metà 5 mm) e corsa 20 mm → N = ceil(20/5)+1 = 5; corsa 0 → N 2; corsa lunga → max 64
+	var casi := [
+		[{"id": "p", "da": Vector2(0, 0), "a": Vector2(20, 0), "dim": Vector2(10, 6)}, 5],
+		[{"id": "q", "da": Vector2(0, 0), "a": Vector2(0, 0), "dim": Vector2(40, 10)}, 2],
+		[{"id": "r", "da": Vector2(0, 0), "a": Vector2(1000, 0), "dim": Vector2(40, 10)}, 64],
+	]
+	var n_ok := true
+	for c in casi:
+		var vv := TraduciEditor.bersagli_mobili_voci(_tavolo({"bersagli_mobili": [c[0]]}))
+		if vv.size() != 1 or int(vv[0].get("n", -1)) != int(c[1]):
+			n_ok = false
+	_prova("bersagli mobili: regola di N (dim.x 10 e corsa 20 → 5; corsa 0 → 2 minimo; corsa 1000 → 64 massimo)", n_ok)
+	# tavolo senza bersagli mobili: nessun pezzo nuovo; un bersaglio fisso resta com'era
+	var tav_senza := _tavolo({"bersagli": [{"id": "fisso1", "pos": Vector2(300, 400), "dim": Vector2(24, 8), "angolo": 0.0}]})
+	_prova("bersagli mobili: tavolo senza bersagli_mobili → nessun pezzo della banca e il bersaglio fisso resta 1",
+		TraduciEditor.bersagli_mobili(tav_senza).is_empty() and TraduciEditor.bersagli(tav_senza).size() == 1
+		and str(TraduciEditor.bersagli(tav_senza)[0].get("name", "")) == "fisso1")
+	# scena dello script generato: i nomi della banca sono registrati come pezzi hittarget
+	var sc := TraduciEditor.scena_script(tav)
+	var nomi_sc: Array = (sc.get("pezzi", []) as Array).map(func(p): return str(p.get("nome", "")))
+	_prova("bersagli mobili: scena_script registra bm1@0..bm1@20 come hittarget",
+		nomi_sc.has("bm1@0") and nomi_sc.has("bm1@20")
+		and (sc.get("pezzi", []) as Array).filter(func(p): return str(p.get("nome", "")).begins_with("bm1@")).size() == 21)
+	# E11b fase 3, Passo A: gli `innesti` restano dichiarati NON nativi col motore VPX (nessun silenzio)
+	var nn_vuoto: Array = TavoloVPX.non_nativi(_tavolo())
+	var nn_inn: Array = TavoloVPX.non_nativi(_tavolo({"innesti": [
+		{"id": "A|B#0", "a": "A", "sa": 200.0, "b": "B", "sb": 200.0, "devia": "alterna"}]}))
+	print("  non nativi col motore VPX: senza innesti %d, con 1 innesto %d (%s)" % [nn_vuoto.size(), nn_inn.size(),
+		str(nn_inn[0]).substr(0, 80) if nn_inn.size() > 0 else ""])
+	_prova("Passo A: tavolo senza innesti → nessun non nativo; con 1 innesto → 1 dichiarazione che nomina l'innesto e il motore VPX",
+		nn_vuoto.is_empty() and nn_inn.size() == 1 and str(nn_inn[0]).contains("A|B#0")
+		and str(nn_inn[0]).contains("VPX") and str(nn_inn[0]).contains("non"))
+
+
+## E11b fase 3 — BERSAGLI MOBILI in gioco (TavoloVPX, tavolo disegnato): formula dell'editor, un solo HitTarget in piedi,
+## cambio solo a strada libera, evento «bersaglio:<id>» (0,3 s), `sparisce`, `due_facce`, nessun «abbattuto/rialzato».
+func _prova_in_gioco_bersagli_mobili() -> void:
+	# A) banca che scorre: un solo bersaglio in piedi, si sposta con la formula dell'editor; con una pallina sulla
+	#    strada il cambio resta fermo finché la strada non è libera.
+	var tav := _tavolo({"bersagli_mobili": [{"id": "bm1", "da": Vector2(100, 400), "a": Vector2(240, 400),
+		"periodo": 2.0, "dim": Vector2(40, 10), "angolo": 0.0}]})
+	var t: TavoloVPX = TavoloVPX.new(tav)
+	add_child(t)
+	var ev: Array = []
+	t.evento.connect(func(tipo: String, id: String, _p: Vector2) -> void: ev.append(tipo + ":" + id))
+	for i in 4:
+		await get_tree().physics_frame
+	var st: Dictionary = t._bersagli_mobili.get("bm1", {})
+	var n_att := 21
+	var accesi := 0
+	for k in n_att:
+		var bz = t.fisica.bersaglio("bm1@%d" % k)
+		if bz != null and not bz.is_dropped:
+			accesi += 1
+	print("  in gioco bersagli mobili: motore «%s», n %s, attivo %s, accesi %d, eventi %s" % [
+		t.descrizione_motore(), str(st.get("n", -1)), str(st.get("attivo", -1)), accesi, str(ev)])
+	_prova("in gioco bersagli mobili: banca di 21 HitTarget, all'avvio 1 solo in piedi (bm1@0) e la voce ha n=21",
+		t.fisica != null and t.fisica.mondo != null and int(st.get("n", -1)) == 21
+		and int(st.get("attivo", -1)) == 0 and accesi == 1
+		and t.fisica.bersaglio("bm1@0") != null and not t.fisica.bersaglio("bm1@0").is_dropped)
+	# dopo 0,5 s la formula dà fase 0,5 → indice round(0,5·20) = 10 (a metà strada, (170,400))
+	for i in 26:
+		await get_tree().physics_frame
+	var idx_formula := clampi(int(round((0.5 - 0.5 * cos(TAU * float(t.t_gioco) / 2.0)) * 20.0)), 0, 20)
+	var attivo1 := int((t._bersagli_mobili.get("bm1", {}) as Dictionary).get("attivo", -1))
+	accesi = 0
+	var acceso_chiave := ""
+	for k in n_att:
+		var bz = t.fisica.bersaglio("bm1@%d" % k)
+		if bz != null and not bz.is_dropped:
+			accesi += 1
+			acceso_chiave = "bm1@%d" % k
+	print("  in gioco bersagli mobili: dopo 0,5 s t=%.3f, attivo %d (formula %d, atteso ~10), acceso %s (%d)" % [
+		float(t.t_gioco), attivo1, idx_formula, acceso_chiave, accesi])
+	_prova("in gioco bersagli mobili: la banca si sposta con la formula dell'editor (attivo %d ≈ 10, uno solo acceso: %s)" % [attivo1, acceso_chiave],
+		accesi == 1 and absi(attivo1 - idx_formula) <= 1 and attivo1 >= 9 and attivo1 <= 11
+		and acceso_chiave == "bm1@%d" % attivo1)
+	# cambio solo a strada libera: pallina ferma a (170,400) (sulla strada da 100 a 240) → l'indice resta dov'è
+	var b_ferma: Pallina = t.genera_pallina(Vector2(170, 400), Vector2.ZERO)
+	var prima_ferma := int((t._bersagli_mobili.get("bm1", {}) as Dictionary).get("attivo", -1))
+	for i in 40:
+		await get_tree().physics_frame
+	var dopo_ferma := int((t._bersagli_mobili.get("bm1", {}) as Dictionary).get("attivo", -1))
+	var idx_dopo := clampi(int(round((0.5 - 0.5 * cos(TAU * float(t.t_gioco) / 2.0)) * 20.0)), 0, 20)
+	print("  in gioco bersagli mobili: con pallina sulla strada (t=%.3f, formula %d) attivo prima %d, dopo 40 fotogrammi %d" % [
+		float(t.t_gioco), idx_dopo, prima_ferma, dopo_ferma])
+	_prova("in gioco bersagli mobili: con una pallina sulla strada il cambio NON avviene (attivo resta %d, la formula chiederebbe %d)" % [
+		dopo_ferma, idx_dopo],
+		dopo_ferma == prima_ferma and dopo_ferma != idx_dopo)
+	# tolta la pallina, la strada è libera → la banca si porta subito all'indice della formula
+	t.togli_tutte()
+	for i in 4:
+		await get_tree().physics_frame
+	var dopo_libera := int((t._bersagli_mobili.get("bm1", {}) as Dictionary).get("attivo", -1))
+	var idx_libera := clampi(int(round((0.5 - 0.5 * cos(TAU * float(t.t_gioco) / 2.0)) * 20.0)), 0, 20)
+	print("  in gioco bersagli mobili: tolta la pallina attivo %d (formula %d)" % [dopo_libera, idx_libera])
+	_prova("in gioco bersagli mobili: tolta la pallina la banca cambia subito all'indice della formula (%d ≈ %d)" % [dopo_libera, idx_libera],
+		absi(dopo_libera - idx_libera) <= 1)
+	t.togli_tutte()
+	t.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	# B) colpo: bersaglio fermo (da = a, periodo lungo), pallina davanti → 1 evento «bersaglio:bm1» nella posizione
+	#    del bersaglio, nessun «abbattuto/rialzato».
+	var bm_fermo := {"id": "bm1", "da": Vector2(300, 400), "a": Vector2(300, 400), "periodo": 100.0,
+		"dim": Vector2(40, 10), "angolo": 0.0}
+	var t2: TavoloVPX = TavoloVPX.new(_tavolo({"bersagli_mobili": [bm_fermo]}))
+	add_child(t2)
+	var ev2: Array = []
+	var pos_ev: Array = []
+	t2.evento.connect(func(tipo: String, id: String, p: Vector2) -> void:
+		ev2.append(tipo + ":" + id)
+		if tipo == "bersaglio": pos_ev.append(p))
+	for i in 4:
+		await get_tree().physics_frame
+	var b1: Pallina = t2.genera_pallina(Vector2(300, 470), Vector2(0, -800))
+	for i in 20:
+		await get_tree().physics_frame
+	var n_ev := ev2.count("bersaglio:bm1")
+	var v1 := t2.velocita_pallina(b1)
+	print("  in gioco bersaglio mobile (fermo): eventi %s, pos evento %s, vel dopo (%.1f, %.1f) mm/s, bersagli_giu %s" % [
+		str(ev2), str(pos_ev), v1.x, v1.y, str(t2.bersagli_giu)])
+	_prova("in gioco bersaglio mobile: pallina da davanti → 1 evento «bersaglio:bm1» a (300,400) e rimbalza (vel y > 0)",
+		n_ev == 1 and pos_ev.size() == 1 and (pos_ev[0] as Vector2).distance_to(Vector2(300, 400)) < 0.5
+		and v1.y > 100.0 and not t2.bersagli_giu.has("bm1") and not ev2.any(func(e): return str(e).begins_with("abbattuto") or str(e).begins_with("rialzato")),
+		"eventi %s vel %s" % [str(ev2), str(v1)])
+	# anti-ripetizione 0,3 s: due palline colpiscono nello stesso istante → 1 solo evento
+	t2.togli_tutte()
+	ev2.clear(); pos_ev.clear()
+	for i in 2:
+		await get_tree().physics_frame
+	t2.genera_pallina(Vector2(285, 470), Vector2(0, -800))
+	t2.genera_pallina(Vector2(315, 470), Vector2(0, -800))
+	for i in 20:
+		await get_tree().physics_frame
+	print("  in gioco bersaglio mobile: due palline insieme → eventi %s" % str(ev2))
+	_prova("in gioco bersaglio mobile: due colpi entro 0,3 s → 1 solo evento «bersaglio:bm1»", ev2.count("bersaglio:bm1") == 1, str(ev2))
+	t2.togli_tutte()
+	t2.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	# C) sparisce: colpito, la banca va giù per 0,5 s (nessuna collisione, nessun evento); poi torna a strada libera.
+	var bm_sp := {"id": "bm1", "da": Vector2(300, 400), "a": Vector2(300, 400), "periodo": 100.0,
+		"dim": Vector2(40, 10), "angolo": 0.0, "sparisce": 0.5}
+	var t3: TavoloVPX = TavoloVPX.new(_tavolo({"bersagli_mobili": [bm_sp]}))
+	add_child(t3)
+	var ev3: Array = []
+	t3.evento.connect(func(tipo: String, id: String, _p: Vector2) -> void: ev3.append(tipo + ":" + id))
+	for i in 4:
+		await get_tree().physics_frame
+	var bsp: Pallina = t3.genera_pallina(Vector2(300, 470), Vector2(0, -800))
+	for i in 10:
+		await get_tree().physics_frame
+	var dopo_colpo_visibile := t3.mobile_visibile("bm1")
+	var banca_giu := true
+	for k in 2:
+		var bz = t3.fisica.bersaglio("bm1@%d" % k)
+		if bz != null and not bz.is_dropped:
+			banca_giu = false
+	# seconda pallina mentre è sparito: passa senza evento (si toglie prima la prima, che è rimbalzata indietro)
+	t3.togli_tutte()
+	for i in 2:
+		await get_tree().physics_frame
+	ev3.clear()
+	var b2s: Pallina = t3.genera_pallina(Vector2(300, 470), Vector2(0, -800))
+	for i in 12:
+		await get_tree().physics_frame
+	var v2s := t3.velocita_pallina(b2s)
+	var y2s := b2s.global_position.y
+	print("  in gioco bersaglio mobile sparisce: dopo il colpo visibile %s, banca giù %s; 2ª pallina passa: ev %s, y %.1f mm vel y %.1f" % [
+		str(dopo_colpo_visibile), str(banca_giu), str(ev3), y2s, v2s.y])
+	_prova("in gioco bersaglio mobile sparisce: colpito → sparisce (visibile falso, banca tutta giù) e la 2ª pallina passa senza evento né rimbalzo",
+		not dopo_colpo_visibile and banca_giu and ev3.is_empty() and y2s < 390.0 and absf(v2s.y + 800.0) < 5.0,
+		"vis %s giu %s ev %s y %.1f vel %.1f" % [str(dopo_colpo_visibile), str(banca_giu), str(ev3), y2s, v2s.y])
+	# passati i 0,5 s e con la strada libera torna in campo; un nuovo colpo dà di nuovo l'evento
+	for i in 40:
+		await get_tree().physics_frame
+	var tornato_visibile := t3.mobile_visibile("bm1")
+	var acceso_dopo := false
+	for k in 2:
+		var bz = t3.fisica.bersaglio("bm1@%d" % k)
+		if bz != null and not bz.is_dropped:
+			acceso_dopo = true
+	t3.togli_tutte()
+	for i in 2:
+		await get_tree().physics_frame
+	ev3.clear()
+	t3.genera_pallina(Vector2(300, 470), Vector2(0, -800))
+	for i in 20:
+		await get_tree().physics_frame
+	print("  in gioco bersaglio mobile sparisce: tornato visibile %s, acceso %s, nuovo colpo eventi %s" % [
+		str(tornato_visibile), str(acceso_dopo), str(ev3)])
+	_prova("in gioco bersaglio mobile sparisce: dopo il tempo torna (visibile, 1 bersaglio acceso) e un nuovo colpo dà l'evento",
+		tornato_visibile and acceso_dopo and ev3.count("bersaglio:bm1") == 1, str(ev3))
+	t3.togli_tutte()
+	t3.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	# D) due_facce: da dietro (verso +Y, normale del bersaglio (0,1)) senza due_facce NIENTE evento (ma rimbalza);
+	#    con due_facce VERO l'evento arriva.
+	for df in [false, true]:
+		var bm_df := {"id": "bm1", "da": Vector2(300, 400), "a": Vector2(300, 400), "periodo": 100.0,
+			"dim": Vector2(40, 10), "angolo": 0.0, "due_facce": df}
+		var td: TavoloVPX = TavoloVPX.new(_tavolo({"bersagli_mobili": [bm_df]}))
+		add_child(td)
+		var evd: Array = []
+		td.evento.connect(func(tipo: String, id: String, _p: Vector2) -> void: evd.append(tipo + ":" + id))
+		for i in 4:
+			await get_tree().physics_frame
+		var bd: Pallina = td.genera_pallina(Vector2(300, 330), Vector2(0, 800))
+		for i in 20:
+			await get_tree().physics_frame
+		var vd := td.velocita_pallina(bd)
+		print("  in gioco bersaglio mobile due_facce=%s da dietro: eventi %s, vel y %.1f" % [str(df), str(evd), vd.y])
+		if df:
+			_prova("in gioco bersaglio mobile due_facce vero: colpito da dietro → 1 evento «bersaglio:bm1»",
+				evd.count("bersaglio:bm1") == 1, str(evd))
+		else:
+			_prova("in gioco bersaglio mobile senza due_facce: colpito da dietro → nessun evento (rimbalza, vel y < 0)",
+				evd.is_empty() and vd.y < -100.0, "ev %s vel %s" % [str(evd), str(vd)])
+		td.togli_tutte()
+		td.queue_free()
+		await get_tree().physics_frame
+		await get_tree().physics_frame

@@ -145,6 +145,19 @@ const BERSAGLIO_VELOCITA_GIU := 0.2
 const BERSAGLIO_RITARDO_ALZATA := 100
 const BERSAGLIO_TIPO_FISSO := 4
 const BERSAGLIO_TIPO_ABBATTIBILE := 2
+## E11b fase 3 (19/12/2026): BANCA DI HitTarget PER UN BERSAGLIO MOBILE (`tavolo["bersagli_mobili"]`). VUPIICS non
+## sposta la collisione di un HitTarget (put_X/put_Y scrivono solo il disegno: HitTarget::PhysicSetup si fa una volta),
+## quindi il bersaglio mobile diventa N HitTarget fissi `<id>@k` lungo da→a, uno solo su alla volta (IsDropped): TPS li
+## commuta con la formula dell'editor (tavolo_fisico.gd:1903-1906). Regola del numero N (vale per tutti i tavoli):
+##  - passo (distanza fra due posizioni) <= META' della larghezza della faccia del bersaglio (dim.x × 0,5) e comunque
+##    mai oltre 7 mm (la pallina è 27 mm: fra una posizione e l'altra non ci sta); minimo 0,5 mm per non esplodere con
+##    bersagli microscopici;
+##  - N = ceil(lunghezza da→a / passo) + 1, con N minimo 2 (anche se da == a) e massimo 64 dichiarato: oltre
+##    63 × 7 = 441 mm di corsa il passo cresce oltre i 7 mm (resta il minimo N = 64).
+const BERSAGLIO_MOBILE_PASSO_MAX := 7.0
+const BERSAGLIO_MOBILE_PASSO_MIN := 0.5
+const BERSAGLIO_MOBILE_N_MIN := 2
+const BERSAGLIO_MOBILE_N_MAX := 64
 # sensore (trigger): righe 1377-1390; TriggerShape 1 = TriggerWireA (vpinball_standalone_i.h 662-671)
 const SENSORE_ALTEZZA := 50.0
 const SENSORE_FORMA := 1
@@ -1530,17 +1543,77 @@ static func porte_surface(tavolo: Dictionary) -> Array:
 	return out
 
 
-## I bersagli del tavolo (fissi e abbattibili) → pezzi «hittarget» di VUPIICS.
+## I bersagli del tavolo (fissi, abbattibili e le BANCHE dei bersagli mobili) → pezzi «hittarget» di VUPIICS.
 static func bersagli(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	var elenco = tavolo.get("bersagli", [])
+	if elenco is Array:
+		for i in elenco.size():
+			var e = elenco[i]
+			if not e is Dictionary:
+				continue
+			out.append(_pezzo_bersaglio(tavolo, e, i))
+	out.append_array(bersagli_mobili(tavolo))
+	return out
+
+
+## E11b fase 3: i bersagli MOBILI del tavolo (`tavolo["bersagli_mobili"]`, pezzo storico dell'editor) → N HitTarget fissi
+## `<id>@k` (tipo 4, con hitEvent) lungo da→a, uno solo in piedi alla volta (IsDropped): al passo 0 quello a `da` (la
+## formula dell'editor a t = 0 dà fase 0), gli altri giù. Vedi la regola di N in testa al file (BERSAGLIO_MOBILE_*).
+## `bersaglio_mobile` = id della voce dell'editor, per rimappare l'evento `<id>@k` → `<id>` in TavoloVPX.
+static func bersagli_mobili(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	for voce in bersagli_mobili_voci(tavolo):
+		var info: Dictionary = voce["info"]
+		var nomi: Array = voce["nomi"]
+		var posizioni: Array = voce["posizioni"]
+		for k in nomi.size():
+			var e := {"id": str(nomi[k]), "pos": posizioni[k], "dim": _v2(info.get("dim", Vector2(24, 8))),
+				"angolo": float(info.get("angolo", 0.0)), "livello": int(info.get("livello", 0)),
+				"invisibile": bool(info.get("invisibile", false))}
+			if info.has("rimbalzo"):
+				e["rimbalzo"] = info["rimbalzo"]
+			var pz := _pezzo_bersaglio(tavolo, e, k)
+			pz["is_dropped"] = k != 0
+			pz["hit_event"] = true
+			pz["bersaglio_mobile"] = str(voce["id"])
+			out.append(pz)
+	return out
+
+
+## E11b fase 3: le voci dei bersagli mobili con la banca calcolata. Una per voce di `tavolo["bersagli_mobili"]`:
+## {"id", "info", "n", "nomi": ["<id>@0", …], "posizioni": [Vector2 mm, …], "lunghezza_mm", "passo_mm", "passo_max_mm"}.
+## Stessa regola di N per tutti i tavoli (BERSAGLIO_MOBILE_* in testa al file); nessuna modifica al dizionario del tavolo.
+static func bersagli_mobili_voci(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("bersagli_mobili", [])
 	if not elenco is Array:
 		return out
 	for i in elenco.size():
-		var e = elenco[i]
-		if not e is Dictionary:
+		var info = elenco[i]
+		if not info is Dictionary:
 			continue
-		out.append(_pezzo_bersaglio(tavolo, e, i))
+		var id := str(info.get("id", ""))
+		if id == "":
+			id = "bersaglio_mobile%d" % i
+		var da := _v2(info.get("da", Vector2.ZERO))
+		var a := _v2(info.get("a", da))
+		var dim := _v2(info.get("dim", Vector2(24, 8)))
+		# passo massimo: metà della larghezza della faccia (dim.x, la stessa che diventa ScaleX del HitTarget) e 7 mm
+		var passo_max := BERSAGLIO_MOBILE_PASSO_MAX
+		if dim.x > 0.0:
+			passo_max = minf(passo_max, dim.x * 0.5)
+		passo_max = maxf(passo_max, BERSAGLIO_MOBILE_PASSO_MIN)
+		var lung := da.distance_to(a)
+		var n := clampi(int(ceil(lung / passo_max)) + 1, BERSAGLIO_MOBILE_N_MIN, BERSAGLIO_MOBILE_N_MAX)
+		var posizioni: Array = []
+		var nomi: Array = []
+		for k in n:
+			var f := float(k) / float(n - 1) if n > 1 else 0.0
+			posizioni.append(da.lerp(a, f))
+			nomi.append("%s@%d" % [id, k])
+		out.append({"id": id, "info": info, "n": n, "nomi": nomi, "posizioni": posizioni,
+			"lunghezza_mm": lung, "passo_mm": lung / maxf(float(n - 1), 1.0), "passo_max_mm": passo_max})
 	return out
 
 
