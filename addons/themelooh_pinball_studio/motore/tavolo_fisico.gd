@@ -2101,6 +2101,14 @@ func _physics_process(delta: float) -> void:
 func paletta_alzata(id: String) -> bool:
 	return palette[id].get_meta("su", false)
 
+## E3 (19/12/2026): apertura del cancelletto (0 = chiuso, 1 = aperto) di SOLA LETTURA per la grafica. Col motore VPX
+## è l'apertura vera che il motore scrive in cancello_apertura; con TavoloFisico è la stessa formula della vista di
+## sempre (la lamina si alza per 0,4 s dopo il passaggio). Stesso valore per il vecchio disegno e per Play2DFonteTPS.
+func apertura_cancello(id: String) -> float:
+	if cancello_apertura.has(id):
+		return float(cancello_apertura[id])
+	return clampf(1.0 - (t_gioco - float(cancelli_t.get(id, -9.0))) / 0.4, 0.0, 1.0)
+
 ## Giocatore automatico (prove e partite di collaudo): alza la paletta quando la pallina arriva sulla sua parte utile.
 func _decidi(id: String, info: Dictionary, delta: float) -> bool:
 	_auto[id] -= delta

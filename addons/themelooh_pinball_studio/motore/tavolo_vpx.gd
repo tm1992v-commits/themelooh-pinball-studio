@@ -218,6 +218,10 @@ func script_tavolo():
 ## Allora lo script gira come in VUPIICS: carica/avvia come il banco e collegato alla fisica dal ponte. Se manca anche
 ## una sola di quelle cose non succede niente: il gioco resta quello di sempre (nessun cambiamento).
 func _accendi_script_vero() -> void:
+	# E3 (19/12/2026): --senza_script (o --senza=script): prova e diagnosi del gioco col motore VPX e SENZA lo script
+	# vero del tavolo (per verificare che Play2D parta anche così). Senza argomento non cambia niente.
+	if Parametri.argomenti.has("senza_script") or Parametri.senza("script"):
+		return
 	if fisica == null or not ClassDB.class_exists("MotoreVPX"):
 		return
 	var pack := _pack_dello_script()

@@ -14,11 +14,20 @@ const TIPO_EL := {"bumper": "bumper", "flasher": "flasher", "luce": "light", "pa
 const TIPI_VPX := ["bumper", "hittarget", "trigger", "plunger", "flipper", "spinner", "gate", "primitive",
     "flasher", "light", "rubber", "ramp", "surface"]
 
+## E3 (19/12/2026): valori fissi del motore VPX usati anche quando il tavolo gira col motore TPS (TavoloFisico) o
+## senza lo script vero. MM = unità VPX -> millimetri (stessa costante di TavoloVPX.MM); l'abbassamento di un bersaglio
+## abbattuto nel motore TPS è DROP_TARGET_LIMIT di VUPIICS (motore_vpx/bersagli_vpx.gd 16).
+const DROP_BERSAGLIO := 52.0
+const PARK_PREDEFINITO := 0.5 / 3.0      # VUPIICS core/Settings_properties.inl 1177 (ParkPosition)
 var _tavolo = null
+var _dati = null
 var _fisica = null
 var _script = null
 var _pack := ""
 var _cartella := ""
+var _vpx_id = null                       # nome VPX (minuscolo) -> [categoria del tavolo, id nell'editor] (E3)
+var _spin_ang := {}                      # E3: angolo accumulato degli spinner col motore TPS (nome minuscolo -> rad)
+var _spin_t := {}                        # E3: ultimo t_gioco in cui si è aggiornato l'angolo dello spinner
 var _el := {}
 var _el_ordine: Array = []
 var _tavolo_bordi: Array = []
@@ -94,6 +103,57 @@ func _nl(nome: String) -> String:
     return r
 
 
+## E3: mappa nome VPX (minuscolo) -> [categoria, id] del tavolo: campo «vpx» dei pezzi delle varie liste di desc.
+## Serve a passare dal nome della parte in play2d.json all'id del pezzo nell'editor (palette/palline/spinner/... del
+## motore TPS). Costruita una volta sola.
+func _mappa_vpx() -> Dictionary:
+    if _vpx_id != null:
+        return _vpx_id
+    _vpx_id = {}
+    if _tavolo == null:
+        return _vpx_id
+    var d = _tavolo.get("d")
+    if not (d is Dictionary):
+        return _vpx_id
+    for cat in ["palette", "bumper", "bersagli", "fionde", "spinner", "cancelli", "sensori", "buche", "muri",
+            "rampe", "porte", "lame", "elastici", "decorazioni", "inserti", "luci_grandi", "pezzi_script", "bersagli_mobili"]:
+        var lista = (d as Dictionary).get(cat, [])
+        if lista is Array:
+            for e in lista:
+                if e is Dictionary:
+                    var vpx := str((e as Dictionary).get("vpx", ""))
+                    if vpx != "":
+                        _vpx_id[vpx.to_lower()] = [cat, str((e as Dictionary).get("id", ""))]
+    return _vpx_id
+
+
+## E3: id nell'editor del pezzo col nome VPX «nome» ("" se il tavolo non gliel'ha). cat = categoria attesa o "".
+func _id_editor(nome: String, cat: String = "") -> String:
+    var m := _mappa_vpx()
+    var v = m.get(_nl(nome), null)
+    if v is Array:
+        if cat == "" or str((v as Array)[0]) == cat:
+            return str((v as Array)[1])
+    return ""
+
+
+## E3: valore del primo fotogramma cotto di una parte (la posa di riposo della fonte editor, play2d_fonte_editor.gd):
+## angolo di palette/spinner/cancello quando il motore non ha il pezzo o non esiste un dato vivo. null se manca.
+func _valore_riposo(nome: String, tipo: String):
+    if _dati == null:
+        return null
+    var k := _nl(nome)
+    for p in _dati.parti:
+        var part: Dictionary = p
+        if str(part.get("tipo", "")) != tipo or _nl(str(part.get("nome", ""))) != k:
+            continue
+        var fr = part.get("fotogrammi", null)
+        if fr is Array and (fr as Array).size() > 0:
+            return float(((fr as Array)[0] as Dictionary).get("valore", 0.0))
+        return null
+    return null
+
+
 ## Proprieta' lower dell'elemento editor2d (nome minuscolo -> {prop minuscola: valore}); costruita una volta.
 func _pr_lower_di_el(k: String) -> Dictionary:
     if _pr_lower_di.has(k):
@@ -111,8 +171,9 @@ func _pr_lower_di_el(k: String) -> Dictionary:
 
 ## tavolo = TavoloVPX (con fisica e script vero); _dati = Play2DDati (facoltativo: i dati fissi vengono dalla
 ## cottura/pack del tavolo, lo stato vivo da motore e script).
-func _init(tavolo, _dati = null) -> void:
+func _init(tavolo, dati = null) -> void:
     _tavolo = tavolo
+    _dati = dati
     if tavolo != null:
         _fisica = tavolo.get("fisica")
         if tavolo.has_method("script_tavolo"):
@@ -121,6 +182,20 @@ func _init(tavolo, _dati = null) -> void:
             _pack = str(tavolo._pack_dello_script())
         if tavolo.has_method("_cartella_cottura"):
             _cartella = str(tavolo._cartella_cottura())
+        # E3: con un tavolo che non è TavoloVPX (TavoloFisico) o senza i suoi metodi, i dati fissi si risolvono dalla
+        # cottura passata (Play2DDati.cartella) e dalle chiavi del tavolo con PercorsiVPX.
+        var cart_tav := str(tavolo.get("cartella_tavolo")) if tavolo.get("cartella_tavolo") != null else ""
+        var d = tavolo.get("d")
+        if _cartella == "" and _dati != null and _dati.get("cartella") != null:
+            _cartella = str(_dati.cartella)
+        if _cartella == "" and d is Dictionary:
+            var cc := PercorsiVPX.percorso_vpx(d, "vpx_cottura", cart_tav)
+            if cc != "" and (FileAccess.file_exists(cc.path_join("editor2d.json")) or FileAccess.file_exists(cc.path_join("play2d.json"))):
+                _cartella = cc
+        if _pack == "" and d is Dictionary:
+            var pk := PercorsiVPX.percorso_vpx(d, "vpx_pack", cart_tav)
+            if pk != "" and DirAccess.dir_exists_absolute(pk.path_join("parts")):
+                _pack = pk
 
 
 ## editor2d.json «elementi» (TavoloVPX._cartella_cottura o _dati_cottura_del_tavolo): ordine del tavolo = table.json
@@ -661,11 +736,50 @@ func _paletta(nome: String):
     return null
 
 
+## E3: la paletta del motore TPS (TavoloFisico): nodo AnimatableBody2D di tavolo.palette, trovato per nome VPX del
+## pezzo (desc «palette[].vpx» o, se manca, il nome VPX/id del pezzo). null se non c'è.
+func _nodo_paletta_tps(nome: String):
+    if _tavolo == null:
+        return null
+    var pals = _tavolo.get("palette")
+    if not (pals is Dictionary):
+        return null
+    var k := _nl(nome)
+    var id := _id_editor(nome, "palette")
+    if id != "" and pals.has(id) and is_instance_valid(pals[id]):
+        return pals[id]
+    for pid in pals:
+        var nodo = pals[pid]
+        if not is_instance_valid(nodo):
+            continue
+        if str(pid).to_lower() == k:
+            return nodo
+        if nodo.has_meta("info"):
+            var info: Dictionary = nodo.get_meta("info")
+            if str(info.get("vpx", info.get("id", ""))).to_lower() == k:
+                return nodo
+    return null
+
+
 ## Play2D.cpp:2388-2391 (HitFlipper::m_flipperMover.m_angleCur, radianti): PalettaVPX.angle_cur del motore vivo
 ## (fisica.palette, sincronizzato da MotoreVPX.stato_paletta a ogni passo); null se non c'è HitFlipper.
+## E3: col motore TPS l'angolo è la rotazione del nodo della paletta convertita in angolo VPX con la stessa formula di
+## TraduciEditor._gradi_da_rotazione (inverso di MisuraFisicaVPX.rot_da_vpx): gradi = deg(rot)+90+(180 se verso<0).
+## Senza né motore né pezzo si usa la posa di riposo della cottura (primo fotogramma, come Play2DFonteEditor).
 func angolo_paletta(nome: String) -> Variant:
     var p = _paletta(nome)
-    return null if p == null else float(p.angle_cur)
+    if p != null:
+        return float(p.angle_cur)
+    if _fisica == null:
+        var nodo = _nodo_paletta_tps(nome)
+        if nodo != null:
+            var info: Dictionary = {}
+            if nodo.has_meta("info"):
+                info = nodo.get_meta("info")
+            var verso := float(info.get("verso", 1.0))
+            var rot := float(nodo.rotation)
+            return deg_to_rad(rad_to_deg(rot) + 90.0 + (180.0 if verso < 0.0 else 0.0))
+    return _valore_riposo(nome, "flipper")
 
 
 func _mobile(nome: String, lista: Array):
@@ -680,35 +794,99 @@ func _mobile(nome: String, lista: Array):
 
 
 ## Play2D.cpp:2395-2398 (HitSpinner::m_spinnerMover.m_angle, radianti): SpinnerVPX.angle (stato_mobile del mondo).
+## E3: col motore TPS l'angolo non esiste: si accumula da spinner_vel (giri/s) e spinner_verso col tempo di gioco
+## (tavolo.t_gioco), come faceva la vecchia vista. Il valore Play2D è angolo di riposo cotto + accumulato: col riposo
+## a PI/2, sin(PI/2 + a) = cos(a), la stessa lamina schiacciata del vecchio disegno. Senza motore: posa di riposo.
 func angolo_spinner(nome: String) -> Variant:
-    if _fisica == null:
-        return null
-    var p = _mobile(nome, _fisica.spinner)
-    return null if p == null else float(p.angle)
+    if _fisica != null:
+        var p = _mobile(nome, _fisica.spinner)
+        return null if p == null else float(p.angle)
+    var riposo = _valore_riposo(nome, "spinner")
+    if _tavolo != null:
+        var id := _id_editor(nome, "spinner")
+        if id != "":
+            var k := _nl(nome)
+            var t := float(_tavolo.get("t_gioco")) if _tavolo.get("t_gioco") != null else 0.0
+            var dt := maxf(0.0, t - float(_spin_t.get(k, t)))
+            _spin_t[k] = t
+            var vel := 0.0
+            var verso := 1.0
+            var sv = _tavolo.get("spinner_vel")
+            if sv is Dictionary:
+                vel = float((sv as Dictionary).get(id, 0.0))
+            var sve = _tavolo.get("spinner_verso")
+            if sve is Dictionary:
+                verso = float((sve as Dictionary).get(id, 1.0))
+            var a := fposmod(float(_spin_ang.get(k, 0.0)) + vel * verso * TAU * dt, TAU)
+            _spin_ang[k] = a
+            return (float(riposo) if riposo != null else PI * 0.5) + a
+    return riposo
 
 
 ## Play2D.cpp:2402-2405 (HitGate::m_gateMover.m_angle, radianti): CancelloVPX.angle (stato_mobile del mondo).
+## E3: col motore TPS l'apertura (0 chiuso ... 1 aperto) viene da TavoloFisico.apertura_cancello(id); il valore Play2D
+## col modo "stringi" è l'angolo di riposo cotto * (1 - apertura): chiuso = larghezza piena, aperto = di taglio.
 func angolo_cancello(nome: String) -> Variant:
-    if _fisica == null:
-        return null
-    var p = _mobile(nome, _fisica.cancelli)
-    return null if p == null else float(p.angle)
+    if _fisica != null:
+        var p = _mobile(nome, _fisica.cancelli)
+        return null if p == null else float(p.angle)
+    var riposo = _valore_riposo(nome, "cancello")
+    if _tavolo != null:
+        var id := _id_editor(nome, "cancelli")
+        if id != "":
+            var ap := 0.0
+            if _tavolo.has_method("apertura_cancello"):
+                ap = float(_tavolo.apertura_cancello(id))
+            else:
+                var ca = _tavolo.get("cancello_apertura")
+                if ca is Dictionary and (ca as Dictionary).has(id):
+                    ap = float((ca as Dictionary)[id])
+            return (float(riposo) if riposo != null else PI * 0.5) * clampf(1.0 - ap, 0.0, 1.0)
+    return riposo
 
 
 ## Play2D.cpp:2113 (HitTarget::GetAnimOffset = m_moveAnimationOffset): BersagliVPX.Bersaglio.offset (0 su, -52 giù).
+## E3: col motore TPS c'è solo bersagli_giu[id] (true = abbattuto): abbattuto -> -52 (DROP_TARGET_LIMIT di VUPIICS),
+## in piedi -> 0. I bersagli non abbattibili non hanno stato nel motore TPS: restano a 0 (posa di riposo).
 func scostamento_bersaglio(nome: String) -> float:
-    if _fisica == null:
-        return 0.0
-    var bz = _fisica.bersaglio(nome)
-    return 0.0 if bz == null else float(bz.offset)
+    if _fisica != null:
+        var bz = _fisica.bersaglio(nome)
+        return 0.0 if bz == null else float(bz.offset)
+    if _tavolo != null:
+        var id := _id_editor(nome, "bersagli")
+        if id != "":
+            var bg = _tavolo.get("bersagli_giu")
+            if bg is Dictionary and bool((bg as Dictionary).get(id, false)):
+                return -DROP_BERSAGLIO
+    return super.scostamento_bersaglio(nome)
 
 
 ## Play2D.cpp:2117-2118 (HitPlunger::m_plungerMover.m_pos): MollaVPX.pos (stato_mobile del mondo), 0 se manca.
+## E3: col motore TPS si usa la geometria del pezzo (posizione e corsa dai dati fissi) e tavolo.carica (0..1):
+## frame_start = y, frame_end = y - corsa, riposo = frame_end + ParkPosition*corsa (MollaVPX._init), tirata piena = y.
 func posizione_molla(nome: String) -> float:
-    if _fisica == null:
-        return 0.0
-    var p = _mobile(nome, _fisica.molle)
-    return 0.0 if p == null else float(p.pos)
+    if _fisica != null:
+        var p = _mobile(nome, _fisica.molle)
+        return 0.0 if p == null else float(p.pos)
+    if _tavolo != null and _tavolo.get("carica") != null:
+        var xy := posizione_molla_xy(nome)
+        var stroke := corsa_molla(nome)
+        var frame_start := xy.y
+        var frame_end := frame_start - stroke
+        var rest := frame_end + _park_position(nome) * stroke
+        return rest + clampf(float(_tavolo.get("carica")), 0.0, 1.0) * (frame_start - rest)
+    return 0.0
+
+
+## ParkPosition del lanciatore: proprietà dello script, poi editor2d, poi pack, poi il predefinito di VUPIICS (0.5/3).
+func _park_position(nome: String) -> float:
+    var v = _prop(nome, "ParkPosition", null)
+    if v != null:
+        return _a_float(v, PARK_PREDEFINITO)
+    var d = _dato(nome)
+    if d is Dictionary and (d as Dictionary).has("park_position"):
+        return float((d as Dictionary)["park_position"])
+    return PARK_PREDEFINITO
 
 
 ## Play2D.cpp:2147 (Plunger::m_d.m_v): pack center / editor2d X,Y.
@@ -822,41 +1000,62 @@ static func _mem_bool(v) -> bool:
 ## (image "", frontdecal "", decalmode false -> 0).
 func palline() -> Array:
     var out: Array = []
-    if _fisica == null:
+    if _fisica != null:
+        for p in _fisica.palline:
+            var vis := true
+            var img := ""
+            var dec := ""
+            var dm := 0
+            if _script != null:
+                var pp = _script.get("_palline_parte")
+                if pp is Dictionary and (pp as Dictionary).has(p):
+                    var parte = (pp as Dictionary)[p]
+                    var bm = _script.get("_ball_memoria")
+                    if bm is Dictionary and (bm as Dictionary).has(parte):
+                        var d = (bm as Dictionary)[parte]
+                        if d is Dictionary:
+                            var mem: Dictionary = d
+                            if mem.has("visible"):
+                                vis = _mem_bool(mem["visible"])
+                            var v_img = _mem_pallina(mem, "image")
+                            if v_img is String:
+                                img = str(v_img)
+                            var v_dec = _mem_pallina(mem, "frontdecal")
+                            if v_dec is String:
+                                dec = str(v_dec)
+                            dm = 1 if _mem_bool(_mem_pallina(mem, "decalmode")) else 0
+            if _foto_palline_nascoste:
+                vis = false                     # G8: VUPIICS Play2D.cpp:3776-3778 (b->m_d.m_visible = false)
+            out.append({"pos": p.pos, "raggio": float(p.radius), "visibile": vis,
+                "immagine": img, "decal": dec, "decal_mode": dm})
         return out
-    for p in _fisica.palline:
-        var vis := true
-        var img := ""
-        var dec := ""
-        var dm := 0
-        if _script != null:
-            var pp = _script.get("_palline_parte")
-            if pp is Dictionary and (pp as Dictionary).has(p):
-                var parte = (pp as Dictionary)[p]
-                var bm = _script.get("_ball_memoria")
-                if bm is Dictionary and (bm as Dictionary).has(parte):
-                    var d = (bm as Dictionary)[parte]
-                    if d is Dictionary:
-                        var mem: Dictionary = d
-                        if mem.has("visible"):
-                            vis = _mem_bool(mem["visible"])
-                        var v_img = _mem_pallina(mem, "image")
-                        if v_img is String:
-                            img = str(v_img)
-                        var v_dec = _mem_pallina(mem, "frontdecal")
-                        if v_dec is String:
-                            dec = str(v_dec)
-                        dm = 1 if _mem_bool(_mem_pallina(mem, "decalmode")) else 0
-        if _foto_palline_nascoste:
-            vis = false                     # G8: VUPIICS Play2D.cpp:3776-3778 (b->m_d.m_visible = false)
-        out.append({"pos": p.pos, "raggio": float(p.radius), "visibile": vis,
-            "immagine": img, "decal": dec, "decal_mode": dm})
+    # E3: motore TPS (TavoloFisico): le Palline del tavolo, in millimetri -> unità VPX (TavoloVPX.MM). La quota è il
+    # centro della pallina (tavolo.quota_pallina, mm). L'aspetto (image/decal/decal_mode) dipende dallo script, che qui
+    # non c'è: restano i predefiniti (vuoti), come per una pallina senza scritture dello script.
+    if _tavolo != null:
+        var lista = _tavolo.get("palline")
+        if lista is Array:
+            var mm := TavoloVPX.MM
+            var r_mm := float(_tavolo.get("r_pallina")) if _tavolo.get("r_pallina") != null else 13.5
+            for b in lista:
+                if not is_instance_valid(b):
+                    continue
+                var vis := not bool(b.nascosta)
+                if _foto_palline_nascoste:
+                    vis = false
+                var pp2: Vector2 = b.global_position if b.is_inside_tree() else b.position
+                var z_mm := 0.0
+                if _tavolo.has_method("quota_pallina"):
+                    z_mm = float(_tavolo.quota_pallina(b))
+                out.append({"pos": Vector3(pp2.x / mm, pp2.y / mm, z_mm / mm), "raggio": r_mm / mm,
+                    "visibile": vis, "immagine": "", "decal": "", "decal_mode": 0})
     return out
 
 
 ## Play2D.cpp:2278-2284 (g_pplayer != nullptr && g_pplayer->m_ptable != nullptr).
+## E3: vale per ogni tavolo (anche TavoloFisico, che non ha «fisica»): la fonte esiste solo col tavolo.
 func ha_tavolo() -> bool:
-    return _tavolo != null and _fisica != null
+    return _tavolo != null
 
 
 # ---------------------------------------------------------------- luci (DrawLightsPass 2821-3065)
@@ -1733,9 +1932,11 @@ func prepara_istantanea_play2d(dati, scelte, luci, s_parti: Array, pagine: Dicti
     var sc_bz: Array = []
     var mc_i := PackedInt32Array()
     var mc_kc := PackedInt32Array()
+    var mc_nome := PackedStringArray()
     var mc_ref: Array = []
     var st_i := PackedInt32Array()
     var st_kc := PackedInt32Array()
+    var st_nome := PackedStringArray()
     var st_tp := PackedInt32Array()
     var st_eng := PackedInt32Array()
     var st_bz: Array = []
@@ -1879,10 +2080,12 @@ func prepara_istantanea_play2d(dati, scelte, luci, s_parti: Array, pagine: Dicti
                 ref = _mobile(nome, fisica.spinner if kc == P2D_K_SPINNER else fisica.cancelli)
             mc_i.append(i)
             mc_kc.append(kc)
+            mc_nome.append(nome)
             mc_ref.append(ref)
         elif kc >= P2D_K_BUMPER and kc <= P2D_K_LANCIATORE:
             st_i.append(i)
             st_kc.append(kc)
+            st_nome.append(nome)
             st_tp.append(tp_code)
             var eng := -1
             if fisica != null and fisica.mondo != null:
@@ -2022,8 +2225,8 @@ func prepara_istantanea_play2d(dati, scelte, luci, s_parti: Array, pagine: Dicti
         "luci_condivisa": _luci_condivisa,
         "sc_i": sc_i, "sc_pid": sc_pid, "sc_kc": sc_kc, "sc_fl": sc_fl, "sc_prop": sc_prop, "sc_rot": sc_rot,
         "sc_img": sc_img, "sc_regstart": sc_regstart, "sc_campi": sc_campi, "sc_bz": sc_bz,
-        "mc_i": mc_i, "mc_kc": mc_kc, "mc_ref": mc_ref,
-        "st_i": st_i, "st_kc": st_kc, "st_tp": st_tp, "st_eng": st_eng, "st_bz": st_bz, "st_pm": st_pm,
+        "mc_i": mc_i, "mc_kc": mc_kc, "mc_nome": mc_nome, "mc_ref": mc_ref,
+        "st_i": st_i, "st_kc": st_kc, "st_nome": st_nome, "st_tp": st_tp, "st_eng": st_eng, "st_bz": st_bz, "st_pm": st_pm,
         "luci_nl": luci_nl, "luci_pid": luci_pid, "luci_base": luci_base, "luci_xy": luci_xy,
         "luci_state": luci_state, "luci_id": luci_id, "luci_mia": luci_mia,
         "fla_pid": fla_pid, "fla_base": fla_base, "fla_pack": fla_pack, "fla_imm_dif": fla_imm_dif,
@@ -2138,14 +2341,29 @@ func istantanea_play2d(palline: Array) -> Dictionary:
     # 2) meccanici (palette, spinner, cancelli)
     var mc_i: PackedInt32Array = p2d["mc_i"]
     var mc_kc: PackedInt32Array = p2d["mc_kc"]
+    var mc_nome: PackedStringArray = p2d["mc_nome"]
     var mc_ref: Array = p2d["mc_ref"]
     for n in mc_i.size():
         var im: int = mc_i[n]
         var ref = mc_ref[n]
-        if ref == null:
+        var kc_m: int = mc_kc[n]
+        var val_m = null
+        if ref != null:
+            val_m = float(ref.angle_cur) if kc_m == P2D_K_FLIPPER else float(ref.angle)
+        else:
+            # E3: motore TPS (nessun oggetto FisicaVPX) o pezzo mancante: stesse funzioni della fonte (con la posa di
+            # riposo quando il dato non esiste), così il disegno C++ e quello GDScript danno lo stesso risultato.
+            var nome_m: String = mc_nome[n]
+            if kc_m == P2D_K_FLIPPER:
+                val_m = angolo_paletta(nome_m)
+            elif kc_m == P2D_K_SPINNER:
+                val_m = angolo_spinner(nome_m)
+            else:
+                val_m = angolo_cancello(nome_m)
+        if val_m == null:
             pb[im * 2 + 1] = 0
         else:
-            pf[im * 6] = float(ref.angle_cur) if mc_kc[n] == P2D_K_FLIPPER else float(ref.angle)
+            pf[im * 6] = float(val_m)
             pb[im * 2 + 1] = 1
     # 3) pezzi per stato
     var fisica = p2d["fisica"]
@@ -2156,6 +2374,7 @@ func istantanea_play2d(palline: Array) -> Dictionary:
     var trigger_tutti = mondo.anim_trigger_pids(trigger_pids) if mondo != null and trigger_pids.size() > 0 else PackedFloat32Array()
     var st_i: PackedInt32Array = p2d["st_i"]
     var st_kc: PackedInt32Array = p2d["st_kc"]
+    var st_nome: PackedStringArray = p2d["st_nome"]
     var st_tp: PackedInt32Array = p2d["st_tp"]
     var st_eng: PackedInt32Array = p2d["st_eng"]
     var st_bz: Array = p2d["st_bz"]
@@ -2179,13 +2398,19 @@ func istantanea_play2d(palline: Array) -> Dictionary:
             elif tp == 2:
                 if st_bz[n] != null:
                     pf[offb] = float(st_bz[n].offset)
+                else:
+                    pf[offb] = scostamento_bersaglio(st_nome[n])
             elif tp == 3:
                 var eng3: int = st_eng[n]
                 if eng3 >= 0 and eng3 < trigger_tutti.size():
                     pf[offb] = float(trigger_tutti[eng3])
+                else:
+                    pf[offb] = scostamento_trigger(st_nome[n])
             elif tp == 4:
                 if st_pm[n] != null:
                     pf[offb] = float(st_pm[n].pos)
+                else:
+                    pf[offb] = posizione_molla(st_nome[n])
         pb[ib * 2 + 1] = 1
     # 4) parti mobili
     for mo in p2d["mobili"]:

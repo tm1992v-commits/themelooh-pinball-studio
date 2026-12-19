@@ -200,20 +200,16 @@ func prepara(d: Dictionary, t: TavoloFisico, r: RegoleBase) -> void:
 		_cuoci.call_deferred([_statico, buche_n, _rampe], [_disegna_statico, _disegna_buche, _disegna_rampe])
 
 # ================================================================ G7 (18/12/2026): disegno Play2D nel gioco
-## Vero se il tavolo si disegna col disegno tradotto da VUPIICS Play2D.cpp: grafica cotta + TavoloVPX + script vero
-## acceso + cartella della cottura (quella di TavoloVPX._cartella_cottura) con play2d.json leggibile da Play2DDati.
-## Negli altri casi (tavoli dell'editor, tavoli senza script vero, cotture senza play2d) falso: disegno di sempre.
+## Vero se il tavolo si disegna col disegno tradotto da VUPIICS Play2D.cpp: grafica cotta + una cottura Play2D
+## leggibile (play2d.json + Play2DDati.pronto) + un tavolo che dia le palline. Non serve più il TavoloVPX né lo script
+## vero (E3, 19/12/2026): vale per ogni motore/script del tavolo cotto. Negli altri casi (tavoli non cotti, cotture
+## senza play2d) falso: disegno di sempre.
 func _play2d_acceso() -> bool:
 	if not bool(desc.get("grafica_cotta", false)):
 		return false
-	if not (tavolo is TavoloVPX):
-		return false
-	var tv := tavolo as TavoloVPX
-	if not tv.script_vero_acceso():
-		return false
-	if not tv.has_method("_cartella_cottura"):
-		return false
-	var cartella := str(tv._cartella_cottura())
+	if tavolo == null:
+		return false                        # senza tavolo non ci sono le palline (e la regia non ha da chi leggerle)
+	var cartella := _cartella_play2d()
 	if cartella == "":
 		return false
 	if _play2d_dati != null and _play2d_dati_cartella == cartella:
@@ -230,6 +226,24 @@ func _play2d_acceso() -> bool:
 	_play2d_dati = d
 	_play2d_dati_cartella = cartella
 	return true
+
+
+## E3: la cartella della cottura Play2D del tavolo. Col TavoloVPX è quella di _cartella_cottura() (se ha play2d.json);
+## con qualunque altro motore (TavoloFisico) o tavolo senza metodo si risolve la chiave vpx_cottura del tavolo con
+## PercorsiVPX (argomento --vpx_cottura=, percorso assoluto o relativo alla cartella del .tavolo). "" se non c'è.
+func _cartella_play2d() -> String:
+	var cart_tav := ""
+	if tavolo != null and tavolo.get("cartella_tavolo") != null:
+		cart_tav = str(tavolo.get("cartella_tavolo"))
+	if tavolo != null and tavolo.has_method("_cartella_cottura"):
+		var c := str(tavolo._cartella_cottura())
+		if c != "" and FileAccess.file_exists(c.path_join("play2d.json")):
+			return c
+	if desc is Dictionary:
+		var c2 := PercorsiVPX.percorso_vpx(desc, "vpx_cottura", cart_tav)
+		if c2 != "" and FileAccess.file_exists(c2.path_join("play2d.json")):
+			return c2
+	return ""
 
 
 ## Il Play2DVista in uso (null se si disegna col disegno vecchio): per le prove e la diagnosi.
@@ -256,6 +270,8 @@ func _prepara_play2d() -> void:
 	regia.prepara(self, cfg_luci)
 	guida.prepara(self, cfg_luci)
 	regia.visible = false                # G7: le luci (inserti e aloni) le disegna Play2D, non la regia
+	var motore := tavolo.descrizione_motore() if tavolo != null and tavolo.has_method("descrizione_motore") else "tavolo"
+	print("Play2D acceso: grafica cotta + cottura %s | motore %s" % [_play2d_dati_cartella, motore])
 	_cam = Camera2D.new()
 	_mondo.add_child(_cam)
 	_cam.make_current()
