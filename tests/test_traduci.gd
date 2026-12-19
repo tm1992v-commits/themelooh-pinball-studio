@@ -46,6 +46,7 @@ func _ready() -> void:
 		_prova_rampa_campi()
 		_prova_rampa_mondo()
 		_prova_rampa_solida_bassa()
+		await _prova_eventi_rampa()
 		_prova_nastri()
 		_prova_lancio_corsia()
 		await _prova_partita_vpx()
@@ -994,9 +995,11 @@ func _prova_rampa_campi() -> void:
 	var forme := TraduciEditor.forme(tav)
 	var c := _conta(forme)
 	print("  rampa: %d forme: %s" % [forme.size(), _testo_conta(c)])
-	_prova("rampa piatta 0..40 mm: 24 forme (triangolo 4 = pavimento, linea 8 = pareti, filo 4 giunti, punto 8)",
-		forme.size() == 24 and int(c.get("triangolo", 0)) == 4 and int(c.get("linea", 0)) == 8
-		and int(c.get("filo", 0)) == 4 and int(c.get("punto", 0)) == 8, _testo_conta(c))
+	# E9: alle 24 forme della rampa si aggiungono i 2 Trigger degli eventi di rampa (4 segmenti + 1 poligono l'uno)
+	_prova("rampa piatta 0..40 mm: 34 forme (triangolo 4 = pavimento, linea 8 = pareti, filo 4 giunti, punto 8, 2 Trigger: sensore 8, poligono 2)",
+		forme.size() == 34 and int(c.get("triangolo", 0)) == 4 and int(c.get("linea", 0)) == 8
+		and int(c.get("filo", 0)) == 4 and int(c.get("punto", 0)) == 8
+		and int(c.get("sensore", 0)) == 8 and int(c.get("poligono", 0)) == 2, _testo_conta(c))
 	var tri: Dictionary = {}
 	var zmax := -1e9
 	var z_pav := -1e9
@@ -1105,8 +1108,9 @@ func _prova_rampa_mondo() -> void:
 	var f3 := TraduciEditor.forme(tav3)
 	var c3 := _conta(f3)
 	print("  rampa a fili: %d forme (%s)" % [f3.size(), _testo_conta(c3)])
-	_prova("rampa a fili: forme del pavimento e delle pareti come la piatta (triangolo 4, linea 8, filo 4, punto 8)",
-		f3.size() == 24 and int(c3.get("triangolo", 0)) == 4 and int(c3.get("linea", 0)) == 8, _testo_conta(c3))
+	_prova("rampa a fili: forme del pavimento e delle pareti come la piatta (34 con i 2 Trigger: triangolo 4, linea 8, filo 4, punto 8, sensore 8, poligono 2)",
+		f3.size() == 34 and int(c3.get("triangolo", 0)) == 4 and int(c3.get("linea", 0)) == 8
+		and int(c3.get("sensore", 0)) == 8 and int(c3.get("poligono", 0)) == 2, _testo_conta(c3))
 	var m3 := _mondo(f3)
 	var b3: PallaVPX = m3.nuova_pallina(Vector3(100.0 * S, 150.0 * S, VS_PALLINA), Vector3(0.0, 1500.0 * S / 100.0, 0.0))
 	var ymax3 := -1e9
@@ -1182,6 +1186,90 @@ func _prova_rampa_solida_bassa() -> void:
 	print("  rampa solida bassa: pallina sulla rampa a 1500 mm/s → y minima %.1f mm, z a y=340 mm %.2f VPU, fine (%.1f, %.1f) mm" % [ymin, z_meta, b2.pos.x / S, b2.pos.y / S])
 	_prova("rampa solida bassa: la pallina SULLA rampa sale oltre il tratto basso (y minima %.1f < 300 mm, z a y=340 %.2f > 30 VPU)" % [ymin, z_meta],
 		ymin < 300.0 and z_meta > 30.0)
+
+
+## E9 (19/12/2026): EVENTI DI RAMPA dei tavoli DISEGNATI col motore VPX. Ogni rampa dell'editor produce due Trigger di
+## VUPIICS (imbocco e fine, alla quota della rampa); nel gioco la pallina mandata sulla rampa dà `rampa_entrata` e
+## `rampa` una volta sola, quella che non arriva in cima non dà `rampa` (dà `rampa_fallita`).
+static func _tavolo_eventi_rampa() -> Dictionary:
+	var t := _tavolo_inclinato(null)
+	t["dimensioni"] = Vector2(600, 1200)
+	t["rampe"] = [{"id": "salita", "punti": [Vector3(300, 800, 0), Vector3(300, 450, 50)],
+		"larghezza": 60.0, "imbocco_min": 50.0}]
+	var fis: Dictionary = MotoreVPX.fisica_tavolo({})
+	t["fisica"] = {"pendenza_gradi": float(fis.get("pendenza_gradi", 0.0)),
+		"gravita_forza": float(fis.get("gravita_forza", 0.0))}
+	return t
+
+
+func _prova_eventi_rampa() -> void:
+	var tav := _tavolo_eventi_rampa()
+	# 1) traduzione: 2 Trigger per la rampa, alla quota della rampa in quel punto; solo l'inizio è un imbocco (a terra)
+	var trig := TraduciEditor.trigger_rampe(tav)
+	var per_nome := {}
+	for e in trig:
+		per_nome[str(e["pezzo"]["name"])] = e
+	var ti: Dictionary = per_nome.get("salita@rampa_imbocco", {})
+	var tf: Dictionary = per_nome.get("salita@rampa_fine", {})
+	print("  eventi rampa: %d Trigger (%s); imbocco quota %s, fine quota %s, entrata %s/%s" % [
+		trig.size(), str(per_nome.keys()), str(ti.get("pezzo", {}).get("quota", "")),
+		str(tf.get("pezzo", {}).get("quota", "")), str(ti.get("entrata", "")), str(tf.get("entrata", ""))])
+	_prova("eventi rampa: 2 Trigger (salita@rampa_imbocco e salita@rampa_fine) alla quota della rampa (0 e 50 mm); entra solo dall'imbocco",
+		trig.size() == 2 and not ti.is_empty() and not tf.is_empty()
+		and absf(float(ti["pezzo"]["quota"])) < 1e-6 and absf(float(tf["pezzo"]["quota"]) - 50.0) < 1e-6
+		and bool(ti["entrata"]) and not bool(tf["entrata"]) and str(ti["rampa"]) == "salita" and str(tf["rampa"]) == "salita")
+	var js := TraduciEditor.dati_motore(tav)
+	var el_trig: Array = (js.get("elementi", []) as Array).filter(func(e): return str(e.get("nome", "")).begins_with("salita@rampa_"))
+	var c := _conta(js.get("urti_tutti", []))
+	var z_fine := -1.0
+	for f in js.get("urti_tutti", []):
+		if str(f.get("parte", "")) == "salita@rampa_fine" and str(f.get("tipo", "")) == "sensore":
+			z_fine = float((f.get("box", [0, 0, 0, 0, 0, 0]) as Array)[2])
+	_prova("eventi rampa: dati_motore ha i 2 Trigger fra gli elementi (sensore) e fra le forme (sensore 8, poligono 2), quello di fine a 50 mm (%.3f VPU)" % z_fine,
+		el_trig.size() == 2 and int(c.get("sensore", 0)) == 8 and int(c.get("poligono", 0)) == 2
+		and absf(z_fine - 50.0 * S) < 1e-3, _testo_conta(c))
+	# 2) nel gioco VERO (TavoloVPX, motore VPX in C++): pallina lanciata sulla rampa a 1500 mm/s
+	var t: TavoloVPX = TavoloVPX.new(tav)
+	add_child(t)
+	for i in 6:
+		await get_tree().physics_frame
+	var motore := t.descrizione_motore()
+	var ev: Array = []
+	t.evento.connect(func(tipo: String, id: String, _p: Vector2): ev.append([tipo, id]))
+	t.genera_pallina(Vector2(300.0, 830.0), Vector2(0.0, -1500.0))
+	for i in 180:
+		await get_tree().physics_frame
+	var conta := {}
+	for e in ev:
+		var k := str(e[0]) + ":" + str(e[1])
+		conta[k] = int(conta.get(k, 0)) + 1
+	print("  eventi rampa VPX 1500 mm/s: %s | motore %s" % [str(conta), motore])
+	_prova("eventi rampa VPX: pallina sulla rampa → rampa_entrata:salita 1 e rampa:salita 1, una volta sola (%s)" % str(conta),
+		str(motore).begins_with("VPX") and int(conta.get("rampa_entrata:salita", 0)) == 1
+		and int(conta.get("rampa:salita", 0)) == 1)
+	# 3) pallina che non arriva in cima (300 mm/s): entra (rampa_entrata), torna giù (rampa_fallita), NIENTE rampa
+	t.togli_tutte()
+	for i in 4:
+		await get_tree().physics_frame
+	ev.clear()
+	var b2: Pallina = t.genera_pallina(Vector2(300.0, 830.0), Vector2(0.0, -300.0))
+	var ymin := 1e9
+	for i in 240:
+		await get_tree().physics_frame
+		if is_instance_valid(b2):
+			ymin = minf(ymin, b2.global_position.y)
+	print("  eventi rampa VPX 300 mm/s: y minima %.1f mm (imbocco 800, cima 450)" % ymin)
+	var conta2 := {}
+	for e in ev:
+		var k2 := str(e[0]) + ":" + str(e[1])
+		conta2[k2] = int(conta2.get(k2, 0)) + 1
+	print("  eventi rampa VPX 300 mm/s (non arriva in cima): %s" % str(conta2))
+	_prova("eventi rampa VPX: pallina che non arriva in cima → nessun rampa:salita, rampa_entrata e rampa_fallita una volta (%s)" % str(conta2),
+		int(conta2.get("rampa:salita", 0)) == 0 and int(conta2.get("rampa_entrata:salita", 0)) == 1
+		and int(conta2.get("rampa_fallita:salita", 0)) == 1)
+	t.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 
 
 func _prova_nastri() -> void:

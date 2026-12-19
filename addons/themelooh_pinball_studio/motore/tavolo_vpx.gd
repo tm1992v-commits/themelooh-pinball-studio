@@ -55,6 +55,13 @@ var _tasti_prima := {}               # azione del gioco -> premuta all'ultimo fo
 ## sotto `dimensioni.y`), non un muro — niente bordo di fondo del cabinet e pallina persa in `_nello_scarico`; e i
 ## sensori con «dir» contano solo nel loro verso (come l'Area2D dell'editor).
 var _disegnato := false
+## E9 (19/12/2026): EVENTI DI RAMPA dei tavoli DISEGNATI. `TraduciEditor.trigger_rampe` mette due Trigger di VUPIICS
+## per ogni rampa (imbocco e fine, alla quota della rampa in quei punti). Qui il nome del Trigger (minuscolo) porta i
+## dati per trasformarne gli urti negli stessi eventi dell'editor (`rampa_entrata`, `rampa`, `rampa_fallita`):
+## {"rampa": id, "lato": "inizio"|"fine", "entrata": bool, "verso": Vector2 (mm, verso l'interno), "imbocco_min": mm/s}.
+var _rampe_eventi := {}
+## E9: stato di percorrenza di ogni pallina per rampa: PallaVPX → {rampa: lato da cui è entrata}.
+var _stato_rampe := {}
 ## R6 (04/12/2026): ritorni fra buche con il motore VPX: la pallina è DISTRUTTA (Kicker::DestroyBall di VPX) e dopo il
 ## tempo dei timer ne nasce una nuova nella buca d'uscita (Kicker::CreateSizedBallWithMass + KickXYZ), calciata.
 var _ritorni_vpx: Array = []         # [secondi rimasti, ritorno]
@@ -129,6 +136,13 @@ func _ready() -> void:
 		errore = str(r.get("errore", "cottura non leggibile"))
 		push_warning("TavoloVPX: " + errore)
 		return
+	# E9: i Trigger di rampa tradotti dall'editor per questo tavolo (stessa traduzione di `dati_motore`)
+	_rampe_eventi = {}
+	_stato_rampe = {}
+	if _disegnato:
+		for e in TraduciEditor.trigger_rampe(d):
+			var tp: Dictionary = e["pezzo"]
+			_rampe_eventi[str(tp["name"]).to_lower()] = e
 	# S2c3 (17/12/2026): LO SCRIPT VERO NEL GIOCO. Se il tavolo ha il suo pack e c'è la libreria VBScript, lo script
 	# gira come in VUPIICS (ScriptTavoloVPX + PonteScriptFisica). Allora le regole che l'importazione aveva ricavato
 	# LEGGENDO lo script (limitatore di velocità, regole dei pezzi, stati, calci, ritorni fra buche) e la nostra fisica
@@ -385,6 +399,7 @@ func _sincronizza_palline_script() -> void:
 			var b2: Pallina = _pallina_di[vb]
 			_pallina_di.erase(vb)
 			_vpx_di.erase(b2)
+			_stato_rampe.erase(vb)
 			in_ritorno.erase(b2)
 			palline.erase(b2)
 			if is_instance_valid(b2):
@@ -470,6 +485,7 @@ func togli_tutte() -> void:
 	_pallina_di.clear()
 	_tenute_vpx.clear()
 	_ritorni_vpx.clear()
+	_stato_rampe.clear()
 
 ## S2c3b: con lo script vero acceso le palline le mette in gioco lo SCRIPT (Drain, CreateNewBall, multiball: le sue
 ## Sub chiamano i kicker), non la coda delle regole di TPS (regole_base.gd:120/328/347). Senza script, come prima.
@@ -707,6 +723,7 @@ func _perdi(b: Pallina) -> void:
 	if vb:
 		fisica.togli_pallina(vb)
 		_pallina_di.erase(vb)
+		_stato_rampe.erase(vb)
 	_vpx_di.erase(b)
 	_scarica(b)
 
@@ -870,6 +887,7 @@ func _entra_ritorno_vpx(nome: String, vb) -> void:
 		fisica.togli_pallina(vb)
 	_pallina_di.erase(vb)
 	_vpx_di.erase(b)
+	_stato_rampe.erase(vb)
 	in_ritorno.erase(b)
 	palline.erase(b)
 	if is_instance_valid(b):
@@ -953,6 +971,7 @@ func _entra_ritorno(b: Pallina, r: Dictionary, info: Dictionary) -> void:
 		fisica.togli_pallina(vb)
 		_pallina_di.erase(vb)
 		_vpx_di.erase(b)
+		_stato_rampe.erase(vb)
 	in_ritorno.erase(b)
 	palline.erase(b)
 	if is_instance_valid(b):
@@ -978,7 +997,48 @@ func _esci_ritorno(_b, r: Dictionary) -> void:
 	rr["id"] = str(dest.get("id", ""))
 	_nasce_da_ritorno(rr)
 
+## E9 (19/12/2026): eventi di rampa dei tavoli DISEGNATI col motore VPX. Stessi nomi e stesse regole dell'editor
+## (`TavoloFisico`: `_crea_ingresso_rampa` 909-940, `_su_binario_finito` 1215-1249):
+##  - `rampa_entrata`: la pallina entra nell'imbocco con velocità lungo la rampa > `imbocco_min` (150 mm/s di
+##    predefinito), una volta per passaggio;
+##  - `rampa`: la pallina, che era entrata nell'imbocco, entra nel Trigger dell'altro capo (ha fatto la rampa);
+##  - `rampa_fallita`: la pallina che era entrata torna indietro dal capo d'imbocco (esce/rientra nel suo Trigger con
+##    velocità contraria al verso di salita: nell'editor è il binario che finisce «non completato»).
+func _evento_rampa_vpx(tipo: String, e: Dictionary, vb) -> void:
+	if vb == null or fisica == null or not fisica.palline.has(vb):
+		return
+	var rampa := str(e["rampa"])
+	var lato := str(e["lato"])
+	var stato: Dictionary = _stato_rampe.get(vb, {})
+	var entrata := str(stato.get(rampa, ""))
+	var vel := Vector2(vb.vel.x, vb.vel.y) * MM * 100.0        # unità VPX/10 ms → mm/s
+	var pos := a_mm(vb.pos)
+	if entrata != "":
+		if tipo == "entra" and lato != entrata:
+			# arrivata all'altro capo: rampa compiuta
+			stato.erase(rampa)
+			if stato.is_empty():
+				_stato_rampe.erase(vb)
+			_segnala("rampa", rampa, pos)
+			return
+		if lato == entrata and vel.dot(Vector2(e["verso"])) <= 0.0:
+			# tornata indietro: la rampa non è compiuta
+			stato.erase(rampa)
+			if stato.is_empty():
+				_stato_rampe.erase(vb)
+			_segnala("rampa_fallita", rampa, pos)
+		return
+	if tipo == "entra" and bool(e.get("entrata", false)) \
+			and vel.dot(Vector2(e["verso"])) > float(e.get("imbocco_min", 150.0)):
+		stato[rampa] = lato
+		_stato_rampe[vb] = stato
+		_segnala("rampa_entrata", rampa, pos)
+
 func _evento_vpx(tipo: String, parte: String, vb) -> void:
+	# E9: i Trigger degli eventi di rampa (sole entrate/uscite di volume)
+	if (tipo == "entra" or tipo == "esce") and _rampe_eventi.has(parte.to_lower()):
+		_evento_rampa_vpx(tipo, _rampe_eventi[parte.to_lower()], vb)
+		return
 	# R6: buca che DISTRUGGE la pallina e la fa rinascere altrove (per nome di VPX: funziona anche se la buca non è un
 	# pezzo del tavolo dell'editor)
 	if tipo == "entra" and _ritorni_nomi.has(parte.to_lower()):

@@ -189,6 +189,19 @@ const RAMPA_CHIUSURA_LUNGO := 30.0 # `tavolo_fisico.gd` 906: punta della chiusur
 const RAMPA_PARETE_SPESSORE := 2.0 # mm: spessore della fascia-parete (Surface chiusa) tradotta
 const RAMPA_PARETE_MARGINE := 0.5  # mm fuori dal bordo: non tocca la pallina che corre SULLA rampa (che arriva al bordo)
 const RAMPA_PARETE_SEMPLIFICA := 0.25 # mm: tolleranza per togliere i punti inutili delle pareti diritte
+# E9 (19/12/2026): EVENTI DI RAMPA. Nei tavoli VPX nascono da pezzi Trigger messi all'imbocco e in cima alla rampa
+# (lo script riceve Trigger_Hit). Qui ogni rampa dell'editor produce gli stessi due Trigger di VUPIICS, alla quota
+# della rampa in quei punti; TavoloVPX trasforma i loro urti in `rampa_entrata` / `rampa` / `rampa_fallita` con le
+# regole dell'editor (motore/tavolo_fisico.gd 909-940 e 1215-1249):
+#  - rettangolo di 10 mm di profondità come l'area d'imbocco dell'editor (tavolo_fisico.gd 919 `_rett(Vector2(largo_bocca, 10))`);
+#  - bocca larga `bocca_rampa` del tavolo (predefinito 40 mm); per un nastro largo (mezze) almeno la larghezza del
+#    nastro meno 6 mm (tavolo_fisico.gd 916-918);
+#  - velocità minima per salire `imbocco_min` del pezzo, predefinito 150 mm/s (tavolo_fisico.gd 930).
+const RAMPA_TRIGGER_IMBOCCO := "@rampa_imbocco"
+const RAMPA_TRIGGER_FINE := "@rampa_fine"
+const RAMPA_TRIGGER_PROFONDITA := 10.0
+const RAMPA_BOCCA_PREDEFINITA := 40.0
+const RAMPA_IMBOCCO_MIN := 150.0
 
 
 # --- F16 (21/12/2026): la gravità/pendenza PROPRIA del tavolo disegnato arriva al motore VPX ---
@@ -312,6 +325,9 @@ static func forme(tavolo: Dictionary) -> Array:
 		out.append_array(_urti_bersaglio(tavolo, p))
 	for p in sensori(tavolo):
 		out.append_array(_urti_sensore(tavolo, p))
+	# E9: i Trigger degli eventi di rampa (imbocco e fine di ogni rampa)
+	for e in trigger_rampe(tavolo):
+		out.append_array(_urti_sensore(tavolo, e["pezzo"]))
 	return out
 
 
@@ -461,6 +477,15 @@ static func _speed_fire_per_velocita(vel_mm_s: float, corsa: float, riposo: floa
 ## Le rampe del tavolo → pezzi «ramp» di VUPIICS. Comprende quelle generate dai nastri sollevati (`<id>@rampa`).
 static func rampe(tavolo: Dictionary) -> Array:
 	var out: Array = []
+	for e in _elenco_rampe(tavolo):
+		out.append(e["pezzo"])
+	return out
+
+
+## Le rampe del tavolo con il pezzo «ramp» corrispondente e la voce dell'editor da cui nasce:
+## [{"nome", "r" (voce del tavolo), "pezzo" (pezzo ramp di VUPIICS)}]. Stesso elenco e stesso ordine di `rampe()`.
+static func _elenco_rampe(tavolo: Dictionary) -> Array:
+	var out: Array = []
 	var elenco = tavolo.get("rampe", [])
 	var da_nastro_gia := {}
 	var base := 0
@@ -474,7 +499,7 @@ static func rampe(tavolo: Dictionary) -> Array:
 				da_nastro_gia[str(r["da_nastro"])] = true
 			var pezzo := _pezzo_rampa(tavolo, r, i)
 			if not pezzo.is_empty():
-				out.append(pezzo)
+				out.append({"nome": str(pezzo["name"]), "r": r, "pezzo": pezzo})
 	var gen: Array = _nastri_generati(tavolo)["rampe"]
 	for k in gen.size():
 		var rn: Dictionary = gen[k]
@@ -482,8 +507,87 @@ static func rampe(tavolo: Dictionary) -> Array:
 			continue
 		var pezzo_n := _pezzo_rampa(tavolo, rn, base + k)
 		if not pezzo_n.is_empty():
-			out.append(pezzo_n)
+			out.append({"nome": str(pezzo_n["name"]), "r": rn, "pezzo": pezzo_n})
 	return out
+
+
+## E9 (19/12/2026): i Trigger di VUPIICS che fanno nascere gli eventi di rampa dell'editor. Uno per capo di ogni rampa:
+## «@rampa_imbocco» all'inizio e «@rampa_fine» alla fine, alla quota della rampa in quel punto (i punti della rampa
+## portano l'altezza del livello, quindi il Trigger sta a livello 0 con `quota` = quella altezza in mm). Ognuno è un
+## rettangolo di 10 mm di profondità per la larghezza della rampa, come l'area d'imbocco dell'editor; il verso
+## `verso` è quello che porta DENTRO la rampa (per filtrare la velocità con `imbocco_min`, come `_crea_ingresso_rampa`).
+## `entrata` dice se da quel capo la pallina può ENTRARE nella rampa con le regole dell'editor: l'inizio solo se parte
+## DAL PIANO del suo livello (tavolo_fisico.gd 241-242), la fine solo se la rampa è `due_sensi` e finisce a terra
+## (tavolo_fisico.gd 246-247). I due Trigger esistono anche quando non sono un imbocco: servono da arrivo (fine corsa).
+## Ogni voce: {"pezzo" (formato JSON pezzi di VUPIICS), "rampa" (id del pezzo nell'editor), "lato" ("inizio"|"fine"),
+## "entrata", "verso", "imbocco_min"}. Nessun nome di tavolo o di pezzo, nessuna coordinata fissa.
+static func trigger_rampe(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var bocca := float(tavolo.get("bocca_rampa", RAMPA_BOCCA_PREDEFINITA))
+	for e in _elenco_rampe(tavolo):
+		var r: Dictionary = e["r"]
+		var nome_rampa := str(e["nome"])
+		var id := str(r.get("id", ""))
+		if id == "":
+			id = nome_rampa
+		var mm: Array = _punti_rampa_mm(r)
+		if mm.size() < 2:
+			continue
+		var bin := Binario.new(nome_rampa, mm)
+		if bin.punti.size() < 2 or bin.lunghezza <= 0.0:
+			continue
+		var larg: Array = _larghezze_rampa_mm(r)
+		var larga := r.get("mezze") is Array and (r["mezze"] as Array).size() >= 2
+		var z0 := float((mm[0] as Vector3).z)
+		var z1 := float((mm[mm.size() - 1] as Vector3).z)
+		var q_inizio := _quota_livello_mm(tavolo, r)
+		var q_fine := _quota_livello_mm(tavolo, {"livello": int(r.get("livello_fine", 0))})
+		var entra_inizio := absf(z0 - q_inizio) < 1.0
+		var entra_fine := bool(r.get("due_sensi", false)) and absf(z1 - q_fine) < 1.0
+		var imbocco_min := float(r.get("imbocco_min", RAMPA_IMBOCCO_MIN))
+		var dir_inizio := bin.direzione(0.0)
+		var dir_fine := bin.direzione(maxf(bin.lunghezza - 0.001, 0.0))
+		var w_inizio := maxf(bocca, float(larg[0]) - 6.0) if larga else bocca
+		var w_fine := float(larg[1])
+		out.append(_trigger_rampa(nome_rampa + RAMPA_TRIGGER_IMBOCCO, id, "inizio",
+			bin.punti[0], z0, dir_inizio, w_inizio, entra_inizio, imbocco_min))
+		out.append(_trigger_rampa(nome_rampa + RAMPA_TRIGGER_FINE, id, "fine",
+			bin.punti[bin.punti.size() - 1], z1, -dir_fine, w_fine, entra_fine, imbocco_min))
+	return out
+
+
+## Un Trigger di VUPIICS per un capo di rampa (vedi `trigger_rampe`). `verso` = direzione che porta DENTRO la rampa;
+## il rettangolo (10 mm × `larghezza_mm`) comincia dal capo e va verso l'interno, alla quota `quota_mm` in mm.
+static func _trigger_rampa(nome: String, rampa_id: String, lato: String, punto: Vector2, quota_mm: float,
+		verso: Vector2, larghezza_mm: float, entra: bool, imbocco_min: float) -> Dictionary:
+	var dir := verso.normalized() if verso != Vector2.ZERO else Vector2(0.0, -1.0)
+	var perp := dir.orthogonal()
+	var centro := punto + dir * (RAMPA_TRIGGER_PROFONDITA * 0.5)
+	var lungo := dir * (RAMPA_TRIGGER_PROFONDITA * 0.5)
+	var largo := perp * (maxf(larghezza_mm, 2.0) * 0.5)
+	var punti: Array = [centro - lungo - largo, centro - lungo + largo, centro + lungo + largo, centro + lungo - largo]
+	var canon := _canonico(punti, [false, false, false, false])
+	var drag: Array = []
+	for q in canon["punti"]:
+		drag.append({"center": {"x": (q as Vector2).x * VPU_PER_MM, "y": (q as Vector2).y * VPU_PER_MM},
+			"position_z": 0.0, "smooth": false, "slingshot": false})
+	var pezzo := {
+		"$type": "trigger",
+		"name": nome,
+		"center": {"x": centro.x * VPU_PER_MM, "y": centro.y * VPU_PER_MM},
+		"radius": 0.0,
+		"hit_height": SENSORE_ALTEZZA,
+		"rotation": 0.0,
+		"shape": SENSORE_FORMA,
+		"dragpoints": drag,
+		"enabled": true,
+		"visible": false,
+		"wire_thickness": 0.0,
+		"surface": "",
+		"livello": 0,
+		"quota": quota_mm,
+	}
+	return {"pezzo": pezzo, "rampa": rampa_id, "lato": lato, "entrata": entra, "verso": dir, "imbocco_min": imbocco_min}
 
 
 ## I pezzi di VUPIICS che nascono dai nastri del tavolo: 2 surface (pareti `<id>@sx` e `<id>@dx`) per un nastro
@@ -1067,12 +1171,10 @@ static func elementi(tavolo: Dictionary) -> Array:
 			"Friction": float(p["friction"]), "Scatter": float(p["scatter"]),
 			"PhysicsMaterial": "", "Material": "", "Surface": ""}})
 	for p in sensori(tavolo):
-		out.append({"nome": str(p["name"]), "tipo": "sensore", "proprieta": {
-			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
-			"Radius": float(p["radius"]), "HitHeight": float(p["hit_height"]),
-			"TriggerShape": int(p["shape"]), "Rotation": float(p["rotation"]),
-			"Enabled": bool(p["enabled"]), "Visible": bool(p["visible"]),
-			"WireThickness": float(p["wire_thickness"]), "Surface": ""}})
+		out.append(_elemento_sensore(p))
+	# E9: i Trigger degli eventi di rampa sono sensori di VUPIICS come gli altri
+	for e in trigger_rampe(tavolo):
+		out.append(_elemento_sensore(e["pezzo"]))
 	for p in lanciatore(tavolo):
 		out.append({
 			"nome": str(p["name"]),
@@ -1340,6 +1442,16 @@ static func sensori(tavolo: Dictionary) -> Array:
 			"quota": float(e.get("quota", 0.0)),
 		})
 	return out
+
+
+## Le proprietà di un sensore (Trigger) per `elementi` di `dati_motore` (stessi nomi di VUPIICS).
+static func _elemento_sensore(p: Dictionary) -> Dictionary:
+	return {"nome": str(p["name"]), "tipo": "sensore", "proprieta": {
+		"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
+		"Radius": float(p["radius"]), "HitHeight": float(p["hit_height"]),
+		"TriggerShape": int(p["shape"]), "Rotation": float(p["rotation"]),
+		"Enabled": bool(p["enabled"]), "Visible": bool(p["visible"]),
+		"WireThickness": float(p["wire_thickness"]), "Surface": ""}}
 
 
 # ================================================================================================================
