@@ -60,23 +60,23 @@ var _ritorni_nomi := {}              # nome VPX che distrugge → {"a": nome VPX
 
 ## Il tavolo può usare il motore VPX? Vero per un tavolo importato da una cottura (forma d'urto dentro il tavolo, o nel
 ## file della cottura) e, da F4d, per un tavolo DISEGNATO nell'editor quando lo si è scelto (desc["motore_fisico"]="vpx").
-static func adatto(desc: Dictionary) -> bool:
-	return desc.get("vpx_motore") is Dictionary or file_fisica(desc) != "" \
-		or (str(desc.get("motore_fisico", "")) == "vpx" and possibile(desc))
+static func adatto(desc: Dictionary, cartella := "") -> bool:
+	return desc.get("vpx_motore") is Dictionary or file_fisica(desc, cartella) != "" \
+		or (str(desc.get("motore_fisico", "")) == "vpx" and possibile(desc, cartella))
 
 ## Il motore VPX si può SCEGLIERE per questo tavolo? (cottura di VPX, oppure tavolo disegnato nell'editor: dimensioni e
 ## corsia di lancio). Senza la scelta, per un tavolo disegnato resta il motore di sempre.
-static func possibile(desc: Dictionary) -> bool:
-	return desc.get("vpx_motore") is Dictionary or file_fisica(desc) != "" \
+static func possibile(desc: Dictionary, cartella := "") -> bool:
+	return desc.get("vpx_motore") is Dictionary or file_fisica(desc, cartella) != "" \
 		or (desc.has("dimensioni") and desc.has("lancio"))
 
 ## Dati per costruire il motore: prima quelli dentro il tavolo, poi il file della cottura (tavoli importati prima del
 ## 01/12); per un tavolo DISEGNATO nell'editor (F4d) i pezzi tradotti in pezzi di VUPIICS (TraduciEditor).
-static func dati_motore(desc: Dictionary) -> Dictionary:
+static func dati_motore(desc: Dictionary, cartella := "") -> Dictionary:
 	var v := CaricaVPX.spacchetta(desc.get("vpx_motore"))
 	if not v.is_empty():
 		return v
-	var f := file_fisica(desc)
+	var f := file_fisica(desc, cartella)
 	if f != "":
 		var js = JSON.parse_string(FileAccess.get_file_as_string(f))
 		if js is Dictionary:
@@ -89,9 +89,9 @@ static func nome_vpx(e: Dictionary) -> String:
 	var v := str(e.get("vpx", ""))
 	return v if v != "" else str(e.get("id", ""))
 
-static func file_fisica(desc: Dictionary) -> String:
-	var arg := str(Parametri.arg("vpx_cottura")) if Parametri.argomenti.has("vpx_cottura") else ""
-	for f in [str(desc.get("vpx_fisica", "")), str(desc.get("vpx_cottura", "")).path_join("editor2d.json"), arg.path_join("editor2d.json")]:
+static func file_fisica(desc: Dictionary, cartella := "") -> String:
+	for f in [PercorsiVPX.percorso_vpx(desc, "vpx_fisica", cartella),
+			PercorsiVPX.percorso_vpx(desc, "vpx_cottura", cartella).path_join("editor2d.json")]:
 		if f != "" and f != "editor2d.json" and FileAccess.file_exists(f):
 			return f
 	return ""
@@ -109,8 +109,8 @@ func _ready() -> void:
 	if r.is_empty():
 		# F4d: un tavolo DISEGNATO nell'editor (nessuna cottura) gioca coi pezzi tradotti in pezzi di VUPIICS; il suo
 		# fondo è aperto come nell'editor (lo scarico sotto il tavolo, `_nello_scarico`)
-		_disegnato = d.get("vpx_motore") == null and file_fisica(d) == ""
-		var dati := dati_motore(d)          # tavoli più vecchi: il file della cottura
+		_disegnato = d.get("vpx_motore") == null and file_fisica(d, cartella_tavolo) == ""
+		var dati := dati_motore(d, cartella_tavolo)          # tavoli più vecchi: il file della cottura
 		r = CaricaVPX.da_info(dati, 0, _disegnato) if not dati.is_empty() else {"fisica": null, "errore": "dati del motore VPX mancanti"}
 	m.call("motore")
 	fisica = r.get("fisica")
@@ -134,7 +134,7 @@ func _ready() -> void:
 	if _script_tavolo == null:
 		# regole riconosciute dallo script del tavolo: salvate nel tavolo all'importazione (01/12); per i tavoli più
 		# vecchi si rilegge lo script dalla cartella del tavolo VPX, se c'è.
-		var sv: Dictionary = d["vpx_script"] if d.get("vpx_script") is Dictionary else ScriptVPX.analizza(str(d.get("vpx_pack", "")))
+		var sv: Dictionary = d["vpx_script"] if d.get("vpx_script") is Dictionary else ScriptVPX.analizza(PercorsiVPX.percorso_vpx(d, "vpx_pack", cartella_tavolo))
 		fisica.limiti_velocita = sv.get("limiti_velocita", [])
 		fisica.imposta_regole_pezzi(sv.get("regole_pezzi", []))
 		# G6 (a-2, 03/12): cambi di stato riconosciuti dallo script che partono da un colpo: le regole con «per_ms» passano
@@ -252,12 +252,10 @@ func _accendi_script_vero() -> void:
 ## S2c3: il pack dello script (script.vbs + table.json + parts/): quello ricordato nel tavolo, poi --vpx_pack=, poi
 ## cercato dal contenuto della cottura (TrovaPack.cerca, la stessa regola del banco). "" = nessun pack.
 func _pack_dello_script() -> String:
-	for c in [Parametri.arg("vpx_pack"), str(d.get("vpx_pack", ""))]:
-		if _e_pack(c):
-			return c
+	var c := PercorsiVPX.percorso_vpx(d, "vpx_pack", cartella_tavolo)
+	if _e_pack(c):
+		return c
 	var cot := _cartella_cottura()
-	if cot == "":
-		cot = Parametri.arg("vpx_cottura")
 	if cot != "" and FileAccess.file_exists(cot.path_join("editor2d.json")):
 		var tp: Dictionary = CercaPack.cerca(cot)
 		if _e_pack(str(tp.get("percorso", ""))):
@@ -271,9 +269,9 @@ static func _e_pack(dir: String) -> bool:
 
 ## S2c3: la cartella della cottura di VUPIICS (quella con editor2d.json): desc["vpx_cottura"], poi --vpx_cottura=.
 func _cartella_cottura() -> String:
-	for c in [str(d.get("vpx_cottura", "")), Parametri.arg("vpx_cottura")]:
-		if c != "" and FileAccess.file_exists(c.path_join("editor2d.json")):
-			return c
+	var c := PercorsiVPX.percorso_vpx(d, "vpx_cottura", cartella_tavolo)
+	if c != "" and FileAccess.file_exists(c.path_join("editor2d.json")):
+		return c
 	return ""
 
 ## S2c3: i dati della cottura che lo script usa per i valori iniziali delle proprietà (tavolo.proprieta e
@@ -804,7 +802,7 @@ func _carica_ritorni_vpx(sv: Dictionary) -> void:
 	_ritorni_nomi = {}
 	var da_script: Dictionary = sv.get("ritorni", {}) if sv is Dictionary else {}
 	if da_script.is_empty():
-		var pack := str(d.get("vpx_pack", ""))
+		var pack := PercorsiVPX.percorso_vpx(d, "vpx_pack", cartella_tavolo)
 		if pack != "" and FileAccess.file_exists(pack.path_join("script.vbs")):
 			da_script = ScriptVPX.analizza(pack).get("ritorni", {})
 	for chi in da_script:

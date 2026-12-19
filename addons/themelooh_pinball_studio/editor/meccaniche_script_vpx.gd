@@ -27,7 +27,7 @@ class_name MeccanicheScriptVPX
 
 static func applica(desc: Dictionary) -> Dictionary:
 	var out := {"porte": 0, "girano": 0, "magneti": 0, "magneti_da_fare": [], "piatti": 0, "piatti_da_fare": []}
-	var fs := str(desc.get("vpx_pack", "")).path_join("script.vbs")
+	var fs := PercorsiVPX.percorso_vpx(desc, "vpx_pack").path_join("script.vbs")
 	if not FileAccess.file_exists(fs):
 		return out
 	var re_sub := RegEx.create_from_string("^\\s*(?:private\\s+|public\\s+)?sub\\s+(\\w+)")
@@ -200,7 +200,7 @@ static func applica(desc: Dictionary) -> Dictionary:
 	# magneti
 	for var_m in magneti:
 		var mg: Dictionary = magneti[var_m]
-		var pack := str(desc.get("vpx_pack", ""))
+		var pack := PercorsiVPX.percorso_vpx(desc, "vpx_pack")
 		var sens = _parte_pack(pack, str(mg.get("sensore", "")))
 		if not sens is Dictionary or not sens.get("center") is Dictionary:
 			out["magneti_da_fare"].append("%s: sensore del magnete non trovato" % var_m)
@@ -239,7 +239,7 @@ static func applica(desc: Dictionary) -> Dictionary:
 	# dentro il raggio viene trascinata dal piatto (motore/tavolo_fisico.gd, _campo_gira), uguale nei due motori.
 	for var_t in piatti:
 		var pt: Dictionary = piatti[var_t]
-		var pack_t := str(desc.get("vpx_pack", ""))
+		var pack_t := PercorsiVPX.percorso_vpx(desc, "vpx_pack")
 		var sens_t = _parte_pack(pack_t, str(pt.get("sensore", "")))
 		if not sens_t is Dictionary or not sens_t.get("center") is Dictionary:
 			out["piatti_da_fare"].append("%s: sensore del piatto non trovato" % var_t)

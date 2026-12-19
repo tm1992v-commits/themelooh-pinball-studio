@@ -473,7 +473,7 @@ static func mezze_rampa(p: Dictionary) -> Array:
 
 ## Per i tavoli già importati: rilegge dal tavolo VPX (cartella pack) la larghezza vera di ogni rampa.
 static func aggiorna_mezze(desc: Dictionary) -> int:
-	var dp := str(desc.get("vpx_pack", "")).path_join("parts")
+	var dp := PercorsiVPX.percorso_vpx(desc, "vpx_pack").path_join("parts")
 	if not DirAccess.dir_exists_absolute(dp):
 		return 0
 	var n := 0

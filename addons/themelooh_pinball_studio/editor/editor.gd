@@ -3741,7 +3741,7 @@ var _ob_motore: OptionButton
 func _aggiorna_motore() -> void:
 	if _ob_motore == null:
 		return
-	var adatto := TavoloVPX.possibile(progetto.desc)
+	var adatto := TavoloVPX.possibile(progetto.desc, progetto.cartella)
 	_ob_motore.set_item_disabled(1, not adatto)
 	_ob_motore.select(1 if adatto and str(progetto.desc.get("motore_fisico", "")) == "vpx" else 0)
 	_ob_motore.tooltip_text = ("Motore che muove la pallina in GIOCA e nel gioco esportato. Godot = motore dell'editor; VPX = fisica di Visual Pinball X (codice originale, in C++ dove possibile). Vale per i tavoli importati da VPX e per i tavoli disegnati nell'editor (i pezzi diventano pezzi di VUPIICS). Con «🐞 Debug» acceso vedi in partita quale motore gira." if adatto

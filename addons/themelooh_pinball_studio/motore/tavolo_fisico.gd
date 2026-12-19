@@ -13,6 +13,9 @@ signal pallina_creata(p: Pallina)
 signal pallina_persa(p: Pallina, rimaste: int)
 
 var d: Dictionary                     # descrizione del tavolo
+## E2 (19/12/2026): cartella del file .tavolo da cui il tavolo è stato letto (per risolvere i percorsi relativi di
+## `vpx_cottura`, `vpx_pack`, `vpx_immagini`, `vpx_fisica`); "" = non nota, si usa `PercorsiVPX.cartella_tavolo`.
+var cartella_tavolo := ""
 var r_pallina := 13.5
 
 # --- stato impostato dalle regole
@@ -714,7 +717,7 @@ func _carica_ritorni() -> void:
 	var da_script: Dictionary = sv.get("ritorni", {})
 	if da_script.is_empty():
 		# tavoli importati prima del 04/12/2026: i ritorni non erano salvati nel tavolo → si rileggono dallo script del pack
-		var pack := str(d.get("vpx_pack", ""))
+		var pack := PercorsiVPX.percorso_vpx(d, "vpx_pack", cartella_tavolo)
 		if pack == "" or not FileAccess.file_exists(pack.path_join("script.vbs")):
 			return
 		da_script = ScriptVPX.analizza(pack).get("ritorni", {})

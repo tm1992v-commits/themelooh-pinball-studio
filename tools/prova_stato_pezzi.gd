@@ -16,9 +16,11 @@ extends Node
 func _ready() -> void:
 	var pack := Parametri.arg("pack")
 	var tavolo_file := Parametri.arg("tavolo_file")
+	if tavolo_file != "":
+		PercorsiVPX.cartella_tavolo = tavolo_file.get_base_dir()
 	var desc := FileTavolo.leggi(tavolo_file) if tavolo_file != "" else {}
-	if pack == "" and desc.get("vpx_pack") is String:
-		pack = str(desc["vpx_pack"])
+	if pack == "" and desc.has("vpx_pack"):
+		pack = PercorsiVPX.percorso_vpx(desc, "vpx_pack", tavolo_file.get_base_dir() if tavolo_file != "" else "")
 	if pack == "" or not FileAccess.file_exists(pack.path_join("script.vbs")):
 		print("PROVA STATO PEZZI: serve --pack=DIR con dentro script.vbs (oppure --tavolo_file di un tavolo importato)")
 		get_tree().quit(2)

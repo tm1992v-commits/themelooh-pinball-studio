@@ -538,7 +538,7 @@ func _process(_delta: float) -> void:
 ## pezzi dell'editor, il tavolo si disegna come sempre e il motivo resta in play2d_motivo.
 func _aggiorna_play2d() -> void:
 	var d: Dictionary = progetto.desc if progetto != null else {}
-	var cartella := str(d.get("vpx_cottura", "")) if bool(d.get("grafica_cotta", false)) else ""
+	var cartella := PercorsiVPX.percorso_vpx(d, "vpx_cottura", progetto.cartella if progetto != null else "") if bool(d.get("grafica_cotta", false)) else ""
 	var firma := "%s|%s|%s" % [cartella, str(d.get("vpx_tavolo", Vector2.ZERO)), str(d.get("dimensioni", Vector2.ZERO))]
 	if firma == _p2d_firma:
 		if play2d:
@@ -575,7 +575,7 @@ func _aggiorna_play2d() -> void:
 	_p2d.alfa_finale = false               # il passaggio dell'alfa finale è del gioco a schermo intero (coprirebbe l'editor)
 	_p2d.ridisegna_ogni_fotogramma = false # si ridisegna solo quando cambia la vista o il tavolo, non a ogni fotogramma
 	# le immagini del tavolo per i flasher vivi (come vista_2d.gd: desc["vpx_immagini"], poi il pack dello script)
-	_p2d.cartella_immagini = str(d.get("vpx_immagini", ""))
+	_p2d.cartella_immagini = PercorsiVPX.percorso_vpx(d, "vpx_immagini", progetto.cartella if progetto != null else "")
 	_p2d_ritaglio.add_child(_p2d)
 	play2d = true
 	_disponi_play2d()

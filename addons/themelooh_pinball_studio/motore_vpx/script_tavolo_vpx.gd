@@ -2104,20 +2104,34 @@ func _paletta_di(nome: String):
 
 ## D1c3: cerca il file .vpx originale del tavolo (risorse incorporate VPX.* che FlexDMD legge col file .vpx) nelle
 ## cartelle del pack e della cottura e nelle loro superiori, confrontando i nomi senza separatori e minuscoli.
+## E2 (19/12/2026): il percorso assoluto lo dà `trova_vpx_file` (lo usa anche l'esportazione, per copiare il .vpx nel
+## gioco quando c'è); qui si restituisce il percorso relativo alla cartella di lavoro, senza estensione
+## (carica() fa imposta_tavolo_plugin(_file_vpx_tavolo + ".vpx")).
 func _trova_vpx_tavolo() -> String:
+	var ass := trova_vpx_file(_pack, _cottura, _nome_tavolo)
+	if ass == "":
+		return ""
+	return _relativo_a_cwd(ass.get_basename())
+
+
+## E2 (19/12/2026): il file .vpx originale del tavolo (percorso assoluto, CON estensione), cercato come lo cerca il
+## gioco (nomi da editor2d.json «FileName», pacchetto.json «origine.tavolo», table.json, nomi del pack e della
+## cottura; nelle cartelle del pack e della cottura e fino a 4 superiori, scendendo fino a 2 livelli). "" se non c'è.
+## È il file che FlexDMD legge per le immagini VPX.* (d_border, d_empty…): senza, il suo script va in errore.
+static func trova_vpx_file(pack: String, cottura: String, nome_tavolo := "") -> String:
 	var nomi: Array = []
 	# 18/12 (Opus): prima il FileName che la cottura di VUPIICS esporta (PinTable::get_FileName = m_title, cioè il
 	# nome del file .vpx): i nomi di cartella non bastano (es. pacchetti con nome corto diverso dal file).
-	var f_cot := _cottura.path_join("editor2d.json")
-	if _cottura != "" and FileAccess.file_exists(f_cot):
+	var f_cot := cottura.path_join("editor2d.json")
+	if cottura != "" and FileAccess.file_exists(f_cot):
 		var e = JSON.parse_string(_leggi_testo(f_cot))
 		if e is Dictionary and e.get("tavolo") is Dictionary and (e["tavolo"] as Dictionary).get("proprieta") is Dictionary:
 			var fn := str(e["tavolo"]["proprieta"].get("FileName", ""))
 			if fn != "":
 				nomi.append(_normalizza_nome(fn))
 	# P1e-b: pacchetto.json (accanto al pack: <cartella>/pacchetto.json) porta il nome del .vpx d'origine.
-	for pac in [_pack.path_join("pacchetto.json"), _pack.path_join("..").path_join("pacchetto.json"),
-			_cottura.path_join("pacchetto.json") if _cottura != "" else ""]:
+	for pac in [pack.path_join("pacchetto.json"), pack.path_join("..").path_join("pacchetto.json"),
+			cottura.path_join("pacchetto.json") if cottura != "" else ""]:
 		if str(pac) == "" or not FileAccess.file_exists(str(pac)):
 			continue
 		var pj = JSON.parse_string(_leggi_testo(str(pac)))
@@ -2125,18 +2139,18 @@ func _trova_vpx_tavolo() -> String:
 			var ot := str((pj["origine"] as Dictionary).get("tavolo", ""))
 			if ot != "":
 				nomi.append(_normalizza_nome(str(ot).get_file().get_basename()))
-	var t_json := _pack.path_join("table.json")
+	var t_json := pack.path_join("table.json")
 	if FileAccess.file_exists(t_json):
 		var j = JSON.parse_string(_leggi_testo(t_json))
 		if j is Dictionary:
 			for k in ["table_name", "name"]:
 				if (j as Dictionary).has(k):
 					nomi.append(_normalizza_nome(str(j[k])))
-	for n in [_nome_tavolo, _pack.get_file(), _cottura.get_file()]:
+	for n in [nome_tavolo, pack.get_file(), cottura.get_file()]:
 		if str(n) != "":
 			nomi.append(_normalizza_nome(str(n)))
 	var basi: Array = []
-	for b in [_pack, _cottura]:
+	for b in [pack, cottura]:
 		if str(b) == "":
 			continue
 		var d := str(b).simplify_path()
@@ -2153,14 +2167,13 @@ func _trova_vpx_tavolo() -> String:
 			continue
 		for f in da.get_files():
 			if f.get_extension().to_lower() == "vpx" and nomi.has(_normalizza_nome(f.get_basename())):
-				var base := str(b)
-				return _relativo_a_cwd(base.path_join(f.get_basename()))
+				return str(b).path_join(f)
 	# P1e-b: il .vpx puo' stare in una sottocartella di una base (es. afm_linux e rom_afm/Attack from Mars (Bally 1995)/
 	# accanto): si scende fino a 2 livelli (PinMAME cerca i rom in pinmame/roms accanto al .vpx).
 	for b in basi:
 		var sotto := _cerca_vpx_sotto(str(b), nomi, 2)
 		if sotto != "":
-			return _relativo_a_cwd(sotto)
+			return sotto
 	return ""
 
 
@@ -2177,11 +2190,7 @@ static func _cerca_vpx_sotto(dir: String, nomi: Array, liv: int) -> String:
 			continue
 		for f in dentro.get_files():
 			if f.get_extension().to_lower() == "vpx" and nomi.has(_normalizza_nome(f.get_basename())):
-				# Q2 (18/12/2026): SENZA estensione, come il ramo qui sopra (base.path_join(f.get_basename())):
-				# carica() fa imposta_tavolo_plugin(_file_vpx_tavolo + ".vpx") (script_tavolo_vpx.gd 367), quindi
-				# restituire «.../X.vpx» dava a GetTableInfo «.../X.vpx.vpx»: FlexDMD e il plugin B2S non trovavano
-				# né il file .vpx né il .directb2s accanto (il backglass non si caricava affatto).
-				return d2.path_join(f.get_basename())
+				return d2.path_join(f)
 		if liv > 0:
 			var r := _cerca_vpx_sotto(d2, nomi, liv - 1)
 			if r != "":
@@ -2201,7 +2210,17 @@ static func _relativo_a_cwd(p: String) -> String:
 	var q := p.simplify_path()
 	if not q.begins_with("/"):
 		return q
+	# E2 (19/12/2026): il percorso va dato relativo alla cartella di lavoro VERA del processo (FlexDMD gli antepone
+	# «./»): quando Godot gira con --path su un'altra cartella (prove, gioco esportato) «res://» non è la cartella di
+	# lavoro. Se non si può sapere, resta «res://» come prima.
 	var base := ProjectSettings.globalize_path("res://").simplify_path().trim_suffix("/")
+	var cwd := DirAccess.open(".")
+	if cwd != null:
+		var c := cwd.get_current_dir().simplify_path().trim_suffix("/")
+		if c != "":
+			base = c
+	if base == "/":
+		base = ""
 	if not q.begins_with(base + "/"):
 		var a0 := base.split("/", false)
 		var b0 := q.split("/", false)

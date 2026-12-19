@@ -174,3 +174,13 @@ Other editors studied for ideas only: listed in `../research/VPX_RESEARCH.md`.
   source for Play2D (VUPIICS `Play2D.cpp` 2388-2405: flippers, spinners and gates need an angle to be drawn).
 - `tests/test_editor_play2d.gd`, `tests/test_editor_play2d.tscn`: E1 (19/12/2026), GPL-3.0-or-later; our tests (they
   name VPX units only).
+
+## E2 (19/12/2026) - bake and pack paths travel with the table
+- `addons/themelooh_pinball_studio/motore/percorsi_vpx.gd`: E2 (19/12/2026), GPL-3.0-or-later; our own code: resolves
+  the table keys `vpx_cottura`, `vpx_pack`, `vpx_immagini`, `vpx_fisica` (command argument, absolute path, or relative
+  to the table folder); no VPX code.
+- `tests/test_percorsi_vpx.gd`, `tests/test_percorsi_vpx.tscn`: E2 (19/12/2026), GPL-3.0-or-later; our tests (they name
+  VPX paths only).
+- `addons/themelooh_pinball_studio/editor/esportazione.gd`: E2 (19/12/2026), GPL-3.0-or-later; our own code: copies
+  the bake and pack files used by the game into the exported project and the original table file (`.vpx`) when the
+  game search finds it; only file paths and copies, no VPX code.

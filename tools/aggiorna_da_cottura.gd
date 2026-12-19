@@ -12,6 +12,7 @@ func _init() -> void:
 	for x in OS.get_cmdline_user_args():
 		var kv := x.trim_prefix("--").split("=", true, 1)
 		a[kv[0]] = kv[1] if kv.size() > 1 else ""
+	PercorsiVPX.cartella_tavolo = str(a.get("tavolo", "")).get_base_dir()
 	var d := FileTavolo.leggi(str(a.get("tavolo", "")))
 	var j = JSON.parse_string(FileAccess.get_file_as_string(str(a.get("cottura", "")).path_join("editor2d.json")))
 	if d.is_empty() or not j is Dictionary:
@@ -30,7 +31,9 @@ func _init() -> void:
 	var nm := MaschereLuci.genera(d)
 	print("MASCHERE: ", nm, " luci disegnate da Godot")
 	d["vpx_motore"] = CaricaVPX.impacchetta(j)
-	var pack := str(a.get("pack", d.get("vpx_pack", "")))
+	var pack := str(a.get("pack", ""))
+	if pack == "":
+		pack = PercorsiVPX.percorso_vpx(d, "vpx_pack")
 	d["vpx_script"] = ScriptVPX.analizza(pack)
 	var sv: Dictionary = d["vpx_script"]
 	var err := FileTavolo.salva(d, str(a.get("uscita", "")))

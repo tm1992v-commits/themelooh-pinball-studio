@@ -277,7 +277,7 @@ static func applica(desc: Dictionary) -> Dictionary:
 			out["fermi"].append("%s: solo immagini del giro (es. braccio della fionda che si piega), senza azione nativa per ora" % giri[k].get("nome", k))
 	if nomi.is_empty():
 		return out
-	var an := analizza(str(desc.get("vpx_pack", "")), nomi)
+	var an := analizza(PercorsiVPX.percorso_vpx(desc, "vpx_pack"), nomi)
 	var id_di := _id_editor(desc)
 	for e in desc.get("pezzi_script", []):
 		var k := str(e.get("nome", "")).to_lower()

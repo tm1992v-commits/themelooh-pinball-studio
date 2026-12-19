@@ -277,7 +277,7 @@ func _prepara_play2d() -> void:
 	_play2d = Play2DVista.new(_play2d_dati, _fonte_play2d)
 	_play2d.adatta_da_sola = false
 	_play2d.ridisegna_ogni_fotogramma = true
-	var cart := str(desc.get("vpx_immagini", ""))
+	var cart := PercorsiVPX.percorso_vpx(desc, "vpx_immagini", str(tavolo.cartella_tavolo) if tavolo != null else "")
 	if cart == "" and tavolo.has_method("_pack_dello_script"):
 		var pk := str(tavolo._pack_dello_script())
 		if pk != "" and DirAccess.dir_exists_absolute(pk.path_join("images")):
@@ -824,7 +824,7 @@ func _fla_texture(nome: String) -> Texture2D:
 	if _fla_img.has(nome):
 		return _fla_img[nome]
 	var tex: Texture2D = null
-	var dir := str(desc.get("vpx_immagini", ""))
+	var dir := PercorsiVPX.percorso_vpx(desc, "vpx_immagini", str(tavolo.cartella_tavolo) if tavolo != null else "")
 	if dir != "":
 		for est in EST_IMMAGINI:
 			var fp := dir.path_join(nome + "." + est)

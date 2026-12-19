@@ -106,16 +106,16 @@ static func copia(desc: Dictionary, cartella: String) -> Dictionary:
 ## Cartella `sounds/` del pack di VPX da cui copiare: `desc["vpx_pack"]` così com'è, poi rispetto alla cartella del
 ## tavolo e alla sua cartella superiore (nei tavoli importati il pack è scritto in modo relativo, es.
 static func sorgente(desc: Dictionary, cartella: String) -> String:
-	var p := str(desc.get("vpx_pack", "")).strip_edges()
+	var p := PercorsiVPX.percorso_vpx(desc, "vpx_pack", cartella)
 	if p == "":
 		return ""
-	var prove: Array = [p]
-	if not p.begins_with("/") and not p.begins_with("res://"):
-		prove.append(cartella.path_join(p))
-		prove.append(cartella.get_base_dir().path_join(p))
-	for c in prove:
+	if DirAccess.dir_exists_absolute(p) or DirAccess.open(p) != null:
+		return p
+	# compatibilità: un pack scritto relativo rispetto alla cartella superiore del tavolo (tavoli molto vecchi)
+	if not p.is_absolute_path() and not p.begins_with("res://") and not p.begins_with("user://") and cartella != "":
+		var c := cartella.get_base_dir().path_join(p)
 		if DirAccess.dir_exists_absolute(c) or DirAccess.open(c) != null:
-			return str(c)
+			return c
 	return ""
 
 ## Riga per il rapporto dell'importazione: quanti pezzi hanno un suono del tavolo, quanti file, quanti suoni non

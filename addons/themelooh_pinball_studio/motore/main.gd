@@ -87,6 +87,9 @@ func _ready() -> void:
 		tavolo_file = FileTavolo.file_del_gioco("res://gioco")
 	if tavolo_file != "":
 		# Pinball Editor 2D: tavolo da un file salvato dall'editor (GIOCA, prove, esportazione)
+		# E2 (19/12/2026): i percorsi della cottura e del pack scritti relativi nel tavolo si risolvono rispetto alla
+		# cartella del file .tavolo (in un gioco esportato: res://gioco/); quelli assoluti restano come sono.
+		PercorsiVPX.cartella_tavolo = tavolo_file.get_base_dir()
 		desc = FileTavolo.leggi(tavolo_file)
 		# R14A: quale file e in quale formato è stato letto (serve alle prove e al rapporto: binario o testo)
 		var _tf := FileAccess.open(tavolo_file, FileAccess.READ)
@@ -119,6 +122,7 @@ func _ready() -> void:
 		if not ResourceLoader.exists(str(desc.get("luci", ""))):
 			desc["luci"] = FileTavolo.LUCI_BASE
 	else:
+		PercorsiVPX.cartella_tavolo = ""
 		desc = load("res://addons/themelooh_pinball_studio/tavoli/%s/layout_%s.gd" % [nome_tavolo, nome_tavolo]).descrizione()
 		# 0.36: un tavolo di serie senza regole proprie (es. «base») usa le regole di base
 		if not ResourceLoader.exists(script_regole):
@@ -126,6 +130,8 @@ func _ready() -> void:
 	# v0.13: lingua del tabellone scelta nell'editor (i tavoli finiti restano in italiano)
 	Testi.lingua = str(desc.get("lingua", "it"))
 	tavolo = TavoloVPX.new(desc) if TavoloVPX.scelto(desc) else TavoloFisico.new(desc)   # 0.36: motore riscritto se scelto (TavoloVPX)
+	if tavolo_file != "":
+		tavolo.cartella_tavolo = tavolo_file.get_base_dir()
 	tavolo.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(tavolo)
 	_mem("motore pronto")

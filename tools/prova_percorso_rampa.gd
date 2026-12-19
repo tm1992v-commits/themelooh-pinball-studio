@@ -63,6 +63,7 @@ func _ready() -> void:
 	_traccia = Parametri.argomenti.has("traccia")
 	_dettaglio = Parametri.argomenti.has("dettaglio")
 	_secondi = float(Parametri.arg("secondi")) if Parametri.arg("secondi") != "" else 8.0
+	PercorsiVPX.cartella_tavolo = file.get_base_dir()
 	_desc = FileTavolo.leggi(file)
 	if _desc.is_empty():
 		print("PROVA PERCORSO: tavolo non leggibile: %s" % file)
@@ -221,7 +222,7 @@ func _carica_ritorni() -> void:
 	# col motore dell'editor (o per i ritorni disegnati a mano) servono i pezzi «buche» del tavolo.
 	var js := CaricaVPX.spacchetta(_desc.get("vpx_motore")) if _desc.get("vpx_motore") is Dictionary else {}
 	if js.is_empty():
-		var f := TavoloVPX.file_fisica(_desc)
+		var f := TavoloVPX.file_fisica(_desc, PercorsiVPX.cartella_tavolo)
 		if f != "":
 			var letto = JSON.parse_string(FileAccess.get_file_as_string(f))
 			if letto is Dictionary:
@@ -240,7 +241,7 @@ func _carica_ritorni() -> void:
 	var elenco: Array = _desc.get("ritorni", [])
 	if elenco.is_empty():
 		# tavoli vecchi: i ritorni non sono salvati nel tavolo, si riconoscono dallo script del pack (come il motore)
-		var pack := str(_desc.get("vpx_pack", ""))
+		var pack := PercorsiVPX.percorso_vpx(_desc, "vpx_pack", PercorsiVPX.cartella_tavolo)
 		if pack != "" and FileAccess.file_exists(pack.path_join("script.vbs")):
 			var da_script: Dictionary = ScriptVPX.analizza(pack).get("ritorni", {})
 			for chi in da_script:
@@ -508,7 +509,7 @@ func _prepara_griglia() -> void:
 	_cella = 64.0 * MM
 	var js := CaricaVPX.spacchetta(_desc.get("vpx_motore")) if _desc.get("vpx_motore") is Dictionary else {}
 	if js.is_empty():
-		var f := TavoloVPX.file_fisica(_desc)
+		var f := TavoloVPX.file_fisica(_desc, PercorsiVPX.cartella_tavolo)
 		if f != "":
 			var letto = JSON.parse_string(FileAccess.get_file_as_string(f))
 			if letto is Dictionary:

@@ -363,8 +363,9 @@ static func _cerca(v: Variant, dove: String, sub: Dictionary, out: Dictionary, n
 	if v is Dictionary:
 		for k in (v as Dictionary):
 			var nk := str(k)
-			if nk in ["immagini", "grafica_cotta", "vpx_copertura", "censimento_vpx", "vpx_tavolo", "vpx_cottura",
-					"vpx_script", CHIAVE, SuoniRegoleVPX.CHIAVE, "suoni_pezzi", "suoni_non_agganciabili", "copertura_script"]:
+			if nk in ["immagini", "grafica_cotta", "vpx_copertura", "censimento_vpx", "vpx_tavolo",
+					"vpx_script", CHIAVE, SuoniRegoleVPX.CHIAVE, "suoni_pezzi", "suoni_non_agganciabili", "copertura_script"] \
+					or PercorsiVPX.CHIAVI.has(nk):
 				continue
 			_cerca((v as Dictionary)[k], (dove + "." + nk) if dove != "" else nk, sub, out, nodi, prof + 1)
 		return

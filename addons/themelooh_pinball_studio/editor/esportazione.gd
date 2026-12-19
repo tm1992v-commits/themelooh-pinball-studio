@@ -140,11 +140,200 @@ static func nome_file(p: ProgettoEditor) -> String:
 	var n := str(p.desc.get("titolo", p.desc.get("nome", "tavolo"))).strip_edges().to_lower().validate_filename().replace(" ", "_")
 	return n if n != "" else "tavolo"
 
+## E2 (19/12/2026): LA COTTURA E IL PACK VIAGGIANO COL TAVOLO. Copia in `<cartella_gioco>/cottura/` e
+## `<cartella_gioco>/pack/` SOLO i file che il gioco legge davvero (elenco ricavato dai lettori: Play2DDati,
+## Play2DFonteTPS, ScriptTavoloVPX, TavoloVPX, vista_2d):
+##  - cottura: play2d.json, fondo.png, sopra.png, palla.png, atlas.png + atlas_N.png contigue, distanza.bin,
+##    editor2d.json, pacchetto.json, i file citati in play2d.json (trasparenza.file, distanza_opaca, plastica_piu/meno,
+##    velo, velati[].file, parti[].fotogrammi[].prof.file), eventuali user/ e scripts/ della cottura;
+##  - pack: script.vbs, table.json, pacchetto.json, parts/, collections/, images/, sounds/, user/, scripts/;
+##  - vpx_immagini (se fuori dal pack): la sua cartella in `immagini_pack/`;
+##  - vpx_fisica: il file, in `cottura/` (di solito editor2d.json).
+## Poi riscrive in `d` (la copia del tavolo che va nel gioco) i percorsi RELATIVI alla cartella del tavolo esportato:
+## «cottura», «pack», «pack/images» (o «immagini_pack»), «cottura/<file>». Le chiavi il cui file non esiste si
+## tolgono (un percorso assoluto del PC in un gioco esportato non servirebbe a niente). Il tavolo del progetto
+## nell'editor NON si tocca: i percorsi assoluti restano lì.
+## Ritorna {file, mb, cottura, pack, immagini, mancanti}.
+const CARTELLA_COTTURA_ESPORTA := "cottura"
+const CARTELLA_PACK_ESPORTA := "pack"
+const CARTELLA_IMMAGINI_ESPORTA := "immagini_pack"
+const FILE_COTTURA_ESPORTA := ["play2d.json", "fondo.png", "sopra.png", "palla.png", "distanza.bin", "editor2d.json", "pacchetto.json"]
+const FILE_PACK_ESPORTA := ["script.vbs", "table.json", "pacchetto.json"]
+const CARTELLE_PACK_ESPORTA := ["parts", "collections", "images", "sounds", "user", "scripts"]
+const CARTELLE_COTTURA_ESPORTA := ["user", "scripts"]
+const MAX_PAGINE_ATLANTE_ESPORTA := 64
+
+static func _assoluto(p: String) -> String:
+	if p.begins_with("res://") or p.begins_with("user://"):
+		return ProjectSettings.globalize_path(p)
+	return p
+
+static func _mb_di_file(percorso: String) -> float:
+	var f := FileAccess.open(percorso, FileAccess.READ)
+	if f == null:
+		return 0.0
+	var n := f.get_length()
+	f.close()
+	return float(n) / 1048576.0
+
+static func _copia_file_conta(da: String, a: String, out: Dictionary) -> bool:
+	if not FileAccess.file_exists(da):
+		return false
+	DirAccess.make_dir_recursive_absolute(_assoluto(a).get_base_dir())
+	if DirAccess.copy_absolute(_assoluto(da), _assoluto(a)) != OK:
+		return false
+	out["file"] = int(out["file"]) + 1
+	out["mb"] = float(out["mb"]) + _mb_di_file(da)
+	return true
+
+static func _copia_cartella_conta(da: String, a: String, out: Dictionary) -> void:
+	if not DirAccess.dir_exists_absolute(da):
+		return
+	for f in DirAccess.get_files_at(da):
+		if str(f).ends_with(".tmp"):
+			continue
+		_copia_file_conta(da.path_join(f), a.path_join(f), out)
+	for sub in DirAccess.get_directories_at(da):
+		_copia_cartella_conta(da.path_join(sub), a.path_join(sub), out)
+
+## Nome relativo sicuro (niente percorsi assoluti né «..» usciti dalla cartella della cottura).
+static func _rel_sicura(rel: String) -> bool:
+	var r := rel.strip_edges().replace("\\", "/")
+	if r == "" or r.is_absolute_path() or r.begins_with("res://") or r.begins_with("user://"):
+		return false
+	for pezzo in r.split("/"):
+		if pezzo == "..":
+			return false
+	return true
+
+static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartella_gioco: String) -> Dictionary:
+	var out := {"file": 0, "mb": 0.0, "cottura": false, "pack": false, "immagini": false, "vpx": false, "mancanti": []}
+	if cartella_gioco == "":
+		return out
+	var src_cot := PercorsiVPX.percorso_vpx(d, "vpx_cottura", cartella_tavolo)
+	var src_pack := PercorsiVPX.percorso_vpx(d, "vpx_pack", cartella_tavolo)
+	var src_img := PercorsiVPX.percorso_vpx(d, "vpx_immagini", cartella_tavolo)
+	var src_fis := PercorsiVPX.percorso_vpx(d, "vpx_fisica", cartella_tavolo)
+	var cot_ok := src_cot != "" and DirAccess.dir_exists_absolute(src_cot)
+	var pack_ok := src_pack != "" and DirAccess.dir_exists_absolute(src_pack)
+	var dst_cot := cartella_gioco.path_join(CARTELLA_COTTURA_ESPORTA)
+	var dst_pack := cartella_gioco.path_join(CARTELLA_PACK_ESPORTA)
+	if cot_ok:
+		var elenco := {}
+		for f in FILE_COTTURA_ESPORTA:
+			elenco[f] = true
+		var p_json := src_cot.path_join("play2d.json")
+		var js = JSON.parse_string(FileAccess.get_file_as_string(p_json)) if FileAccess.file_exists(p_json) else null
+		if js is Dictionary:
+			var j: Dictionary = js
+			# pagine di atlante contigue da atlas.png (stessa regola di Play2DDati)
+			for k in MAX_PAGINE_ATLANTE_ESPORTA:
+				var n := "atlas.png" if k == 0 else "atlas_%d.png" % k
+				if not FileAccess.file_exists(src_cot.path_join(n)):
+					break
+				elenco[n] = true
+			# mappa di trasparenza, plastiche e velo (play2d.json «trasparenza»)
+			if j.get("trasparenza") is Dictionary:
+				var tj: Dictionary = j["trasparenza"]
+				elenco[str(tj.get("file", "trasparenza.bin"))] = true
+				elenco[str(tj.get("distanza_opaca", "distanza_opaca.bin"))] = true
+				if str(tj.get("plastica_piu", "")) != "":
+					elenco[str(tj["plastica_piu"])] = true
+				if str(tj.get("plastica_meno", "")) != "":
+					elenco[str(tj["plastica_meno"])] = true
+				if tj.has("velo"):
+					elenco[str(tj.get("velo", "velo.bin"))] = true
+			# copie velate dei flasher (velati[].file)
+			for jv in (j.get("velati", []) if j.get("velati") is Array else []):
+				if jv is Dictionary and str((jv as Dictionary).get("file", "")) != "":
+					elenco[str((jv as Dictionary)["file"])] = true
+			# mappe di profondità delle pose (parti[].fotogrammi[].prof.file)
+			for jp in (j.get("parti", []) if j.get("parti") is Array else []):
+				if not jp is Dictionary:
+					continue
+				for jf in ((jp as Dictionary).get("fotogrammi", []) if (jp as Dictionary).get("fotogrammi") is Array else []):
+					if jf is Dictionary and jf.get("prof") is Dictionary:
+						var pf := str((jf["prof"] as Dictionary).get("file", ""))
+						if pf != "":
+							elenco[pf] = true
+		for rel in elenco:
+			var r := str(rel)
+			if not _rel_sicura(r):
+				continue
+			if not _copia_file_conta(src_cot.path_join(r), dst_cot.path_join(r), out):
+				out["mancanti"].append(r)
+		for sub in CARTELLE_COTTURA_ESPORTA:
+			_copia_cartella_conta(src_cot.path_join(sub), dst_cot.path_join(sub), out)
+		out["cottura"] = true
+	if pack_ok:
+		for f in FILE_PACK_ESPORTA:
+			_copia_file_conta(src_pack.path_join(f), dst_pack.path_join(f), out)
+		for sub in CARTELLE_PACK_ESPORTA:
+			_copia_cartella_conta(src_pack.path_join(sub), dst_pack.path_join(sub), out)
+		out["pack"] = true
+		# il .vpx originale, se il gioco lo trova (FlexDMD legge da lì le immagini VPX.* d_border/d_empty… come in
+		# VUPIICS): si copia nel pack, dove la stessa ricerca per nome (`ScriptTavoloVPX.trova_vpx_file`) lo ritrova
+		var vpx := ScriptTavoloVPX.trova_vpx_file(src_pack, src_cot if cot_ok else "")
+		if vpx != "" and FileAccess.file_exists(vpx):
+			if _copia_file_conta(vpx, dst_pack.path_join(vpx.get_file()), out):
+				out["vpx"] = true
+	# vpx_fisica: file singolo (di solito editor2d.json della cottura)
+	var fis_dest := ""
+	if src_fis != "" and FileAccess.file_exists(src_fis):
+		if cot_ok and src_fis.simplify_path() == src_cot.path_join("editor2d.json").simplify_path():
+			fis_dest = CARTELLA_COTTURA_ESPORTA + "/editor2d.json"
+		elif cot_ok and src_fis.simplify_path().begins_with(src_cot.simplify_path().path_join("")):
+			var rel_f := src_fis.simplify_path().substr(src_cot.simplify_path().length()).trim_prefix("/")
+			if _rel_sicura(rel_f) and _copia_file_conta(src_fis, dst_cot.path_join(rel_f), out):
+				fis_dest = CARTELLA_COTTURA_ESPORTA + "/" + rel_f
+		if fis_dest == "":
+			var bn := src_fis.get_file()
+			if _copia_file_conta(src_fis, dst_cot.path_join(bn), out):
+				fis_dest = CARTELLA_COTTURA_ESPORTA + "/" + bn
+	# chiavi del tavolo esportato: percorsi relativi a gioco/; se il file non c'è la chiave si toglie
+	if bool(out["cottura"]):
+		d["vpx_cottura"] = CARTELLA_COTTURA_ESPORTA
+	else:
+		d.erase("vpx_cottura")
+	if bool(out["pack"]):
+		d["vpx_pack"] = CARTELLA_PACK_ESPORTA
+	else:
+		d.erase("vpx_pack")
+	if d.has("vpx_immagini"):
+		if src_img != "" and DirAccess.dir_exists_absolute(src_img):
+			if pack_ok and src_img.simplify_path() == src_pack.path_join("images").simplify_path() \
+					and DirAccess.dir_exists_absolute(src_pack.path_join("images")):
+				d["vpx_immagini"] = CARTELLA_PACK_ESPORTA + "/images"
+				out["immagini"] = true
+			else:
+				_copia_cartella_conta(src_img, cartella_gioco.path_join(CARTELLA_IMMAGINI_ESPORTA), out)
+				d["vpx_immagini"] = CARTELLA_IMMAGINI_ESPORTA
+				out["immagini"] = true
+		else:
+			d.erase("vpx_immagini")
+	if d.has("vpx_fisica"):
+		if fis_dest != "":
+			d["vpx_fisica"] = fis_dest
+		else:
+			d.erase("vpx_fisica")
+	return out
+
+## Pezzo di frase per il messaggio dell'esportazione: cosa è stato copiato di cottura e pack. "" se niente.
+static func riga_cottura_pack(r: Dictionary) -> String:
+	if not bool(r.get("cottura", false)) and not bool(r.get("pack", false)):
+		return ""
+	var manc: Array = r.get("mancanti", []) if r.get("mancanti") is Array else []
+	var s := ", con cottura e pack nel gioco (%d file, %.1f MB%s)" % [int(r.get("file", 0)), float(r.get("mb", 0.0)),
+		", compreso il .vpx originale" if bool(r.get("vpx", false)) else ""]
+	if not manc.is_empty():
+		s += "; non trovati nella cottura: " + ", ".join(manc.slice(0, 6))
+	return s
+
 ## R14A (MEM-003, 07/12/2026): riempie la cartella del GIOCO (res://gioco) con il TAVOLO IN BINARIO, le musiche e i
 ## suoni del tavolo. È la parte dell'esportazione che decide che cosa finisce dentro il pacchetto; sta da sola perché la
 ## prova del pacchetto (tests/test_pacchetto.gd) la usa senza compilare niente, e perché la compilazione di un Rilascio
 ## ufficiale fa la stessa cosa con il tavolo del sorgente (rilascio.gd).
-## Ritorna {ok, messaggio, cartella, su} (su = esito della copia dei suoni/musiche del tavolo).
+## Ritorna {ok, messaggio, cartella, su, cottura_pack} (su = esito della copia dei suoni/musiche del tavolo).
 static func prepara_gioco(p: ProgettoEditor, in_cartella := "") -> Dictionary:
 	var gioco := in_cartella if in_cartella != "" else cartella_gioco()
 	_svuota(gioco)
@@ -152,6 +341,8 @@ static func prepara_gioco(p: ProgettoEditor, in_cartella := "") -> Dictionary:
 	var d := p.desc.duplicate(false)
 	d.erase("cartella_musica")
 	d.erase("tiri_riferimento")
+	# E2: cottura e pack nel gioco (file usati davvero) e percorsi relativi nel tavolo esportato
+	var cp := copia_cottura_e_pack(d, p.cartella, gioco)
 	# R14A: nel pacchetto il tavolo è BINARIO: all'avvio il gioco lo legge a pezzi, senza il picco di memoria del testo
 	if FileTavolo.salva_binario(d, gioco.path_join(FileTavolo.NOME_BINARIO)) != OK:
 		return {"ok": false, "messaggio": "Non riesco a preparare il tavolo per il gioco"}
@@ -161,7 +352,7 @@ static func prepara_gioco(p: ProgettoEditor, in_cartella := "") -> Dictionary:
 			DirAccess.copy_absolute(mus.path_join(f), gioco.path_join("musica").path_join(f))
 	# R8F (05/12): i SUONI e le MUSICHE DEL TAVOLO (quelli elencati nel tavolo, non tutta la cartella suoni/) dentro il
 	# gioco: il gioco li cerca in gioco/suoni/ accanto al file del tavolo, anche dentro il pacchetto esportato
-	return {"ok": true, "cartella": gioco, "su": copia_suoni_tavolo(d, p.cartella, gioco)}
+	return {"ok": true, "cartella": gioco, "su": copia_suoni_tavolo(d, p.cartella, gioco), "cottura_pack": cp}
 
 ## Esporta (bloccante: da chiamare in un thread dall'editor). Ritorna {ok, messaggio, file}.
 static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := false) -> Dictionary:
@@ -220,7 +411,7 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 	if FileAccess.file_exists(reg):
 		DirAccess.copy_absolute(reg, out_dir.path_join(ProgettoEditor.FILE_REGISTRO))
 	var mb := float(FileAccess.open(out, FileAccess.READ).get_length()) / 1048576.0
-	return {"ok": true, "messaggio": "Gioco %s pronto: %s (%.0f MB)%s, con i file legali e il registro licenze" % [pf["nome"], out.get_file(), mb, riga_suoni_tavolo(su)], "file": out}
+	return {"ok": true, "messaggio": "Gioco %s pronto: %s (%.0f MB)%s%s, con i file legali e il registro licenze" % [pf["nome"], out.get_file(), mb, riga_suoni_tavolo(su), riga_cottura_pack(pg.get("cottura_pack", {}))], "file": out}
 
 ## PROGETTO GODOT 4.7 completo e indipendente: motore, grafica, menu, il tavolo in res://gioco/tavolo.tavolo (testo
 ## leggibile), le immagini come file PNG in res://gioco/immagini/, le musiche, i file legali e un LEGGIMI in italiano.
@@ -241,6 +432,9 @@ static func esporta_progetto(p: ProgettoEditor, cartella_out := "") -> Dictionar
 	d.erase("cartella_musica")
 	d.erase("tiri_riferimento")
 	d.erase("editor_livelli")
+	# E2 (19/12/2026): cottura e pack nel gioco esportato (solo i file usati) e percorsi RELATIVI nel tavolo esportato;
+	# il tavolo del progetto nell'editor resta con i suoi percorsi, come prima
+	var cp := copia_cottura_e_pack(d, p.cartella, gioco)
 	var n_img := 0
 	if d.get("immagini") is Dictionary:
 		for nome in d["immagini"]:
@@ -283,7 +477,7 @@ static func esporta_progetto(p: ProgettoEditor, cartella_out := "") -> Dictionar
 	if lg != null:
 		lg.store_string(LEGGIMI_GODOT.replace("{TITOLO}", titolo.capitalize()).replace("{DATA}", Time.get_date_string_from_system()))
 		lg.close()
-	return {"ok": true, "messaggio": "Progetto Godot pronto (%d immagini come PNG)%s: cartella «esportati/progetto_godot/%s». Aprilo in Godot con «Apri in Godot» o da Godot → Importa → project.godot" % [n_img, riga_suoni_tavolo(su), nome_file(p)], "file": out}
+	return {"ok": true, "messaggio": "Progetto Godot pronto (%d immagini come PNG)%s%s: cartella «esportati/progetto_godot/%s». Aprilo in Godot con «Apri in Godot» o da Godot → Importa → project.godot" % [n_img, riga_suoni_tavolo(su), riga_cottura_pack(cp), nome_file(p)], "file": out, "cottura_pack": cp}
 
 ## Copia ricorsiva (senza le cartelle di FUORI_DAL_PROGETTO al primo livello e senza i file .tmp).
 static func _copia_cartella(da: String, a: String, radice := false) -> void:

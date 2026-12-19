@@ -69,7 +69,7 @@ static func importa(desc: Dictionary, cartella: String) -> Dictionary:
 	if fondo_img:
 		fondo_img.convert(Image.FORMAT_RGBA8)
 	# luci: cosa fa lo script del tavolo (sempre accese, lampeggianti, legate a un pezzo o a una situazione)
-	var sl := LuciScriptVPX.analizza(str(desc.get("vpx_pack", "")))
+	var sl := LuciScriptVPX.analizza(PercorsiVPX.percorso_vpx(desc, "vpx_pack"))
 	var luci_fondo := 0
 	# 2) strato sopra la pallina
 	desc["decorazioni"] = (desc.get("decorazioni", []) as Array).filter(func(de): return str(de.get("id", "")) != "cotto_sopra")
@@ -258,7 +258,7 @@ static func importa(desc: Dictionary, cartella: String) -> Dictionary:
 	var info := _info_editor(desc, cartella)
 	# R8H (06/12): SEQUENZE DI LUCI del tavolo (i pezzi «lightseq» di VPX): quali luci animano e quando partono
 	# (attesa, tilt, effetti delle regole). Il comportamento delle animazioni è in grafica/sequenze_luci.gd.
-	var sq := SequenzeScriptVPX.analizza(str(desc.get("vpx_pack", "")), desc)
+	var sq := SequenzeScriptVPX.analizza(PercorsiVPX.percorso_vpx(desc, "vpx_pack"), desc)
 	if (sq["sequenze"] as Array).is_empty():
 		desc.erase("sequenze_luci")
 	else:
@@ -280,7 +280,7 @@ static func importa(desc: Dictionary, cartella: String) -> Dictionary:
 	ImportaVPX.aggiorna_mezze(desc)           # tavoli importati prima del 28/11: rampe larghe come in VPX
 	# 4b) tabellone: lo schienale del tavolo VPX (.directb2s) se c'è, altrimenti resta quello dell'editor
 	var tab_msg := ""
-	var b2s := ImportaTabellone.cerca([str(desc.get("vpx_pack", "")), cartella])
+	var b2s := ImportaTabellone.cerca([PercorsiVPX.percorso_vpx(desc, "vpx_pack"), cartella])
 	if b2s != "":
 		var rt := ImportaTabellone.metti(desc, ImportaTabellone.leggi(b2s), b2s.get_file())
 		tab_msg = " Tabellone: %s." % ("schienale «%s»" % b2s.get_file() if rt["ok"] else "schienale illeggibile, resta quello che c'è")
@@ -342,7 +342,7 @@ static func importa(desc: Dictionary, cartella: String) -> Dictionary:
 	var cotti := {}
 	for q in js["parti"]:
 		cotti[str(q.get("nome", "")).to_lower()] = true
-	var cens := CensimentoVPX.analizza(str(desc.get("vpx_pack", "")), desc, cotti)
+	var cens := CensimentoVPX.analizza(PercorsiVPX.percorso_vpx(desc, "vpx_pack"), desc, cotti)
 	desc["censimento_vpx"] = {"conta": cens["conta"], "mancanti": cens["mancanti"]}
 	if not (cens["voci"] as Array).is_empty():
 		msg += " " + CensimentoVPX.riga(cens)
@@ -638,7 +638,7 @@ static func _info_editor(desc: Dictionary, cartella: String) -> Dictionary:
 	MaschereLuci.genera(desc)              # 01/12: luci disegnate da Godot con la mappa delle luci di VPX
 	# 01/12: motore VPX e regole dello script DENTRO il tavolo (vale anche esportato, senza le cartelle del PC)
 	desc["vpx_motore"] = CaricaVPX.impacchetta(j)
-	desc["vpx_script"] = ScriptVPX.analizza(str(desc.get("vpx_pack", "")))
+	desc["vpx_script"] = ScriptVPX.analizza(PercorsiVPX.percorso_vpx(desc, "vpx_pack"))
 	# R8B (04/12): i RITORNI fra buche riconosciuti nello script si SALVANO nel tavolo (prima si rileggevano dallo script
 	# a ogni partita). Le due buche del ritorno ora sono pezzi veri del tavolo (ImportaVPX le importa come kicker).
 	_salva_ritorni(desc)
@@ -739,7 +739,7 @@ static func _pagina(pagine: Array, q: Dictionary) -> Image:
 	return pagine[k] if k >= 0 and k < pagine.size() else null
 
 static func _pallina(desc: Dictionary, js: Dictionary, cartella: String, pagine: Array) -> Dictionary:
-	var pack := str(desc.get("vpx_pack", ""))
+	var pack := PercorsiVPX.percorso_vpx(desc, "vpx_pack")
 	var nome := LuciScriptVPX.immagine_pallina(pack)
 	if nome != "":
 		for est in ["png", "webp", "jpg", "jpeg", "bmp"]:
@@ -810,7 +810,7 @@ static func _somma(fondo: Image, atlante: Image, q: Dictionary, dove: Vector2i) 
 ## luminosi (si sommano alla luce: li accende lo script), fuori dal tavolo, senza immagine. Restituisce quanti.
 static func _flasher(desc: Dictionary, dim: Vector2, sl := {}, grandi: Array = []) -> int:
 	desc["decorazioni"] = (desc.get("decorazioni", []) as Array).filter(func(de): return not bool(de.get("da_flasher", false)))
-	var pack := str(desc.get("vpx_pack", ""))
+	var pack := PercorsiVPX.percorso_vpx(desc, "vpx_pack")
 	var dp := pack.path_join("parts")
 	if pack == "" or not DirAccess.dir_exists_absolute(dp):
 		return 0
@@ -955,7 +955,7 @@ static func flasher_alfa(prop: Dictionary) -> Array:
 static func _flasher_vivi(desc: Dictionary, cartella: String, vp: PackedFloat64Array, W: float, H: float, a_mm: Transform2D) -> int:
 	desc.erase("flasher_vivi")
 	desc.erase("vpx_immagini")
-	var pack := str(desc.get("vpx_pack", ""))
+	var pack := PercorsiVPX.percorso_vpx(desc, "vpx_pack")
 	if pack != "" and DirAccess.dir_exists_absolute(pack.path_join("images")):
 		desc["vpx_immagini"] = pack.path_join("images")
 	var f := cartella.path_join("editor2d.json")

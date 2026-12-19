@@ -327,6 +327,7 @@ func _nuovo(modello: String, nome: String, forma = "classica") -> Dictionary:
 	if not desc.has("regole"):
 		desc["regole"] = "res://addons/themelooh_pinball_studio/tavoli/%s/regole_%s.gd" % [modello, modello] if modello != "base" else FileTavolo.REGOLE_BASE
 	cartella = ""
+	PercorsiVPX.cartella_tavolo = ""
 	modificato = true
 	_annulla.clear()
 	_ripeti.clear()
@@ -839,6 +840,7 @@ func _importa_cottura(c: Dictionary) -> Dictionary:
 		return {"ok": false, "messaggio": "Prima importa il tavolo di VPX (forme e fisica), poi la sua grafica cotta"}
 	_ricorda()
 	var prova := desc.duplicate(true)
+	PercorsiVPX.cartella_tavolo = cartella
 	var r := ImportaCottura.importa(prova, cart)
 	if not r.get("ok", false):
 		_annulla.pop_back()
@@ -874,7 +876,7 @@ func _imposta_tavolo(campo: String, v) -> Dictionary:
 		else:
 			desc["motore_fisico"] = mv
 		_fatto()
-		var con_cottura: bool = desc.get("vpx_motore") is Dictionary or TavoloVPX.file_fisica(desc) != ""
+		var con_cottura: bool = desc.get("vpx_motore") is Dictionary or TavoloVPX.file_fisica(desc, cartella) != ""
 		return {"ok": true, "messaggio": "Motore della pallina: %s" % ("fisica di VPX (come il tavolo originale)" if mv == "vpx" and con_cottura else ("fisica di VUPIICS (i pezzi disegnati tradotti in pezzi di VPX)" if mv == "vpx" else "quello dell'editor"))}
 	if campo in ["conquista", "vernice"]:
 		# v0.31: regole della conquista e aspetto della vernice (dizionari; i colori come «#rrggbb» o [r, g, b])
@@ -1222,6 +1224,7 @@ func apri(dir: String) -> Dictionary:
 	_annulla.clear()
 	_ripeti.clear()
 	cambiato.emit()
+	PercorsiVPX.cartella_tavolo = dir
 	return {"ok": true, "messaggio": "Aperto " + dir.get_file()}
 
 func salva(dir: String) -> Dictionary:
@@ -1235,6 +1238,7 @@ func salva(dir: String) -> Dictionary:
 	if err != OK:
 		return {"ok": false, "messaggio": "Salvataggio NON riuscito (errore %d): il file di prima è intatto" % err}
 	cartella = dir
+	PercorsiVPX.cartella_tavolo = dir
 	modificato = false
 	cambiato.emit()
 	return {"ok": true, "messaggio": "Salvato in " + dir.get_file()}
@@ -1246,6 +1250,11 @@ func salva_prova(percorso: String) -> bool:
 	if cartella != "":
 		d = desc.duplicate(false)
 		d["cartella_musica"] = cartella.path_join("musica")
+		# E2: la copia va in user://prove (un'altra cartella): i percorsi relativi del tavolo si scrivono risolti,
+		# altrimenti il gioco (che li cerca accanto alla copia) non troverebbe cottura e pack
+		for ch in PercorsiVPX.CHIAVI:
+			if d.get(ch) is String and str(d[ch]) != "":
+				d[ch] = PercorsiVPX.percorso_vpx(desc, str(ch), cartella)
 	return FileTavolo.salva(d, percorso) == OK
 
 # ================================================================ annulla / ripristina

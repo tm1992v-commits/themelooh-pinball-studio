@@ -46,7 +46,7 @@ const PAROLE := ["if ", "if(", "else", "elseif", "end ", "next", "loop", "wend",
 ## {"timer": {nome: voce}, "buche": [voce], "non_agganciate": [righe in italiano]}.
 static func analizza(desc: Dictionary) -> Dictionary:
 	var out := {"timer": {}, "buche": [], "meccanismi": [], "attese": [], "non_agganciate": []}
-	var pack := str(desc.get("vpx_pack", ""))
+	var pack := PercorsiVPX.percorso_vpx(desc, "vpx_pack")
 	var fs := pack.path_join("script.vbs")
 	if pack == "" or not FileAccess.file_exists(fs):
 		return out
