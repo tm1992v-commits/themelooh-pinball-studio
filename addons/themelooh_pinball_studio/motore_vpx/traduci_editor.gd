@@ -148,6 +148,24 @@ const BERSAGLIO_TIPO_ABBATTIBILE := 2
 # sensore (trigger): righe 1377-1390; TriggerShape 1 = TriggerWireA (vpinball_standalone_i.h 662-671)
 const SENSORE_ALTEZZA := 50.0
 const SENSORE_FORMA := 1
+# E11a (19/12/2026): CAMPI dell'editor con un equivalente NATIVO in VUPIICS. Il campo va su un pezzo Trigger CERCHIO
+# (TriggerShape 4 = TriggerButton, core/vpinball.idl 83-95: in VUPIICS parts/trigger.cpp 152-166 crea un
+# TriggerHitCircle dal centro al raggio, in z dal piano fino a piano + hit_height) e la fisica la fa la classe di
+# core.vbs: «attira» -> cvpmMagnet (core.vbs 1361-1434), «gira» -> cvpmTurntable (1439-1534). «pozzo» e «magnete»
+# non hanno equivalente nativo: restano come prima (E11b).
+# TurnTable: TriggerShape 4, hit_height 50, Visible false; parts/magna1.json: timer_enabled false, timer_interval 100;
+# il timer vero lo accende core.vbs con InitTimer: 40 \ 4 = 10 ms, core.vbs 198).
+const CAMPO_TIPI_NATIVI := ["attira", "gira"]
+const CAMPO_TRIGGER_PREFISSO := "tps_campo_"
+const CAMPO_TRIGGER_FORMA := 4            # TriggerShape::TriggerButton (core/vpinball.idl 83-95)
+const CAMPO_TRIGGER_ALTEZZA := 50.0
+const CAMPO_TRIGGER_INTERVALLO := 100
+const CAMPO_RAGGIO_PREDEFINITO := 60.0    # editor/schede.gd 98: predefinito del campo
+# E11a: il timer lento che serve a vpmTimer.AddTimer (accensione «acceso_per» di un campo da un sensore). In ogni tavolo
+# VPX c'è un pezzo Timer chiamato «PulseTimer»: core.vbs 2546 ha già `Sub PulseTimer_Init : vpmTimer.InitTimer Me, False`,
+# cioè 40 ms (conTimerPulse, core.vbs 84) e la Sub PulseTimer_Timer → vpmTimer.Update che fa scattare gli AddTimer. Come
+const CAMPO_TIMER_PULSE := "PulseTimer"
+const CAMPO_TIMER_PULSE_INTERVALLO := 100
 # spessore della "pelle" di VPX (physics/physconst.h riga 57: PHYS_SKIN = 25, il raggio della pallina)
 const PELLE := 25.0
 
@@ -336,6 +354,9 @@ static func forme(tavolo: Dictionary) -> Array:
 	# E9: i Trigger degli eventi di rampa (imbocco e fine di ogni rampa)
 	for e in trigger_rampe(tavolo):
 		out.append_array(_urti_sensore(tavolo, e["pezzo"]))
+	# E11a: i Trigger cerchio dei campi nativi (magnete, piatto rotante)
+	for p in campi(tavolo):
+		out.append_array(_urti_sensore(tavolo, p))
 	return out
 
 
@@ -1223,6 +1244,12 @@ static func elementi(tavolo: Dictionary) -> Array:
 	# E9: i Trigger degli eventi di rampa sono sensori di VUPIICS come gli altri
 	for e in trigger_rampe(tavolo):
 		out.append(_elemento_sensore(e["pezzo"]))
+	# E11a: i Trigger cerchio dei campi nativi (magnete, piatto rotante) e, se serve, il timer PulseTimer
+	for p in campi(tavolo):
+		out.append(_elemento_campo(p))
+	for p in timer_pulse(tavolo):
+		out.append({"nome": str(p["name"]), "tipo": "timer", "proprieta": {
+			"Name": str(p["name"]), "Enabled": bool(p["timer_enabled"]), "Interval": int(p["timer_interval"])}})
 	for p in lanciatore(tavolo):
 		out.append({
 			"nome": str(p["name"]),
@@ -1267,6 +1294,36 @@ static func elementi(tavolo: Dictionary) -> Array:
 			"TimerEnabled": bool(p["timer_enabled"]), "TimerInterval": int(p["timer_interval"]),
 			"Visible": bool(p["visible"])}})
 	return out
+
+
+## E11a (19/12/2026): LA SCENA CHE VEDE LO SCRIPT DI UN TAVOLO DISEGNATO. Come per un tavolo importato, VUPIICS
+## registra il tavolo (parte 1, nome «Table1» come un tavolo nuovo), poi i pezzi nell'ordine di table.json["parts"]
+## con la loro classe ($type), e i valori delle proprietà vengono da «elementi» (come editor2d.json della cottura).
+## Qui i pezzi sono quelli tradotti: muri, rampe, nastri, palette, bumper, elastici, fionde, molla, buche/kickback,
+## spinner, cancelli/porte, bersagli, sensori, Trigger delle rampe e Trigger dei campi nativi.
+static func scena_script(tavolo: Dictionary) -> Dictionary:
+	var pezzi: Array = []
+	var visti := {}
+	var gruppi: Array = [muri(tavolo), rampe(tavolo), nastri(tavolo), palette(tavolo), bumper(tavolo),
+		elastici(tavolo), fionde(tavolo), lanciatore(tavolo), buche(tavolo), kickback(tavolo), spinner(tavolo),
+		cancelli(tavolo), porte_surface(tavolo), bersagli(tavolo), sensori(tavolo), campi(tavolo), timer_pulse(tavolo)]
+	for g in gruppi:
+		for p in g:
+			if not p is Dictionary:
+				continue
+			var n := str(p.get("name", ""))
+			if n == "" or visti.has(n.to_lower()):
+				continue
+			visti[n.to_lower()] = true
+			pezzi.append({"nome": n, "tipo": str(p.get("$type", ""))})
+	for e in trigger_rampe(tavolo):
+		var tp: Dictionary = e.get("pezzo", {})
+		var n2 := str(tp.get("name", ""))
+		if n2 == "" or visti.has(n2.to_lower()):
+			continue
+		visti[n2.to_lower()] = true
+		pezzi.append({"nome": n2, "tipo": str(tp.get("$type", ""))})
+	return {"nome": "Table1", "pezzi": pezzi, "elementi": elementi(tavolo)}
 
 
 # ================================================================================================================
@@ -1490,6 +1547,86 @@ static func sensori(tavolo: Dictionary) -> Array:
 			"quota": float(e.get("quota", 0.0)),
 		})
 	return out
+
+
+## E11a (19/12/2026): i CAMPI dell'editor con equivalente nativo («attira» = cvpmMagnet, «gira» = cvpmTurntable) →
+## un pezzo Trigger CERCHIO di VUPIICS, come lo mette un autore VPX sotto il magnete (TriggerShape 4 = TriggerButton,
+## Radius, HitHeight 50, invisible, timer spento). Nome sempre `tps_campo_<n>`: identificatore VBScript sicuro e
+## riservato (serve uguale come parte d'urto, come oggetto dello script e in `elementi`). Il dizionario porta anche
+## `campo` = id del campo nell'editor (per il testo dello script: motore_vpx/script_campi.gd).
+static func campi(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("campi", [])
+	if not elenco is Array:
+		return out
+	var n := 0
+	for i in elenco.size():
+		var e = elenco[i]
+		if not e is Dictionary:
+			continue
+		if not CAMPO_TIPI_NATIVI.has(str(e.get("tipo", ""))):
+			continue
+		n += 1
+		var nome := "%s%d" % [CAMPO_TRIGGER_PREFISSO, n]
+		var pos := _v2(e.get("pos", Vector2.ZERO))
+		var raggio_mm := float(e.get("raggio", CAMPO_RAGGIO_PREDEFINITO))
+		if raggio_mm <= 0.0:
+			continue
+		out.append({
+			"$type": "trigger",
+			"name": nome,
+			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
+			"radius": raggio_mm * VPU_PER_MM,
+			"hit_height": CAMPO_TRIGGER_ALTEZZA,
+			"rotation": 0.0,
+			"shape": CAMPO_TRIGGER_FORMA,
+			"dragpoints": [],
+			"enabled": true,
+			"visible": false,
+			"wire_thickness": 0.0,
+			"surface": "",
+			"timer_enabled": false,
+			"timer_interval": CAMPO_TRIGGER_INTERVALLO,
+			"livello": int(e.get("livello", 0)),
+			"quota": float(e.get("quota", 0.0)),
+			"campo": str(e.get("id", "")),
+		})
+	return out
+
+
+## E11a: il pezzo Timer «PulseTimer» (uno per tavolo) quando un campo nativo è acceso da un sensore e ha una durata
+## (`acceso_per` > 0): lo script usa `vpmTimer.AddTimer`, che ha bisogno del timer lento di core.vbs. [] se non serve.
+static func timer_pulse(tavolo: Dictionary) -> Array:
+	var elenco = tavolo.get("campi", [])
+	if not elenco is Array:
+		return []
+	for e in elenco:
+		if not e is Dictionary:
+			continue
+		if not CAMPO_TIPI_NATIVI.has(str(e.get("tipo", ""))):
+			continue
+		var ac = e.get("accendi_con", [])
+		if float(e.get("acceso_per", 0.0)) > 0.0 and ac is Array and not (ac as Array).is_empty():
+			return [{
+				"$type": "timer",
+				"name": CAMPO_TIMER_PULSE,
+				"center": {"x": 0.0, "y": 0.0},
+				"timer_enabled": false,
+				"timer_interval": CAMPO_TIMER_PULSE_INTERVALLO,
+			}]
+	return []
+
+
+## Le proprietà di un campo nativo per `elementi`: le stesse di un Trigger (sensore) più il timer (la classe di
+## core.vbs scrive TimerEnabled/TimerInterval sul Trigger in InitTimer).
+static func _elemento_campo(p: Dictionary) -> Dictionary:
+	var el: Dictionary = _elemento_sensore(p)
+	var pr: Dictionary = el["proprieta"]
+	pr["TimerEnabled"] = bool(p["timer_enabled"])
+	pr["TimerInterval"] = int(p["timer_interval"])
+	pr["AnimSpeed"] = 1.0
+	pr["Material"] = ""
+	return el
 
 
 ## Le proprietà di un sensore (Trigger) per `elementi` di `dati_motore` (stessi nomi di VUPIICS).
@@ -1838,6 +1975,20 @@ static func _aggiungi_triangoli(out: Array, nome: String, v: Array, ind: Array, 
 ## Le forme d'urto di un sensore: un segmento per lato del rettangolo (in quota 0…HitHeight−8) e il poligono in cima
 ## (a 2·PHYS_SKIN), come `Trigger::PhysicSetup` (parts/trigger.cpp 167-205).
 static func _urti_sensore(tavolo: Dictionary, p: Dictionary) -> Array:
+	# E11a: Trigger CERCHIO (TriggerShape 4 = TriggerButton): un solo TriggerHitCircle. Nella cottura è la voce
+	# In VUPIICS Trigger::PhysicSetup 152-166 lo vuole in z dal piano fino a piano + hit_height (senza il -8 dei lati).
+	if int(p.get("shape", SENSORE_FORMA)) == CAMPO_TRIGGER_FORMA and float(p.get("radius", 0.0)) > 0.0:
+		var cc: Dictionary = p.get("center", {})
+		var cx := float(cc.get("x", 0.0))
+		var cy := float(cc.get("y", 0.0))
+		var ra := float(p.get("radius", 0.0))
+		var zc := _quota_livello_mm(tavolo, p) * VPU_PER_MM + float(p.get("quota", 0.0)) * VPU_PER_MM
+		var zt := zc + maxf(float(p.get("hit_height", SENSORE_ALTEZZA)), 0.0)
+		return [{"parte": str(p["name"]), "tipo": "sensore", "ruolo": "sensore", "attivo": true,
+			"p": [cx, cy, ra],
+			"box": [cx - ra, cy - ra, zc, cx + ra, cy + ra, zt],
+			"elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.3, "dispersione_gradi": 0.0,
+			"soglia": 0.0, "eventi": false}]
 	var out: Array = []
 	var drag: Array = p.get("dragpoints", [])
 	var pts: Array = []

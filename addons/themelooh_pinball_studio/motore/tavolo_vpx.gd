@@ -22,6 +22,8 @@ const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd"
 const CercaPack := preload("res://addons/themelooh_pinball_studio/motore_vpx/trova_pack.gd")
 const ScriptGioco := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_tavolo_vpx.gd")
 const PonteGioco := preload("res://addons/themelooh_pinball_studio/motore_vpx/ponte_script_fisica.gd")
+## E11a (19/12/2026): il testo VBScript generato per i campi nativi del tavolo DISEGNATO (motore_vpx/script_campi.gd).
+const ScriptCampi := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_campi.gd")
 ## S2c3: azione del gioco → azione di VUPIICS (ScriptTavoloVPX.AZIONI_VPX) di cui si manda il codice allo script.
 const TASTI_DEL_GIOCO := {"paletta_sx": "LeftFlipper", "paletta_dx": "RightFlipper", "lancio": "LaunchBall",
 	"start": "Start", "credito": "Credit1", "spinta": "CenterNudge", "spinta_sx": "LeftNudge", "spinta_dx": "RightNudge"}
@@ -58,6 +60,16 @@ var _vpx_di_id := {}                 # id del pezzo nell'editor -> nome VPX (min
 ## (PonteScriptFisica) sono null finché lo script non è acceso: senza pack o senza libwinevbs il gioco è quello di prima.
 var _script_tavolo = null
 var _ponte_script = null
+## E11a (19/12/2026): VERO quando `_script_tavolo` e' lo script VBScript GENERATO da TPS per i campi nativi di un
+## tavolo DISEGNATO (non lo script vero di un tavolo VPX). Con lo script generato il resto del tavolo resta del gioco
+## TPS: palline, buche, kickback, suoni, palette (`script_vero_acceso()` e `suoni_dallo_script()` restano falsi).
+var _script_generato := false
+## E11a (19/12/2026): il TILT del tavolo disegnato mandato allo script generato come tasto MechanicalTilt (0x10000|14,
+## VUPIICS InputManager.cpp 913): la Sub Table1_KeyDown dello script spegne magneti e piatti, come farebbe un autore.
+## Vale solo per lo script GENERATO: i tavoli importati restano come prima (nessun tasto tilt dal gioco TPS).
+var _tilt_mandato := false
+## E11a: i dati del tavolo disegnato gia' calcolati in `_ready` (TraduciEditor.dati_motore): servono a `_accendi_script_vero`.
+var _dati_disegnato := {}
 var _tasti_prima := {}               # azione del gioco -> premuta all'ultimo fotogramma (per mandare solo i cambi)
 ## F4d (16/12/2026): il tavolo è DISEGNATO nell'editor (nessuna cottura: i pezzi vengono da TraduciEditor). Due
 ## differenze dall'editor che il motore VPX da solo non ha: il fondo del tavolo è lo scarico (tavolo_fisico.gd: l'area
@@ -131,6 +143,8 @@ func _ready() -> void:
 		# fondo è aperto come nell'editor (lo scarico sotto il tavolo, `_nello_scarico`)
 		_disegnato = d.get("vpx_motore") == null and file_fisica(d, cartella_tavolo) == ""
 		var dati := dati_motore(d, cartella_tavolo)          # tavoli più vecchi: il file della cottura
+		if _disegnato:
+			_dati_disegnato = dati
 		r = CaricaVPX.da_info(dati, 0, _disegnato) if not dati.is_empty() else {"fisica": null, "errore": "dati del motore VPX mancanti"}
 	m.call("motore")
 	fisica = r.get("fisica")
@@ -158,7 +172,7 @@ func _ready() -> void:
 	# dei magneti e del piatto rotante (TOPPE S7) NON si usano: le fa lo script. Senza pack o senza libwinevbs
 	# `_script_tavolo` resta null e vale tutto quello che c'era prima.
 	_accendi_script_vero()
-	if _script_tavolo == null:
+	if _script_tavolo == null or _script_generato:
 		# regole riconosciute dallo script del tavolo: salvate nel tavolo all'importazione (01/12); per i tavoli più
 		# vecchi si rilegge lo script dalla cartella del tavolo VPX, se c'è.
 		var sv: Dictionary = d["vpx_script"] if d.get("vpx_script") is Dictionary else ScriptVPX.analizza(PercorsiVPX.percorso_vpx(d, "vpx_pack", cartella_tavolo))
@@ -210,19 +224,26 @@ func descrizione_motore() -> String:
 		return "motore dell'editor (VPX non caricato: %s)" % errore
 	var s := "VPX in C++ (codice originale di VPX)" if fisica.mondo != null \
 		else ("VPX in GDScript" + (" (%s)" % str(fisica.perche_gdscript) if str(fisica.perche_gdscript) != "" else ""))
-	if _script_tavolo != null:
+	if _script_generato:
+		s += " + campi nativi (script generato, core.vbs)"
+	elif _script_tavolo != null:
 		s += " + script del tavolo (VBScript, come VUPIICS)"
 	return s
 
-## Vero se nel gioco gira lo script VERO del tavolo (S2c3). Falso = tutto come prima.
+## Vero se nel gioco gira lo script VERO del tavolo (S2c3). Falso = tutto come prima (anche con lo script GENERATO dei
+## campi nativi di un tavolo disegnato: quello non e' lo script del tavolo, vedi `script_campi_generato()`).
 func script_vero_acceso() -> bool:
-	return _script_tavolo != null
+	return _script_tavolo != null and not _script_generato
+
+## E11a: VERO se gira lo script VBScript GENERATO per i campi nativi del tavolo disegnato.
+func script_campi_generato() -> bool:
+	return _script_generato
 
 ## A1b (18/12/2026): VERO se i suoni li fa partire lo SCRIPT VERO del tavolo. Allora i suoni ricavati all'importazione
 ## (suoni dei pezzi, musiche del tavolo, voci delle regole) NON partono più: li suona lo script con PlaySound/PlaySoundAt/
 ## StopSound. È l'INTERRUTTORE UNICO (main.gd e SuoniRegole lo leggono da qui): senza script vero niente cambia.
 func suoni_dallo_script() -> bool:
-	return _script_tavolo != null
+	return _script_tavolo != null and not _script_generato
 
 ## A1b: i segnali dello script vero del tavolo → Audio (voci separate, pan sul bus della voce, ripetizioni, tono).
 func _suono_dello_script(dati: Dictionary) -> void:
@@ -253,6 +274,9 @@ func _accendi_script_vero() -> void:
 		return
 	var pack := _pack_dello_script()
 	if pack == "":
+		# E11a: tavolo DISEGNATO (niente pack): lo script generato per i campi nativi (solo se ce ne sono)
+		if _disegnato:
+			_accendi_campi_disegnato()
 		return
 	var cottura := _cartella_cottura()
 	var dati_cottura := _dati_cottura_del_tavolo() if cottura == "" else {}
@@ -279,6 +303,42 @@ func _accendi_script_vero() -> void:
 	print("SCRIPT TAVOLO nel gioco: pack %s | avvio %s | pezzi %d | raccolte %d | file letti %d | errori_script %d | init %d | timer scattati %d" % [
 		pack, "OK" if avvio else "ERRORE", int(r["pezzi"]), int(r["raccolte"]), (r["file_letti"] as Array).size(),
 		int(r.get("errori_script", 0)), int(r.get("init_chiamate", 0)), int(r.get("timer_scattati", 0))])
+
+## E11a (19/12/2026): LO SCRIPT GENERATO DEI CAMPI NATIVI DEL TAVOLO DISEGNATO. Si accende SOLO se il tavolo ha campi
+## con equivalente nativo in VUPIICS («attira», «gira»: TraduciEditor.campi non vuoto ⇒ ScriptCampi.testo non vuoto).
+## Gira nello stesso interprete dei tavoli importati (libwinevbs) e fa la fisica con le classi di core.vbs
+## (cvpmMagnet, cvpmTurntable) sui pezzi Trigger di VUPIICS tradotti. Con lo script generato il resto del tavolo
+## resta del gioco TPS (`_script_generato`): palline, buche, kickback, suoni e palette NON passano allo script.
+## «pozzo» e «magnete» non hanno equivalente nativo: restano al motore di prima (E11b).
+func _accendi_campi_disegnato() -> void:
+	if _dati_disegnato.is_empty() or fisica == null or not ClassDB.class_exists("MotoreVPX"):
+		return
+	var testo: String = ScriptCampi.testo(d)
+	if testo == "":
+		return
+	var motore = ClassDB.instantiate("MotoreVPX")
+	if not motore.script_carica(""):
+		return
+	var st = ScriptGioco.new()
+	if not st.carica_scena(motore, TraduciEditor.scena_script(d), testo, _cartelle_script_vpx("")):
+		push_warning("TavoloVPX: script dei campi non caricato: %s" % str(st.rapporto().get("errori", [])))
+		return
+	# il ponte si collega PRIMA di avvia(): lo script scrive già sui Trigger nella sua parte alta
+	_ponte_script = PonteGioco.new()
+	_ponte_script.collega(st, fisica)
+	var avvio: bool = st.avvia()
+	var r: Dictionary = st.rapporto()
+	_script_tavolo = st
+	_script_generato = true
+	# i campi con equivalente nativo li fa lo script: _campi_passo (TavoloFisico) e l'accensione da sensore li saltano
+	for id in campi.keys():
+		var cp: Dictionary = campi[id]
+		if TraduciEditor.CAMPO_TIPI_NATIVI.has(str(cp.get("tipo", ""))):
+			campi_nativi[id] = true
+	print("SCRIPT CAMPI nel gioco (generato, tavolo disegnato): avvio %s | pezzi %d | file letti %d | errori_script %d | campi nativi %d" % [
+		"OK" if avvio else "ERRORE", int(r.get("pezzi", 0)), (r.get("file_letti", []) as Array).size(),
+		int(r.get("errori_script", 0)), campi_nativi.size()])
+
 
 ## S2c3: il pack dello script (script.vbs + table.json + parts/): quello ricordato nel tavolo, poi --vpx_pack=, poi
 ## cercato dal contenuto della cottura (TrovaPack.cerca, la stessa regola del banco). "" = nessun pack.
@@ -481,7 +541,8 @@ func togli_tutte() -> void:
 	# S2c3b: con lo script vero acceso le palline del tavolo sono dello SCRIPT (in VPX le crea e le distrugge lui:
 	# Kicker::CreateBall / DestroyBall): il gioco non le cancella. Serve alla nuova partita delle regole di TPS
 	# (regole_base.gd:93 `tavolo.togli_tutte()`): in VPX non esiste una seconda partita che svuoti il tavolo.
-	if _script_tavolo != null:
+	# E11a: con lo script GENERATO dei campi nativi le palline restano del gioco TPS (non e' lo script del tavolo).
+	if _script_tavolo != null and not _script_generato:
 		_coda.clear()
 		pallina_in_corsia = null
 		caricando = false
@@ -499,7 +560,7 @@ func togli_tutte() -> void:
 ## S2c3b: con lo script vero acceso le palline le mette in gioco lo SCRIPT (Drain, CreateNewBall, multiball: le sue
 ## Sub chiamano i kicker), non la coda delle regole di TPS (regole_base.gd:120/328/347). Senza script, come prima.
 func aggiungi_palline(n: int, automatico: bool) -> void:
-	if _script_tavolo != null:
+	if _script_tavolo != null and not _script_generato:
 		return
 	super.aggiungi_palline(n, automatico)
 
@@ -508,6 +569,13 @@ func _physics_process(delta: float) -> void:
 		super._physics_process(delta)
 		return
 	t_gioco += delta
+	# E11a: tilt del tavolo → tasto MechanicalTilt allo script generato (una volta per tilt; si riarma senza tilt)
+	if _script_generato and _script_tavolo != null:
+		if not tilt:
+			_tilt_mandato = false
+		elif not _tilt_mandato:
+			_tilt_mandato = true
+			_script_tavolo.tasto(ScriptGioco.codice_tasto("Tilt"), true)
 	# R6: ritorni fra buche: allo scadere del tempo la pallina nuova nasce nella buca d'uscita
 	for i in range(_ritorni_vpx.size() - 1, -1, -1):
 		_ritorni_vpx[i][0] -= delta
@@ -593,7 +661,7 @@ func _physics_process(delta: float) -> void:
 		p.set_meta("su", su)
 		var pv = _palette_vpx.get(id)
 		if pv:
-			if _script_tavolo == null:
+			if _script_tavolo == null or _script_generato:
 				pv.premi(su)
 			var corsa: float = pv.angle_end - pv.angle_start
 			var f := clampf((pv.angle_cur - pv.angle_start) / corsa, 0.0, 1.0) if absf(corsa) > 1.0e-6 else 0.0
@@ -1220,7 +1288,7 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 	var cat_id: Array = _id_di.get(parte.to_lower(), [])
 	if cat_id.is_empty():
 		# buca che nell'editor non c'è (es. sostituita da una prigione): se la prende, la calcia come lo script
-		if tipo == "entra" and _script_tavolo == null:
+		if tipo == "entra" and (_script_tavolo == null or _script_generato):
 			var kk = fisica.buca(parte)
 			if kk and kk.palla_presa != null:
 				_tenute_vpx[kk] = 1.0
@@ -1306,7 +1374,7 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 			# S2c3: con lo script vero acceso la buca la comanda lo SCRIPT (Kicker.Hit, CreateBall, Kick, DestroyBall
 			# attraverso il ponte): il gioco non tiene né calcia la pallina per conto suo. Resta solo lo scarico
 			# dell'editor (pallina persa), che in VPX non esiste.
-			if _script_tavolo != null and tipo_b != "scarico":
+			if _script_tavolo != null and not _script_generato and tipo_b != "scarico":
 				_segnala("buca", id, pos)
 				return
 			# `_prova_buca` 692-693: una pallina oltre 1800 mm/s non cade nelle buche normali (passa sopra); lo
@@ -1348,7 +1416,7 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 			# E10 (19/12/2026): KICKER DI RECUPERO dell'editor (`tavolo_fisico.gd _crea_kickback` 1028-1039). In VPX
 			# il kickback non è un pezzo: è un Kicker che lo script calcia (`Kick 0, forza`). Qui lo fa il gioco, con
 			# la stessa condizione dell'editor: armato (`kickback_accesi`), pallina che scende (vy > 0), non in tilt.
-			if tipo != "entra" or _script_tavolo != null:
+			if tipo != "entra" or (_script_tavolo != null and not _script_generato):
 				return
 			var kinfo := _info_di_parte(parte)
 			var kk = fisica.buca(parte)

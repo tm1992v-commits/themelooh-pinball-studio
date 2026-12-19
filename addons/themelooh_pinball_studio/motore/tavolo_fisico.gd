@@ -118,6 +118,9 @@ var campi := {}                      # id -> descrizione
 var campi_accesi := {}               # id -> true se acceso (lo decidono le regole)
 var _campi_da_sensore := {}          # v0.35: id sensore -> campi che accende
 var _campi_timer := {}               # v0.35: id campo -> secondi prima di spegnersi da solo
+## E11a (19/12/2026): id dei campi che nel motore VPX fa lo SCRIPT VBScript con le classi di core.vbs
+## (cvpmMagnet/cvpmTurntable su un Trigger di VUPIICS): _campi_passo e l'accensione da sensore li saltano.
+var campi_nativi := {}
 var _magnete_stato := {}             # id magnete -> [fase, secondi rimasti, corpi del campo]  fase: "prendi" | "lascia"
 ## PIATTO ROTANTE (R11B, 09/12/2026): tipo di campo «gira». Lo stato di ogni piatto è la velocità di rotazione che ha
 ## ADESSO (nella scala dello script del tavolo: es. 10 = la velocità massima che lo script chiede).
@@ -481,6 +484,8 @@ func _segnala(tipo: String, id: String, pos: Vector2) -> void:
 	evento.emit(tipo, id, pos)
 	if tipo == "sensore" and _campi_da_sensore.has(id):
 		for cid in _campi_da_sensore[id]:
+			if campi_nativi.has(cid):
+				continue        # E11a: il campo nativo lo accende lo script (core.vbs), non il gioco
 			accendi_campo(cid, true)
 			var per := float(campi[cid].get("acceso_per", 0.0))
 			if per > 0.0:
@@ -2302,6 +2307,8 @@ func _campo_gira(id: String, cp: Dictionary, delta: float) -> void:
 
 func _campi_passo(delta: float) -> void:
 	for id in campi:
+		if campi_nativi.has(id):
+			continue        # E11a: campo fatto da core.vbs nel motore VPX (niente fisica nostra)
 		var cp: Dictionary = campi[id]
 		var c: Vector2 = cp["pos"]
 		var r: float = cp["raggio"]

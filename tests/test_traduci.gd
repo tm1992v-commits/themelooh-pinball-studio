@@ -11,6 +11,7 @@ extends Node
 
 const S := 50.0 / 26.9875            # mm → VPU
 const VS_PALLINA := 25.0             # raggio della pallina in VPU (13,5 mm)
+const ScriptCampi := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_campi.gd")
 
 var ok := 0
 var falliti := 0
@@ -50,6 +51,8 @@ func _ready() -> void:
 		_prova_rampa_mondo()
 		_prova_rampa_solida_bassa()
 		await _prova_eventi_rampa()
+		_prova_campi_nativi()
+		_prova_script_campi()
 		_prova_nastri()
 		_prova_lancio_corsia()
 		await _prova_partita_vpx()
@@ -1417,6 +1420,154 @@ func _prova_eventi_rampa() -> void:
 	t.queue_free()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+
+
+## E11a (19/12/2026): CAMPI NATIVI del tavolo disegnato. «attira» e «gira» diventano pezzi Trigger CERCHIO di VUPIICS
+## (TriggerShape 4 = TriggerButton, radius in VPU, timer spento) con l'urto «sensore» a 3 valori [x, y, raggio],
+## non hanno equivalente nativo e NON producono pezzi (E11b).
+static func _tavolo_campi() -> Dictionary:
+	return {
+		"dimensioni": Vector2(600, 900),
+		"fisica": {"pendenza_gradi": 0.0, "gravita_forza": 0.0},
+		"livelli": {1: {"altezza": 40.0}},
+		"campi": [
+			{"id": "campo_1", "tipo": "attira", "pos": Vector2(200, 300), "raggio": 35.08, "forza_vpx": 5.0, "acceso": true},
+			{"id": "campo_2", "tipo": "gira", "pos": Vector2(400, 500), "raggio": 45.0, "velocita": 10.0,
+				"accel": 10.0, "accel_giu": 4.0, "senso": 1.0, "acceso": true},
+			{"id": "campo_3", "tipo": "pozzo", "pos": Vector2(300, 700), "raggio": 60.0, "forza": 2400.0},
+			{"id": "campo_4", "tipo": "magnete", "pos": Vector2(150, 150), "raggio": 40.0},
+			{"id": "campo_5", "tipo": "attira", "pos": Vector2(250, 450), "raggio": 25.0, "forza_vpx": 3.0, "livello": 1},
+		],
+	}
+
+
+func _prova_campi_nativi() -> void:
+	var tav := _tavolo_campi()
+	var pezzi := TraduciEditor.campi(tav)
+	var nomi: Array = pezzi.map(func(p): return str(p.get("name", "")))
+	print("  campi nativi: %d pezzi (%s)" % [pezzi.size(), str(nomi)])
+	_prova("campi nativi: solo attira e gira → 3 Trigger (tps_campo_1, tps_campo_2, tps_campo_3), pozzo e magnete nessun pezzo",
+		pezzi.size() == 3 and nomi == ["tps_campo_1", "tps_campo_2", "tps_campo_3"]
+		and pezzi.all(func(p): return str(p.get("$type", "")) == "trigger"))
+	var p1: Dictionary = pezzi[0]
+	var r_att := 35.08 * S
+	_prova("campi nativi: TriggerButton (shape 4), raggio e centro in VPU (%.4f VPU), timer spento (100 ms), invisibile, enabled, hit_height 50" % r_att,
+		int(p1.get("shape", -1)) == 4 and absf(float(p1.get("radius", 0.0)) - r_att) < 1e-3
+		and absf(float(p1["center"]["x"]) - 200.0 * S) < 1e-3 and absf(float(p1["center"]["y"]) - 300.0 * S) < 1e-3
+		and not bool(p1.get("timer_enabled", true)) and int(p1.get("timer_interval", 0)) == 100
+		and not bool(p1.get("visible", true)) and bool(p1.get("enabled", false))
+		and is_equal_approx(float(p1.get("hit_height", 0.0)), 50.0) and str(p1.get("campo", "")) == "campo_1",
+		str(p1))
+	_prova("campi nativi: il Trigger del campo sul piano rialzato porta livello 1 (campo_5)",
+		int(pezzi[2].get("livello", 0)) == 1 and str(pezzi[2].get("campo", "")) == "campo_5")
+	# dati_motore: urti «sensore» a 3 valori (TriggerHitCircle) e elementi tipo sensore col timer
+	var js := TraduciEditor.dati_motore(tav)
+	var cerchi: Array = (js.get("urti_tutti", []) as Array).filter(func(u): return str(u.get("tipo", "")) == "sensore")
+	print("  campi nativi: %d urti sensore, %d elementi" % [cerchi.size(), (js.get("elementi", []) as Array).size()])
+	var c0: Dictionary = cerchi[0] if cerchi.size() > 0 else {}
+	var pp: Array = c0.get("p", [])
+	var bb: Array = c0.get("box", [])
+	_prova("campi nativi: urto sensore a 3 valori [cx, cy, raggio] = (200, 300) mm e 35,08 mm in VPU, z 0..50",
+		cerchi.size() == 3 and pp.size() == 3 and absf(float(pp[0]) - 200.0 * S) < 1e-3
+		and absf(float(pp[1]) - 300.0 * S) < 1e-3 and absf(float(pp[2]) - r_att) < 1e-3
+		and absf(float(bb[2])) < 1e-6 and absf(float(bb[5]) - 50.0) < 1e-6 and str(c0.get("parte", "")) == "tps_campo_1",
+		str(c0))
+	var z_liv := -1.0
+	for u in cerchi:
+		if str(u.get("parte", "")) == "tps_campo_3":
+			z_liv = float((u.get("box", [0, 0, 0, 0, 0, 0]) as Array)[2])
+	_prova("campi nativi: il Trigger sul piano rialzato (40 mm) sta a z = 40 mm e arriva a 40 mm + 50 VPU (%.3f VPU)" % z_liv,
+		absf(z_liv - 40.0 * S) < 1e-3)
+	var el: Array = (js.get("elementi", []) as Array).filter(func(e): return str(e.get("nome", "")).begins_with("tps_campo_"))
+	var pr: Dictionary = el[0].get("proprieta", {}) if el.size() > 0 else {}
+	_prova("campi nativi: elemento tipo sensore con Radius, TriggerShape 4, TimerEnabled falso e TimerInterval 100",
+		el.size() == 3 and str(el[0].get("tipo", "")) == "sensore" and int(pr.get("TriggerShape", -1)) == 4
+		and absf(float(pr.get("Radius", 0.0)) - r_att) < 1e-3 and not bool(pr.get("TimerEnabled", true))
+		and int(pr.get("TimerInterval", 0)) == 100 and str(pr.get("Name", "")) == "tps_campo_1", str(pr))
+	# nel mondo C++ (gravità 0): una pallina che attraversa il cerchio dell'attira manda entra e poi esce
+	var r := CaricaVPX.da_info(js)
+	var f: FisicaVPX = r["fisica"]
+	if f == null or f.mondo == null:
+		_prova("campi nativi: mondo C++ costruito (%s)" % str(r.get("errore", "")), false)
+		return
+	f.eventi.clear()
+	var b: PallaVPX = f.nuova_pallina(Vector3(140.0 * S, 300.0 * S, 25.0), Vector3(400.0 * S / 100.0, 0.0, 0.0))
+	for i in 400:
+		f.avanza_ms(1)
+		if b.pos.x > 260.0 * S:
+			break
+	var ev: Array = f.eventi.map(func(e): return str(e[0]) + ":" + str(e[1]))
+	print("  campi nativi: pallina da 140 mm a %.1f mm in 400 ms → eventi %s" % [b.pos.x / S, str(ev)])
+	_prova("campi nativi: pallina che attraversa il Trigger cerchio → entra:tps_campo_1 e esce:tps_campo_1",
+		ev.has("entra:tps_campo_1") and ev.has("esce:tps_campo_1"), str(ev))
+
+
+## E11a: il testo VBScript generato per il tavolo disegnato (motore_vpx/script_campi.gd): stesse righe di un autore VPX
+func _prova_script_campi() -> void:
+	var tav := _tavolo_campi()
+	print("  script campi: nativi %s, non nativi %s" % [str(ScriptCampi.ha_campi_nativi(tav)), str(ScriptCampi.non_nativi(tav))])
+	_prova("script campi: ha_campi_nativi vero; senza campi nativi falso (lo script non si accende)",
+		ScriptCampi.ha_campi_nativi(tav) and not ScriptCampi.ha_campi_nativi({"campi": [{"id": "c", "tipo": "pozzo"}]})
+		and ScriptCampi.testo({"campi": [{"id": "c", "tipo": "pozzo"}]}) == "")
+	_prova("script campi: pozzo e magnete dichiarati non nativi (nessun pezzo, nessuna riga nello script)",
+		ScriptCampi.non_nativi(tav) == [{"id": "campo_3", "tipo": "pozzo"}, {"id": "campo_4", "tipo": "magnete"}]
+		and ScriptCampi.testo(tav).count("New cvpmMagnet") == 2
+		and ScriptCampi.testo(tav).count("New cvpmTurntable") == 1
+		and ScriptCampi.testo(tav).count("_Hit()") == 3)
+	var s := ScriptCampi.testo(tav)
+	print("---- script generato ----\n%s----" % s)
+	var righe := s.split("\n")
+	for attesa in [
+		"Option Explicit",
+		"ExecuteGlobal GetTextFile(\"core.vbs\")",
+		"Set mtps_campo_1 = New cvpmMagnet",
+		"\t.InitMagnet tps_campo_1, 5",
+		"\t.MagnetOn = True",
+		"Sub tps_campo_1_Hit() : mtps_campo_1.AddBall ActiveBall : End Sub",
+		"Sub tps_campo_1_UnHit() : mtps_campo_1.RemoveBall ActiveBall : End Sub",
+		"Set mtps_campo_2 = New cvpmTurntable",
+		"\t.InitTurntable tps_campo_2, 10",
+		"\t.SpinUp = 10",
+		"\t.SpinDown = 4",
+		"\t.SpinCW = True",
+		"\t.MotorOn = True",
+		"\t.InitMagnet tps_campo_3, 3",
+		"\t\tmtps_campo_1.MagnetOn = False",
+		"\t\tmtps_campo_2.MotorOn = False",
+		"\t\tmtps_campo_3.MagnetOn = False",
+	]:
+		if not righe.has(attesa):
+			_prova("script campi: riga attesa «%s»" % attesa, false)
+			return
+	_prova("script campi: magneti e piatti con Init, eventi Hit/UnHit e tilt (Table1_KeyDown/MechanicalTilt) come un autore",
+		s.contains("Sub Table1_KeyDown(ByVal keycode)") and s.contains("\tIf keycode = MechanicalTilt Then")
+		and not s.contains(".GrabCenter") and not s.contains(".CreateEvents"))
+	# GrabCenter si scrive solo se il campo lo dichiara (core.vbs lo mette da sé a forza > 14)
+	var tav2 := {"campi": [{"id": "c1", "tipo": "attira", "pos": Vector2(100, 100), "raggio": 30.0,
+		"forza_vpx": 15.0, "presa_centro": true, "acceso": false}]}
+	var s2 := ScriptCampi.testo(tav2)
+	_prova("script campi: presa_centro scritta dopo InitMagnet (GrabCenter = True), forza 15, acceso falso",
+		s2.contains("\t.InitMagnet tps_campo_1, 15\n\t.GrabCenter = True\n\t.MagnetOn = False\n"))
+	# E11a passo 5: campo acceso da un sensore, con durata (vpmTimer.AddTimer) e senza (resta acceso)
+	var tav3 := {"campi": [
+		{"id": "c1", "tipo": "attira", "pos": Vector2(100, 100), "raggio": 30.0, "forza_vpx": 5.0, "acceso": false,
+			"accendi_con": ["sensore_1"], "acceso_per": 1.5},
+		{"id": "c2", "tipo": "gira", "pos": Vector2(300, 300), "raggio": 40.0, "acceso": false,
+			"accendi_con": ["sensore_2", "sensore_3"]},
+	]}
+	var s3 := ScriptCampi.testo(tav3)
+	print("---- script campi con sensori ----\n%s----" % s3)
+	_prova("script campi sensori: Sub sensore_1_Hit accende il magnete e vpmTimer.AddTimer 1500 lo spegne; sensore_2/3 accendono il piatto senza durata",
+		s3.contains("Sub sensore_1_Hit()\n\tmtps_campo_1.MagnetOn = True\n\tvpmTimer.AddTimer 1500, \"mtps_campo_1.MagnetOn = False'\"\nEnd Sub")
+		and s3.contains("Sub sensore_2_Hit()\n\tmtps_campo_2.MotorOn = True\nEnd Sub")
+		and s3.contains("Sub sensore_3_Hit()\n\tmtps_campo_2.MotorOn = True\nEnd Sub")
+		and s3.count("AddTimer") == 1)
+	# il PulseTimer (timer lento di core.vbs) nasce solo se serve: campo con acceso_per > 0 e un sensore
+	_prova("campi: PulseTimer solo con un campo acceso da sensore e con durata; primo dei dati_motore fra gli elementi",
+		TraduciEditor.timer_pulse(tav3).size() == 1 and TraduciEditor.timer_pulse(tav2).is_empty()
+		and TraduciEditor.timer_pulse(_tavolo_campi()).is_empty()
+		and (TraduciEditor.scena_script(tav3)["pezzi"] as Array).any(func(p): return str(p["nome"]) == "PulseTimer")
+		and (TraduciEditor.dati_motore(tav3)["elementi"] as Array).any(func(e): return str(e["nome"]) == "PulseTimer" and str(e["tipo"]) == "timer"))
 
 
 func _prova_nastri() -> void:

@@ -295,14 +295,9 @@ static func _script_definisce(testo: String, nome: String) -> bool:
 	return re.search(testo) != null
 
 
-## Carica il pack: table.json, raccolte, tutti i pezzi (ordinati per nome), script.vbs. Aggiunge TUTTI gli oggetti al
-## motore PRIMA che lo script venga eseguito. cottura = cartella con editor2d.json di VUPIICS: da lì vengono i valori
-## iniziali delle proprietà (vuota = nessun valore iniziale, tutto permissivo e avviso nel rapporto).
-## S2c3: dati_cottura = lo stesso editor2d.json già letto (il contenuto «tavolo»+«elementi» che il tavolo si porta
-## dentro, CaricaVPX.PARTI_MOTORE): si usa quando la cartella della cottura non c'è (gioco esportato). Se è pieno ha la
-## precedenza sulla cartella.
-## Restituisce true se il pack è pronto.
-func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_cottura: Dictionary = {}) -> bool:
+## E11a (19/12/2026): azzera tutto lo stato dello script (pezzi, valori, timer, memoria, eventi) prima di caricare un
+## pack o una scena di un tavolo disegnato. Stesso blocco che prima stava in cima a carica().
+func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String) -> void:
 	_motore = motore
 	_pack = str(pack)
 	_cartelle_script = cartelle_script.duplicate()
@@ -317,6 +312,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	_valori_tavolo.clear()
 	_valori_pezzi.clear()
 	_nomi_elementi.clear()
+	_tipi_cottura.clear()
 	_senza_valori.clear()
 	_avvisi.clear()
 	_pezzi.clear()
@@ -351,6 +347,42 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	_eventi_pezzo.clear()
 	_eventi_chiamati.clear()
 	timer_scattati = 0
+
+
+## I valori delle proprietà dei pezzi dall'elenco «elementi» della cottura (o della scena di un tavolo disegnato):
+## elementi[{nome, tipo, proprieta}] -> _valori_pezzi[nome minuscolo], _nomi_elementi, _tipi_cottura. E11a: usata sia da
+## carica() (editor2d.json) sia da carica_scena() (scena costruita da TraduciEditor.scena_script).
+func _valori_elementi(elenco_el) -> void:
+	if not elenco_el is Array:
+		return
+	for el in elenco_el:
+		if not (el is Dictionary):
+			continue
+		var nome_el := str((el as Dictionary).get("nome", ""))
+		if nome_el == "":
+			continue
+		var nl := nome_el.to_lower()
+		var pr_el: Dictionary = {}
+		var ap = (el as Dictionary).get("proprieta", {})
+		if ap is Dictionary:
+			for k in (ap as Dictionary):
+				var kl2 := str(k).to_lower()
+				if not pr_el.has(kl2):
+					pr_el[kl2] = (ap as Dictionary)[k]
+		_valori_pezzi[nl] = pr_el
+		_nomi_elementi[nl] = nome_el
+		_tipi_cottura[nl] = str((el as Dictionary).get("tipo", "")).to_lower()
+
+
+## Carica il pack: table.json, raccolte, tutti i pezzi (ordinati per nome), script.vbs. Aggiunge TUTTI gli oggetti al
+## motore PRIMA che lo script venga eseguito. cottura = cartella con editor2d.json di VUPIICS: da lì vengono i valori
+## iniziali delle proprietà (vuota = nessun valore iniziale, tutto permissivo e avviso nel rapporto).
+## S2c3: dati_cottura = lo stesso editor2d.json già letto (il contenuto «tavolo»+«elementi» che il tavolo si porta
+## dentro, CaricaVPX.PARTI_MOTORE): si usa quando la cartella della cottura non c'è (gioco esportato). Se è pieno ha la
+## precedenza sulla cartella.
+## Restituisce true se il pack è pronto.
+func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_cottura: Dictionary = {}) -> bool:
+	_azzera_stato(motore, pack, cartelle_script, str(cottura))
 	if _motore == null:
 		_errore("motore mancante")
 		return false
@@ -400,25 +432,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 					var kl := str(k).to_lower()
 					if not _valori_tavolo.has(kl):
 						_valori_tavolo[kl] = (tp_cot as Dictionary)[k]
-		var elenco_el = jcot.get("elementi", [])
-		if elenco_el is Array:
-			for el in elenco_el:
-				if not (el is Dictionary):
-					continue
-				var nome_el := str((el as Dictionary).get("nome", ""))
-				if nome_el == "":
-					continue
-				var nl := nome_el.to_lower()
-				var pr_el: Dictionary = {}
-				var ap = (el as Dictionary).get("proprieta", {})
-				if ap is Dictionary:
-					for k in (ap as Dictionary):
-						var kl2 := str(k).to_lower()
-						if not pr_el.has(kl2):
-							pr_el[kl2] = (ap as Dictionary)[k]
-				_valori_pezzi[nl] = pr_el
-				_nomi_elementi[nl] = nome_el
-				_tipi_cottura[nl] = str((el as Dictionary).get("tipo", "")).to_lower()
+		_valori_elementi(jcot.get("elementi", []))
 	# ---- tavolo (parte 1)
 	var f_tav := _pack.path_join("table.json")
 	if not FileAccess.file_exists(f_tav):
@@ -543,6 +557,79 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	_testo_script = testo_script
 	_caricato = true
 	return true
+
+
+## E11a (19/12/2026): CARICA UN TAVOLO DISEGNATO SENZA PACK. Stesso lavoro di carica() — tavolo parte 1, oggetto globale
+## parte 0, pezzi registrati col loro nome e i valori di `elementi` (quelli che la cottura dà agli importati) — ma i pezzi
+## e il testo dello script arrivano da TPS: scena = {"nome", "pezzi": [{"nome", "tipo" ($type di VUPIICS)}],
+## "elementi": [...]} (TraduciEditor.scena_script), testo_script = VBScript generato (ScriptCampi.testo). Nessun pack,
+## nessuna raccolta, nessun file suoni: GetTextFile cerca in cartelle_script (core.vbs è in res://scripts).
+func carica_scena(motore, scena: Dictionary, testo_script: String, cartelle_script: Array) -> bool:
+	_azzera_stato(motore, "", cartelle_script, "")
+	if _motore == null:
+		_errore("motore mancante")
+		return false
+	_file_vpx_tavolo = ""
+	if not _motore.script_carica(""):
+		_errore("libreria VBScript non disponibile")
+		return false
+	_motore.avvia_plugin()
+	_motore.script_imposta_chiamata(Callable(self, "_chiamata_ponte"))
+	_suoni_pack.clear()
+	_suoni_mancanti.clear()
+	_suoni_letti = true          # nessun pack: nessun suono da cercare (i suoni restano del gioco TPS)
+	_valori_elementi(scena.get("elementi", []))
+	# ---- tavolo (parte 1) e oggetto globale (parte 0), come carica()
+	_nome_tavolo = str(scena.get("nome", ""))
+	if _nome_tavolo == "":
+		_nome_tavolo = "Table1"
+	if not _motore.script_aggiungi_pezzo(_nome_tavolo, 1, nome_classe("table")):
+		_errore("script_aggiungi_pezzo del tavolo fallita")
+		return false
+	_registra_parte(1, _nome_tavolo, {"$type": "table"})
+	if not _motore.script_aggiungi_globale("GlobalTable", 0, nome_classe("globale")):
+		_errore("script_aggiungi_globale fallita")
+		return false
+	# ---- pezzi della scena, nello stesso ordine in cui TraduciEditor li ha tradotti
+	var elenco_p = scena.get("pezzi", [])
+	if elenco_p is Array:
+		for pz in elenco_p:
+			if not pz is Dictionary:
+				continue
+			var nome_p := str((pz as Dictionary).get("nome", ""))
+			if nome_p == "" or _per_nome.has(nome_p.to_lower()):
+				continue
+			if not _identificatore_vb(nome_p):
+				# un nome che VBScript non può nominare (es. «salita@rampa_imbocco»): il pezzo si registra lo stesso nel
+				# motore fisico ma non come oggetto dello script
+				continue
+			var tipo_p := str((pz as Dictionary).get("tipo", ""))
+			var parte_p := _prossima_parte
+			_prossima_parte += 1
+			if not _motore.script_aggiungi_pezzo(nome_p, parte_p, nome_classe(tipo_p)):
+				_errore("script_aggiungi_pezzo di %s fallita" % nome_p)
+				continue
+			_registra_parte(parte_p, nome_p, {"$type": tipo_p})
+			_per_nome[nome_p.to_lower()] = parte_p
+			_ordine_pezzi.append(parte_p)
+			_n_pezzi += 1
+	# IEditable::TimerSetup: nessuna raccolta, ogni pezzo ha solo i propri eventi (m_singleEvents = true)
+	for parte_p in _pezzi:
+		_eventi_pezzo[parte_p] = {"raccolte": [], "singolo": true}
+	if testo_script.strip_edges() == "":
+		_errore("script generato vuoto")
+		return false
+	_testo_script = testo_script
+	_caricato = true
+	return true
+
+
+## Un nome che VBScript può usare come nome di variabile/Sub (lettera o «_», poi lettere, cifre, «_»).
+static func _identificatore_vb(nome: String) -> bool:
+	var re := RegEx.new()
+	if re.compile("^[A-Za-z_][A-Za-z0-9_]*$") != OK:
+		return false
+	return re.search(nome) != null
 
 
 ## Stessa riscrittura di VPXPluginAPIImpl::ApplyScriptCOMObjectOverrides (VPXPluginAPIImpl.cpp 480-505): regex
