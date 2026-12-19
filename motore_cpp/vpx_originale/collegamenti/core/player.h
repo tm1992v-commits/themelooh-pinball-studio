@@ -52,6 +52,9 @@ public:
    void PlayFlipperContactRumble(const float) {}
    void PlayPlungerRumble(const float) {}
    void PlayPlungerLaunchRumble(const float) {}
+   // G2c (18/12/2026): Bumper::UpdateAnimation (VUPIICS parts/bumper.cpp:569, GPLv3+) calls it on every hit: our
+   // engine has no controller, so no vibration (the call stays in the copied code, same as VUPIICS).
+   void PlayBumperRumble() {}
 
    std::unique_ptr<PlungerHandler> m_plungerHandler;
    NudgeHandler *m_nudgeHandler = &m_nudge;

@@ -23,6 +23,10 @@ const PX_STRATI := 2.0                 # pixel per mm degli strati grandi (come 
 const PX_PEZZI := 6.0                  # pixel per mm dei pezzi piccoli
 const PEZZI_PRONTI := ["spinner_rosso", "spinner_azzurro", "bersaglio", "bersaglio_giu", "paletta",
 	"paletta_mini", "fionda_sx", "fionda_dx"]
+## G7 (18/12/2026): il disegno tradotto da VUPIICS Play2D.cpp per i tavoli cotti giocati con lo script vero.
+const Play2DDati := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_dati.gd")
+const Play2DFonteTPS := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte_tps.gd")
+const Play2DVista := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_vista.gd")
 
 const C_FONDO := Color(0.05, 0.05, 0.07)
 const C_LEGNO := Color(0.45, 0.3, 0.17)
@@ -88,6 +92,13 @@ var _pronte := {}                      # nome -> Texture2D dei pezzi pronti
 var _accesi: Node2D                    # palette e fionde: mai scurite dalla luce d'ambiente
 var _cotte := {}                       # id fionda -> [immagine cotta all'avvio, riquadro in mm] (v0.5)
 var conquista: Conquista2D             # v0.31: grafica della conquista (null se il tavolo non la usa)
+## G7 (18/12/2026): quando il tavolo è cotto e gioca con lo script vero, il disegno del tavolo è quello di Play2D
+## (Play2DVista + Play2DFonteTPS); gli strati vecchi del tavolo NON si creano. Fuori da questo caso tutto come prima.
+var _play2d = null                     # Play2DVista (null = disegno di sempre)
+var _play2d_dati = null                # Play2DDati della cottura
+var _play2d_dati_cartella := ""
+var _fonte_play2d = null               # Play2DFonteTPS
+var _play2d_strato: CanvasLayer = null
 
 func prepara(d: Dictionary, t: TavoloFisico, r: RegoleBase) -> void:
 	desc = d
@@ -110,6 +121,10 @@ func prepara(d: Dictionary, t: TavoloFisico, r: RegoleBase) -> void:
 		_colore_rampa[ra["id"]] = ra.get("colore", colori.get(ra["id"], C_AZZURRO))
 	_mondo = Node2D.new()
 	add_child(_mondo)
+	# G7: tavolo cotto + motore VPX + script vero + cottura con play2d.json -> si disegna con Play2DVista
+	if _play2d_acceso():
+		_prepara_play2d()
+		return
 	_carica_elementi()
 	if not Parametri.argomenti.has("prerendi"):
 		for nome in PEZZI_PRONTI:
@@ -183,6 +198,104 @@ func prepara(d: Dictionary, t: TavoloFisico, r: RegoleBase) -> void:
 		# v0.5 (24/11): il disegno 3D dei pezzi è ricco (migliaia di forme). Le parti FISSE si «cuociono» in immagini
 		# all'avvio (bake, regola della grafica prerenderizzata): dopo costano come una sola immagine per strato.
 		_cuoci.call_deferred([_statico, buche_n, _rampe], [_disegna_statico, _disegna_buche, _disegna_rampe])
+
+# ================================================================ G7 (18/12/2026): disegno Play2D nel gioco
+## Vero se il tavolo si disegna col disegno tradotto da VUPIICS Play2D.cpp: grafica cotta + TavoloVPX + script vero
+## acceso + cartella della cottura (quella di TavoloVPX._cartella_cottura) con play2d.json leggibile da Play2DDati.
+## Negli altri casi (tavoli dell'editor, tavoli senza script vero, cotture senza play2d) falso: disegno di sempre.
+func _play2d_acceso() -> bool:
+	if not bool(desc.get("grafica_cotta", false)):
+		return false
+	if not (tavolo is TavoloVPX):
+		return false
+	var tv := tavolo as TavoloVPX
+	if not tv.script_vero_acceso():
+		return false
+	if not tv.has_method("_cartella_cottura"):
+		return false
+	var cartella := str(tv._cartella_cottura())
+	if cartella == "":
+		return false
+	if _play2d_dati != null and _play2d_dati_cartella == cartella:
+		return true
+	var p_json := cartella.path_join("play2d.json")
+	if not FileAccess.file_exists(p_json):
+		return false
+	var js = JSON.parse_string(FileAccess.get_file_as_string(p_json))
+	if not (js is Dictionary):
+		return false
+	var d = Play2DDati.carica(cartella)
+	if d == null or not d.pronto:
+		return false
+	_play2d_dati = d
+	_play2d_dati_cartella = cartella
+	return true
+
+
+## Il Play2DVista in uso (null se si disegna col disegno vecchio): per le prove e la diagnosi.
+func play2d_vista():
+	return _play2d
+
+
+## G7: prepara il disegno del tavolo con Play2DVista. Regia e guida restano (la regia tiene le LuciVPX che ricevono lo
+## stato dallo script, L1, e che Play2DFonteTPS legge; la regia NON disegna: le luci le disegna Play2D). Gli strati
+## vecchi del tavolo (statico, inserti, dinamico, rampe, sopra, giocattoli, pezzi vivi, flasher vivi, palline) NON si
+## creano. HUD, menu e regole non cambiano.
+func _prepara_play2d() -> void:
+	var cfg_luci: Script = load(desc["luci"])
+	regia = RegiaLuci2D.new()
+	_mondo.add_child(regia)
+	guida = GuidaTiro2D.new()
+	_mondo.add_child(guida)
+	regia.prepara(self, cfg_luci)
+	guida.prepara(self, cfg_luci)
+	regia.visible = false                # G7: le luci (inserti e aloni) le disegna Play2D, non la regia
+	_cam = Camera2D.new()
+	_mondo.add_child(_cam)
+	_cam.make_current()
+	# la fonte vera legge lo stato vivo del tavolo/script e usa la LuciVPX della regia (con la sua mappa nome -> id)
+	_fonte_play2d = Play2DFonteTPS.new(tavolo, _play2d_dati)
+	if regia.luci_vpx != null:
+		var mappa := {}
+		var id_di: Dictionary = regia._id_vpx
+		var di_script: Dictionary = regia._vpx_di_script
+		for nome_vpx in di_script:
+			var ins := str(di_script[nome_vpx])
+			if id_di.has(ins):
+				mappa[str(nome_vpx).to_lower()] = int((id_di[ins] as Array)[0])
+		_fonte_play2d.usa_luci_vpx(regia.luci_vpx, mappa)
+	# Play2DVista in uno strato a sé (sotto il tabellone, fuori dalla camera in mm del tavolo)
+	_play2d_strato = CanvasLayer.new()
+	_play2d_strato.layer = -1
+	add_child(_play2d_strato)
+	_play2d = Play2DVista.new(_play2d_dati, _fonte_play2d)
+	_play2d.adatta_da_sola = false
+	_play2d.ridisegna_ogni_fotogramma = true
+	var cart := str(desc.get("vpx_immagini", ""))
+	if cart == "" and tavolo.has_method("_pack_dello_script"):
+		var pk := str(tavolo._pack_dello_script())
+		if pk != "" and DirAccess.dir_exists_absolute(pk.path_join("images")):
+			cart = pk.path_join("images")
+	_play2d.cartella_immagini = cart
+	_play2d_strato.add_child(_play2d)
+	tavolo.evento.connect(_evento)
+	regole.effetto.connect(_effetto)
+	_aggiorna_camera()
+	_adatta_play2d()
+	_play2d.queue_redraw()
+
+
+## G7/Q1 (18/12/2026): posizione sullo schermo come Play2D Render 4048-4061 (adatta_a di Play2DVista, bande comprese)
+## su TUTTA la finestra: la fascia per backglass e punteggio è già dentro la cottura (schermo.fascia/backglass/
+## punteggio in play2d.json). Niente più zona sotto il tabellone di TPS (in play2d il tabellone non si disegna).
+func _adatta_play2d() -> void:
+	if _play2d == null:
+		return
+	var schermo := Vector2(720.0, 1600.0)
+	if is_inside_tree():
+		schermo = get_viewport().get_visible_rect().size
+	_play2d.adatta_a(Vector2(maxf(1.0, schermo.x), maxf(1.0, schermo.y)))
+	_play2d.position = _play2d.position + _scossa * _play2d.scale
 
 ## 0.37 (02/12, PERF-006): cronometro dei lavori a ogni fotogramma, acceso solo dalla misura (--misura): ms totali per nome.
 static var cronometro := false
@@ -391,13 +504,30 @@ static func sporge_di(desc: Dictionary) -> float:
 	return -minimo
 
 func _process(delta: float) -> void:
-	var t0 := Time.get_ticks_usec() if cronometro else 0
+	# G5c (18/12/2026): MISURA PER FOTOGRAMMA con --misura_play2d (Play2DVista.misura): qui si misurano il tempo di
+	# questo processo e i contatori di Godot della fisica (con lo script) e del processo; Play2DVista misura comandi(),
+	# il disegno e l'alfa. A misura spenta il costo e' un solo controllo booleano.
+	var misura_p2d: bool = Play2DVista.misura
+	var t0 := Time.get_ticks_usec() if (cronometro or misura_p2d) else 0
 	_processo(delta)
 	if cronometro:
 		conta("vista (processo)", t0)
+	if misura_p2d:
+		Play2DVista.misura_aggiungi("fotogramma (delta)", delta * 1000.0)
+		Play2DVista.misura_aggiungi("vista._process", float(Time.get_ticks_usec() - t0) / 1000.0)
+		Play2DVista.misura_aggiungi("motore fisica", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+		Play2DVista.misura_aggiungi("motore processo", Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		if _play2d != null and is_inside_tree():
+			var vp_rid := get_viewport().get_viewport_rid()
+			Play2DVista.misura_aggiungi("disegno cpu (Godot)", RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)
+				+ RenderingServer.get_frame_setup_time_cpu())
+			Play2DVista.misura_aggiungi("disegno gpu (Godot)", RenderingServer.viewport_get_measured_render_time_gpu(vp_rid))
 
 func _processo(delta: float) -> void:
 	_t += delta
+	if _play2d != null:
+		_processo_play2d(delta)
+		return
 	_scossa = _scossa.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
 	_aggiorna_camera()
 	for sp in desc["spinner"]:
@@ -437,6 +567,18 @@ func _processo(delta: float) -> void:
 	if not _lampi.is_empty() or _lampi_n.get_meta("pieno", false):
 		_lampi_n.set_meta("pieno", not _lampi.is_empty())
 		_lampi_n.queue_redraw()
+
+## G7: ogni fotogramma del disegno Play2D. Il ridisegno (comandi() + _draw) lo fa Play2DVista dopo la fisica
+## (ridisegna_ogni_fotogramma): qui si tengono la camera della guida e la scossa, e si consumano i lampi dei pezzi
+## (vista.lampo, letto dalla regia come sempre).
+func _processo_play2d(delta: float) -> void:
+	_scossa = _scossa.lerp(Vector2.ZERO, minf(1.0, delta * 12.0))
+	_aggiorna_camera()
+	_adatta_play2d()
+	for id in _flash.keys():
+		_flash[id] -= delta
+		if _flash[id] <= 0.0:
+			_flash.erase(id)
 
 # ================================================================ PEZZI DELLO SCRIPT (29/11, punto C)
 ## Pezzi che lo script del tavolo mostra/nasconde (anche quelli invisibili all'avvio): l'immagine «mostrato» cotta da VPX
@@ -1002,6 +1144,8 @@ func _effetto(nome: String, pos: Vector2) -> void:
 		_lampo(pos, Color(1.0, 0.78, 0.25), 80.0, 0.6)
 
 func _lampo(pos: Vector2, col: Color, raggio: float, durata: float) -> void:
+	if _play2d != null:
+		return
 	_lampi.append([pos, col, raggio, durata, durata])
 	_lampi_n.set_meta("pieno", true)
 

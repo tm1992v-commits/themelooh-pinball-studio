@@ -16,23 +16,27 @@ State: `PROJECT_STATE.md` · decisions: `PROJECT_DECISIONS.md` · tasks: `TASK_B
   assets): the closer the studio is to the original, the more exports and imports behave like the original. Where the
   studio still has its own substitute, it is replaced by the VUPIICS file, copied unchanged and credited.
 
-## Where we are (2026-12-18, night)
-Done and verified on the PC (unit tests + the VPX bench: **all six study tables at 0.0 mm** against VUPIICS):
-- Real table scripts (Wine VBScript, libwinevbs) start and play with 0 script errors on the six tables.
-- **Lights (L1)** driven by the script with the VPX light engine (blink pattern, interval, state).
-- **Sounds (A1)** from `PlaySound`/`PlaySoundAt`/`StopSound` with the VUPIICS formulas (gain, pan, pitch, loops).
-- **Script parts (F1a)** drawn from the live script state with the VUPIICS `ScriptPartFrame` rules; **`TypeName`**
-  of parts returns the VPX class (minimal `ITypeInfo` in the bridge), so `FlashForMs` works.
-- **Live flashers (F1b)**: quad projected with the bake camera (z included), opacity and blend formula of
-  VUPIICS `DrawFlashers`; score digits (`Digits(n).ImageA`) change with the score. Screen rendering not yet checked.
-- **C1 copies:** VPX `progmesh` (collision mesh reduction), the 75 VPX common scripts (`scripts/`, `core.vbs`
-  included) and the script constants table are now the VPX originals.
+## Owner's rules (2026-12-19)
+- The studio is a **Godot plugin** (`addons/themelooh_pinball_studio`); the `editor/` project only hosts it for tests.
+- Reference screen: 7" monitor 1024x600 used in portrait (600x1024). The table is never stretched: the cabinet
+  background stays visible at the sides (owner's style choice).
+- Top band of the screen: **backglass on the left, score display on the right** (decided by the VUPIICS bake).
+- Fixes are always general (editor or bake), never for one table.
+
+## Where we are (2026-12-19)
+Done and verified on the PC with photos saved by the game, FPS and unit tests:
+- Bakes for the 7" portrait screen made by VUPIICS (screen profile tool, framing under the top band).
+- Tables drawn with the translated VUPIICS 2D player over the whole window; final alpha 1.
+- Score display (FlexDMD / PinMAME) in its bake area, colour DMD fixed (the shader read an unbound texture).
+- Backglass of the B2S plugin drawn by the plugin host (ancillary renderer, `Renderer::DrawImage` in C++), in its
+  bake area; table path fix so B2S finds the `.directb2s`; mip filter overflow fixed.
+- 2D drawing moved to C++ (lights, flashers, sorted parts): about 89-95 FPS on the study tables (was 46).
+- Round menu/camera buttons placed under the top band when the bake has one.
+- Plugins working with the host: FlexDMD, PUP, B2S, PinMAME (no ROMs are ever distributed).
 
 ## Next actions (in order)
-1. **D1 FlexDMD**: port the VUPIICS plugin unchanged (plugin host = ScriptablePlugin + DynamicScript, SDL3 and
-   SDL3_image), draw the DMD in the top strip like VUPIICS `RenderBuiltInDisplay`; check on the five tables using it.
-2. The other plugins with the same host: B2S (backglass), PinUP, WMP; then PinMAME (no ROMs are ever downloaded).
-3. Remove the studio's own magnet/turntable physics where the real script drives them.
-4. Timers -1/-2; remaining bake data (hidden parts, veiled parts, plastic layers, weights).
-5. Screen checks of lights, flashers and script parts against VUPIICS photos.
+1. Photo comparison of the studio against the VUPIICS 2D player on the same tables (`PLAY2D_FOTO_TAVOLO`).
+2. Lighter HUD (about 6 ms per frame today).
+3. Remaining physics differences on two study tables (ROM state at the start of the shots, one rubber shot).
+4. Remove the drawing substitutes T1-T11 of the bake import once the 2D player covers them.
 Known test failure not from this work: the editor manual file is missing (`guida` test).

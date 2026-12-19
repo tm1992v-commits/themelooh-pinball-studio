@@ -378,12 +378,20 @@ var _pace_ms0 := 0
 ## (player.cpp 2781). Il punto esatto dei fotogrammi rispetto ai ms di fisica in VUPIICS dipende dall'orologio vero.
 const MS_FOTOGRAMMA := 1000.0 / 60.02
 var _prossimo_fotogramma := 0.0
+## G2c (18/12/2026): ms di gioco dell'ultimo anima_fotogramma (come VUPIICS Player::PrepareFrame: m_time_msec -
+## m_last_frame_time_msec, core/player.cpp 2770-2777).
+var _anima_ms := 0
 func _fotogramma(f: FisicaVPX) -> void:
 	if script_tavolo == null or float(f.tempo_ms) < _prossimo_fotogramma:
 		return
 	while _prossimo_fotogramma <= float(f.tempo_ms):
 		_prossimo_fotogramma += MS_FOTOGRAMMA
 	script_tavolo.scatta_timer_fotogramma(-2)
+	# G2c: animazioni di bumper e sensori, UNA volta per fotogramma, dopo -2 e prima di -1 (player.cpp 2483, 2777, 2781)
+	var ms_anima := int(f.tempo_ms) - _anima_ms
+	_anima_ms = int(f.tempo_ms)
+	if f.mondo != null and ms_anima > 0:
+		f.mondo.anima_fotogramma(float(ms_anima))
 	script_tavolo.scatta_timer_fotogramma(-1)
 func _attesa_tempo_vero(f: FisicaVPX) -> void:
 	if script_tavolo == null or not script_tavolo.usa_pinmame():

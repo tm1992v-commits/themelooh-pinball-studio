@@ -22,6 +22,7 @@ const EVENTI := {
 	"fine_corsa": ["LimitEOS", [0]],
 	"a_riposo": ["LimitBOS", [0]],
 	"paletta": ["Collide", [0]],
+	"anima": ["Animate", []],   # G2c: Bumper::UpdateAnimation / Trigger::UpdateAnimation (DISPID_AnimateEvents_Animate)
 }
 
 var _script = null

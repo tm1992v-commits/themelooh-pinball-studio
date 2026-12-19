@@ -31,6 +31,9 @@ var errore := ""
 var _vpx_di := {}                    # Pallina -> PallaVPX
 var _pallina_di := {}                # PallaVPX -> Pallina
 var _acc_ms := 0.0
+## G2c (18/12/2026): ms di gioco dell'ultimo anima_fotogramma (Bumper/Trigger UpdateAnimation, come VUPIICS
+## Player::PrepareFrame: diff_time_msec = m_time_msec - m_last_frame_time_msec, core/player.cpp 2770-2777).
+var _anima_ms := 0
 var _id_di := {}                     # nome VPX (minuscolo) -> [categoria, id nell'editor]
 var _palette_vpx := {}               # id paletta dell'editor -> PalettaVPX
 var _tenute_vpx := {}                # BucaVPX -> secondi prima del calcio
@@ -569,9 +572,18 @@ func _physics_process(delta: float) -> void:
 		for _q in n:
 			_script_tavolo.scatta_timer(fisica.tempo_ms)
 			fisica.avanza_ms(1)
+	if _script_tavolo != null:
 		# S5 (18/12/2026): dopo la fisica del fotogramma i timer -2 (OnGameSync, player.cpp 2483: il timer di core.vbs che
-		# legge i solenoidi della ROM), poi il fotogramma nuovo coi timer -1 (OnNewFrame, player.cpp 2781)
+		# legge i solenoidi della ROM)
 		_script_tavolo.scatta_timer_fotogramma(-2)
+	# G2c (18/12/2026): poi il fotogramma nuovo: le animazioni dei pezzi (anello e gonna dei bumper, discesa dei sensori)
+	# con i ms di gioco passati dal fotogramma prima, come VUPIICS Player::PrepareFrame (core/player.cpp 2769-2777),
+	# e DOPO i timer -1 (OnNewFrame, player.cpp 2781)
+	var ms_anima := int(fisica.tempo_ms) - _anima_ms
+	_anima_ms = int(fisica.tempo_ms)
+	if fisica.mondo != null and ms_anima > 0:
+		fisica.mondo.anima_fotogramma(float(ms_anima))
+	if _script_tavolo != null:
 		_script_tavolo.scatta_timer_fotogramma(-1)
 	if OS.has_environment("TAVOLO_VPX_LENTO") and Time.get_ticks_usec() - t0 > 20000:
 		for vb in fisica.palline:

@@ -15,6 +15,7 @@
 #include <godot_cpp/core/class_db.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace godot;
@@ -253,6 +254,37 @@ Dictionary MotoreVPX::crea_plugin(const String &classe)
 	r["estraneo"] = idx;
 #else
 	(void)classe;
+#endif
+	return r;
+}
+
+bool MotoreVPX::ha_backglass() const
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+	return plugin_ospite_ha_backglass() != 0;
+#else
+	return false;
+#endif
+}
+
+Dictionary MotoreVPX::rendi_backglass(int larghezza, int altezza)
+{
+	Dictionary r;
+#if defined(__linux__) && !defined(__ANDROID__)
+	if (larghezza <= 0 || altezza <= 0 || !plugin_ospite_ha_backglass())
+		return r;
+	PackedByteArray b;
+	b.resize(larghezza * altezza * 4);
+	int cambiato = 0;
+	const int reso = plugin_ospite_disegna_backglass(larghezza, altezza, (unsigned char *)b.ptrw(), &cambiato);
+	r["reso"] = reso != 0;
+	r["cambiato"] = cambiato != 0;
+	r["larghezza"] = larghezza;
+	r["altezza"] = altezza;
+	r["dati"] = b;
+#else
+	(void)larghezza;
+	(void)altezza;
 #endif
 	return r;
 }
@@ -497,6 +529,58 @@ void MotoreVPX::vetro(Vector3 n, double d, PackedFloat32Array mat)
 void MotoreVPX::limite_velocita(double massimo, int ogni_ms) { mondo_vpx::limite_velocita(mondo, (float)massimo, ogni_ms); }
 int MotoreVPX::parte(int genere) { return mondo_vpx::parte(mondo, genere); }
 void MotoreVPX::dati_bumper(int p, double forza, double soglia, bool ev) { mondo_vpx::dati_bumper(mondo, p, (float)forza, (float)soglia, ev); }
+void MotoreVPX::dati_bumper_anim(int p, double x, double y, double height_scale, double ring_speed, double ring_drop_offset, bool enable_skirt_animation)
+{
+	mondo_vpx::dati_bumper_anim(mondo, p, (float)x, (float)y, (float)height_scale, (float)ring_speed, (float)ring_drop_offset, enable_skirt_animation);
+}
+void MotoreVPX::dati_trigger(int p, double radius, int shape, double anim_speed)
+{
+	mondo_vpx::dati_trigger(mondo, p, (float)radius, shape, (float)anim_speed);
+}
+void MotoreVPX::anima_fotogramma(double ms) { mondo_vpx::anima_fotogramma(mondo, (float)ms); }
+PackedFloat32Array MotoreVPX::anim_bumper(int p) const
+{
+	PackedFloat32Array r;
+	float v[3];
+	if (mondo_vpx::anim_bumper(mondo, p, v)) {
+		r.push_back(v[0]);
+		r.push_back(v[1]);
+		r.push_back(v[2]);
+	}
+	return r;
+}
+double MotoreVPX::anim_trigger(int p) const
+{
+	float v = 0.f;
+	if (mondo_vpx::anim_trigger(mondo, p, v))
+		return (double)v;
+	return NAN;
+}
+PackedFloat32Array MotoreVPX::anim_bumper_pids(const PackedInt32Array &pids) const
+{
+	PackedFloat32Array r;
+	r.resize(pids.size() * 3);
+	for (int64_t i = 0; i < pids.size(); i++) {
+		float v[3];
+		if (mondo_vpx::anim_bumper(mondo, (int)pids[i], v)) {
+			r[i * 3] = v[0];
+			r[i * 3 + 1] = v[1];
+			r[i * 3 + 2] = v[2];
+		}
+	}
+	return r;
+}
+PackedFloat32Array MotoreVPX::anim_trigger_pids(const PackedInt32Array &pids) const
+{
+	PackedFloat32Array r;
+	r.resize(pids.size());
+	for (int64_t i = 0; i < pids.size(); i++) {
+		float v = 0.f;
+		if (mondo_vpx::anim_trigger(mondo, (int)pids[i], v))
+			r[i] = v;
+	}
+	return r;
+}
 void MotoreVPX::dati_fionda(int p, double soglia) { mondo_vpx::dati_fionda(mondo, p, (float)soglia); }
 
 int MotoreVPX::linea(int p, int tipo, Vector2 v1, Vector2 v2, double zl, double zh, bool end_tol, PackedFloat32Array mat)
@@ -1284,11 +1368,20 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("imposta_tavolo_plugin", "percorso"), &MotoreVPX::imposta_tavolo_plugin);
 	ClassDB::bind_method(D_METHOD("crea_plugin", "classe"), &MotoreVPX::crea_plugin);
 	ClassDB::bind_method(D_METHOD("dammi_dmd"), &MotoreVPX::dammi_dmd);
+	ClassDB::bind_method(D_METHOD("ha_backglass"), &MotoreVPX::ha_backglass);
+	ClassDB::bind_method(D_METHOD("rendi_backglass", "larghezza", "altezza"), &MotoreVPX::rendi_backglass);
 	ClassDB::bind_method(D_METHOD("piano", "n", "d", "mat"), &MotoreVPX::piano);
 	ClassDB::bind_method(D_METHOD("vetro", "n", "d", "mat"), &MotoreVPX::vetro);
 	ClassDB::bind_method(D_METHOD("limite_velocita", "massimo", "ogni_ms"), &MotoreVPX::limite_velocita);
 	ClassDB::bind_method(D_METHOD("parte", "genere"), &MotoreVPX::parte);
 	ClassDB::bind_method(D_METHOD("dati_bumper", "p", "forza", "soglia", "evento"), &MotoreVPX::dati_bumper);
+	ClassDB::bind_method(D_METHOD("dati_bumper_anim", "p", "x", "y", "height_scale", "ring_speed", "ring_drop_offset", "enable_skirt_animation"), &MotoreVPX::dati_bumper_anim);
+	ClassDB::bind_method(D_METHOD("dati_trigger", "p", "radius", "shape", "anim_speed"), &MotoreVPX::dati_trigger);
+	ClassDB::bind_method(D_METHOD("anima_fotogramma", "ms"), &MotoreVPX::anima_fotogramma);
+	ClassDB::bind_method(D_METHOD("anim_bumper", "p"), &MotoreVPX::anim_bumper);
+	ClassDB::bind_method(D_METHOD("anim_trigger", "p"), &MotoreVPX::anim_trigger);
+	ClassDB::bind_method(D_METHOD("anim_bumper_pids", "pids"), &MotoreVPX::anim_bumper_pids);
+	ClassDB::bind_method(D_METHOD("anim_trigger_pids", "pids"), &MotoreVPX::anim_trigger_pids);
 	ClassDB::bind_method(D_METHOD("dati_fionda", "p", "soglia"), &MotoreVPX::dati_fionda);
 	ClassDB::bind_method(D_METHOD("linea", "p", "tipo", "v1", "v2", "zl", "zh", "end_tol", "mat"), &MotoreVPX::linea);
 	ClassDB::bind_method(D_METHOD("fionda", "p", "v1", "v2", "zl", "zh", "forza", "mat"), &MotoreVPX::fionda);

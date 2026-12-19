@@ -21,14 +21,24 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cmath>
 #include <dlfcn.h>
 #include <filesystem>
 #include <deque>
+#include <cfloat>
 #include <cstring>
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
+
+// Q2 (18/12/2026): decodifica delle immagini per VPXPluginAPI::CreateTexture. VPX decodifica con stb_image il JPEG e con
+// FreeImage il PNG (src/renderer/Texture.cpp 121-170, BaseTexture::CreateFromData); TPS non ha FreeImage e usa stb_image
+// per entrambi (pubblico dominio, lo stesso che VUPIICS usa per il JPEG: VUPIICS/third-party/include/stb_image.h,
+// copiato identico in src/plugin/stb_image.h).
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
 
 
 namespace {
@@ -74,6 +84,10 @@ struct Ospite {
    std::map<std::string, const ScriptClassDef*> comOverrides;
    std::unique_ptr<PinballPlugin::ResURIResolver> resolver;
    unsigned int classi = 0;
+   // Q2 (18/12/2026): renderer ancillari dei plugin per finestra, come VUPIICS Player::m_ancillaryWndRenderers
+   // (src/core/player.h 351); riempiti da OnAuxRendererChanged (player.cpp 2941-2981).
+   unsigned int getAuxRendererId = 0, onAuxRendererChgId = 0;
+   std::vector<AncillaryRendererDef> renderAncillari[VPXWindowId::VPXWINDOW_Topper + 1];
 };
 
 Ospite* g_ospite = nullptr;
@@ -102,6 +116,12 @@ void MSGPIAPI GetTableInfo(VPXTableInfo* info)
       return;
    }
    info->path = g_percorsoTavolo.c_str();
+   static std::string s_detto;
+   if (s_detto != g_percorsoTavolo) // Q2: si stampa solo quando cambia (una riga, serve a capire quale file vede B2S)
+   {
+      s_detto = g_percorsoTavolo;
+      fprintf(stderr, "[vpx] GetTableInfo: path=%s\n", s_detto.c_str());
+   }
    // da fare: larghezza/altezza del tavolo (m_ptable->m_right/m_bottom) non passate dal GDScript
    info->tableWidth = 0.f;
    info->tableHeight = 0.f;
@@ -154,7 +174,22 @@ struct NostraTexture
 {
    VPXTextureInfo info {};
    std::vector<uint8_t> dati;
+   // Q2: la stessa immagine in RGBA8 (riga 0 in alto, come BaseTexture di VPX: Texture.cpp 372-415 «flipping upside
+   // down») per il disegno su CPU, e la catena di mip (RGBA8) che serve al filtro SF_TRILINEAR predefinito di
+   // tex_base_color (Shader.cpp 319). Si rifanno quando la texture cambia (UpdateTexture).
+   std::vector<uint8_t> rgba;
+   std::vector<std::vector<uint8_t>> mip; // mip[0] = rgba
+   bool rgba_pronta = false;
+   bool mip_pronte = false;
 };
+
+static void azzera_immagini(NostraTexture* tex)
+{
+   tex->rgba.clear();
+   tex->mip.clear();
+   tex->rgba_pronta = false;
+   tex->mip_pronte = false;
+}
 
 static int byte_per_pixel(VPXTextureFormat format)
 {
@@ -170,9 +205,35 @@ static int byte_per_pixel(VPXTextureFormat format)
 
 VPXTexture MSGPIAPI CreateTexture(uint8_t* rawData, int size)
 {
-   // da fare: decodifica di immagini codificate (webp, exr…): serve un decodificatore, TPS non ce l'ha
-   (void)rawData; (void)size;
-   return nullptr;
+   // Q2: come VPXPluginAPIImpl::CreateTexture (src/core/VPXPluginAPIImpl.cpp 293-302): decodifica l'immagine codificata
+   // (i .directb2s di B2S portano le immagini in base64 dentro il file: B2SDataModel.cpp 80-103 le dà qui come PNG).
+   // VPX usa stb_image per il JPEG e FreeImage per il PNG/TGA/BMP/EXR (Texture.cpp 121-170); qui stb_image per tutti
+   // (PNG, JPEG, BMP, GIF, TGA, PSD, HDR, PIC, PNM): i PNG a 8 bit e i JPEG escono identici (RGBA a 8 bit).
+   if (rawData == nullptr || size <= 0)
+      return nullptr;
+   int w = 0, h = 0, canali = 0;
+   stbi_uc* const pixel = stbi_load_from_memory(rawData, size, &w, &h, &canali, 4);
+   if (pixel == nullptr || w <= 0 || h <= 0)
+   {
+      static bool avvisato = false;
+      if (!avvisato)
+      {
+         avvisato = true;
+         fprintf(stderr, "[vpx] CreateTexture: immagine non decodificabile (%s): %d byte\n", stbi_failure_reason() ? stbi_failure_reason() : "?", size);
+      }
+      if (pixel != nullptr)
+         stbi_image_free(pixel);
+      return nullptr;
+   }
+   NostraTexture* const tex = new NostraTexture();
+   const size_t n = (size_t)w * (size_t)h * 4;
+   tex->dati.assign(pixel, pixel + n);
+   stbi_image_free(pixel);
+   tex->info.width = (unsigned int)w;
+   tex->info.height = (unsigned int)h;
+   tex->info.format = VPXTEXFMT_sRGBA8;
+   tex->info.data = tex->dati.data();
+   return tex;
 }
 void MSGPIAPI UpdateTexture(VPXTexture* texture, int width, int height, VPXTextureFormat format, const void* image)
 {
@@ -191,6 +252,7 @@ void MSGPIAPI UpdateTexture(VPXTexture* texture, int width, int height, VPXTextu
    tex->info.height = (unsigned int)height;
    tex->info.format = format;
    tex->info.data = tex->dati.data();
+   azzera_immagini(tex);
 }
 VPXTextureInfo* MSGPIAPI GetTextureInfo(VPXTexture texture)
 {
@@ -212,6 +274,428 @@ void MSGPIAPI UpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* 
    unsigned int w = 0, h = 0;
    if (MediaGetFramePixels(media, frame, &data, &w, &h) == 0)
       UpdateTexture(texture, (int)w, (int)h, VPXTEXFMT_sRGBA8, data);
+}
+
+// --- Q2 (18/12/2026): renderer ancillari dei plugin (B2S) disegnati su CPU in un'immagine RGBA8 ---
+// VPX disegna la finestra Backglass (omodale EMBEDDED dentro il tavolo in Play2D) chiamando il Render del plugin con
+// un VPXRenderContext2D (Renderer::RenderAncillaryWindow, src/renderer/Renderer.cpp 2239-2330; contesto:
+// GetAncillaryRenderContext 2223-2236). TPS non ha GPU nel motore: lo stesso contesto disegna in un'immagine RGBA8
+// della misura chiesta, che il gioco mette nel riquadro schermo.backglass della cottura. Le funzioni del contesto
+// sono tradotte una per una da Renderer::DrawImage (Renderer.cpp 1598-1652).
+
+struct DisegnoCPU
+{
+   VPXRenderContext2D ctx {};
+   int larghezza = 0, altezza = 0;
+   std::vector<uint8_t> pixel; // RGBA8, riga 0 in alto, alfa NON premoltiplicato
+   // Renderer.cpp 1585-1592 (AddAncillaryContent): area usata dal disegno, in parti 0..1 dell'uscita
+   float limiti[4] = { FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX };
+   int chiamate = 0; // quante volte il renderer ha chiamato DrawImage (diagnostica)
+   int dipinti = 0; // pixel fusi nell'immagine (diagnostica)
+};
+
+// Riga 0 in alto: i byte per pixel della texture come VPX li dà all'indice del contesto (VPXTextureFormat,
+// plugins/VPXPlugin.h 52-58). BW32F = un float di luminanza (0..1), sRGB8 = 3 byte, sRGBA8 = 4 byte, sRGB565 = 16 bit
+// (5-6-5, come BaseTexture::Convert in Sampler.cpp 640-646 e DmdVista.gd 110-120).
+static bool prepara_rgba(NostraTexture* const tex)
+{
+   if (tex->rgba_pronta)
+      return !tex->rgba.empty();
+   const size_t n = (size_t)tex->info.width * (size_t)tex->info.height;
+   if (n == 0)
+      return false;
+   const std::vector<uint8_t>& d = tex->dati;
+   tex->rgba.assign(n * 4, 255);
+   bool ok = true;
+   switch (tex->info.format)
+   {
+   case VPXTEXFMT_sRGBA8:
+      if (d.size() < n * 4)
+         ok = false;
+      else
+         memcpy(tex->rgba.data(), d.data(), n * 4);
+      break;
+   case VPXTEXFMT_sRGB8:
+      if (d.size() < n * 3)
+         ok = false;
+      else
+         for (size_t i = 0; i < n; i++)
+         {
+            tex->rgba[i * 4 + 0] = d[i * 3 + 0];
+            tex->rgba[i * 4 + 1] = d[i * 3 + 1];
+            tex->rgba[i * 4 + 2] = d[i * 3 + 2];
+            tex->rgba[i * 4 + 3] = 255;
+         }
+      break;
+   case VPXTEXFMT_sRGB565:
+      if (d.size() < n * 2)
+         ok = false;
+      else
+         for (size_t i = 0; i < n; i++)
+         {
+            const unsigned int v = (unsigned int)d[i * 2] | ((unsigned int)d[i * 2 + 1] << 8);
+            tex->rgba[i * 4 + 0] = (uint8_t)((((v >> 11) & 0x1F) * 255) / 31);
+            tex->rgba[i * 4 + 1] = (uint8_t)((((v >> 5) & 0x3F) * 255) / 63);
+            tex->rgba[i * 4 + 2] = (uint8_t)(((v & 0x1F) * 255) / 31);
+            tex->rgba[i * 4 + 3] = 255;
+         }
+      break;
+   case VPXTEXFMT_BW32F:
+      if (d.size() < n * 4)
+         ok = false;
+      else
+         for (size_t i = 0; i < n; i++)
+         {
+            float lum = 0.f;
+            memcpy(&lum, d.data() + i * 4, 4);
+            const uint8_t g = (uint8_t)std::lround(std::min(1.f, std::max(0.f, lum)) * 255.f);
+            tex->rgba[i * 4 + 0] = g;
+            tex->rgba[i * 4 + 1] = g;
+            tex->rgba[i * 4 + 2] = g;
+            tex->rgba[i * 4 + 3] = 255;
+         }
+      break;
+   default:
+      ok = false;
+      break;
+   }
+   if (!ok)
+      tex->rgba.clear();
+   tex->rgba_pronta = true;
+   return ok;
+}
+
+// Catena di mip in RGBA8 (media 2x2 dei texel, come glGenerateMipmap di Sampler.cpp 688): il filtro predefinito di
+// tex_base_color in Renderer::DrawImage è SF_TRILINEAR (Shader.cpp 319), quindi quando il backglass è rimpicciolito
+// (1920x1080 in un riquadro di 240x133) si campiona fra due livelli di mip invece di saltare i texel.
+static void prepara_mip(NostraTexture* const tex)
+{
+   if (tex->mip_pronte)
+      return;
+   tex->mip.clear();
+   if (!prepara_rgba(tex))
+   {
+      tex->mip_pronte = true;
+      return;
+   }
+   int w = (int)tex->info.width, h = (int)tex->info.height;
+   tex->mip.push_back(tex->rgba);
+   while (w > 1 || h > 1)
+   {
+      const int nw = std::max(1, w / 2), nh = std::max(1, h / 2);
+      const std::vector<uint8_t>& src = tex->mip.back();
+      // Q2 (18/12/2026): la somma va in int, non in uint8_t: con uint8_t 4x255 andava in overflow (1020 -> 252, /4 = 63)
+      // e ogni livello di mip usciva nero e semitrasparente (il backglass reso veniva quasi nero, alfa max 63).
+      std::vector<uint32_t> somma((size_t)nw * (size_t)nh * 4, 0);
+      std::vector<uint8_t> dst((size_t)nw * (size_t)nh * 4, 0);
+      // media di tutti i texel di origine che cadono nel texel di destinazione (2x2, o 2x1 / 1x2 in coda se dispari)
+      for (int y = 0; y < h; y++)
+         for (int x = 0; x < w; x++)
+         {
+            const int dx = std::min(nw - 1, x / 2), dy = std::min(nh - 1, y / 2);
+            const size_t o = ((size_t)dy * (size_t)nw + (size_t)dx) * 4;
+            const uint8_t* const p = &src[((size_t)y * (size_t)w + (size_t)x) * 4];
+            for (int c = 0; c < 4; c++)
+               somma[o + c] += p[c];
+         }
+      // quante sorgenti per texel (2 in una dimensione, 1 se quella dimensione è già a 1)
+      const int cx = w > 1 ? 2 : 1, cy = h > 1 ? 2 : 1;
+      const int div = cx * cy;
+      for (size_t i = 0; i < dst.size(); i++)
+         dst[i] = (uint8_t)((somma[i] + (uint32_t)div / 2) / (uint32_t)div);
+      tex->mip.push_back(std::move(dst));
+      w = nw;
+      h = nh;
+   }
+   tex->mip_pronte = true;
+}
+
+// Un campione bilineare (o per punto) di un livello di mip: fx,fy in texel del livello, con i centri a i+0,5;
+// indirizzi limitati al bordo (SA_CLAMP, Shader.cpp 319). Esce rgba in 0..1.
+static inline void campiona_livello(const std::vector<uint8_t>& px, const int w, const int h, const float fx, const float fy,
+   const bool per_punto, float out[4])
+{
+   if (per_punto)
+   {
+      const int ix = std::min(w - 1, std::max(0, (int)floorf(fx)));
+      const int iy = std::min(h - 1, std::max(0, (int)floorf(fy)));
+      const uint8_t* const p = &px[((size_t)iy * (size_t)w + (size_t)ix) * 4];
+      for (int c = 0; c < 4; c++)
+         out[c] = p[c] * (1.f / 255.f);
+      return;
+   }
+   const float x0 = fx - 0.5f, y0 = fy - 0.5f;
+   const float fxo = floorf(x0), fyo = floorf(y0);
+   const int ix = (int)fxo, iy = (int)fyo;
+   const float tx = x0 - fxo, ty = y0 - fyo;
+   const int xa = std::min(w - 1, std::max(0, ix)), xb = std::min(w - 1, std::max(0, ix + 1));
+   const int ya = std::min(h - 1, std::max(0, iy)), yb = std::min(h - 1, std::max(0, iy + 1));
+   const uint8_t* const p00 = &px[((size_t)ya * (size_t)w + (size_t)xa) * 4];
+   const uint8_t* const p10 = &px[((size_t)ya * (size_t)w + (size_t)xb) * 4];
+   const uint8_t* const p01 = &px[((size_t)yb * (size_t)w + (size_t)xa) * 4];
+   const uint8_t* const p11 = &px[((size_t)yb * (size_t)w + (size_t)xb) * 4];
+   for (int c = 0; c < 4; c++)
+   {
+      const float a = p00[c] + (p10[c] - p00[c]) * tx;
+      const float b = p01[c] + (p11[c] - p01[c]) * tx;
+      out[c] = (a + (b - a) * ty) * (1.f / 255.f);
+   }
+}
+
+// Fusione alfa normale dello stato di render di Renderer::DrawImage (Renderer.cpp 1608-1613: RS_FALSE per la Z,
+// SRCBLEND = SRC_ALPHA, DESTBLEND = INVSRC_ALPHA, BLENDOP = BLENDOP_ADD) in uno spazio a 8 bit non premoltiplicato:
+//   rgb = rgb_sorgente · alfa + rgb_sotto · (1 - alfa)      (identico a VPX)
+//   alfa = alfa_sorgente + alfa_sotto · (1 - alfa_sorgente) ("over": in VPX l'alfa del bersaglio non serve a
+//     mostrare l'immagine, qui sì, perché il riquadro viene fuso sopra il tavolo; un backglass opaco resta opaco
+//     anche dove un bulbo a mezza luce è disegnato sopra)
+static inline void fondi(uint8_t* const dst, const float r, const float g, const float b, const float a)
+{
+   if (a <= 0.f)
+      return;
+   const float inv = 1.f - a;
+   const float v[4] = { r * a + (dst[0] * (1.f / 255.f)) * inv, g * a + (dst[1] * (1.f / 255.f)) * inv,
+      b * a + (dst[2] * (1.f / 255.f)) * inv, a + (dst[3] * (1.f / 255.f)) * inv };
+   for (int c = 0; c < 4; c++)
+      dst[c] = (uint8_t)std::lround(std::min(1.f, std::max(0.f, v[c])) * 255.f);
+}
+
+struct Vertice
+{
+   float x, y; // pixel dell'immagine di uscita (riga 0 in alto)
+   float u, v; // texel della texture (riga 0 in alto)
+};
+
+// Un triangolo del quad, con i gradienti di u,v costanti (la trasformazione di DrawImage è affine: nessuna
+// prospettiva). Test a centro pixel come la GPU; campionamento per punto o trilineare come il filtro di VPX.
+static void triangolo(DisegnoCPU* const d, NostraTexture* const tex, const Vertice& a, const Vertice& b, const Vertice& c,
+   const float tr, const float tg, const float tb, const float alfa, const bool per_punto)
+{
+   const Vertice* p0 = &a;
+   const Vertice* p1 = &b;
+   const Vertice* p2 = &c;
+   float det = (p1->y - p2->y) * (p0->x - p2->x) + (p2->x - p1->x) * (p0->y - p2->y);
+   if (det == 0.f)
+      return;
+   if (det < 0.f)
+   {
+      std::swap(p1, p2);
+      det = -det;
+   }
+   const float inv = 1.f / det;
+   // λ0 = ((p1.y - p2.y)(x - p2.x) + (p2.x - p1.x)(y - p2.y)) / det, e così per gli altri due
+   const float l0x = (p1->y - p2->y) * inv, l0y = (p2->x - p1->x) * inv;
+   const float l1x = (p2->y - p0->y) * inv, l1y = (p0->x - p2->x) * inv;
+   const float l2x = (p0->y - p1->y) * inv, l2y = (p1->x - p0->x) * inv;
+   // costanti: λ0 e λ1 valgono 0 nel vertice p2, λ2 vale 1 in p2 (λ0+λ1+λ2 = 1 ovunque: e' questo il +1 che mancava)
+   const float c0 = -l0x * p2->x - l0y * p2->y, c1 = -l1x * p2->x - l1y * p2->y;
+   const float c2 = 1.f - l2x * p2->x - l2y * p2->y;
+   // livelli di mip (GPU: log2 del numero di texel per pixel; qui i gradienti sono costanti su tutto il triangolo)
+   const float dudx = l0x * p0->u + l1x * p1->u + l2x * p2->u, dudy = l0y * p0->u + l1y * p1->u + l2y * p2->u;
+   const float dvdx = l0x * p0->v + l1x * p1->v + l2x * p2->v, dvdy = l0y * p0->v + l1y * p1->v + l2y * p2->v;
+   float lod = 0.f;
+   int liv0 = 0, liv1 = 0;
+   float fraz = 0.f;
+   const float bw = (float)tex->info.width, bh = (float)tex->info.height;
+   if (!per_punto)
+   {
+      prepara_mip(tex);
+      const float m = std::max(std::max(fabsf(dudx), fabsf(dudy)), std::max(fabsf(dvdx), fabsf(dvdy)));
+      lod = m > 0.f ? log2f(m) : 0.f;
+      const int ultimo = (int)tex->mip.size() - 1;
+      const float l = std::min((float)ultimo, std::max(0.f, lod));
+      liv0 = (int)floorf(l);
+      liv1 = std::min(ultimo, liv0 + 1);
+      fraz = l - (float)liv0;
+   }
+   const int x0 = std::max(0, (int)floorf(std::min(p0->x, std::min(p1->x, p2->x))));
+   const int y0 = std::max(0, (int)floorf(std::min(p0->y, std::min(p1->y, p2->y))));
+   const int x1 = std::min(d->larghezza - 1, (int)ceilf(std::max(p0->x, std::max(p1->x, p2->x))));
+   const int y1 = std::min(d->altezza - 1, (int)ceilf(std::max(p0->y, std::max(p1->y, p2->y))));
+   for (int y = y0; y <= y1; y++)
+      for (int x = x0; x <= x1; x++)
+      {
+         const float px = x + 0.5f, py = y + 0.5f;
+         const float w0 = l0x * px + l0y * py + c0;
+         const float w1 = l1x * px + l1y * py + c1;
+         const float w2 = l2x * px + l2y * py + c2;
+         if (w0 < 0.f || w1 < 0.f || w2 < 0.f)
+            continue;
+         const float u = w0 * p0->u + w1 * p1->u + w2 * p2->u;
+         const float v = w0 * p0->v + w1 * p1->v + w2 * p2->v;
+         float c[4];
+         if (per_punto)
+            campiona_livello(tex->rgba, (int)tex->info.width, (int)tex->info.height, u, v, true, c);
+         else
+         {
+            const int w0m = std::max(1, (int)tex->info.width >> liv0), h0m = std::max(1, (int)tex->info.height >> liv0);
+            const int w1m = std::max(1, (int)tex->info.width >> liv1), h1m = std::max(1, (int)tex->info.height >> liv1);
+            float c0v[4], c1v[4];
+            campiona_livello(tex->mip[liv0], w0m, h0m, u * ((float)w0m / bw), v * ((float)h0m / bh), false, c0v);
+            if (liv1 == liv0 || fraz <= 0.f)
+               for (int k = 0; k < 4; k++)
+                  c[k] = c0v[k];
+            else
+            {
+               campiona_livello(tex->mip[liv1], w1m, h1m, u * ((float)w1m / bw), v * ((float)h1m / bh), false, c1v);
+               for (int k = 0; k < 4; k++)
+                  c[k] = c0v[k] + (c1v[k] - c0v[k]) * fraz;
+            }
+         }
+         // BasicShader.glfx 686-691: color = staticColor_Alpha * texture(tex_base_color, tex0)
+         const float al = c[3] * alfa;
+         if (al <= 0.f)
+            continue;
+         d->dipinti++;
+         fondi(&d->pixel[((size_t)y * (size_t)d->larghezza + (size_t)x) * 4], c[0] * tr, c[1] * tg, c[2] * tb, al);
+      }
+}
+
+// Renderer::DrawImage (src/renderer/Renderer.cpp 1598-1652).
+static void MSGPIAPI DisegnaImmagine(VPXRenderContext2D* const ctx, const VPXTexture texture, const float tintR, const float tintG,
+   const float tintB, const float alpha, const float texX, const float texY, const float texW, const float texH, const float pivotX,
+   const float pivotY, const float rotation, const float srcX, const float srcY, const float srcW, const float srcH)
+{
+   if (ctx == nullptr || ctx->rendererData == nullptr)
+      return;
+   DisegnoCPU* const d = static_cast<DisegnoCPU*>(ctx->rendererData);
+   d->chiamate++;
+   if (alpha <= 0.f) // Renderer.cpp 1601: fusione alfa, alfa 0 = non si vede
+      return;
+   // Renderer.cpp 1603 -> AddAncillaryContent (Renderer.cpp 1585-1592); la rotazione non entra, come in VPX
+   if (ctx->srcWidth > 0.f && ctx->srcHeight > 0.f)
+   {
+      d->limiti[0] = std::min(d->limiti[0], srcX / ctx->srcWidth);
+      d->limiti[1] = std::min(d->limiti[1], srcY / ctx->srcHeight);
+      d->limiti[2] = std::max(d->limiti[2], (srcX + srcW) / ctx->srcWidth);
+      d->limiti[3] = std::max(d->limiti[3], (srcY + srcH) / ctx->srcHeight);
+   }
+   NostraTexture* const tex = static_cast<NostraTexture*>(texture);
+   if (tex == nullptr || ctx->srcWidth <= 0.f || ctx->srcHeight <= 0.f || texW <= 0.f || texH <= 0.f)
+      return;
+   if (!prepara_rgba(tex))
+      return;
+   const float tw = (float)tex->info.width, th = (float)tex->info.height;
+
+   // Renderer.cpp 1624-1627: rettangolo di destinazione in parti 0..1 dell'uscita
+   const float vx1 = srcX / ctx->srcWidth;
+   const float vy1 = srcY / ctx->srcHeight;
+   const float vx2 = vx1 + srcW / ctx->srcWidth;
+   const float vy2 = vy1 + srcH / ctx->srcHeight;
+
+   // Renderer.cpp 1630-1643: i quattro vertici del quad. VPX chiama ty = 1 - texY/texH perché la sua v cresce
+   // all'indietro, ma la texture in memoria ha la riga 0 in alto (Texture.cpp 372-415): il texel (texX, texY) è
+   // l'angolo in alto a sinistra del quad, che è quello che B2S vuole (locX/locY dall'alto).
+   Vertice q[4] = {
+      { vx2, vy1, texX + texW, texY },        // alto-destra
+      { vx2, vy2, texX + texW, texY + texH }, // basso-destra
+      { vx1, vy1, texX, texY },               // alto-sinistra
+      { vx1, vy2, texX, texY + texH }         // basso-sinistra
+   };
+   if (rotation != 0.f)
+   {
+      // Renderer.cpp 1635-1643: perno in coordinate della texture, rotazione in gradi; la matrice è
+      // T(-p)·S(srcWidth,srcHeight)·RotZ·S(1/srcWidth,1/srcHeight)·T(p) (math/matrix.h 316-322 SetRotateZ e 759-771
+      // MultiplyVector: x' = x·cos - y·sin, y' = x·sin + y·cos, y cresce in basso quindi positivo = orario sullo schermo)
+      const float px = vx1 + (vx2 - vx1) * ((pivotX - texX) / texW);
+      const float py = vy1 + (vy2 - vy1) * ((pivotY - texY) / texH);
+      const float ang = rotation * (float)(M_PI / 180.0);
+      const float cs = cosf(ang), sn = sinf(ang);
+      const float sw = ctx->srcWidth, sh = ctx->srcHeight;
+      for (Vertice& v : q)
+      {
+         const float x = (v.x - px) * sw, y = (v.y - py) * sh;
+         const float rx = x * cs - y * sn, ry = x * sn + y * cs;
+         v.x = px + rx / sw;
+         v.y = py + ry / sh;
+      }
+   }
+   // [0..1] -> pixel dell'immagine: VPX mappa il quadrato [0..1] sull'area di uscita (Renderer.cpp 1937-1940, matOutput)
+   // e il contesto ha outWidth/outHeight = questa immagine (GetAncillaryRenderContext 2223-2236)
+   for (Vertice& v : q)
+   {
+      v.x *= ctx->outWidth;
+      v.y *= ctx->outHeight;
+   }
+   // Renderer.cpp 1616-1622: SF_NONE (per punto) quando il disegno è 2D e la destinazione è esattamente 1:1 con la
+   // texture; altrimenti il filtro predefinito di tex_base_color: SF_TRILINEAR, clamp/clamp (Shader.cpp 319)
+   const bool per_punto = ctx->is2D != 0
+      && (srcW * ctx->outWidth == ctx->srcWidth * tw) && (srcH * ctx->outHeight == ctx->srcHeight * th);
+   triangolo(d, tex, q[2], q[0], q[1], tintR, tintG, tintB, alpha, per_punto);
+   triangolo(d, tex, q[1], q[3], q[2], tintR, tintG, tintB, alpha, per_punto);
+}
+
+// I due disegni dei display (DMD e a segmenti) non sono tradotti: in VUPIICS sono passaggi GPU con shader dedicati
+// (Renderer::DrawDisplay Renderer.cpp 1725-1776 -> DMDShader.hlsl, Renderer::DrawSegDisplay 1780-1816 con
+// Renderer::SetupSegmentRenderer 1080-1120: atlante SDF dei segmenti, vetro, plasma/LED). In TPS la finestra che si
+// rende è solo la Backglass della cottura e, fra i .directb2s dei tavoli di studio (VPC_DATI_tavoli_studio), quella
+// finestra usa solo DrawImage (sfondo, bulbi, rulli d'immagine): DrawSegDisplay serve ai punteggi Dream7LED/RenderedLED
+// (es. Gremlins «Victory», ma col Parent="DMD" cioè nella finestra ScoreView) e DrawDisplay al DMD sovrapposto
+// (<Displays><DMD>, documento dell'overlay). Restano vuoti, mai finti: chi li chiama non riceve pixel.
+static void MSGPIAPI DisegnaDisplay(VPXRenderContext2D* const ctx, const VPXDisplayRenderStyle style, const VPXTexture glassTex,
+   const float glassTintR, const float glassTintG, const float glassTintB, const float glassRoughness, const float glassAreaX,
+   const float glassAreaY, const float glassAreaW, const float glassAreaH, const float glassAmbientR, const float glassAmbientG,
+   const float glassAmbientB, const VPXTexture dispTex, const float dispTintR, const float dispTintG, const float dispTintB,
+   const float brightness, const float alpha, const float dispPadL, const float dispPadT, const float dispPadR, const float dispPadB,
+   const float srcX, const float srcY, const float srcW, const float srcH)
+{
+   // da fare: DrawDisplay (DMD/CRT/LCD) — vedi il commento sopra
+   (void)ctx; (void)style; (void)glassTex; (void)glassTintR; (void)glassTintG; (void)glassTintB; (void)glassRoughness;
+   (void)glassAreaX; (void)glassAreaY; (void)glassAreaW; (void)glassAreaH; (void)glassAmbientR; (void)glassAmbientG;
+   (void)glassAmbientB; (void)dispTex; (void)dispTintR; (void)dispTintG; (void)dispTintB; (void)brightness; (void)alpha;
+   (void)dispPadL; (void)dispPadT; (void)dispPadR; (void)dispPadB; (void)srcX; (void)srcY; (void)srcW; (void)srcH;
+   static bool avvisato = false;
+   if (!avvisato)
+   {
+      avvisato = true;
+      fprintf(stderr, "[vpx] DrawDisplay non tradotto (DMD sovrapposto al backglass): il riquadro resta senza quel display\n");
+   }
+}
+
+static void MSGPIAPI DisegnaSegmenti(VPXRenderContext2D* const ctx, const VPXSegDisplayRenderStyle style, const VPXSegDisplayHint shapeHint,
+   const VPXTexture glassTex, const float glassTintR, const float glassTintG, const float glassTintB, const float glassRoughness,
+   const float glassAreaX, const float glassAreaY, const float glassAreaW, const float glassAreaH, const float glassAmbientR,
+   const float glassAmbientG, const float glassAmbientB, const SegElementType type, const float* const state, const float dispTintR,
+   const float dispTintG, const float dispTintB, const float brightness, const float alpha, const float dispPadL, const float dispPadT,
+   const float dispPadR, const float dispPadB, const float srcX, const float srcY, const float srcW, const float srcH)
+{
+   // da fare: DrawSegDisplay (punteggi a segmenti/LED) — vedi il commento sopra
+   (void)ctx; (void)style; (void)shapeHint; (void)glassTex; (void)glassTintR; (void)glassTintG; (void)glassTintB;
+   (void)glassRoughness; (void)glassAreaX; (void)glassAreaY; (void)glassAreaW; (void)glassAreaH; (void)glassAmbientR;
+   (void)glassAmbientG; (void)glassAmbientB; (void)type; (void)state; (void)dispTintR; (void)dispTintG; (void)dispTintB;
+   (void)brightness; (void)alpha; (void)dispPadL; (void)dispPadT; (void)dispPadR; (void)dispPadB; (void)srcX; (void)srcY;
+   (void)srcW; (void)srcH;
+   static bool avvisato = false;
+   if (!avvisato)
+   {
+      avvisato = true;
+      fprintf(stderr, "[vpx] DrawSegDisplay non tradotto (punteggio a segmenti/LED): il riquadro resta senza quel punteggio\n");
+   }
+}
+
+// Player::OnAuxRendererChanged (src/core/player.cpp 2941-2981): raccoglie i renderer annunciati dai plugin per ogni
+// finestra con due giri di VPXPI_MSG_GET_AUX_RENDERER (prima il numero, poi i dati). TPS non ha le impostazioni delle
+// priorità: valgono tutte 0, quindi stable_sort non cambia l'ordine ricevuto e nessun renderer viene tolto. Non c'è
+// il renderer «builtin» della ScoreView (è Renderer::RenderBuiltInDisplay, un metodo del renderer GPU di VPX): in TPS
+// il DMD arriva da ResURIResolver e non da questo contesto.
+void MSGPIAPI OnAuxRendererChanged(const unsigned int, void*, void*)
+{
+   if (g_ospite == nullptr || !g_ospite->manager || !g_ospite->vpxPlugin)
+      return;
+   const MsgPluginAPI& msgApi = g_ospite->manager->GetMsgAPI();
+   for (int i = 0; i <= VPXWindowId::VPXWINDOW_Topper; i++)
+   {
+      const VPXWindowId window = (VPXWindowId)i;
+      GetAncillaryRendererMsg msg { window, 0, 0, nullptr };
+      msgApi.BroadcastMsg(g_ospite->vpxPlugin->m_endpointId, g_ospite->getAuxRendererId, &msg);
+      std::vector<AncillaryRendererDef>& elenco = g_ospite->renderAncillari[window];
+      elenco.resize(msg.count);
+      if (msg.count > 0)
+      {
+         msg = { window, msg.count, 0, elenco.data() };
+         msgApi.BroadcastMsg(g_ospite->vpxPlugin->m_endpointId, g_ospite->getAuxRendererId, &msg);
+         elenco.resize(std::min(elenco.size(), (size_t)msg.count));
+      }
+   }
 }
 
 // --- MediaAPI: come VPXPluginAPIImpl (MediaOpen…), ma senza decodificatore: risponde «non disponibile» ---
@@ -494,6 +978,14 @@ static void assicura_ospite(void)
    for (const auto& plugin : o->manager->GetPlugins())
       plugin->Load(&msgApi);
 
+   // Q2 (18/12/2026): come VUPIICS Player (src/core/player.cpp 423-426): iscrizione a VPXPI_EVT_AUX_RENDERER_CHG e
+   // prima raccolta dei renderer ancillari già annunciati (i plugin che ne hanno uno lo annunciano alla creazione
+   // dell'oggetto: B2SServer.cpp 365-366; da qui in poi si aggiorna da sola a ogni loro cambio).
+   o->getAuxRendererId = msgApi.GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
+   o->onAuxRendererChgId = msgApi.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
+   msgApi.SubscribeMsg(o->vpxPlugin->m_endpointId, o->onAuxRendererChgId, OnAuxRendererChanged, nullptr);
+   OnAuxRendererChanged(o->onAuxRendererChgId, nullptr, nullptr);
+
    // D1c6: ResURIResolver del Player (player.cpp:125): legge il DMD di default (DefaultDmdUri) dai sorgenti pubblicati
    // dai plugin (FlexDMD) con i messaggi del ControllerPlugin, esattamente come VUPIICS.
    o->resolver = std::make_unique<PinballPlugin::ResURIResolver>(msgApi, o->vpxPlugin->m_endpointId, true, true, true);
@@ -565,6 +1057,81 @@ extern "C" int plugin_ospite_dmd(int* larghezza, int* altezza, int* formato, uns
    return 1;
 }
 
+extern "C" int plugin_ospite_ha_backglass(void)
+{
+   if (g_ospite == nullptr)
+      return 0;
+   return g_ospite->renderAncillari[VPXWindowId::VPXWINDOW_Backglass].empty() ? 0 : 1;
+}
+
+extern "C" int plugin_ospite_disegna_backglass(int larghezza, int altezza, unsigned char* pixel, int* cambiato)
+{
+   if (cambiato != nullptr)
+      *cambiato = 0;
+   if (g_ospite == nullptr || larghezza <= 0 || altezza <= 0 || pixel == nullptr)
+      return 0;
+   const std::vector<AncillaryRendererDef>& renderers = g_ospite->renderAncillari[VPXWindowId::VPXWINDOW_Backglass];
+   if (renderers.empty())
+      return 0;
+
+   // Renderer::RenderAncillaryWindow (Renderer.cpp 2239-2330) nella parte che conta qui: contesto 2D della misura
+   // dell'uscita (GetAncillaryRenderContext 2223-2236), poi il primo renderer che disegna vince (2296-2300). La
+   // finestra è in modo EMBEDDED in Play2D: VPX non la pulisce con un clear (2244: solo OM_WINDOW), ma qui
+   // l'immagine parte trasparente perché è un bersaglio nuovo (lo stesso effetto: nero con alfa 0).
+   DisegnoCPU d;
+   d.larghezza = larghezza;
+   d.altezza = altezza;
+   d.pixel.assign((size_t)larghezza * (size_t)altezza * 4, 0);
+   d.ctx.window = VPXWindowId::VPXWINDOW_Backglass;
+   d.ctx.srcWidth = (float)larghezza;
+   d.ctx.srcHeight = (float)altezza;
+   d.ctx.is2D = 1;
+   d.ctx.outWidth = (float)larghezza;
+   d.ctx.outHeight = (float)altezza;
+   d.ctx.DrawImage = DisegnaImmagine;
+   d.ctx.DrawDisplay = DisegnaDisplay;
+   d.ctx.DrawSegDisplay = DisegnaSegmenti;
+   d.ctx.rendererData = &d;
+
+   bool reso = false;
+   const char* chi = "";
+   for (const AncillaryRendererDef& renderer : renderers)
+   {
+      reso = renderer.Render != nullptr && renderer.Render(&d.ctx, renderer.context) != 0;
+      if (reso)
+      {
+         chi = renderer.id != nullptr ? renderer.id : "?";
+         break;
+      }
+   }
+   // Q2 diagnosi: si stampa solo quando cambia chi risponde (una riga per cambio, non a ogni fotogramma)
+   {
+      static std::string s_ultimo;
+      const std::string ora = std::string(reso ? "reso=1 " : "reso=0 ") + chi + " chiamate=" + std::to_string(d.chiamate)
+         + " pixel=" + std::to_string(d.dipinti);
+      if (ora != s_ultimo)
+      {
+         s_ultimo = ora;
+         fprintf(stderr, "[vpx] backglass finestra Backglass: %s (renderer raccolti: %zu)\n", ora.c_str(), renderers.size());
+      }
+   }
+   memcpy(pixel, d.pixel.data(), d.pixel.size());
+
+   // Q2: «cambiato» = l'immagine è diversa da quella dell'ultima chiamata della stessa misura (il gioco rifà la
+   // texture solo quando cambia, come DmdVista fa con frame_id).
+   static std::vector<uint8_t> s_ultima;
+   static int s_ultimaL = 0, s_ultimaA = 0;
+   if (cambiato != nullptr)
+   {
+      *cambiato = (s_ultimaL != larghezza || s_ultimaA != altezza || s_ultima.size() != d.pixel.size()
+         || memcmp(s_ultima.data(), d.pixel.data(), d.pixel.size()) != 0) ? 1 : 0;
+   }
+   s_ultima = std::move(d.pixel);
+   s_ultimaL = larghezza;
+   s_ultimaA = altezza;
+   return reso ? 1 : 0;
+}
+
 extern "C" int plugin_ospite_ferma(void)
 {
    if (g_ospite == nullptr)
@@ -575,6 +1142,11 @@ extern "C" int plugin_ospite_ferma(void)
       return 0;
    Ospite* const o = g_ospite;
    const MsgPluginAPI& msgApi = o->manager->GetMsgAPI();
+   // Q2: si smette di ascoltare VPXPI_EVT_AUX_RENDERER_CHG PRIMA di scaricare i plugin, così i loro distruttori
+   // (B2SServer::~B2SServer, B2SServer.cpp 397-400) non ci fanno ri-interrogare un plugin mentre lo si distrugge.
+   msgApi.UnsubscribeMsg(o->onAuxRendererChgId, OnAuxRendererChanged, nullptr);
+   msgApi.ReleaseMsgID(o->onAuxRendererChgId);
+   msgApi.ReleaseMsgID(o->getAuxRendererId);
    // D1c5: OnGameEnd prima di scaricare i plugin (player.cpp:1142 OnGameEnd, player.cpp:1523 UnloadPlugins)
    const unsigned int onEndId = msgApi.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END);
    msgApi.BroadcastMsg(o->vpxPlugin->m_endpointId, onEndId, nullptr);

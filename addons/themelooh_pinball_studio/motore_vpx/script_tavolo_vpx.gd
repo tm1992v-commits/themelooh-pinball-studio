@@ -165,6 +165,13 @@ var _figli_plugin := {}     # "parte:membro:argomenti" -> parte del figlio muto 
 var _oggetti_plugin: Array = []   # classi dei plugin create dallo script, in ordine di prima creazione
 var _per_nome := {}         # nome minuscolo -> parte
 var _memoria := {}          # "parte:membro" -> valore scritto dallo script
+## G5b (prestazioni, stessi valori): lo stesso di _memoria per parte -> {membro minuscolo: valore} (per valore_pezzo,
+## che si chiama a centinaia per fotogramma nel disegno Play2D), e i nomi/membri gia' in minuscolo
+var _memoria_n := {}
+var _minuscole := {}
+## Aumenta a ogni scrittura dello script in _memoria: chi legge le proprieta' per disegnare (Play2DFonteTPS) tiene una
+## cache per (parte, proprieta') e la butta quando questo numero cambia
+var _versione_memoria := 0
 var _prossima_parte := 2
 var _n_pezzi := 0
 var _n_raccolte := 0
@@ -220,7 +227,7 @@ var timer_scattati := 0
 const TIMER_NEXT_INF := 0xFFFFFFFF
 ## Eventi che in VUPIICS passano da FireGroupEvent (raccolte con fire_events, poi il pezzo se m_singleEvents).
 ## Gli altri (LimitEOS, LimitBOS, Collide) passano da FireVoidEventParm: solo il pezzo.
-const EVENTI_GRUPPO := ["hit", "unhit", "slingshot", "spin", "dropped", "raised", "timer"]
+const EVENTI_GRUPPO := ["hit", "unhit", "slingshot", "spin", "dropped", "raised", "timer", "anima"]
 
 
 func _init() -> void:
@@ -319,6 +326,9 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	_oggetti_plugin.clear()
 	_per_nome.clear()
 	_memoria.clear()
+	_memoria_n.clear()
+	_versione_memoria += 1
+	_minuscole.clear()
 	_ordine_pezzi.clear()
 	_init_chiamate = 0
 	_errori_script = 0
@@ -896,9 +906,27 @@ func scritture_luci() -> Array:
 ## disegna (come VUPIICS Play2D.cpp ScriptPartFrame: ReadBool/ReadFloat/ReadString sul pezzo vivo). Ordine della lettura
 ## di _chiamata_vera: stato del timer, memoria scritta dallo script, stato della fisica (IsDropped), valore della
 ## cottura, altrimenti «predefinito». Nessun segnale: si legge quando serve.
+func _minuscolo(s: String) -> String:
+	var r = _minuscole.get(s)
+	if r == null:
+		r = s.to_lower()
+		_minuscole[s] = r
+	return r
+
+
+func _memoria_scrivi(parte: int, m: String, valore) -> void:
+	_versione_memoria += 1
+	_memoria["%d:%s" % [parte, m]] = valore
+	var d = _memoria_n.get(parte)
+	if d == null:
+		d = {}
+		_memoria_n[parte] = d
+	d[m] = valore
+
+
 func valore_pezzo(nome: String, membro: String, predefinito):
-	var nl := str(nome).to_lower()
-	var m := str(membro).to_lower()
+	var nl := _minuscolo(str(nome))
+	var m := _minuscolo(str(membro))
 	if _per_nome.has(nl):
 		var parte: int = int(_per_nome[nl])
 		var p: Dictionary = _pezzi.get(parte, {})
@@ -914,9 +942,9 @@ func valore_pezzo(nome: String, membro: String, predefinito):
 				return int(st["raw"])
 			if mt == "timerenabled" and bool(st.get("noto_enabled", false)):
 				return bool(st["enabled"])
-		var chiave := "%d:%s" % [parte, m]
-		if _memoria.has(chiave):
-			return _memoria[chiave]
+		var mp = _memoria_n.get(parte)
+		if mp != null and (mp as Dictionary).has(m):
+			return (mp as Dictionary)[m]
 		if m == "isdropped" and _fisica != null:
 			var tp := str(p.get("tipo", "")).to_lower()
 			if tp == "hittarget":
@@ -1364,7 +1392,7 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			if m == "name":
 				return [true]
 			var scritto = args[0] if args.size() > 0 else null
-			_memoria["%d:%s" % [parte, m]] = scritto
+			_memoria_scrivi(parte, m, scritto)
 			if _e_luce(parte) and (m == "state" or m == "blinkpattern" or m == "blinkinterval"):
 				var nome_luce := str(p["nome"])
 				_scritture_luci.append([nome_luce, membro, scritto])
@@ -1391,7 +1419,7 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		_conta("plugin." + classe_pl, m, modo)
 		var chiave_pl := "%d:%s" % [parte, m]
 		if modo == 1:
-			_memoria[chiave_pl] = args[0] if args.size() > 0 else null
+			_memoria_scrivi(parte, m, args[0] if args.size() > 0 else null)
 			return [true]
 		# Proprietà già scritta: si rilegge uguale (anche se richiamata come metodo).
 		if _memoria.has(chiave_pl) and (modo == 0 or modo == 2):
@@ -2149,7 +2177,11 @@ static func _cerca_vpx_sotto(dir: String, nomi: Array, liv: int) -> String:
 			continue
 		for f in dentro.get_files():
 			if f.get_extension().to_lower() == "vpx" and nomi.has(_normalizza_nome(f.get_basename())):
-				return d2.path_join(f)
+				# Q2 (18/12/2026): SENZA estensione, come il ramo qui sopra (base.path_join(f.get_basename())):
+				# carica() fa imposta_tavolo_plugin(_file_vpx_tavolo + ".vpx") (script_tavolo_vpx.gd 367), quindi
+				# restituire «.../X.vpx» dava a GetTableInfo «.../X.vpx.vpx»: FlexDMD e il plugin B2S non trovavano
+				# né il file .vpx né il .directb2s accanto (il backglass non si caricava affatto).
+				return d2.path_join(f.get_basename())
 		if liv > 0:
 			var r := _cerca_vpx_sotto(d2, nomi, liv - 1)
 			if r != "":

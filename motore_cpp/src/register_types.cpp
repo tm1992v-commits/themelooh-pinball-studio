@@ -9,6 +9,8 @@
 #include "statici_vpx.h"
 #include "motore_vpx.h"
 #include "luci_godot.h"
+#include "play2d_palla.h"
+#include "play2d_disegno.h"
 
 using namespace godot;
 
@@ -18,6 +20,8 @@ static void inizializza(ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(StaticiVPX);
 	GDREGISTER_CLASS(MotoreVPX);
 	GDREGISTER_CLASS(LuciVPX);
+	GDREGISTER_CLASS(Play2DPallaCpp);
+	GDREGISTER_CLASS(Play2DDisegnoCpp);
 }
 
 static void chiudi(ModuleInitializationLevel p_level) {

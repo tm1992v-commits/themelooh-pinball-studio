@@ -415,6 +415,28 @@ void dati_bumper(Mondo *m, int p, float forza, float soglia, bool evento)
 	}
 }
 
+// G2c (18/12/2026): animation fields of the bumper part (VUPIICS BumperData / Bumper::put_EnableSkirtAnimation).
+void dati_bumper_anim(Mondo *m, int p, float x, float y, float height_scale, float ring_speed, float ring_drop_offset, bool enable_skirt_animation)
+{
+	if (Bumper *b = pezzo<Bumper>(m, p)) {
+		b->m_d.m_vCenter = Vertex2D(x, y);
+		b->m_d.m_heightScale = height_scale;
+		b->m_d.m_ringSpeed = ring_speed;
+		b->m_d.m_ringDropOffset = ring_drop_offset;
+		b->SetEnableSkirtAnimation(enable_skirt_animation);
+	}
+}
+
+// G2c (18/12/2026): animation fields of the trigger part (VUPIICS TriggerData).
+void dati_trigger(Mondo *m, int p, float radius, int shape, float anim_speed)
+{
+	if (Trigger *t = pezzo<Trigger>(m, p)) {
+		t->m_d.m_radius = radius;
+		t->m_d.m_shape = (TriggerShape)shape;
+		t->m_d.m_animSpeed = anim_speed;
+	}
+}
+
 void dati_fionda(Mondo *m, int p, float soglia)
 {
 	if (Surface *s = pezzo<Surface>(m, p))
@@ -448,7 +470,13 @@ int bumper(Mondo *m, int p, const float c[2], float r, float zl, float zh, const
 	Bumper *b = pezzo<Bumper>(m, p);
 	if (b == nullptr)
 		return -1;
-	return aggiungi(m, new BumperHitCircle(b, Vertex2D(c[0], c[1]), r, zl, zh), p, 0, eCircle, mat);
+	// as VUPIICS Bumper::PhysicSetup (parts/bumper.cpp 119-131): the hit circle is kept on the bumper, its initial hit
+	// flag is m_d.m_hitEvent, and the center is the bumper center (used by UpdateSkirt)
+	b->m_d.m_vCenter = Vertex2D(c[0], c[1]);
+	BumperHitCircle *const h = new BumperHitCircle(b, Vertex2D(c[0], c[1]), r, zl, zh);
+	h->m_bumperanim_hitEvent = b->m_d.m_hitEvent;
+	b->SetHitCircle(h);
+	return aggiungi(m, h, p, 0, eCircle, mat);
 }
 
 int linea_z(Mondo *m, int p, int tipo, const float xy[2], float zl, float zh, const Materiale &mat)
@@ -1234,6 +1262,51 @@ std::vector<float> albero(const Mondo *m)
 		out.push_back(h->m_hitBBox.zhigh);
 	}
 	return out;
+}
+
+// G2c (18/12/2026): one frame of the visual animations, as VUPIICS Player::PrepareFrame (core/player.cpp 2769-2777):
+// UpdateAnimation(diff_time_msec) of every part with it (here: the bumpers and the triggers), only if ms > 0.
+void anima_fotogramma(Mondo *m, float ms)
+{
+	if (m == nullptr || !(ms > 0.f))
+		return;
+	for (auto &p : m->parti) {
+		IEditable *const ed = p->ed.get();
+		if (Bumper *const b = dynamic_cast<Bumper *>(ed)) {
+			// as VUPIICS Bumper::UpdateAnimation, which needs the hit circle created by Bumper::PhysicSetup
+			if (b->GetHitCircle() != nullptr)
+				b->UpdateAnimation(ms);
+		} else if (Trigger *const t = dynamic_cast<Trigger *>(ed)) {
+			t->UpdateAnimation(ms);
+		}
+	}
+}
+
+// G2c (18/12/2026): live animation state of a bumper: [BumperHitCircle::m_bumperanim_ringAnimOffset, m_rotx, m_roty].
+bool anim_bumper(const Mondo *m, int p, float out[3])
+{
+	if (m == nullptr || p < 0 || p >= (int)m->parti.size())
+		return false;
+	Bumper *const b = dynamic_cast<Bumper *>(m->parti[p]->ed.get());
+	if (b == nullptr)
+		return false;
+	const BumperHitCircle *const hc = b->GetHitCircle();
+	out[0] = hc != nullptr ? hc->m_bumperanim_ringAnimOffset : 0.f;
+	out[1] = b->GetSkirtRotX();
+	out[2] = b->GetSkirtRotY();
+	return true;
+}
+
+// G2c (18/12/2026): live animation offset of a trigger (Trigger::GetAnimOffset = m_animHeightOffset).
+bool anim_trigger(const Mondo *m, int p, float &out)
+{
+	if (m == nullptr || p < 0 || p >= (int)m->parti.size())
+		return false;
+	Trigger *const t = dynamic_cast<Trigger *>(m->parti[p]->ed.get());
+	if (t == nullptr)
+		return false;
+	out = t->GetAnimOffset();
+	return true;
 }
 
 } // namespace mondo_vpx

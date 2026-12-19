@@ -46,8 +46,55 @@ func _configura() -> void:
 		if _m.get(k) is Color:
 			set(k, _m[k])
 
+## Q3 (19/12/2026): «schermo.fascia» della cottura (parti 0..1 dello schermo) letto una volta per cartella da
+## play2d.json: le cotture di VUPIICS ci mettono il backglass e il DMD che riempiono la fascia in alto. Play2DDati non
+## porta la fascia e la cottura non si tocca, quindi la si legge qui. 0 = nessuna fascia (o Play2D spento, o cottura
+## senza schermo.backglass/punteggio).
+var _fascia_cartella := ""
+var _fascia_valore := 0.0
+
+func _fascia_play2d() -> float:
+	if vista == null:
+		return 0.0
+	var pv = vista.play2d_vista()
+	if pv == null or pv.dati == null:
+		return 0.0
+	if not (bool(pv.dati.ha_schermo_punteggio) or bool(pv.dati.ha_schermo_retro)):
+		return 0.0
+	var cartella := str(pv.dati.cartella)
+	if cartella == "":
+		return 0.0
+	if cartella != _fascia_cartella:
+		_fascia_cartella = cartella
+		_fascia_valore = 0.0
+		var p_json := cartella.path_join("play2d.json")
+		if FileAccess.file_exists(p_json):
+			var js = JSON.parse_string(FileAccess.get_file_as_string(p_json))
+			if js is Dictionary and (js as Dictionary).get("schermo", null) is Dictionary:
+				_fascia_valore = maxf(0.0, float(((js as Dictionary)["schermo"] as Dictionary).get("fascia", 0.0)))
+	return _fascia_valore
+
+## Q3: in Play2D con una fascia in alto (cottura con schermo.fascia e almeno uno dei riquadri backglass/punteggio)
+## i pulsanti rotondi stanno SOTTO la fascia, sul bordo destro: il fondo si calcola con la stessa formula «place» di
+## Hud.riquadro_play2d (hud.gd 705-710, Play2D.cpp 4146-4160) e la misura del canvas di questi pulsanti (`s`), la
+## stessa che usa l'HUD. Senza Play2D o senza fascia: posizione di sempre.
 func _posizione_icone(s: Vector2) -> Vector2:
-	return Vector2(s.x - MenuComune.ICONE_DISTANZA, 8)
+	var x := s.x - MenuComune.ICONE_DISTANZA
+	var fascia := _fascia_play2d()
+	if fascia > 0.0:
+		var pv = vista.play2d_vista()
+		var r := Hud.riquadro_play2d([0.0, 0.0, 1.0, fascia], float(pv.fit_x), float(pv.fit_y), s)
+		return Vector2(x, r.position.y + r.size.y + 8.0)
+	return Vector2(x, 8)
+
+## Q3: Play2D può accendersi (o cambiare misura) dopo la prima disposizione dei pulsanti: appena la posizione
+## calcolata cambia si chiama _disponi_icone(), come fa già il cambio di misura del viewport.
+func _process(_delta: float) -> void:
+	if Engine.is_editor_hint() or _icona_camera == null:
+		return
+	var p := _posizione_icone(get_viewport().get_visible_rect().size)
+	if p.distance_to(_icona_camera.position) > 0.01:
+		_disponi_icone()
 
 func _visuali() -> Array:
 	return [["fissa", "Tavolo intero"]]     # 2D: una sola visuale (decisione 3); il pulsante telecamera resta (menu comune)

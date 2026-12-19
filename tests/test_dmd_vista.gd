@@ -86,6 +86,7 @@ func _ready() -> void:
 		falliti += 1
 		print("FALLITO  dizionario vuoto")
 	_prova_tabellone()
+	_prova_formato2()
 	print("==== DMD VISTA: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
 
@@ -173,3 +174,92 @@ func _prova_tabellone() -> void:
 		falliti += 1
 		print("FALLITO  dmd_vivo.gdshader non caricato")
 	hud.free()
+
+
+## gli stessi colori, le uniformi accendono coloredDMD (displayProperties.x = 1) e lo shader campiona la texture del
+## CanvasItem (TEXTURE), non un sampler mai riempito (era la causa del DMD spento nel tabellone).
+func _prova_formato2() -> void:
+	var d := {"larghezza": 8, "altezza": 4, "formato": 2, "frame_id": 11, "dati": PackedByteArray()}
+	var b := PackedByteArray()
+	b.resize(8 * 4 * 3)  # tutto nero = punti spenti
+	# indice del punto -> tre byte RGB: rosso, verde, bianco, colore scuro
+	var accesi := {0: [255, 0, 0], 1: [0, 255, 0], 2: [255, 255, 255], 9: [12, 34, 56]}
+	for idx in accesi:
+		var c3: Array = accesi[idx]
+		b[int(idx) * 3] = int(c3[0])
+		b[int(idx) * 3 + 1] = int(c3[1])
+		b[int(idx) * 3 + 2] = int(c3[2])
+	d["dati"] = b
+	var v = DmdVista.new()
+	if v.aggiorna(d) and v.formato == 2 and v.texture != null and v.texture.get_size() == Vector2(8, 4):
+		var img: Image = v.texture.get_image()
+		var uguali := true
+		for idx in accesi:
+			var c3: Array = accesi[idx]
+			var px := img.get_pixel(int(idx) % 8, int(idx) / 8)
+			if int(round(px.r * 255.0)) != int(c3[0]) or int(round(px.g * 255.0)) != int(c3[1]) \
+				or int(round(px.b * 255.0)) != int(c3[2]):
+				uguali = false
+		var spento := img.get_pixel(4, 0)
+		if uguali and spento.r == 0.0 and spento.g == 0.0 and spento.b == 0.0:
+			ok += 1
+			print("OK       SRGB888 a schermo: 8x4, colori dei punti accesi uguali al fotogramma (0,0)=", img.get_pixel(0, 0),
+				" (1,0)=", img.get_pixel(1, 0), " (2,0)=", img.get_pixel(2, 0), " (1,1)=", img.get_pixel(1, 1))
+		else:
+			falliti += 1
+			print("FALLITO  SRGB888 colori: uguali=", uguali, " spento=", spento)
+	else:
+		falliti += 1
+		print("FALLITO  SRGB888 a schermo: texture non creata (", v.formato, ", ", v.texture, ")")
+	# uniformi del formato 2: coloredDMD = 1 (displayProperties.x), tinta del punto (1,1,1)*25, dimensioni del DMD
+	var u: Dictionary = DmdVista.uniformi_dmd(1, false, Color(1, 1, 1), 1.0, 8, 4, 0.0, 2)
+	var vci: Vector4 = u["vColor_Intensity"]
+	var sca: Vector4 = u["staticColor_Alpha"]
+	var dp: Vector4 = u["displayProperties"]
+	var vra: Vector4 = u["vRes_Alpha_time"]
+	if absf(dp.x - 1.0) < 1e-6 and absf(vci.x - 25.0) < 1e-3 and absf(vci.y - 25.0) < 1e-3 and absf(vci.z - 25.0) < 1e-3 \
+		and absf(vci.w - 0.1) < 1e-6 and absf(sca.w - 2.0) < 1e-6 \
+		and absf(vra.x - 8.0) < 1e-6 and absf(vra.y - 4.0) < 1e-6:
+		ok += 1
+		print("OK       SRGB888 uniformi: coloredDMD=1, vColor_Intensity=(25,25,25,0.1), vRes_Alpha_time=(8,4)")
+	else:
+		falliti += 1
+		print("FALLITO  SRGB888 uniformi: dp=", dp, " vci=", vci, " sca=", sca, " vra=", vra)
+	# lo stesso fotogramma nel tabellone (HUD): texture con gli stessi colori e uniformi del formato colorato
+	var HudScript = load("res://addons/themelooh_pinball_studio/interfaccia/hud.gd")
+	var hud = HudScript.new()
+	hud._alto = 150.0
+	hud.prepara_dmd()
+	var mostrato: bool = hud.aggiorna_dmd(d, true)
+	var nodo: TextureRect = hud._dmd_nodo
+	if mostrato and nodo != null and nodo.visible and nodo.texture != null \
+		and nodo.texture.get_size() == Vector2(8, 4) and nodo.texture.get_image().get_pixel(0, 0).r > 0.99 \
+		and nodo.texture.get_image().get_pixel(1, 0).g > 0.99:
+		ok += 1
+		print("OK       tabellone SRGB888: nodo visibile, texture 8x4 con i colori del fotogramma")
+	else:
+		falliti += 1
+		print("FALLITO  tabellone SRGB888: mostrato=", mostrato, " nodo=", nodo, " texture=", nodo.texture if nodo != null else null)
+	var mat: ShaderMaterial = nodo.material
+	var hdp: Vector4 = mat.get_shader_parameter("displayProperties")
+	var hvra: Vector4 = mat.get_shader_parameter("vRes_Alpha_time")
+	var hvci: Vector4 = mat.get_shader_parameter("vColor_Intensity")
+	if absf(hdp.x - 1.0) < 1e-6 and absf(hvra.x - 8.0) < 1e-6 and absf(hvra.y - 4.0) < 1e-6 \
+		and absf(hvci.x - 25.0) < 1e-3 and absf(hvci.z - 25.0) < 1e-3:
+		ok += 1
+		print("OK       tabellone SRGB888 uniformi: coloredDMD=1, vRes_Alpha_time=(8,4), vColor_Intensity.x=25")
+	else:
+		falliti += 1
+		print("FALLITO  tabellone SRGB888 uniformi: dp=", hdp, " vra=", hvra, " vci=", hvci)
+	hud.free()
+	# lo shader campiona la texture del CanvasItem (TEXTURE): il 18/12 campionava `displayTex`, un sampler che nessuno
+	# riempiva -> texelFetch dava nero e si vedevano solo i punti spenti (la griglia grigia). Q1b.
+	var sh = load("res://addons/themelooh_pinball_studio/grafica/dmd_vivo.gdshader")
+	var codice: String = (sh as Shader).code if sh is Shader else ""
+	if codice.contains("texelFetch(TEXTURE") and not codice.contains("texelFetch(displayTex") \
+		and not codice.contains("uniform sampler2D displayTex"):
+		ok += 1
+		print("OK       dmd_vivo.gdshader campiona TEXTURE (la texture del nodo), non un sampler displayTex mai impostato")
+	else:
+		falliti += 1
+		print("FALLITO  dmd_vivo.gdshader: sampler displayTex non riempito")

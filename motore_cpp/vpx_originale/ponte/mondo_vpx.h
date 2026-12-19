@@ -80,6 +80,11 @@ void limite_velocita(Mondo *m, float massimo, int ogni_ms);
 // part: name used only for debugging; returns its id. Bumper and slingshot data go on the part (as VPX).
 int parte(Mondo *m, int genere);
 void dati_bumper(Mondo *m, int parte, float forza, float soglia, bool evento);
+// G2c (18/12/2026): fields of the bumper animations (VUPIICS parts/bumper.cpp: m_d.m_vCenter, m_heightScale,
+// m_ringSpeed, m_ringDropOffset, EnableSkirtAnimation -> m_enableSkirtAnimation), and of the trigger animations
+// (parts/trigger.cpp: m_d.m_radius, m_d.m_shape, m_d.m_animSpeed).
+void dati_bumper_anim(Mondo *m, int parte, float x, float y, float height_scale, float ring_speed, float ring_drop_offset, bool enable_skirt_animation);
+void dati_trigger(Mondo *m, int parte, float radius, int shape, float anim_speed);
 void dati_fionda(Mondo *m, int parte, float soglia);
 
 // static colliders (tipo = UrtiVPX.Tipo: 0 normal, 4 spinner, 5 gate, 6 hit target, 7 primitive, 8 trigger, 9 kicker).
@@ -303,6 +308,14 @@ struct FisicaTavolo {
 };
 FisicaTavolo fisica_tavolo(const DatiTavolo &d);
 
+// G2c (18/12/2026): one frame of the visual animations, as VPX Player::PrepareFrame (core/player.cpp 2769-2777):
+// calls UpdateAnimation(ms) of every bumper and trigger part, only when ms > 0.
+void anima_fotogramma(Mondo *m, float ms);
+// live state of a bumper: out = [ring offset (BumperHitCircle::m_bumperanim_ringAnimOffset), m_rotx, m_roty];
+// false if part is not a bumper (the outputs are not touched). 0 for the ring if the bumper has no hit circle.
+bool anim_bumper(const Mondo *m, int parte, float out[3]);
+// live offset of a trigger (Trigger::m_animHeightOffset), as Trigger::GetAnimOffset; false if part is not a trigger.
+bool anim_trigger(const Mondo *m, int parte, float &out);
 // advances n physics steps of 1 ms (PhysicsEngine::UpdatePhysics, one step per call)
 void avanza_ms(Mondo *m, int n);
 uint32_t tempo_ms(const Mondo *m);

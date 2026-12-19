@@ -92,6 +92,21 @@ public:
 	void limite_velocita(double massimo, int ogni_ms);
 	int parte(int genere);
 	void dati_bumper(int p, double forza, double soglia, bool evento);
+	// G2c (18/12/2026): animation data of bumper and trigger parts (VUPIICS bumper.cpp UpdateAnimation/UpdateSkirt,
+	// trigger.cpp UpdateAnimation): read by Play2D (anello_bumper, gonna_bumper, scostamento_trigger).
+	void dati_bumper_anim(int p, double x, double y, double height_scale, double ring_speed, double ring_drop_offset, bool enable_skirt_animation);
+	void dati_trigger(int p, double radius, int shape, double anim_speed);
+	// One frame of the visual animations with the ms passed since the previous frame (as VPX Player::PrepareFrame,
+	// core/player.cpp 2769-2777: only when ms > 0): UpdateAnimation of every bumper and trigger.
+	void anima_fotogramma(double ms);
+	// Live animation state: bumper -> [ring offset, m_rotx, m_roty] (empty if not a bumper);
+	// trigger -> m_animHeightOffset (NAN if not a trigger).
+	PackedFloat32Array anim_bumper(int p) const;
+	double anim_trigger(int p) const;
+	// G5c (18/12/2026): the same live animation state for a list of part ids in ONE call (3 floats per id for the
+	// bumpers, 1 per id for the triggers: Play2DFonteTPS.istantanea_play2d builds the live snapshot of the frame).
+	PackedFloat32Array anim_bumper_pids(const PackedInt32Array &pids) const;
+	PackedFloat32Array anim_trigger_pids(const PackedInt32Array &pids) const;
 	void dati_fionda(int p, double soglia);
 	int linea(int p, int tipo, Vector2 v1, Vector2 v2, double zl, double zh, bool end_tol, PackedFloat32Array mat);
 	int fionda(int p, Vector2 v1, Vector2 v2, double zl, double zh, double forza, PackedFloat32Array mat);
@@ -174,6 +189,16 @@ public:
 	// D1c3: creates a plugin COM object (VUPIICS CreateCOMPluginObject). Empty Dictionary if the class is not
 	// registered by a loaded plugin, otherwise {"estraneo": index} (the bridge type 5, a real IDispatch).
 	Dictionary crea_plugin(const String &classe);
+	// Q2 (18/12/2026): the ancillary renderer of the Backglass window (B2S plugin), as VUPIICS collects them
+	// (Player::OnAuxRendererChanged, core/player.cpp 2941-2981). True if a plugin announced one AND a frame would be
+	// asked for it: the game calls rendi_backglass only when this is true.
+	bool ha_backglass() const;
+	// Q2: draws the Backglass window into an RGBA8 CPU image of the given size, like VUPIICS
+	// Renderer::RenderAncillaryWindow (renderer/Renderer.cpp 2239-2330). Dictionary:
+	// {reso (bool, the return value of AncillaryRendererDef::Render), cambiato (bool, image differs from the previous
+	// call of the same size), larghezza, altezza, dati (PackedByteArray RGBA8, row 0 at the top)}. Empty if the plugin
+	// host is not there or the size is not valid.
+	Dictionary rendi_backglass(int larghezza, int altezza);
 };
 
 } // namespace godot

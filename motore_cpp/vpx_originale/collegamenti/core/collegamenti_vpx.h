@@ -8,7 +8,10 @@
 // Event ids fired by the physics files. Our own numbering: the bridge maps them to our engine events.
 enum { DISPID_HitEvents_Hit = 1, DISPID_HitEvents_Unhit = 2, DISPID_LimitEvents_EOS = 3, DISPID_LimitEvents_BOS = 4,
        DISPID_SpinnerEvents_Spin = 5, DISPID_TargetEvents_Dropped = 6, DISPID_TargetEvents_Raised = 7,
-       DISPID_SurfaceEvents_Slingshot = 8, DISPID_FlipperEvents_Collide = 9 };
+       DISPID_SurfaceEvents_Slingshot = 8, DISPID_FlipperEvents_Collide = 9,
+       // G2c (18/12/2026): the number VUPIICS uses for DISPID_AnimateEvents_Animate (core/dispid.h:103), fired by
+       // Bumper::UpdateAnimation and Trigger::UpdateAnimation (parts/bumper.cpp, parts/trigger.cpp, GPLv3+).
+       DISPID_AnimateEvents_Animate = 1404 };
 // Gate kinds. Values = the numbers VPX itself writes in the table data ("DrawStyle" of a gate in the exported pack),
 // order as in the GPL src/parts/gate.cpp range check (GateWireW first, GateLongPlate last).
 enum GateType { GateWireW = 1, GateWireRectangle = 2, GatePlate = 3, GateLongPlate = 4 };

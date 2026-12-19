@@ -236,6 +236,12 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 	for e in js.get("elementi", []):
 		if str(e.get("tipo", "")) in ["spinner", "cancello", "molla", "kicker"]:
 			props[str(e.get("nome", ""))] = e.get("proprieta", {})
+	# G2c (18/12/2026): proprietà dei bumper e dei sensori (RingSpeed, RingDropOffset, HeightScale, EnableSkirtAnimation,
+	# X/Y; AnimSpeed, TriggerShape, Radius) per le animazioni di VUPIICS (Bumper::UpdateAnimation/UpdateSkirt,
+	# Trigger::UpdateAnimation). È un elenco a parte: questi pezzi hanno eventi propri (m_fe resta acceso).
+	for e in js.get("elementi", []):
+		if str(e.get("tipo", "")) in ["bumper", "sensore"]:
+			f.proprieta_anim[str(e.get("nome", "")).to_lower()] = e.get("proprieta", {})
 	var cancelli := {}
 	for e in js.get("elementi", []):
 		if str(e.get("tipo", "")) == "bersaglio":

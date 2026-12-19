@@ -9,15 +9,19 @@
 //   vetro + DMD            166-283 (vetro 225-236; accumulo DMD 283-330: 5x5 punti, sdf, sharp, diffuse, mix col vetro)
 //   miscela finale         374-410 (lum = unlitLum*unlit + litLum*lit, vetro, tonemap per displayOutputMode,
 //                                   codifica additiva addBlendMod)
-//   FBGamma                353-365 di src/shaders/bgfx/common.sh (sRGB: f<=0.018 ? 4.5*f : 1.099*pow(f,0.45)-0.099)
+//   FBGamma                316-336, 353-359 di src/shaders/bgfx/common.sh (sRGB: f<=0.0031308 ? 12.92*f :
+//                                   1.055*pow(f,1/2.4)-0.055; Rec709 a 338-350 e' un'altra funzione)
 //   InvsRGB                322-330 di src/shaders/hlsl_glsl/Helpers.fxh (decodifica sRGB dei frame colorati: in
-//                                   VUPIICS la fa il sampler hardware, fs_display.sc:321)
+//                                   VUPIICS la fa il sampler hardware, fs_display.sc:313-317)
+//   displayTex             fs_display.sc:33 e' un sampler legato dal renderer (Renderer.cpp:1148 SetTexture(displayTex,
+//                          dmd.get())). In Godot il CanvasItem lega la propria texture al sampler predefinito TEXTURE
+//                          (TextureRect.texture / Polygon2D.texture): e' quello che si campiona qui, perche' il
+//                          materiale non riceve nessun parametro displayTex.
 // NOTA 2D: la fusione additiva di VUPIICS usa stati di fusione speciali (fs_display.sc 394-408); in Godot il
 // CanvasItem fonde in alpha normale, quindi con addBlendMod != 0 il fondo si legge con hint_screen_texture e si
 // applica la stessa formula (dst' = dst + outLum*(1 - m*(1-dst)) per m>0; dst' = outLum + dst*(1-m) per m<0).
 shader_type canvas_item;
 
-uniform sampler2D displayTex : filter_nearest, repeat_disable;
 uniform sampler2D displayGlass : filter_linear, repeat_disable;
 uniform sampler2D schermo : hint_screen_texture, filter_linear, repeat_disable;
 
@@ -41,11 +45,11 @@ vec3 ReinhardToneMap(vec3 color)
 
 float fbGamma1(float f)
 {
-	// common.sh:340-355 (sRGB)
-	if (f <= 0.018) {
-		return 4.5 * f;
+	// common.sh:316-336 (sRGB), usata da FBGamma (common.sh:353-359)
+	if (f <= 0.0031308) {
+		return 12.92 * f;
 	}
-	return 1.099 * pow(f, 0.45) - 0.099;
+	return 1.055 * pow(f, 1.0 / 2.4) - 0.055;
 }
 
 vec3 FBGamma(vec3 color)
@@ -100,9 +104,9 @@ void fragment()
 				float diffuse = diffuseStrength * sdf * sdf;
 				float light = mix(sharp, diffuse, roughness);
 				unlitLum += light;
-				vec4 tex = texelFetch(displayTex, dotUv, 0);
+				vec4 tex = texelFetch(TEXTURE, dotUv, 0);
 				if (coloredDMD) {
-					// VUPIICS: il sampler hardware decodifica sRGB (fs_display.sc:321); qui si decodifica a mano
+					// VUPIICS: il sampler hardware decodifica sRGB (fs_display.sc:313-317); qui si decodifica a mano
 					vec3 rgb = vec3(invGamma1(tex.r), invGamma1(tex.g), invGamma1(tex.b));
 					litLum += light * rgb;
 				} else {

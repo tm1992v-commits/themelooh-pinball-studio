@@ -27,6 +27,15 @@ void plugin_ospite_imposta_tavolo(const char *percorso);
 // Returns 1 if a frame exists (dati/bytes are valid until the next call); 0 if no source or no frame.
 // formato = CTLPI_DISPLAY_FORMAT_xxx (1 LUM32F float, 2 SRGB888 rgb bytes, 3 SRGB565 uint16).
 int plugin_ospite_dmd(int *larghezza, int *altezza, int *formato, unsigned int *frame_id, const void **dati, int *bytes);
+// Q2 (18/12/2026): ancillary renderers of the Backglass window announced by the plugins (VPXPI_MSG_GET_AUX_RENDERER,
+// collected as VUPIICS Player::OnAuxRendererChanged, player.cpp 2941-2981; the B2S plugin announces one). Returns 1 if
+// there is at least one (so the game only asks for a frame when a renderer exists).
+int plugin_ospite_ha_backglass(void);
+// Q2: renders the Backglass window like VUPIICS Renderer::RenderAncillaryWindow (Renderer.cpp 2239-2330) into an RGBA8
+// CPU image of the given size: pixel = larghezza*altezza*4 bytes, row 0 at the top, straight (not premultiplied) alpha,
+// cleared to transparent. Returns 1 if a renderer drew (the return value of AncillaryRendererDef::Render), 0 if none
+// drew or there is no renderer; *cambiato = 1 if the image differs from the previous call with the same size.
+int plugin_ospite_disegna_backglass(int larghezza, int altezza, unsigned char *pixel, int *cambiato);
 
 #ifdef __cplusplus
 }

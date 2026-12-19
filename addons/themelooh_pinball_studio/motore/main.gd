@@ -169,6 +169,7 @@ func _ready() -> void:
 			hud = Hud.new()
 			add_child(hud)
 			hud.prepara(regole)
+			hud.collega_vista(vista)      # Q1: l'HUD sa se il tavolo si disegna con Play2D (striscia via, DMD nel riquadro)
 		menu = MenuGioco.new()
 		add_child(menu)
 		menu.prepara(vista, regole)

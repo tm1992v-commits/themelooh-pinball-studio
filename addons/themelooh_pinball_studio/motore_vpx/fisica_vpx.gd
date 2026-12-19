@@ -114,6 +114,9 @@ var _parti_mondo := {}                  # "nome|genere" → id della parte nel m
 var _genere_di := {}                    # nome del pezzo (minuscolo) → genere della sua parte (ordine di costruzione)
 var _info_parte: Array = []             # id → [nome, genere]
 var _parti_per_nome := {}               # nome (minuscolo) → [id]
+## G2c (18/12/2026): proprietà dei pezzi bumper/sensore dalla cottura (elementi[].proprieta): servono ai dati delle
+## animazioni di VUPIICS (Bumper::UpdateAnimation/UpdateSkirt, Trigger::UpdateAnimation) del mondo C++.
+var proprieta_anim := {}
 var _id_mondo := {}                     # PallaVPX → id nel mondo
 var _palla_mondo := {}                  # id nel mondo → PallaVPX
 var _letto := {}                        # PallaVPX → [pos, vel, angmom, presa] letti dal mondo (per vedere cosa cambia il gioco)
@@ -846,6 +849,13 @@ func _mondo_statico(u) -> void:
 	var m := _mat(u)
 	var sid := -1
 	var gp := G_BERSAGLIO if u.tipo_obj == U.Tipo.HIT_TARGET else (G_SENSORE if u.tipo_obj == U.Tipo.TRIGGER else G_GENERICO)
+	# G2c (18/12/2026): dati delle animazioni di VUPIICS per i sensori (m_radius, m_shape, m_animSpeed): la parte si
+	# crea prima della sua forma, come i dati del bumper qui sotto.
+	if u.tipo_obj == U.Tipo.TRIGGER and u.parte != "":
+		var pt := _parte_mondo(u.parte, G_SENSORE)
+		var ptp: Dictionary = proprieta_anim.get(u.parte.to_lower(), {})
+		var tr_ra: float = float(ptp.get("Radius", float(u.radius) if u is U.HitCircle else 25.0))
+		mondo.dati_trigger(pt, tr_ra, int(roundf(float(ptp.get("TriggerShape", 1)))), float(ptp.get("AnimSpeed", 1.0)))
 	match _forma_mondo(u):
 		0: sid = mondo.linea(_parte_mondo(u.parte, gp), u.tipo_obj, u.v1, u.v2, u.bb_min.z, u.bb_max.z, u.ball_radius_end_tolerance, m)
 		1: sid = mondo.cerchio(_parte_mondo(u.parte, gp), u.tipo_obj, u.center, u.radius, u.bb_min.z, u.bb_max.z, m)
@@ -861,8 +871,15 @@ func _mondo_statico(u) -> void:
 			mondo.dati_fionda(pf, u.soglia_fionda)
 			sid = mondo.fionda(pf, u.v1, u.v2, u.bb_min.z, u.bb_max.z, u.forza, m)
 		13:
-			var pb := _parte_mondo(u.parte if u.parte != "" else "#bumper", G_BUMPER)
+			var nome_b: String = u.parte if u.parte != "" else "#bumper"
+			var pb := _parte_mondo(nome_b, G_BUMPER)
 			mondo.dati_bumper(pb, u.forza, u.soglia, u.con_evento)
+			# G2c (18/12/2026): m_vCenter, m_heightScale, m_ringSpeed, m_ringDropOffset, EnableSkirtAnimation
+			# (elementi[].proprieta della cottura; se mancano i predefiniti di VPX, centro = quello dell'urto)
+			var pbp: Dictionary = proprieta_anim.get(nome_b.to_lower(), {})
+			mondo.dati_bumper_anim(pb, float(pbp.get("X", u.center.x)), float(pbp.get("Y", u.center.y)),
+				float(pbp.get("HeightScale", 90.0)), float(pbp.get("RingSpeed", 0.5)),
+				float(pbp.get("RingDropOffset", 0.0)), bool(pbp.get("EnableSkirtAnimation", true)))
 			sid = mondo.bumper(pb, u.center, u.radius, u.bb_min.z, u.bb_max.z, m)
 		14:
 			var pk := _parte_mondo(u.parte if u.parte != "" else "#buca", G_BUCA)
@@ -995,6 +1012,8 @@ func _evento_mondo(pid: int, dispid: int, palla_id: int, _valore: float) -> void
 			evento("fionda", nome, b)
 		9:  # VPX: urto con la paletta in movimento (FlipperEvents_Collide, con la velocità) = per noi «paletta» come Hit
 			evento("paletta", nome, b)
+		1404:  # G2c: AnimateEvents_Animate (VUPIICS dispid.h 103): Bumper::UpdateAnimation, Trigger::UpdateAnimation
+			evento("anima", nome, null)
 
 func _leggi_palla(b, id: int) -> void:
 	var r: PackedFloat32Array = mondo.leggi_palla(id)
