@@ -52,7 +52,6 @@ var _mondo: Node2D
 var _cam: Camera2D
 var _statico: Node2D
 var _inserti: Node2D
-var _luci_alte: Node2D
 var _dinamico: Node2D
 var _rampe: Node2D
 var _giochi_sotto: Node2D             # v0.18.1: giocattoli (immagini che si muovono) sotto e sopra i pezzi
@@ -69,7 +68,6 @@ var _lampi_n: Node2D
 var _font: Font
 var _ins := {}                         # id inserto -> [Polygon2D, colore base] (v0.34: [Sprite2D, colore, true] se cotta)
 var _cotta := false                    # v0.34: tavolo con grafica cotta da VPX (vista piatta dall'alto)
-var _tex_pallina: Texture2D            # v0.34: immagine della pallina (desc["pallina_img"])
 var _cappelli := {}                    # id bumper -> Polygon2D del cappello (si accende con la regia)
 var _flash := {}                       # id pezzo colpito -> secondi di lampo rimasti (bumper, fionde, bersagli)
 var guida: GuidaTiro2D
@@ -81,7 +79,6 @@ var _posti_prigione: Array = []        # posti disegnati nell'immagine del caste
 var _t := 0.0
 var _scossa := Vector2.ZERO
 var _spinner_ang := {}
-var _trigger_f := {}                  # id rollover -> 1 = alzato, 0 = abbassato (come la cottura: Trigger.CurrentAnimOffset / limite)
 var _forme_palette := {}
 var _lampi: Array = []                 # [posizione, colore, raggio, tempo rimasto, durata]
 var _sfumata: Texture2D
@@ -105,7 +102,6 @@ func prepara(d: Dictionary, t: TavoloFisico, r: RegoleBase) -> void:
 	tavolo = t
 	regole = r
 	_cotta = bool(desc.get("grafica_cotta", false))
-	_tex_pallina = PittorePezzi.texture(desc, str(desc.get("pallina_img", ""))) if desc.has("pallina_img") else null
 	var cc: Dictionary = desc.get("colori", {})
 	C_ROSSO = cc.get("primario", C_ROSSO)
 	C_AZZURRO = cc.get("secondario", C_AZZURRO)
@@ -160,19 +156,11 @@ func prepara(d: Dictionary, t: TavoloFisico, r: RegoleBase) -> void:
 	_giochi_sopra = Node2D.new()
 	_mondo.add_child(_giochi_sopra)
 	_crea_giocattoli()
-	_crea_palline_vpx()
 	_sopra = _nodo(_disegna_sopra)
 	_lampi_n = _nodo(_disegna_lampi)
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	_lampi_n.material = add
-	# 01/12: luci grandi ALTE (cartelli luminosi sospesi sopra il tavolo, es. «start mission»): sopra tutto
-	_luci_alte = Node2D.new()
-	_mondo.add_child(_luci_alte)
-	for g in desc.get("luci_grandi", []):
-		if bool(g.get("alta", false)) and _ins.has(str(g["id"])):
-			var sa: Node = _ins[str(g["id"])][0]
-			sa.reparent(_luci_alte, false)
 	_cam = Camera2D.new()
 	_mondo.add_child(_cam)
 	_cam.make_current()
@@ -559,14 +547,6 @@ func _processo(delta: float) -> void:
 			continue
 		var v: float = float(tavolo.spinner_vel.get(id, 0.0)) * float(tavolo.spinner_verso.get(id, 1))
 		_spinner_ang[id] = fmod(float(_spinner_ang.get(id, 0.0)) + v * TAU * delta, TAU)
-	# rollover (trigger) con le immagini cotte: scendono alla velocità di VPX quando c'è una pallina, risalgono quando va via
-	for sn in desc.get("sensori", []):
-		if Cotto.ha(sn) and (sn["cotto"] as Dictionary).has("limite"):
-			var sid: String = sn["id"]
-			var c: Dictionary = sn["cotto"]
-			var f := float(_trigger_f.get(sid, 1.0))
-			var verso := 0.0 if int(tavolo.sensori_dentro.get(sid, 0)) > 0 else 1.0
-			_trigger_f[sid] = move_toward(f, verso, float(c["velocita"]) * 1000.0 / float(c["limite"]) * delta)
 	for l in _lampi:
 		l[3] -= delta
 	_lampi = _lampi.filter(func(l): return l[3] > 0.0)
@@ -577,15 +557,12 @@ func _processo(delta: float) -> void:
 	if _scritta_anim:
 		_scritta_anim.frame = int(_t * 12.0) % 24
 	_muovi_giocattoli(delta)
-	_aggiorna_pezzi_vivi()
 	_aggiorna_flasher_vivi()
 	if conquista:
 		conquista.processa(delta)
 	_dinamico.queue_redraw()
 	_accesi.queue_redraw()
 	_sopra.queue_redraw()
-	if _palline_vpx != null:
-		_palline_vpx.queue_redraw()
 	if not _lampi.is_empty() or _lampi_n.get_meta("pieno", false):
 		_lampi_n.set_meta("pieno", not _lampi.is_empty())
 		_lampi_n.queue_redraw()
@@ -603,47 +580,13 @@ func _processo_play2d(delta: float) -> void:
 			_flash.erase(id)
 
 # ================================================================ PEZZI DELLO SCRIPT (29/11, punto C)
-## Pezzi che lo script del tavolo mostra/nasconde (anche quelli invisibili all'avvio): l'immagine «mostrato» cotta da VPX
-## (desc["pezzi_script"][i]["cotto"], f = 1) è UNA Sprite2D che si accende e si spegne: niente disegni a ogni fotogramma.
-var _sprite_script := {}             # nome minuscolo -> Array[Sprite2D]
-
 func _crea_pezzi_script() -> void:
+	# E4 (T6): i pezzi dello script non hanno più immagini cotte da disegnare con il disegno vecchio (Play2D li disegna
+	# dalla cottura e dallo stato vivo). Qui si ricordano solo i NOMI (per il controllo delle decorazioni dello script).
 	_script_parti = {}
 	for e in desc.get("pezzi_script", []):
 		if e is Dictionary:
 			_script_parti[str(e.get("nome", "")).to_lower()] = e
-	# F1a: con lo script vero i pezzi dello script si disegnano dallo STATO VIVO (vedi _crea_pezzi_vivi)
-	if _vivo_script():
-		return
-	for e in desc.get("pezzi_script", []):
-		# 0.37: i pezzi diventati immagini sul piano (AzioniScriptVPX) li disegnano i giocattoli; le immagini del giro no
-		if not Cotto.ha(e) or bool(e.get("giri", false)) or str(e.get("come_immagine", "")) != "":
-			continue
-		var c: Dictionary = e["cotto"]
-		var lista: Array = []
-		for i in (c["img"] as Array).size():
-			if float(c["f"][i]) < 0.5:
-				continue
-			var tex := PittorePezzi.texture(desc, str(c["img"][i]))
-			if tex == null:
-				continue
-			var r: Rect2 = c["rect"][i]
-			var sp := Sprite2D.new()
-			sp.texture = tex
-			sp.centered = false
-			sp.position = r.position
-			sp.scale = r.size / Vector2(tex.get_size())
-			_giochi_sotto.add_child(sp)
-			lista.append(sp)
-		var k := str(e.get("nome", "")).to_lower()
-		_sprite_script[k] = lista
-		_mostra_script(k, tavolo.pezzo_mostrato(k) if tavolo else bool(e.get("visibile", true)))
-	if tavolo and not tavolo.pezzo_script.is_connected(_mostra_script):
-		tavolo.pezzo_script.connect(_mostra_script)
-
-func _mostra_script(nome: String, v: bool) -> void:
-	for sp in _sprite_script.get(nome, []):
-		sp.visible = v
 
 # ---- F1a (18/12/2026): PESI DELLO SCRIPT VIVO, regole di VUPIICS Play2D.cpp ScriptPartFrame 2530-2630 ----
 ## Visibilità di un pezzo «script»: !mostra_nascondi || (Visible && !IsDropped).
@@ -695,93 +638,6 @@ func _nome_parte_script(de: Dictionary) -> String:
 		return nm
 	return ""
 
-## Un'immagine per ogni pezzo dello script (script: l'ultima; script_rot: tutte quelle del giro): il fotogramma si
-## sceglie a ogni lettura con le regole di VUPIICS. Con_paletta (disegnato dentro la paletta) e il tipo «script» di una
-## parte che ha anche «script_rot» restano fuori, come ScriptPartFrame.
-func _crea_pezzi_vivi() -> void:
-	_vivi = []
-	var con_giri := {}
-	for e in desc.get("pezzi_script", []):
-		if e is Dictionary and bool(e.get("giri", false)):
-			con_giri[str(e.get("nome", "")).to_lower()] = true
-	var sopra_soglia := float(desc.get("soglia_sopra", 50.0))
-	for e in desc.get("pezzi_script", []):
-		if not e is Dictionary or not Cotto.ha(e):
-			continue
-		if bool(e.get("con_paletta", false)):
-			continue
-		var nm := str(e.get("nome", ""))
-		var nl := nm.to_lower()
-		var giri := bool(e.get("giri", false))
-		if not giri and con_giri.has(nl):
-			continue
-		var c: Dictionary = e["cotto"]
-		var imgs: Array = c.get("img", [])
-		var rects: Array = c.get("rect", [])
-		if imgs.is_empty():
-			continue
-		var frames: Array = []
-		var angoli: Array = []
-		if giri:
-			var ang: Array = e.get("angoli", []) if e.get("angoli") is Array else []
-			for i in imgs.size():
-				if i >= rects.size():
-					break
-				var an := float(ang[i]) if i < ang.size() else float(c["f"][i]) * 360.0
-				angoli.append(an)
-				frames.append({"img": str(imgs[i]), "rect": rects[i],
-					"tex": PittorePezzi.texture(desc, str(imgs[i])) if str(imgs[i]) != "" else null})
-			if frames.is_empty():
-				continue
-		else:
-			var i2 := imgs.size() - 1
-			if i2 >= rects.size():
-				continue
-			frames.append({"img": str(imgs[i2]), "rect": rects[i2],
-				"tex": PittorePezzi.texture(desc, str(imgs[i2])) if str(imgs[i2]) != "" else null})
-		var sp := Sprite2D.new()
-		sp.centered = false
-		sp.visible = false
-		var sopra := float(e.get("altezza_vpx", 0.0)) >= sopra_soglia
-		(_giochi_sopra if sopra else _giochi_sotto).add_child(sp)
-		var giro := str(e.get("giro", ""))
-		_vivi.append({"nome": nm, "tipo": ("script_rot" if giri else "script"),
-			"mostra_nascondi": bool(e.get("mostra_nascondi", true)),
-			"prop": giro if giro != "" else "rotx", "frames": frames, "angoli": angoli, "sp": sp})
-	_aggiorna_pezzi_vivi()
-
-## Ogni fotogramma: immagine e visibilità SOLO dallo stato vero dello script (valore_pezzo).
-func _aggiorna_pezzi_vivi() -> void:
-	if _vivi.is_empty() or not _vivo_script():
-		return
-	var st = tavolo.script_tavolo()
-	if st == null or not st.has_method("valore_pezzo"):
-		return
-	for v in _vivi:
-		var nm: String = v["nome"]
-		var sp: Sprite2D = v["sp"]
-		if not visibile_script(bool(v["mostra_nascondi"]), st.valore_pezzo(nm, "Visible", true),
-				st.valore_pezzo(nm, "IsDropped", false)):
-			sp.visible = false
-			continue
-		var idx := 0
-		if str(v["tipo"]) == "script_rot":
-			idx = indice_frame_giro(v["angoli"], float(st.valore_pezzo(nm, str(v["prop"]), 0.0)))
-		var frames: Array = v["frames"]
-		if idx < 0 or idx >= frames.size():
-			sp.visible = false
-			continue
-		var fr: Dictionary = frames[idx]
-		var tex = fr.get("tex")
-		if tex == null:
-			sp.visible = false
-			continue
-		sp.texture = tex
-		var r: Rect2 = fr["rect"]
-		sp.position = r.position
-		sp.scale = r.size / Vector2(tex.get_size())
-		sp.visible = true
-
 # ---- F1b (18/12/2026): FLASHER VIVI come VUPIICS (renderer/Play2D.cpp DrawFlashers 3165-3320) ----
 ## Con lo script vero acceso, ogni flasher del tavolo che NON è un pezzo dello script (quelli li fa F1a) si disegna
 ## dal vivo: un Polygon2D con i 4 angoli in mm proiettati dalla cottura (importa_cottura.flasher_quad, con la z come
@@ -796,7 +652,6 @@ const DmdVista := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vis
 const EST_IMMAGINI := ["png", "webp", "jpg", "jpeg", "bmp"]
 
 ## F1b: vero se i flasher si disegnano dal vivo (script vero acceso e elenco flasher_vivi salvato nel tavolo). Allora le
-## decorazioni ferme dei flasher (da_flasher) non si disegnano più, come F1a fa per i pezzi dello script.
 func _flasher_vivi_attivi() -> bool:
 	return _vivo_script() and desc.get("flasher_vivi") is Array \
 		and not (desc["flasher_vivi"] as Array).is_empty()
@@ -966,7 +821,6 @@ func _crea_giocattoli() -> void:
 		#  fotogrammi DISEGNATI passati dall'inizio della posa «appare» (R14E2)]
 		_giochi.append([sp, de, 0.0, 0.0, 0.0, 0.0, 0.0, 0])
 	if vivo_script:
-		_crea_pezzi_vivi()
 		_crea_flasher_vivi()
 	_muovi_giocattoli(0.0)
 
@@ -1172,90 +1026,11 @@ func _lampo(pos: Vector2, col: Color, raggio: float, durata: float) -> void:
 	_lampi_n.set_meta("pieno", true)
 
 # ================================================================ luci del piano (inserti)
-## Ogni luce = un pezzo dell'atlante delle maschere (MaschereLuci, calcolato all'importazione) con UN materiale
-## condiviso: la luce schiarisce e colora il FONDO del tavolo dentro la maschera (i disegni degli inserti restano quelli
-## originali, solo illuminati), col colore di VPX e l'accensione della regia (modulate). Una texture + un materiale
-## per tutte = il motore le disegna in pochi passaggi; le luci spente non si disegnano.
-const SHADER_LUCI := """
-shader_type canvas_item;
-render_mode blend_add;
-uniform sampler2D fondo : filter_linear;
-uniform vec2 dim_mm = vec2(514.0, 1142.0);
-uniform float forza = 1.6;
-uniform float base = 0.18;
-varying vec2 pos_mm;
-void vertex() {
-	pos_mm = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
-}
-void fragment() {
-	float m = texture(TEXTURE, UV).r;
-	vec3 f = texture(fondo, pos_mm / dim_mm).rgb;
-	COLOR = vec4(m * COLOR.rgb * (base + f) * forza, 1.0);
-}
-"""
-var _mat_luci: ShaderMaterial = null
 const GI_FORZA := 0.3          # illuminazione generale: quanto illumina rispetto alle altre luci
 const GI_BIANCO := 0.5         # e quanto è meno satura del suo colore
-var _tex_maschere: Texture2D = null
-
-## Sprite di una luce disegnata da Godot (null se il tavolo non ha la sua maschera)
-func _luce_godot(id: String) -> Sprite2D:
-	if Parametri.argomenti.has("luci_cotte"):
-		return null
-	var mr = (desc.get("maschere_luci", {}) as Dictionary).get(id)
-	if not mr is Dictionary:
-		return null
-	if _mat_luci == null:
-		_tex_maschere = PittorePezzi.texture(desc, "maschere_luci")
-		var tf := PittorePezzi.texture(desc, str(desc.get("fondo", "")))
-		if _tex_maschere == null or tf == null:
-			return null
-		var sh := Shader.new()
-		sh.code = SHADER_LUCI
-		_mat_luci = ShaderMaterial.new()
-		_mat_luci.shader = sh
-		_mat_luci.set_shader_parameter("fondo", tf)
-		_mat_luci.set_shader_parameter("dim_mm", Vector2(desc["dimensioni"]))
-		if Parametri.arg("luci_forza") != "":
-			_mat_luci.set_shader_parameter("forza", float(Parametri.arg("luci_forza")))
-	var rpx: Rect2 = mr["px"]
-	var rmm: Rect2 = mr["mm"]
-	var s := Sprite2D.new()
-	s.texture = _tex_maschere
-	s.region_enabled = true
-	s.region_rect = rpx
-	s.centered = false
-	s.position = rmm.position
-	s.scale = rmm.size / rpx.size
-	s.material = _mat_luci
-	s.modulate = Color.BLACK
-	s.visible = false
-	return s
 
 func _crea_inserti() -> void:
 	for i in desc["inserti"]:
-		var sgo := _luce_godot(str(i["id"]))
-		if sgo:
-			_inserti.add_child(sgo)
-			_ins[i["id"]] = [sgo, _tinta_vpx(i), true]
-			continue
-		if Cotto.ha(i):
-			# v0.34: luce cotta (immagine della luce accesa): si SOMMA al fondo, più o meno forte secondo la regia
-			var tx := PittorePezzi.texture(desc, str(i["cotto"]["img"][0]))
-			if tx:
-				var rr: Rect2 = i["cotto"]["rect"][0]
-				var sl := Sprite2D.new()
-				sl.texture = tx
-				sl.centered = false
-				sl.position = rr.position
-				sl.scale = rr.size / Vector2(tx.get_size())
-				sl.modulate = Color.BLACK
-				var somma_l := CanvasItemMaterial.new()
-				somma_l.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-				sl.material = somma_l
-				_inserti.add_child(sl)
-				_ins[i["id"]] = [sl, _tinta_vpx(i), true]
-				continue
 		# v0.8: la sagoma viene dal PittorePezzi (stessa dell'editor; 7 forme)
 		var forma := PittorePezzi.forma_luce(i)
 		var p := Polygon2D.new()
@@ -1264,29 +1039,6 @@ func _crea_inserti() -> void:
 		p.color = c.darkened(0.8)
 		_inserti.add_child(p)
 		_ins[i["id"]] = [p, c]
-	# 01/12: luci grandi dei tavoli VPX (parete, lampi, luci delle situazioni): immagine cotta rimpicciolita, allargata
-	# sulla sua zona e SOMMATA al disegno come gli inserti cotti; la regia le accende con vista.accendi()
-	for g in desc.get("luci_grandi", []):
-		var sgg := _luce_godot(str(g["id"]))
-		if sgg:
-			_inserti.add_child(sgg)
-			_ins[str(g["id"])] = [sgg, _tinta_vpx(g), true]
-			continue
-		var tg := PittorePezzi.texture(desc, str(g.get("img", "")))
-		if tg == null:
-			continue
-		var rg: Rect2 = g["rect"]
-		var sg := Sprite2D.new()
-		sg.texture = tg
-		sg.centered = false
-		sg.position = rg.position
-		sg.scale = rg.size / Vector2(tg.get_size())
-		sg.modulate = Color.BLACK
-		var somma_g := CanvasItemMaterial.new()
-		somma_g.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		sg.material = somma_g
-		_inserti.add_child(sg)
-		_ins[str(g["id"])] = [sg, _tinta_vpx(g), true]
 
 ## Lampo del pezzo appena colpito (0..1), per la regia delle luci.
 ## Pezzi che hanno un lampo in corso (la regia delle luci salta il ricalcolo solo se nessuna sua luce lampeggia così).
@@ -1493,8 +1245,6 @@ func _disegna_statico(n: Node2D) -> void:
 	# v0.6: fondo dipinto dell'editor (copre tutto il tavolo) e immagini sul piano
 	var con_fondo := PittorePezzi.fondo(n, desc)
 	for de in desc.get("decorazioni", []):
-		if bool(de.get("da_flasher", false)) and _flasher_vivi_attivi():
-			continue                      # F1b: con lo script vero il flasher si disegna dal vivo (flasher_vivi)
 		if not bool(de.get("sopra", false)) and not giocattolo(de):
 			PittorePezzi.decorazione(n, de, desc)
 	# v0.8: luce ambientale colorata sul piano
@@ -1573,8 +1323,7 @@ func _disegna_statico(n: Node2D) -> void:
 		PittorePezzi.disegna(n, "elastici", e, desc)
 	# fermo palette (gomma alla base) e perni
 	for pa in desc["palette"]:
-		if not Cotto.ha(pa):
-			n.draw_circle(pa["perno"], 6.0, Color(0.3, 0.3, 0.33))
+		n.draw_circle(pa["perno"], 6.0, Color(0.3, 0.3, 0.33))
 
 # ================================================================ strato sempre acceso: fionde e palette
 ## Ogni fotogramma (le palette si muovono): immagini pronte, 1 disegno per fionda, 2 per paletta (ombra + immagine).
@@ -1610,16 +1359,6 @@ func _disegna_accesi(n: Node2D) -> void:
 		if not _forme_palette.has(id):
 			_forme_palette[id] = _forma_paletta(lung * verso, sp)
 		var dati := _dati_pezzo("palette", id)
-		if Cotto.mossa(dati):
-			# v0.35 (D-030): una sola immagine della paletta a riposo, girata sul perno vero
-			Cotto.disegna_mossa(n, desc, dati, pa.rotation - Cotto.rot_riposo(desc, verso, info))
-			n.draw_set_transform_matrix(Transform2D.IDENTITY)
-			continue
-		if Cotto.ha(dati):
-			# v0.34: paletta cotta: l'immagine della posizione giusta (0 = a riposo, 1 = alzata)
-			Cotto.disegna(n, desc, dati, Cotto.f_paletta(desc, verso, pa.rotation, info))
-			n.draw_set_transform_matrix(Transform2D.IDENTITY)
-			continue
 		var piatta := PittorePezzi.piatto(dati, desc)
 		if not piatta:
 			PittorePezzi.ombra_paletta(n, pa.transform, lung * verso, sp, pa.transform.get_rotation(), PittorePezzi.altezza("palette", dati))
@@ -1729,12 +1468,6 @@ func _disegna_dinamico(n: Node2D) -> void:
 		if PittorePezzi.invisibile(b):
 			continue
 		var giu: bool = tavolo.bersagli_giu.get(b["id"], false)
-		if Cotto.ha(b) and not PittorePezzi.solo_fisica(b) and not _pronte.has("bersaglio"):
-			# 0.37 (PERF-006): bersaglio con le immagini cotte: niente colori da calcolare, solo l'immagine giusta
-			var lb := 1.0 + 0.35 * clampf(lampo(b["id"]), 0.0, 1.0)
-			if Cotto.disegna(n, desc, b, 1.0 if giu else 0.0, Transform2D.IDENTITY, Color(lb, lb, lb)):
-				n.draw_set_transform_matrix(Transform2D.IDENTITY)
-				continue
 		var col: Color = PittorePezzi.colore("bersagli", b, desc)
 		# bersaglio da colpire secondo le regole (come nel 3D): 1 = acceso, 2 = lampeggia forte
 		match int(regia.luci_regole.get(b["id"], 0)):
@@ -1752,11 +1485,6 @@ func _disegna_dinamico(n: Node2D) -> void:
 		var ap: float = float(tavolo.cancello_apertura[cg["id"]]) if tavolo.cancello_apertura.has(cg["id"]) \
 			else clampf(1.0 - (tavolo.t_gioco - float(tavolo.cancelli_t.get(cg["id"], -9.0))) / 0.4, 0.0, 1.0)
 		PittorePezzi.disegna(n, "cancelli", cg, desc, Transform2D.IDENTITY, {"apertura": ap})
-	# rollover con le immagini cotte (il filo che si abbassa quando passa la pallina)
-	for sn in desc.get("sensori", []):
-		if Cotto.ha(sn) and (sn["cotto"] as Dictionary).has("limite"):
-			Cotto.disegna(n, desc, sn, float(_trigger_f.get(sn["id"], 1.0)))
-			n.draw_set_transform_matrix(Transform2D.IDENTITY)
 	for id in tavolo.mobili:
 		var corpo: Node2D = tavolo.mobili[id]
 		var info: Dictionary = corpo.get_meta("info")
@@ -1807,22 +1535,18 @@ func _disegna_dinamico(n: Node2D) -> void:
 	# (palette: strato sempre acceso, vedi _disegna_accesi)
 	# molla di lancio
 	var lp: Vector2 = desc["lancio"]["pos"]
-	if Cotto.ha(desc["lancio"]):
-		Cotto.disegna(n, desc, desc["lancio"], tavolo.carica)     # v0.34: molla cotta
-		n.draw_set_transform_matrix(Transform2D.IDENTITY)
-	if not Cotto.ha(desc["lancio"]):
-		var y0 := lp.y + 15.0 + tavolo.carica * 25.0
-		var fondo_m := float(desc["dimensioni"].y) - 2.0
-		n.draw_line(Vector2(lp.x, y0 + 7), Vector2(lp.x, fondo_m), C_METALLO, 3.0)
-		var spire := 7
-		var a0 := y0 + 9.0
-		var passo := (fondo_m - a0) / float(spire * 2)
-		var molla := PackedVector2Array()
-		for i in spire * 2 + 1:
-			molla.append(Vector2(lp.x + (7.0 if i % 2 == 0 else -7.0), a0 + passo * i))
-		n.draw_polyline(molla, C_AZZURRO, 2.5, true)
-		n.draw_rect(Rect2(lp.x - 10, y0, 20, 8), C_ROSSO)
-		n.draw_rect(Rect2(lp.x - 10, y0, 20, 2.5), Color(1, 0.6, 0.6))
+	var y0 := lp.y + 15.0 + tavolo.carica * 25.0
+	var fondo_m := float(desc["dimensioni"].y) - 2.0
+	n.draw_line(Vector2(lp.x, y0 + 7), Vector2(lp.x, fondo_m), C_METALLO, 3.0)
+	var spire := 7
+	var a0 := y0 + 9.0
+	var passo := (fondo_m - a0) / float(spire * 2)
+	var molla := PackedVector2Array()
+	for i in spire * 2 + 1:
+		molla.append(Vector2(lp.x + (7.0 if i % 2 == 0 else -7.0), a0 + passo * i))
+	n.draw_polyline(molla, C_AZZURRO, 2.5, true)
+	n.draw_rect(Rect2(lp.x - 10, y0, 20, 8), C_ROSSO)
+	n.draw_rect(Rect2(lp.x - 10, y0, 20, 2.5), Color(1, 0.6, 0.6))
 	# palline sul piano (sotto le rampe). Quelle chiuse nella prigione si vedono nei posti dell'immagine del castello,
 	var chiuse := {}
 	if not _posti_prigione.is_empty():
@@ -1836,26 +1560,13 @@ func _disegna_dinamico(n: Node2D) -> void:
 		_pallina_in(n, chiuse[b], r_chiusa, Color(0.85, 0.86, 0.9))
 	for b in tavolo.palline:
 		if is_instance_valid(b) and not b.nascosta and not b.sul_binario() and not chiuse.has(b):
-			if _palline_vpx != null and b.quota_vpx >= 0.0:
-				# solo l'ombra: la pallina è nel suo livello. R1a: l'ombra segue la visibilità della pallina (stessa formula dello
-				# shader): sotto l'apron, dove la pallina è nascosta, non resta il cerchio scuro a tradirla. R7: sotto una plastica
-				# trasparente l'ombra si vede come la pallina (alfa = trasparenza/254), sotto la parte solida sparisce.
-				var vis := 1.0
-				if _quota_img != null:
-					var q3 := quote_mappa_in(b.global_position)
-					vis = visibilita_pallina_vpx(q3.x, b.quota_vpx + b.raggio_vpx, q3.y, q3.z)
-				if vis > 0.02:
-					n.draw_circle(b.global_position + Vector2(1.5, 2.5), 13.5, Color(0, 0, 0, 0.3 * vis))
-			else:
-				_pallina_in(n, b.global_position + _su(maxf(0.0, b.altezza - b.quota)), 13.5 * (1.0 + b.quota / 300.0), Color(0.85, 0.86, 0.9))
+			_pallina_in(n, b.global_position + _su(maxf(0.0, b.altezza - b.quota)), 13.5 * (1.0 + b.quota / 300.0), Color(0.85, 0.86, 0.9))
 
 ## sponde rialzate, staffe cromate con le viti, lamiera d'imbocco e ombra sul piano (più lontana dove la rampa è alta:
 ## Disegnate UNA volta (nodo fisso): costo zero a ogni fotogramma.
 func _disegna_rampe(n: Node2D) -> void:
 	# v0.6: immagini «sopra i pezzi»
 	for de in desc.get("decorazioni", []):
-		if bool(de.get("da_flasher", false)) and _flasher_vivi_attivi():
-			continue                      # F1b: con lo script vero il flasher si disegna dal vivo (flasher_vivi)
 		if bool(de.get("sopra", false)) and not giocattolo(de):
 			PittorePezzi.decorazione(n, de, desc)
 	# Pinball Editor 2D: i nastri SOLLEVATI si disegnano qui (sopra le palline del piano), con ombra e fianchi
@@ -1985,8 +1696,6 @@ func _disegna_rampe(n: Node2D) -> void:
 		_scritta(n, str(ra.get("nome", "")).to_upper(), c[0] + Vector2(0, 26), 8, Color(1, 1, 1, 0.75))
 	# staffe cromate e perno degli spinner (fissi: nello strato delle rampe; la piastra che gira è a parte)
 	for sp in desc["spinner"]:
-		if Cotto.ha(sp):
-			continue                      # v0.34: spinner cotto: tutto nell'immagine che gira (strato sopra)
 		if not PittorePezzi.sostituisce(sp):
 			PittorePezzi.spinner(n, sp, PittorePezzi.colore("spinner", sp, desc), PittorePezzi.piatto(sp, desc), Transform2D.IDENTITY, false, PittorePezzi.altezza("spinner", sp))
 		PittorePezzi.disegna_immagine(n, sp, desc, PittorePezzi.ancora("spinner", sp, desc))
@@ -2057,147 +1766,6 @@ func _striscia(n: Node2D, a: PackedVector2Array, b: PackedVector2Array, col: Col
 		for k in a.size() - 1:
 			n.draw_primitive(PackedVector2Array([a[k], a[k + 1], b[k + 1], b[k]]), cc, PackedVector2Array())
 
-## 02/12 — PALLINA DEL MOTORE VPX CON LA QUOTA. Livello sopra tutti i pezzi «sopra» (cotto_sopra, rampe, immagini alte): la pallina si vede
-## SEMPRE, tranne nei punti dove la mappa delle quote (importata dalla cottura) dice che il pezzo visibile sta più in alto della sua cima:
-## sotto un disco, una rampa, una plastica.
-## più MARGINE_PALLINA, e oltre quella il pezzo la nasconde DEL TUTTO — prima c'era una sfumatura di 6 unità attorno a «cima + 10»,
-## così l'apron del fondo (quota 60, standard di VPX) contro la pallina sul piano (cima 50) dava alpha 0,41: una pallina
-## semitrasparente su tutta la fascia dell'apron. La sfumatura ora è larga FASCIA_PALLINA (1 unità = mezzo passo della mappa):
-## serve solo a non avere il bordo seghettato, non a decidere.
-const SHADER_PALLINA := """
-shader_type canvas_item;
-uniform sampler2D quota : filter_linear;
-uniform vec2 dim_mm = vec2(514.0, 1142.0);
-uniform float unita = 2.0;
-uniform float margine = 2.0;
-uniform float fascia = 1.0;
-varying vec2 pos_mm;
-varying float cima;
-void vertex() {
-	pos_mm = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
-	cima = COLOR.r * 512.0;
-}
-void fragment() {
-	vec4 c = texture(TEXTURE, UV);
-	float h = texture(quota, pos_mm / dim_mm).r * 255.0 * unita;
-	float soglia = cima + margine;
-	COLOR = vec4(c.rgb, c.a * (1.0 - smoothstep(soglia - fascia * 0.5, soglia + fascia * 0.5, h)));
-}
-"""
-## R7 (05/12/2026) — PALLINA SOTTO LE PLASTICHE TRASPARENTI. Con la cottura nuova la mappa delle quote ha TRE dati per punto:
-## R = quota del primo pezzo visibile (come prima), G = quota della parte SOLIDA sotto (distanza_opaca.bin), B = trasparenza
-## (255 = sopra la parte solida non c'è niente; 1..254 = plastiche trasparenti, valore = (1 − opacità) × 254, es. 76 = 30 %;
-## 0 = coperto da qualcosa che non è una plastica nota). Regola, la stessa di VPX e la stessa ombra:
-##  - pallina sotto la parte solida (cima + margine < G) → nascosta (come oggi);
-##  - pallina fra la parte solida e la plastica (G ≤ cima + margine < R) → alfa = B/254 (si vede ATTRAVERSO la plastica);
-##  - pallina sopra tutto → visibile.
-## Dove B = 255 le due quote coincidono e la formula ridà esattamente la regola di oggi (un solo termine): i tavoli senza la
-## chiave «trasparenza» usano lo shader di sopra, identico a prima.
-const SHADER_PALLINA_PLASTICHE := """
-shader_type canvas_item;
-uniform sampler2D quota : filter_linear;
-uniform vec2 dim_mm = vec2(514.0, 1142.0);
-uniform float unita = 2.0;
-uniform float margine = 2.0;
-uniform float fascia = 1.0;
-varying vec2 pos_mm;
-varying float cima;
-void vertex() {
-	pos_mm = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
-	cima = COLOR.r * 512.0;
-}
-void fragment() {
-	vec4 c = texture(TEXTURE, UV);
-	vec3 m = texture(quota, pos_mm / dim_mm).rgb;
-	float h = m.r * 255.0 * unita;        // primo pezzo visibile (plastica compresa)
-	float ho = m.g * 255.0 * unita;       // parte solida sotto
-	float visto = clamp(m.b * 255.0 / 254.0, 0.0, 1.0);   // 1 = niente sopra la parte solida
-	float soglia = cima + margine;
-	float s_op = smoothstep(soglia - fascia * 0.5, soglia + fascia * 0.5, ho);
-	float s_tr = smoothstep(soglia - fascia * 0.5, soglia + fascia * 0.5, h);
-	COLOR = vec4(c.rgb, c.a * (1.0 - s_op) * (1.0 - s_tr * (1.0 - visto)));
-}
-"""
-## R1a: di quanto la quota del pezzo visibile deve superare la cima della pallina per nasconderla (unità VPX). La mappa è
-## quantizzata a 2 unità (un byte = 2 unità VPX): 2 unità di tolleranza bastano a non nascondere la pallina per arrotondamento
-## quando il pezzo arriva giusto alla sua cima (un muro alto quanto la pallina).
-const MARGINE_PALLINA := 2.0
-## R1a: larghezza della sfumatura del bordo (unità VPX). Serve solo a non avere un bordo seghettato: 1 unità = mezzo passo
-## della mappa, cioè il minimo che il filtro lineare della mappa può distinguere.
-const FASCIA_PALLINA := 1.0
-var _palline_vpx: Node2D = null
-var _quota_img: Image = null          # R1a: la mappa delle quote come immagine, per l'ombra e per le prove (stessa formula dello shader)
-
-## R1a/R7: quanto si vede una pallina del motore VPX che sta a cima `cima` (unità VPX) dove il pezzo visibile ha quota
-## `quota_pezzo`. È la STESSA formula dello shader («soglia = cima + margine», sfumatura FASCIA_PALLINA): 0 = nascosta del tutto,
-## 1 = visibile. Una superficie più alta della cima oltre il margine la nasconde del tutto, mai a metà.
-## R7: se si danno anche `quota_opaca` (parte solida sotto) e `trasparenza` (byte 0..255 della cottura), vale la regola delle
-## plastiche: sotto la parte solida nascosta, fra parte solida e plastica alfa = trasparenza/254, sopra tutto visibile.
-## Senza i due dati (quota_opaca < 0 = tavolo di oggi) la formula è esattamente quella di prima.
-static func visibilita_pallina_vpx(quota_pezzo: float, cima: float, quota_opaca := -1.0, trasparenza := 255.0) -> float:
-	var soglia := cima + MARGINE_PALLINA
-	var s_tr := smoothstep(soglia - FASCIA_PALLINA * 0.5, soglia + FASCIA_PALLINA * 0.5, quota_pezzo)
-	if quota_opaca < 0.0:
-		return 1.0 - s_tr
-	var s_op := smoothstep(soglia - FASCIA_PALLINA * 0.5, soglia + FASCIA_PALLINA * 0.5, quota_opaca)
-	return (1.0 - s_op) * (1.0 - s_tr * (1.0 - clampf(trasparenza / 254.0, 0.0, 1.0)))
-
-## R1a: la quota del pezzo visibile in un punto del tavolo (mm), letta dalla mappa cotto_quota come fa lo shader; -1 se non c'è.
-func quota_mappa_in(p: Vector2) -> float:
-	if _quota_img == null:
-		return -1.0
-	var dim: Vector2 = desc.get("dimensioni", Vector2(514, 1142))
-	var x := clampi(int(p.x / dim.x * _quota_img.get_width()), 0, _quota_img.get_width() - 1)
-	var y := clampi(int(p.y / dim.y * _quota_img.get_height()), 0, _quota_img.get_height() - 1)
-	return _quota_img.get_pixel(x, y).r * 255.0 * float(desc["quota_mappa"].get("unita", 2.0))
-
-## R7: le tre quote di un punto del tavolo, lette dalla stessa mappa come fa lo shader: x = primo pezzo visibile (unità VPX),
-## y = parte solida sotto, z = trasparenza (byte 0..255; 255 = niente sopra la parte solida). Sui tavoli di oggi, senza le
-## mappe delle plastiche, y = x e z = 255 (regola identica a prima). Zero se la mappa non c'è.
-func quote_mappa_in(p: Vector2) -> Vector3:
-	if _quota_img == null:
-		return Vector3.ZERO
-	var dim: Vector2 = desc.get("dimensioni", Vector2(514, 1142))
-	var x := clampi(int(p.x / dim.x * _quota_img.get_width()), 0, _quota_img.get_width() - 1)
-	var y := clampi(int(p.y / dim.y * _quota_img.get_height()), 0, _quota_img.get_height() - 1)
-	var c := _quota_img.get_pixel(x, y)
-	var u := float(desc["quota_mappa"].get("unita", 2.0))
-	var q := c.r * 255.0 * u
-	if desc.get("trasparenza_mappa") is Dictionary:
-		return Vector3(q, c.g * 255.0 * u, c.b * 255.0)
-	return Vector3(q, q, 255.0)
-
-func _crea_palline_vpx() -> void:
-	if not tavolo is TavoloVPX or (tavolo as TavoloVPX).fisica == null or _tex_pallina == null or not desc.get("quota_mappa") is Dictionary:
-		return
-	var tq := PittorePezzi.texture(desc, "cotto_quota")
-	if tq == null:
-		return
-	_quota_img = tq.get_image()
-	var sh := Shader.new()
-	# R7: con le mappe delle plastiche la stessa immagine ha tre dati per punto (R quota, G parte solida, B trasparenza) e lo
-	# shader legge tutti e tre; senza, resta lo shader di sempre (stesse prestazioni, stesso risultato)
-	sh.code = SHADER_PALLINA_PLASTICHE if desc.get("trasparenza_mappa") is Dictionary else SHADER_PALLINA
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	mat.set_shader_parameter("quota", tq)
-	mat.set_shader_parameter("dim_mm", Vector2(desc["dimensioni"]))
-	mat.set_shader_parameter("unita", float(desc["quota_mappa"].get("unita", 2.0)))
-	# R1a: il margine non viene più dal dato cotto (era 10 unità: con la sfumatura di 6 rendeva la pallina fantasma sotto l'apron)
-	mat.set_shader_parameter("margine", MARGINE_PALLINA)
-	mat.set_shader_parameter("fascia", FASCIA_PALLINA)
-	_palline_vpx = _nodo(_disegna_palline_vpx)
-	_palline_vpx.material = mat
-
-func _disegna_palline_vpx(n: Node2D) -> void:
-	for b in tavolo.palline:
-		if not is_instance_valid(b) or b.nascosta or b.quota_vpx < 0.0:
-			continue
-		var r := 13.5
-		# la cima della pallina (quota del centro + raggio) viaggia nel colore, 0..512 unità in 0..1
-		n.draw_texture_rect(_tex_pallina, Rect2(b.global_position - Vector2(r, r), Vector2(r, r) * 2.0), false,
-			Color(clampf((b.quota_vpx + b.raggio_vpx) / 512.0, 0.0, 1.0), 0.0, 0.0, 1.0))
-
 func _disegna_sopra(n: Node2D) -> void:
 	# palline sulle rampe: più grandi quanto più sono in alto (si vede che passano sopra)
 	for b in tavolo.palline:
@@ -2207,16 +1775,6 @@ func _disegna_sopra(n: Node2D) -> void:
 	# spinner (22/11 sera): la piastra che gira è un'immagine pronta (faccia rossa davanti, azzurra dietro),
 	# schiacciata quando è di taglio: 1 disegno per spinner. Staffe e perno sono nello strato delle rampe.
 	for sp in desc["spinner"]:
-		if Cotto.mossa(sp):
-			# v0.35 (D-030): la piastra piatta, schiacciata di traverso all'asse mentre gira
-			Cotto.disegna_mossa(n, desc, sp, float(_spinner_ang.get(sp["id"], 0.0)))
-			n.draw_set_transform_matrix(Transform2D.IDENTITY)
-			continue
-		if Cotto.ha(sp):
-			# v0.34: spinner cotto: l'immagine del suo angolo (24 per giro)
-			Cotto.disegna(n, desc, sp, float(_spinner_ang.get(sp["id"], 0.0)) / TAU)
-			n.draw_set_transform_matrix(Transform2D.IDENTITY)
-			continue
 		if PittorePezzi.sostituisce(sp):
 			continue                      # spinner con la sua immagine al posto del disegno (strato delle rampe)
 		var a: float = _spinner_ang.get(sp["id"], 0.0)
@@ -2282,11 +1840,6 @@ func _su(h: float) -> Vector2:
 	return Vector2.ZERO if _cotta else PittorePezzi.su(h)
 
 func _pallina_in(n: Node2D, p: Vector2, r: float, col: Color) -> void:
-	if _tex_pallina:
-		# v0.34: pallina con la sua immagine (es. quella cotta da VPX); più chiara o più scura come il colore chiesto
-		n.draw_circle(p + Vector2(1.5, 2.5), r, Color(0, 0, 0, 0.3))
-		n.draw_texture_rect(_tex_pallina, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, Color.WHITE.lerp(col, 0.15))
-		return
 	n.draw_circle(p + Vector2(3, 5), r, Color(0, 0, 0, 0.35))
 	n.draw_circle(p, r, col.darkened(0.35))
 	n.draw_circle(p - Vector2(r, r) * 0.12, r * 0.8, col)

@@ -28,8 +28,6 @@ func _init() -> void:
 			quit(1)
 			return
 	var n := ImportaCottura.luci_vpx(d, j)
-	var nm := MaschereLuci.genera(d)
-	print("MASCHERE: ", nm, " luci disegnate da Godot")
 	d["vpx_motore"] = CaricaVPX.impacchetta(j)
 	var pack := str(a.get("pack", ""))
 	if pack == "":

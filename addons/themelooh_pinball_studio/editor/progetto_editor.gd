@@ -2030,16 +2030,6 @@ func _pulisci_immagini() -> void:
 	if desc.get("vernice") is Dictionary:
 		for n in desc["vernice"].get("spruzzi", []):
 			usate[str(n)] = true
-	# v0.34: grafica cotta (molla, pallina)
-	usate[str(desc.get("pallina_img", ""))] = true
-	# G6-C2 (03/12): la MAPPA DELLE QUOTE è un'immagine di servizio (la usa lo shader della pallina per nasconderla dove
-	# un pezzo sta più in alto, e la prova delle rampe): senza questa riga ogni nuova importazione la buttava via, la
-	# pallina sulle rampe non veniva più nascosta e le prove sulle rampe andavano in errore
-	if desc.get("quota_mappa") is Dictionary:
-		usate["cotto_quota"] = true
-	# T1 (19/12): l'atlante delle maschere delle luci (vista_2d lo prende per nome fisso) è un'immagine di servizio
-	if desc.get("maschere_luci") is Dictionary:
-		usate["maschere_luci"] = true
 	if desc.get("tabellone") is Dictionary:
 		usate[str(desc["tabellone"].get("immagine", ""))] = true
 	# una sola visita del tavolo: ogni valore stringa che è il nome di un'immagine la tiene (si salta «immagini»,

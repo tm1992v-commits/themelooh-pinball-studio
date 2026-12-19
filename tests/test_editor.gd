@@ -691,7 +691,6 @@ func _ready() -> void:
 	_prove_musiche()
 	_prove_sequenze_luci()
 	_prove_regole_vpx()
-	_prove_pallina_nascosta()
 	_prove_pulizia_immagini()
 	# v0.34: grafica cotta da VPX (cottura finta scritta qui: vista dall'alto, 1 unità VPX = 0,5 px, spostata di 10 px)
 	var ck_dir := ProjectSettings.globalize_path("user://prova_cottura_2d")
@@ -701,13 +700,20 @@ func _ready() -> void:
 	var ck_vp := [1.0 / ck_W, 0.0, 0.0, 0.0, 0.0, -1.0 / ck_H, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 21.0 / ck_W - 1.0, 1.0 - 21.0 / ck_H, 0.0, 1.0]
 	var ck_json := func(vp: Array) -> void:
 		var ff := FileAccess.open(ck_dir.path_join("play2d.json"), FileAccess.WRITE)
-		ff.store_string(JSON.stringify({"formato_versione": 1, "larghezza": ck_W, "altezza": ck_H, "inv_vp": Array(ImportaCottura._inverti(vp)),
+		ff.store_string(JSON.stringify({"formato_versione": 1, "larghezza": ck_W, "altezza": ck_H, "camera": [0.0, 0.0, 100.0],
+			"inv_vp": Array(ImportaCottura._inverti(vp)),
 			"parti": [{"nome": "LeftFlipper", "tipo": "flipper", "fotogrammi": [
 				{"valore": 2.09, "x": 140, "y": 905, "w": 30, "h": 16, "u0": 0.0, "v0": 0.0, "u1": 30.0 / 64.0, "v1": 0.5},
 				{"valore": 1.19, "x": 140, "y": 895, "w": 30, "h": 16, "u0": 0.5, "v0": 0.0, "u1": 0.5 + 30.0 / 64.0, "v1": 0.5}]},
 				{"nome": "Lgi_grande", "tipo": "luce", "fotogrammi": [{"valore": 1.0, "x": 0, "y": 0, "w": 8, "h": 8, "u0": 0.0, "v0": 0.5, "u1": 0.125, "v1": 0.75}]}]}))
 		ff.close()
 	ck_json.call(ck_vp)
+	# E4: play2d.json utilizzabile da Play2D richiede anche distanza.bin (una profondità per pixel, qui 0 = nessun pezzo)
+	var ck_dist := FileAccess.open(ck_dir.path_join("distanza.bin"), FileAccess.WRITE)
+	var ck_dist_bytes := PackedByteArray()
+	ck_dist_bytes.resize(int(ck_W * ck_H) * 4)
+	ck_dist.store_buffer(ck_dist_bytes)
+	ck_dist.close()
 	var ck_fondo := Image.create(int(ck_W), int(ck_H), false, Image.FORMAT_RGBA8)
 	ck_fondo.fill(Color(0.2, 0.3, 0.6))
 	ck_fondo.save_png(ck_dir.path_join("fondo.png"))
@@ -718,15 +724,21 @@ func _ready() -> void:
 	ck_at.save_png(ck_dir.path_join("atlas.png"))
 	var ck_r := vx_q.esegui({"comando": "importa_cottura", "cartella": ck_dir})
 	var ck_sx: Dictionary = vx_q.desc["palette"].filter(func(e): return e["id"] == "sx")[0]
-	_prova("v0.34 cottura: fondo e paletta sx con 2 immagini (riposo e alzata), muri «solo fisica»", ck_r["ok"]
-		and vx_q.desc.get("fondo") == "fondo_tavolo" and Cotto.ha(ck_sx) and ck_sx["cotto"]["img"].size() == 2
-		and is_equal_approx(float(ck_sx["cotto"]["f"][1]), 1.0) and vx_q.desc["muri"].filter(func(m): return m["id"] != "sponda").all(func(m): return m.get("solo_fisica", false)))
-	# x = 140 px → (140 − 10) / 0,5 = 260 unità VPX = 140,3 mm; nome VPX ricordato dal convertitore
-	_prova("v0.34 cottura: immagine al posto giusto in mm, pezzo riconosciuto dal nome VPX", absf(Rect2(ck_sx["cotto"]["rect"][0]).position.x - 140.3) < 1.0
-		and absf(Rect2(ck_sx["cotto"]["rect"][0]).size.x - 30.0 * 2.0 * ImportaVPX.MM) < 1.0 and ck_sx.get("vpx") == "LeftFlipper")
-	_prova("v0.34 cottura: luci d'ambiente contate a parte, immagini tenute alla pulizia", int(ck_r["mancanti"].size()) == 0
-		and vx_q.desc["immagini"].has(str(ck_sx["cotto"]["img"][1])) and Cotto.indice(ck_sx, 0.9) == 1 and Cotto.indice(ck_sx, 0.1) == 0)
+	var ck_c: Array = (vx_q.desc["immagini"] as Dictionary).keys().filter(func(k): return str(k).begins_with("c_"))
+	_prova("v0.34 cottura: fondo e muri «solo fisica», palette sx riconosciuta dal nome VPX ma senza immagini cotte", ck_r["ok"]
+		and vx_q.desc.get("fondo") == "fondo_tavolo" and not Cotto.ha(ck_sx) and ck_sx.get("vpx") == "LeftFlipper"
+		and vx_q.desc["muri"].filter(func(m): return m["id"] != "sponda").all(func(m): return m.get("solo_fisica", false)))
+	_prova("E4 T8/T10: nessuna immagine/rect/animation dei pezzi scritta dall'importazione (solo Play2D)",
+		not ck_sx.has("cotto") and ck_c.is_empty() and not ck_sx.has("angoli"))
+	_prova("v0.34 cottura: fondo tenuto alla pulizia, luci grandi per la regia senza immagini", int(ck_r["mancanti"].size()) == 0
+		and vx_q.desc["immagini"].has("fondo_tavolo") and not vx_q.desc["immagini"].has("c_luci_grandi_lg_lgi_grande")
+		and (vx_q.desc.get("luci_grandi", []) as Array).size() == 1)
+	_prova("E4 T1/T2/T3: importazione non scrive più strato sopra né mappa quote/trasparenze (solo disegno vecchio)",
+		not vx_q.desc.has("quota_mappa") and not vx_q.desc.has("trasparenza_mappa")
+		and not vx_q.desc["immagini"].has("cotto_quota") and not vx_q.desc["immagini"].has("cotto_sopra")
+		and (vx_q.desc.get("decorazioni", []) as Array).filter(func(d): return str(d.get("id", "")) == "cotto_sopra").is_empty())
 	_prova("v0.34 cottura: annulla toglie tutta la grafica cotta", vx_q.esegui({"comando": "annulla"})["ok"] and not vx_q.desc.has("fondo")
+		and not (vx_q.desc.get("immagini", {}) as Dictionary).has("fondo_tavolo")
 		and not Cotto.ha(vx_q.desc["palette"].filter(func(e): return e["id"] == "sx")[0]))
 	# v0.34 (28/11): informazioni per l'editor scritte dalla cottura (editor2d.json): pallina vera e varchi «giusti giusti»
 	var ck_r0 := vx_q.esegui({"comando": "importa_cottura", "cartella": ck_dir})
@@ -764,7 +776,27 @@ func _ready() -> void:
 	var ck_prosp := ck_vp.duplicate()
 	ck_prosp[7] = 0.0004                  # prospettiva: il tavolo è più stretto in fondo
 	ck_json.call(ck_prosp)
-	_prova("v0.34 cottura in prospettiva rifiutata con spiegazione", not vx_q.esegui({"comando": "importa_cottura", "cartella": ck_dir})["ok"])
+	var ck_rp := vx_q.esegui({"comando": "importa_cottura", "cartella": ck_dir})
+	_prova("v0.34 cottura in prospettiva rifiutata con spiegazione", not ck_rp["ok"] and "VUPIICS" in str(ck_rp.get("messaggio", "")))
+	# E4: cottura senza play2d.json e cottura senza distanza.bin (Play2D non può allinearle) rifiutate all'importazione
+	var ck_sj := ProjectSettings.globalize_path("user://prova_cottura_senza_json")
+	DirAccess.make_dir_recursive_absolute(ck_sj)
+	DirAccess.copy_absolute(ck_dir.path_join("fondo.png"), ck_sj.path_join("fondo.png"))
+	var ck_r_sj := vx_q.esegui({"comando": "importa_cottura", "cartella": ck_sj})
+	_prova("E4 cottura senza play2d.json rifiutata (cuoci di nuovo con VUPIICS)",
+		not ck_r_sj["ok"] and "VUPIICS" in str(ck_r_sj.get("messaggio", "")) and "play2d.json" in str(ck_r_sj.get("messaggio", "")))
+	ck_json.call(ck_vp)
+	var ck_sd := ProjectSettings.globalize_path("user://prova_cottura_senza_distanza")
+	DirAccess.make_dir_recursive_absolute(ck_sd)
+	for ckf in ["play2d.json", "fondo.png"]:
+		DirAccess.copy_absolute(ck_dir.path_join(ckf), ck_sd.path_join(ckf))
+	var ck_r_sd := vx_q.esegui({"comando": "importa_cottura", "cartella": ck_sd})
+	_prova("E4 cottura senza distanza.bin rifiutata (Play2D non la può allineare: cuoci di nuovo con VUPIICS)",
+		not ck_r_sd["ok"] and "VUPIICS" in str(ck_r_sd.get("messaggio", "")))
+	for ck_d in [ck_sj, ck_sd]:
+		for ck_f in DirAccess.get_files_at(ck_d):
+			DirAccess.remove_absolute(ck_d.path_join(ck_f))
+		DirAccess.remove_absolute(ck_d)
 	_prova("v0.34 spinner: i fotogrammi girano in tondo (0,97 è vicino a 0)", Cotto.indice({"cotto": {"f": [0.0, 0.5], "img": ["a", "b"], "ciclico": true}}, 0.97) == 0)
 	# v0.34 (28/11): luci dallo script VPX, pallina del tavolo, tabellone (.directb2s) — pack finto scritto qui
 	var ls_dir := ProjectSettings.globalize_path("user://prova_luci_script")
@@ -912,8 +944,6 @@ func _ready() -> void:
 		and int(mb_a["oggetti"]) == int(mb_b["oggetti"]) and int(mb_a["oggetti"]) == int(mb_c["oggetti"]) and int(mb_a["oggetti"]) >= 2500
 		and CaricaVPX.da_motore(null).is_empty())
 	_prova("luci VPX: colore 0x0000FF di VPX = rosso", ImportaCottura.colore_vpx(0x0000FF).is_equal_approx(Color(1, 0, 0)))
-	var ls_disco := ImportaCottura._disco(ls_pal, 32)
-	_prova("v0.34 pallina: ritagliata rotonda (angoli trasparenti, centro pieno)", ls_disco.get_pixel(0, 0).a < 0.05 and ls_disco.get_pixel(16, 16).a > 0.95)
 	# tabellone: schienale .directb2s finto (XML con l'immagine in base64), cercato solo se il nome corrisponde
 	var tb_img := Image.create(40, 30, false, Image.FORMAT_RGBA8)
 	tb_img.fill(Color(0.9, 0.1, 0.2))
@@ -2278,66 +2308,6 @@ func _prove_compatibilita_incroci() -> void:
 			print("   INCROCI_CACCIA ", var_to_str(p.desc.get("_incroci", []).map(func(v): return [v["chiave"], v["modo"], Vector2(v["pos"]).round()])))
 	_prova("incroci (test 14): tavoli di prova senza e con le regole pronti per la caccia agli incastri", FileAccess.file_exists("user://incroci_caccia_con.tavolo"))
 
-## R1a (03/12): la pallina del motore VPX è nascosta DEL TUTTO dove il pezzo visibile sta sopra la sua cima oltre il margine,
-## e visibile dove non c'è niente sopra. Prima lo shader sfumava su 6 unità attorno a «cima + 10»: l'apron del fondo (quota 60,
-## il valore standard di VPX) contro la pallina sul piano (cima 50) dava alpha 0,41, cioè una pallina fantasma sulle scritte.
-func _prove_pallina_nascosta() -> void:
-	var vis := func(q: float, cima: float) -> float: return Vista2D.visibilita_pallina_vpx(q, cima)
-	# pallina sul piano (centro 25 + raggio 25 = cima 50) e apron del fondo a quota 60 (misurato sul tavolo pilota Ombra)
-	_prova("R1a pallina sotto l'apron (cima 50, pezzo a 60) nascosta del tutto", vis.call(60.0, 50.0) == 0.0)
-	_prova("R1a pallina sul piano libero (cima 50, pezzo a 0) visibile", vis.call(0.0, 50.0) == 1.0)
-	# un pezzo che supera la cima del margine la nasconde sempre; una superficie a cima + 10 deve dare 0 (il caso che prima
-	# dava 0,5: era la soglia esatta della vecchia sfumatura)
-	_prova("R1a superficie a cima + 10 nasconde (non più mezza visibile)", vis.call(60.0, 50.0) == 0.0 and vis.call(75.0, 65.0) == 0.0)
-	for sopra in [3.0, 10.0, 40.0, 200.0]:
-		_prova("R1a superficie a cima + %.0f nasconde del tutto" % sopra, vis.call(50.0 + sopra, 50.0) == 0.0)
-	# pallina che corre SU una rampa: il pezzo visibile sotto è la rampa stessa, 50 unità sotto la cima della pallina
-	for quota_rampa in [0.0, 60.0, 105.0, 133.0]:
-		_prova("R1a pallina sulla rampa a quota %.0f visibile" % quota_rampa, vis.call(quota_rampa, quota_rampa + 50.0) == 1.0)
-	# muro alto quanto la pallina (quota = cima): non deve nasconderla (tolleranza del margine, la mappa è a passi di 2 unità)
-	_prova("R1a muro alto quanto la cima della pallina non la nasconde", vis.call(50.0, 50.0) == 1.0)
-	# e la stessa formula vale per lo shader: le costanti sono quelle passate al materiale
-	_prova("R1a margine e fascia della pallina sono piccoli (2 e 1 unità VPX)", Vista2D.MARGINE_PALLINA <= 2.0 and Vista2D.FASCIA_PALLINA <= 1.0)
-	var v := Vista2D.new()
-	var mappa := Image.create(2, 2, false, Image.FORMAT_L8)
-	mappa.fill(Color(0, 0, 0))
-	v.desc = {"dimensioni": Vector2(514, 1142), "quota_mappa": {"unita": 2.0, "margine": 10.0}}
-	v._quota_img = mappa
-	mappa.set_pixel(0, 0, Color(30.0 / 255.0, 0, 0))          # 30 · 2 = 60 unità VPX = l'apron
-	_prova("R1a la mappa cotta si legge come nello shader (byte × 2)", is_equal_approx(v.quota_mappa_in(Vector2(1, 1)), 60.0))
-	v.free()
-	# R7 (05/12/2026): plastiche trasparenti. Tre zone con la regola unica (la stessa dello shader, dell'ombra e di prova_rampa):
-	#  - pallina sotto la parte SOLIDA (parte solida 96 > cima 50) -> nascosta;
-	#  - pallina SOPRA la parte solida ma SOTTO la plastica (visibile 96, solida 0, trasparenza 76 = opacità 0,70) -> 30 %;
-	#  - pallina sopra tutto -> visibile.
-	_prova("R7 zona solida: pallina sotto la parte solida nascosta", Vista2D.visibilita_pallina_vpx(96.0, 50.0, 96.0, 76.0) == 0.0)
-	var al := Vista2D.visibilita_pallina_vpx(96.0, 50.0, 0.0, 76.0)
-	_prova("R7 zona plastica: sotto Ramp013 (trasparenza 76) si vede al 30 %% (%.3f)" % al, absf(al - 76.0 / 254.0) < 0.002)
-	_prova("R7 zona libera: niente sopra la parte solida -> visibile", Vista2D.visibilita_pallina_vpx(0.0, 50.0, 0.0, 76.0) == 1.0)
-	_prova("R7 pallina sopra la plastica -> visibile", Vista2D.visibilita_pallina_vpx(96.0, 130.0, 0.0, 76.0) == 1.0)
-	_prova("R7 coperto da qualcosa che non è una plastica nota (trasparenza 0) -> nascosta", Vista2D.visibilita_pallina_vpx(96.0, 50.0, 0.0, 0.0) == 0.0)
-	# tavoli senza le mappe delle plastiche: con parte solida = primo pezzo e trasparenza 255 la formula nuova deve dare
-	# ESATTAMENTE quella di oggi (nessun cambio di comportamento, nessun costo)
-	var uguale := true
-	for qp in [0.0, 50.0, 51.9, 52.1, 60.0, 96.0, 130.0]:
-		if not is_equal_approx(Vista2D.visibilita_pallina_vpx(qp, 50.0, qp, 255.0), Vista2D.visibilita_pallina_vpx(qp, 50.0)):
-			uguale = false
-	_prova("R7 tavolo senza mappe: la regola nuova è identica a quella di oggi", uguale)
-	# lettura dei tre dati dalla mappa, come fa lo shader
-	var v7 := Vista2D.new()
-	var mappa7 := Image.create(2, 2, false, Image.FORMAT_RGB8)
-	mappa7.fill(Color(0, 0, 0))
-	mappa7.set_pixel(0, 0, Color(48.0 / 255.0, 10.0 / 255.0, 76.0 / 255.0))   # quota 96, parte solida 20, trasparenza 76
-	v7.desc = {"dimensioni": Vector2(514, 1142), "quota_mappa": {"unita": 2.0},
-		"trasparenza_mappa": {"unita": 2.0, "pixel": 1}}
-	v7._quota_img = mappa7
-	var q7 := v7.quote_mappa_in(Vector2(1, 1))
-	_prova("R7 la mappa nuova si legge su tre dati (96, 20, 76)", is_equal_approx(q7.x, 96.0) and is_equal_approx(q7.y, 20.0) and is_equal_approx(q7.z, 76.0))
-	v7.desc.erase("trasparenza_mappa")
-	var q8 := v7.quote_mappa_in(Vector2(1, 1))
-	_prova("R7 mappa vecchia (un solo dato): parte solida = primo pezzo e trasparenza 255", is_equal_approx(q8.y, q8.x) and q8.z == 255.0)
-	v7.free()
-
 ## R8B (04/12): i RITORNI fra buche si creano, si modificano e si salvano nel tavolo. La stessa forma dell'importazione
 ## (desc["ritorni"]) è il dato del gioco: il comando dell'editor la scrive, FileTavolo la salva e la rilegge.
 func _prove_ritorni() -> void:
@@ -3035,7 +3005,8 @@ func _prove_r14f_buca_quota() -> void:
 		and not bool(ImportaVPX.quota_superficie({}, "x", Vector2.ZERO).get("trovata", true)))
 
 ## T1 (19/12/2026): la pulizia delle immagini tiene TUTTO quello che il tavolo usa, non solo un elenco di chiavi scritto a
-## mano: un'immagine nominata da luci_grandi, sensori, fotogrammi o maschere_luci resta, una mai nominata sparisce.
+## mano: un'immagine nominata da luci_grandi, sensori o fotogrammi resta, una mai nominata sparisce. E4 (T5): l'atlante
+## delle maschere delle luci non è più un'immagine di servizio (non si genera più).
 func _prove_pulizia_immagini() -> void:
 	var q := ProgettoEditor.new()
 	q.desc = {
@@ -3047,9 +3018,9 @@ func _prove_pulizia_immagini() -> void:
 	}
 	q._pulisci_immagini()
 	var r: Dictionary = q.desc["immagini"]
-	_prova("T1 pulizia immagini: restano le 4 usate (luci_grandi, sensori, fotogrammi, maschere_luci) e sparisce la non usata",
-		r.has("da_luci_grandi") and r.has("da_sensori") and r.has("da_fotogrammi") and r.has("maschere_luci")
-		and not r.has("non_usata") and r.size() == 4)
+	_prova("T1 pulizia immagini: restano le 3 usate (luci_grandi, sensori, fotogrammi) e spariscono non_usata e maschere_luci",
+		r.has("da_luci_grandi") and r.has("da_sensori") and r.has("da_fotogrammi")
+		and not r.has("maschere_luci") and not r.has("non_usata") and r.size() == 3)
 
 ## Nodo di prova per il disegno: chiama il contorno dei pezzi invisibili dentro `_draw` (dove Godot permette di disegnare).
 class _DisegnoProva extends Node2D:

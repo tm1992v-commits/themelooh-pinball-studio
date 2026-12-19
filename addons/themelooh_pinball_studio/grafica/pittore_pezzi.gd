@@ -94,7 +94,7 @@ static func contorno_invisibile(ci: CanvasItem, chiave: String, e: Dictionary, d
 static func porta_visibile(e: Dictionary, desc: Dictionary) -> bool:
 	if not bool(desc.get("grafica_cotta", false)):
 		return true
-	return e.has("immagine") or e.has("cotto")
+	return e.has("immagine")
 
 ## Contorno tratteggiato di un pezzo «solo fisica» (solo editor): si vede dove sta la fisica sopra il fondo.
 static func contorno_fisica(ci: CanvasItem, chiave: String, e: Dictionary, desc: Dictionary) -> void:
@@ -519,13 +519,6 @@ static func forma_luce(i: Dictionary) -> PackedVector2Array:
 ## Luce del piano come si vede SPENTA nell'editor e nel bake: lente colorata scura, bordo, riflesso. Accesa la fa la regia.
 static func luce(ci: CanvasItem, i: Dictionary, desc: Dictionary, accesa := 0.35) -> void:
 	var f := forma_luce(i)
-	if Cotto.ha(i):
-		# v0.34: luce cotta: spenta è già nel fondo, accesa la disegna il gioco (si somma); nell'editor solo il contorno
-		if editor:
-			var g := PackedVector2Array(f)
-			g.append(f[0])
-			ci.draw_polyline(g, Color(1.0, 0.9, 0.4, 0.8), 1.0, true)
-		return
 	var col: Color = i.get("colore", Color(1, 0.8, 0.3))
 	var p := piatto(i, desc)
 	if not p:
@@ -596,28 +589,6 @@ static func disegna(ci: CanvasItem, chiave: String, e: Dictionary, desc: Diction
 			ci.draw_set_transform_matrix(base)
 			contorno_fisica(ci, chiave, e, desc)
 		return
-	if Cotto.mossa(e) and chiave in ["cancelli", "spinner"]:
-		# v0.35 (D-030): una sola immagine piatta, schiacciata di traverso all'asse (cancelletto: apertura 0..1 = 0..90°)
-		var am := float(stato.get("apertura", 0.0)) * PI * 0.5 if chiave == "cancelli" else float(stato.get("giro", 0.0))
-		if Cotto.disegna_mossa(ci, desc, e, am, base):
-			ci.draw_set_transform_matrix(base)
-			return
-	if Cotto.ha(e):
-		# v0.34: grafica cotta a fotogrammi (stato del pezzo → immagine)
-		var fc := 0.0
-		match chiave:
-			"bersagli":
-				fc = 1.0 if bool(stato.get("giu", false)) else 0.0
-			"cancelli":
-				fc = float(stato.get("apertura", 0.0))
-			"bumper":
-				fc = 1.0 - clampf(float(stato.get("flash", 0.0)), 0.0, 1.0)
-			"spinner":
-				fc = float(stato.get("giro", 0.0)) / TAU
-		var luce := 1.0 + 0.35 * clampf(float(stato.get("flash", 0.0)), 0.0, 1.0) if chiave != "bumper" else 1.0
-		if Cotto.disegna(ci, desc, e, fc, base, Color(luce, luce, luce)):
-			ci.draw_set_transform_matrix(base)
-			return
 	var p := piatto(e, desc)
 	var col: Color = stato.get("col", colore(chiave, e, desc))
 	var fl := float(stato.get("flash", 0.0))
