@@ -997,13 +997,17 @@ func _prova_dmd_shader() -> void:
 			b.encode_float((y * 128 + x) * 4, 1.0)
 	var v = DmdVista.new()
 	v.aggiorna({"larghezza": 128, "altezza": 32, "formato": 1, "frame_id": 77, "dati": b})
-	var nodo := ColorRect.new()
+	# Q1b (19/12): lo shader campiona la texture del NODO (TEXTURE, come hud.gd e vista_2d.gd), non più un
+	# `displayTex` che nessuno riempiva: la prova usa un TextureRect come il tabellone vero.
+	var nodo := TextureRect.new()
+	nodo.texture = v.texture
+	nodo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	nodo.stretch_mode = TextureRect.STRETCH_SCALE
 	nodo.position = Vector2.ZERO
 	nodo.size = Vector2(512, 128)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://addons/themelooh_pinball_studio/grafica/dmd_vivo.gdshader")
 	DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(1, true, Color(1, 1, 1), 1.0, 128, 32, 0.0, 2, Color(1, 1, 1), 0.0, false))
-	mat.set_shader_parameter("displayTex", v.texture)
 	nodo.material = mat
 	add_child(nodo)
 	for i in 3:
