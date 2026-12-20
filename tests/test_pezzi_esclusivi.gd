@@ -616,15 +616,14 @@ func _prova_bersagli_mobili_traduzione() -> void:
 	_prova("bersagli mobili: scena_script registra bm1@0..bm1@20 come hittarget",
 		nomi_sc.has("bm1@0") and nomi_sc.has("bm1@20")
 		and (sc.get("pezzi", []) as Array).filter(func(p): return str(p.get("nome", "")).begins_with("bm1@")).size() == 21)
-	# E11b fase 3, Passo A: gli `innesti` restano dichiarati NON nativi col motore VPX (nessun silenzio)
+	# E11d (20/12/2026): gli `innesti` sono diventati nativi (due Surface-deviatore + Trigger d'incrocio): nessun
+	# pezzo TPS resta dichiarato non nativo col motore VPX (la prova in gioco degli innesti è in test_incroci_vpx).
 	var nn_vuoto: Array = TavoloVPX.non_nativi(_tavolo())
 	var nn_inn: Array = TavoloVPX.non_nativi(_tavolo({"innesti": [
 		{"id": "A|B#0", "a": "A", "sa": 200.0, "b": "B", "sb": 200.0, "devia": "alterna"}]}))
-	print("  non nativi col motore VPX: senza innesti %d, con 1 innesto %d (%s)" % [nn_vuoto.size(), nn_inn.size(),
-		str(nn_inn[0]).substr(0, 80) if nn_inn.size() > 0 else ""])
-	_prova("Passo A: tavolo senza innesti → nessun non nativo; con 1 innesto → 1 dichiarazione che nomina l'innesto e il motore VPX",
-		nn_vuoto.is_empty() and nn_inn.size() == 1 and str(nn_inn[0]).contains("A|B#0")
-		and str(nn_inn[0]).contains("VPX") and str(nn_inn[0]).contains("non"))
+	print("  non nativi col motore VPX: senza innesti %d, con 1 innesto %d" % [nn_vuoto.size(), nn_inn.size()])
+	_prova("E11d: tavolo senza innesti e con 1 innesto → nessun non nativo (anche gli innesti sono nativi col motore VPX)",
+		nn_vuoto.is_empty() and nn_inn.is_empty())
 
 
 ## E11b fase 3 — BERSAGLI MOBILI in gioco (TavoloVPX, tavolo disegnato): formula dell'editor, un solo HitTarget in piedi,

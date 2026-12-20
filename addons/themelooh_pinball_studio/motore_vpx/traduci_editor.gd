@@ -282,6 +282,26 @@ const GOMMA_APERTA_SEPARAZIONE := 0.1 # metà distanza fra le due tratte del gir
 const PASSI_RACCORDO := 8             # suddivisioni del semicerchio alle punte della lamina metallica
 const EPS_PUNTI := 0.01               # mm: punti consecutivi più vicini di così sono lo stesso punto
 
+# --- E11d (20/12/2026): INNESTI (incroci comunicanti a metà rampa) col motore VPX ---
+# In VPX non esiste il «cambio binario»: un autore devia la pallina con un pezzo nativo commutabile (Surface/Wall
+# sottile con Collidable, come le lame di E11b) messo di sbieco nell'incrocio. Qui ogni innesto produce DUE Surface
+# (una per senso di arrivo: A→B e B→A) + un Trigger d'incrocio (come i Trigger delle rampe di E9).
+# Perché due muri e non uno solo: lo specchio che manda la direzione d'arrivo t_in su quella d'uscita t_out ha la
+# normale lungo la bisettrice; siccome la pallina è un cerchio di raggio r, il CENTRO deve riflettersi sulla bisettrice
+# passante per il punto d'incrocio X, quindi la faccia del muro (che la pallina tocca col suo bordo) sta a r dalla
+# bisettrice, DAL LATO opposto alla pallina che arriva. Per i due sensi il lato è opposto: un solo muro centrato sulla
+# bisettrice sposta il centro di r·√2 (19,1 mm con r = 13,5) verso il bordo del corridoio d'uscita (misurato: con la
+# pallina a 5 mm dal centro il muro centrato la fa uscire di lato e cadere dalla rampa; vedi E11d_rapporto).
+# Perché la riflessione sia esattamente geometrica (t_in → t_out): Elasticity 1.0, Friction 0, Scatter 0 (nessun
+# numero a occhio: è la condizione di uno specchio piano; i predefiniti 0.3/0.3 perderebbero 28° di direzione).
+const INNESTO_PREFISSO := "tps_inn_"
+const INNESTO_MURO_SPESSORE := 0.5     # mm: spessore del pezzo Surface-deviatore (la faccia utile è quella verso la pallina)
+const INNESTO_MURO_MARGINE := 2.0      # mm oltre il corridoio d'arrivo per lato (copre l'endTolerance della linea)
+const INNESTO_ELASTICITA := 1.0
+const INNESTO_ATTRITO := 0.0
+const INNESTO_TRIGGER_EXTRA := 2.0     # mm: raggio del Trigger d'incrocio oltre mezza larghezza della rampa
+const INNESTO_ZONA_MARGINE := 2.0      # mm: margine della «zona d'incrocio» (nessun cambio di Collidable mentre è occupata)
+
 
 ## I muri del tavolo tradotti in pezzi di VUPIICS (Dizionari col formato JSON dei pezzi di VUPIICS, in VPU).
 ## Un muro può dare un solo pezzo (surface o rubber); i muri `passa_pallina` e quelli senza punti non danno niente.
@@ -368,6 +388,13 @@ static func forme(tavolo: Dictionary) -> Array:
 		for p in captive(tavolo):
 			if str(p.get("$type", "")) == "surface":
 				out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+		# E11d: i muri-deviatori degli innesti (due Surface per incrocio) e i loro Trigger
+		for p in innesti(tavolo):
+			match str(p.get("$type", "")):
+				"surface":
+					out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+				"trigger":
+					out.append_array(_urti_sensore(tavolo, p))
 	for p in bumper(tavolo):
 		out.append(_urto_bumper(tavolo, p))
 	for p in palette(tavolo):
@@ -1048,9 +1075,9 @@ static func _zone_pareti_rampe(tavolo: Dictionary) -> Dictionary:
 				var mezza_a := lerpf(float(ga["mezze"][0]), float(ga["mezze"][1]), clampf(float(sa[1]), 0.0, 1.0))
 				var mezza_b := lerpf(float(gb["mezze"][0]), float(gb["mezze"][1]), clampf(float(sb[1]), 0.0, 1.0))
 				if _parete_blocca(float(sa[0]) * VPU_PER_MM, float(ga["parete"]), float(sb[0]) * VPU_PER_MM):
-					_aggiungi_zona_incrocio(out, str(ga["nome"]), x, pb, mezza_b + PALLINA_RAGGIO_MM)
+					_aggiungi_zona_incrocio(out, str(ga["nome"]), x, pb, mezza_b + PALLINA_RAGGIO_MM, mezza_b)
 				if _parete_blocca(float(sb[0]) * VPU_PER_MM, float(gb["parete"]), float(sa[0]) * VPU_PER_MM):
-					_aggiungi_zona_incrocio(out, str(gb["nome"]), x, pa, mezza_a + PALLINA_RAGGIO_MM)
+					_aggiungi_zona_incrocio(out, str(gb["nome"]), x, pa, mezza_a + PALLINA_RAGGIO_MM, mezza_a)
 	return out
 
 
@@ -1143,13 +1170,14 @@ static func _parete_blocca(z_parete_vpu: float, h_parete_vpu: float, z_altra_vpu
 	return not (hitz + PALLINA_RAGGIO * 0.5 < z_parete_vpu or hitz - PALLINA_RAGGIO * 0.5 > z_parete_vpu + h_parete_vpu)
 
 
-static func _aggiungi_zona_incrocio(out: Dictionary, nome: String, pos: Vector2, altro: PackedVector2Array, raggio: float) -> void:
+static func _aggiungi_zona_incrocio(out: Dictionary, nome: String, pos: Vector2, altro: PackedVector2Array, raggio: float, mezza := -1.0) -> void:
 	if not out.has(nome):
 		out[nome] = []
 	for z in out[nome]:
 		if Vector2(z["pos"]).distance_to(pos) < 2.0 and absf(float(z["raggio"]) - raggio) < 0.01:
 			return
-	out[nome].append({"pos": pos, "altro": altro, "raggio": raggio})
+	out[nome].append({"pos": pos, "altro": altro, "raggio": raggio,
+		"mezza": mezza if mezza >= 0.0 else maxf(raggio - PALLINA_RAGGIO_MM, 0.0)})
 
 
 static func _box_si_toccano(a: Array, b: Array) -> bool:
@@ -1158,13 +1186,24 @@ static func _box_si_toccano(a: Array, b: Array) -> bool:
 
 ## E11c: le forme di una rampa senza le PARETI che cadono nelle zone d'incrocio `zone` (di `_zone_pareti_rampe`).
 ## Le pareti di VUPIICS sono i segmenti (`linea`: `AddWallLineSeg`, ramp_fisica.cpp 516-540) e i giunti in piedi ai
-## capi delle pareti (`punto`: `AddJoint2D`, HitLineZ); il pavimento sono i triangoli e i giunti del pavimento
-## (`triangolo`, `filo`), che restano sempre. Un segmento che attraversa la zona si SPEZZA: si tengono i pezzi fuori
-## dalla zona, con i capi sulla stessa retta, gli stessi valori e la stessa finestra in quota (box) del segmento di
-## VUPIICS; se la zona lo copre tutto, sparisce. Nessun'altra forma cambia: fuori dall'incrocio la rampa ha
-## esattamente le forme di VUPIICS.
+## capi delle pareti (`punto`: `AddJoint2D`, HitLineZ); il PAVIMENTO sono i triangoli (`triangolo`), che restano
+## sempre, e i giunti del bordo del pavimento (`filo`: `AddJoint`, HitLine3D): E11d li toglie solo dove c'è il
+## pavimento dell'altra rampa (capsula di raggio = mezza larghezza dell'altra), perché con quote diverse fino a 8 mm
+## il giunto della rampa più alta scalcia la pallina che corre su quella più bassa (vedi il ramo «filo» sotto).
+## Un segmento che attraversa la zona si SPEZZA: si tengono i pezzi fuori dalla zona, con i capi sulla stessa retta,
+## gli stessi valori e la stessa finestra in quota (box) del segmento di VUPIICS; se la zona lo copre tutto,
+## sparisce. Nessun'altra forma cambia: fuori dall'incrocio la rampa ha esattamente le forme di VUPIICS.
 static func _forme_rampa_tagliate(forme: Array, zone: Array) -> Array:
 	var out: Array = []
+	# E11d: i giunti del BORDO del pavimento (`filo`, HitLine3D di Ramp::AddJoint sulle due sponde e ai capi) si
+	# tolgono solo dove c'è il pavimento dell'altra rampa (capsula di raggio = mezza larghezza dell'altra): se le due
+	# rampe hanno quote diverse (l'editor permette fino a 8 mm), il giunto della rampa più alta che attraversa il
+	# corridoio di quella più bassa tocca la pallina (è una linea a quota del pavimento alto, a meno del raggio dalla
+	# pallina che corre più in basso) e la scalcia via. I TRIANGOLI del pavimento non si toccano.
+	var zone_pav: Array = []
+	for z in zone:
+		zone_pav.append({"pos": z["pos"], "altro": z["altro"],
+			"raggio": float(z.get("mezza", maxf(float(z["raggio"]) - PALLINA_RAGGIO_MM, 0.0))) + 1.0})
 	for f in forme:
 		if not f is Dictionary:
 			out.append(f)
@@ -1182,9 +1221,45 @@ static func _forme_rampa_tagliate(forme: Array, zone: Array) -> Array:
 		elif tipo == "punto" and p.size() >= 2:
 			if not _in_zone(Vector2(float(p[0]), float(p[1])) * MM, zone):
 				out.append(f)
+		elif tipo == "filo" and p.size() >= 6:
+			var a := Vector2(float(p[0]), float(p[1])) * MM
+			var b := Vector2(float(p[3]), float(p[4])) * MM
+			var z1 := float(p[2])
+			var z2 := float(p[5])
+			var pezzi: Array = _fuori_dalle_zone(a, b, zone_pav)
+			if pezzi.size() == 1 and float(pezzi[0][0]) <= 0.0 and float(pezzi[0][1]) >= 1.0:
+				out.append(f)
+			else:
+				for t in pezzi:
+					var t0 := float(t[0])
+					var t1 := float(t[1])
+					if (t1 - t0) * a.distance_to(b) < 0.01:
+						continue
+					out.append(_filo_tagliato(f, a, b, z1, z2, t0, t1))
 		else:
 			out.append(f)
 	return out
+
+
+## E11d: pezzo di un giunto del pavimento (`filo`, HitLine3D) fra i parametri t0..t1 del segmento a-b (mm), con la
+## quota interpolata (stessi valori e stessa finestra in quota di VUPIICS).
+static func _filo_tagliato(f: Dictionary, a: Vector2, b: Vector2, z1: float, z2: float, t0: float, t1: float) -> Dictionary:
+	var qa := a.lerp(b, t0)
+	var qb := a.lerp(b, t1)
+	var za := lerpf(z1, z2, t0)
+	var zb := lerpf(z1, z2, t1)
+	var n: Dictionary = f.duplicate()
+	n["p"] = [qa.x * VPU_PER_MM, qa.y * VPU_PER_MM, za, qb.x * VPU_PER_MM, qb.y * VPU_PER_MM, zb]
+	var box: Array = (f.get("box", []) as Array).duplicate()
+	if box.size() >= 6:
+		box[0] = minf(qa.x, qb.x) * VPU_PER_MM
+		box[1] = minf(qa.y, qb.y) * VPU_PER_MM
+		box[2] = minf(za, zb)
+		box[3] = maxf(qa.x, qb.x) * VPU_PER_MM
+		box[4] = maxf(qa.y, qb.y) * VPU_PER_MM
+		box[5] = maxf(za, zb)
+		n["box"] = box
+	return n
 
 
 ## E11c: pezzo di un segmento-parete di VUPIICS (stessi valori, stessa finestra in quota) fra `qa` e `qb` (mm).
@@ -1625,6 +1700,12 @@ static func elementi(tavolo: Dictionary) -> Array:
 	# E9: i Trigger degli eventi di rampa sono sensori di VUPIICS come gli altri
 	for e in trigger_rampe(tavolo):
 		out.append(_elemento_sensore(e["pezzo"]))
+	# E11d: i muri-deviatori e il Trigger d'incrocio degli innesti
+	for p in innesti(tavolo):
+		if str(p.get("$type", "")) == "surface":
+			out.append(_elemento_superficie(p))
+		else:
+			out.append(_elemento_sensore(p))
 	# E11a: i Trigger cerchio dei campi nativi (magnete, piatto rotante) e, se serve, il timer PulseTimer
 	for p in campi(tavolo):
 		out.append(_elemento_campo(p))
@@ -1688,7 +1769,7 @@ static func scena_script(tavolo: Dictionary) -> Dictionary:
 	var gruppi: Array = [muri(tavolo), rampe(tavolo), nastri(tavolo), palette(tavolo), bumper(tavolo),
 		elastici(tavolo), fionde(tavolo), lanciatore(tavolo), buche(tavolo), kickback(tavolo), spinner(tavolo),
 		cancelli(tavolo), porte_surface(tavolo), bersagli(tavolo), sensori(tavolo), campi(tavolo), timer_pulse(tavolo),
-		captive(tavolo)]
+		captive(tavolo), innesti(tavolo)]
 	for g in gruppi:
 		for p in g:
 			if not p is Dictionary:
@@ -2149,6 +2230,159 @@ static func lame(tavolo: Dictionary) -> Array:
 			pez["lato"] = lato
 			out.append(pez)
 	return out
+
+
+## E11d: gli INNESTI del tavolo → pezzi di VUPIICS: per ogni voce di `tavolo["innesti"]` due Surface-deviatore
+## (`tps_inn_<n>_a2b` per l'arrivo da A verso B, `tps_inn_<n>_b2a` per l'arrivo da B verso A) e un Trigger cerchio
+## d'incrocio (`tps_inn_<n>_trig`). Le Surface nascono con Collidable falso: le accende TPS solo quando serve (come le
+## lame di E11b). `innesti_info` dà a TavoloVPX la geometria (punto X, direzioni, mezze larghezze, zona d'incrocio).
+static func innesti(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	for voce in _innesti_costruiti(tavolo):
+		out.append_array(voce["pezzi"])
+	return out
+
+
+## E11d: la geometria di ogni innesto tradotto (stesso ordine di `innesti()`): voci di `_innesti_costruiti`.
+static func innesti_info(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	for voce in _innesti_costruiti(tavolo):
+		out.append(voce["info"])
+	return out
+
+
+static func _innesti_costruiti(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var elenco = tavolo.get("innesti", [])
+	if not elenco is Array or (elenco as Array).is_empty():
+		return out
+	var rampe := {}
+	for e in _elenco_rampe(tavolo):
+		var rid := str((e["r"] as Dictionary).get("id", ""))
+		if rid == "":
+			rid = str(e["nome"])
+		rampe[rid] = e
+	for i in elenco.size():
+		var inn = elenco[i]
+		if not inn is Dictionary:
+			continue
+		var ida := str(inn.get("a", ""))
+		var idb := str(inn.get("b", ""))
+		if not rampe.has(ida) or not rampe.has(idb):
+			continue
+		var id := str(inn.get("id", ""))
+		if id == "":
+			id = "%s|%s#%d" % [ida, idb, i]
+		var ea: Dictionary = rampe[ida]
+		var eb: Dictionary = rampe[idb]
+		var ma: Array = _punti_rampa_mm(ea["r"])
+		var mb: Array = _punti_rampa_mm(eb["r"])
+		if ma.size() < 2 or mb.size() < 2:
+			continue
+		var ba := Binario.new(str(ea["nome"]), ma)
+		var bb := Binario.new(str(eb["nome"]), mb)
+		if ba.lunghezza <= 0.001 or bb.lunghezza <= 0.001:
+			continue
+		var sa := clampf(float(inn.get("sa", 0.0)), 0.0, ba.lunghezza)
+		var sb := clampf(float(inn.get("sb", 0.0)), 0.0, bb.lunghezza)
+		var pa := ba.posizione(sa)
+		var pb := bb.posizione(sb)
+		var ta := ba.direzione(clampf(sa, 0.0, maxf(ba.lunghezza - 0.001, 0.0)))
+		var tb := bb.direzione(clampf(sb, 0.0, maxf(bb.lunghezza - 0.001, 0.0)))
+		if ta.length() < 0.5 or tb.length() < 0.5:
+			continue
+		ta = ta.normalized()
+		tb = tb.normalized()
+		var la: Array = _larghezze_rampa_mm(ea["r"])
+		var lb: Array = _larghezze_rampa_mm(eb["r"])
+		var mezza_a := lerpf(float(la[0]), float(la[1]), sa / ba.lunghezza) * 0.5
+		var mezza_b := lerpf(float(lb[0]), float(lb[1]), sb / bb.lunghezza) * 0.5
+		var za := ba.altezza(sa)
+		var zb := bb.altezza(sb)
+		var x := (pa + pb) * 0.5
+		var zlow := minf(za, zb) * VPU_PER_MM
+		var zhigh := maxf(za, zb) * VPU_PER_MM + maxf(RAMPA_PARETE_SX, RAMPA_PARETE_DX)
+		var devia := str(inn.get("devia", "alterna"))
+		if not devia in ["alterna", "sempre", "mai", "comandato"]:
+			devia = "alterna"
+		var nome_a2b := "%s%d_a2b" % [INNESTO_PREFISSO, i]
+		var nome_b2a := "%s%d_b2a" % [INNESTO_PREFISSO, i]
+		var nome_trig := "%s%d_trig" % [INNESTO_PREFISSO, i]
+		var wa := _pezzo_muro_innesto(nome_a2b, x, ta, tb, mezza_a, zlow, zhigh)
+		var wb2 := _pezzo_muro_innesto(nome_b2a, x, tb, ta, mezza_b, zlow, zhigh)
+		if wa.is_empty() or wb2.is_empty():
+			continue
+		var muro_a: Dictionary = wa["pezzo"]
+		var muro_b: Dictionary = wb2["pezzo"]
+		muro_a["innesto"] = id
+		muro_a["senso"] = "a2b"
+		muro_b["innesto"] = id
+		muro_b["senso"] = "b2a"
+		var raggio_trig := maxf(mezza_a, mezza_b) + INNESTO_TRIGGER_EXTRA
+		var trig := _pezzo_trigger_innesto(nome_trig, x, raggio_trig, minf(za, zb), id)
+		var meta_a := float(wa["meta"])
+		var meta_b := float(wb2["meta"])
+		# «zona d'incrocio»: il punto più lontano toccabile dai due muri (compresa la pallina) + margine
+		var raggio_zona := maxf(sqrt(PALLINA_RAGGIO_MM * PALLINA_RAGGIO_MM + meta_a * meta_a),
+			sqrt(PALLINA_RAGGIO_MM * PALLINA_RAGGIO_MM + meta_b * meta_b)) + PALLINA_RAGGIO_MM + INNESTO_ZONA_MARGINE
+		var info := {"id": id, "a": ida, "b": idb, "sa": sa, "sb": sb, "devia": devia,
+			"x": x, "ta": ta, "tb": tb, "mezzo_a": mezza_a, "mezzo_b": mezza_b,
+			"za_mm": za, "zb_mm": zb, "zlow_mm": minf(za, zb), "zhigh_mm": maxf(za, zb),
+			"muro_a2b": nome_a2b, "muro_b2a": nome_b2a, "trigger": nome_trig,
+			"meta_a2b": meta_a, "meta_b2a": meta_b, "raggio_zona": raggio_zona,
+			"raggio_trigger": raggio_trig}
+		out.append({"info": info, "pezzi": [muro_a, muro_b, trig]})
+	return out
+
+
+## E11d: il muro-deviatore di un senso d'arrivo (Surface sottile). Riflette il CENTRO della pallina sulla bisettrice
+## di t_in e t_out passante per x: la faccia verso la pallina sta a r dalla bisettrice, dal lato opposto a chi arriva
+## (n con (-t_in)·n > 0). La faccia copre tutto il corridoio d'arrivo (mezza larghezza / sin(angolo tra muro e
+## arrivo)) più un margine. Ritorna {"pezzo": pezzo Surface, "meta": mezza lunghezza della faccia} o {} se le due
+## direzioni sono quasi parallele (nessuno specchio sensato: l'innesto non si traduce).
+static func _pezzo_muro_innesto(nome: String, x: Vector2, t_in: Vector2, t_out: Vector2,
+		mezza_in: float, zlow_vpu: float, zhigh_vpu: float) -> Dictionary:
+	var a := t_in.normalized()
+	var b := t_out.normalized()
+	if a == Vector2.ZERO or b == Vector2.ZERO:
+		return {}
+	var somma := a + b
+	var w: Vector2
+	var seno := 1.0
+	if somma.length() < 0.05:
+		w = a.orthogonal().normalized()
+	else:
+		w = somma.normalized()
+		seno = absf(a.cross(w))
+	if seno < 0.05:
+		return {}
+	var n := w.orthogonal().normalized()
+	if (-a).dot(n) <= 0.0:
+		n = -n
+	var meta := mezza_in / seno + INNESTO_MURO_MARGINE
+	var centro_faccia := x - n * PALLINA_RAGGIO_MM
+	var spess := INNESTO_MURO_SPESSORE
+	var pol := {"punti": [centro_faccia - w * meta, centro_faccia + w * meta,
+		centro_faccia + w * meta - n * spess, centro_faccia - w * meta - n * spess],
+		"fionda": [false, false, false, false]}
+	var pez := _pezzo_surface(nome, pol, zlow_vpu, zhigh_vpu, 0.0, false)
+	pez["elasticity"] = INNESTO_ELASTICITA
+	pez["friction"] = INNESTO_ATTRITO
+	pez["scatter"] = 0.0
+	return {"pezzo": pez, "meta": meta}
+
+
+## E11d: il Trigger d'incrocio di un innesto: cerchio attorno al punto X che copre le due rampe (raggio = mezza
+## larghezza massima + margine), dalla quota del pavimento in su (come i Trigger dei campi, forma 4 = TriggerButton).
+static func _pezzo_trigger_innesto(nome: String, x: Vector2, raggio_mm: float, quota_mm: float, id: String) -> Dictionary:
+	return {
+		"$type": "trigger", "name": nome,
+		"center": {"x": x.x * VPU_PER_MM, "y": x.y * VPU_PER_MM},
+		"radius": raggio_mm * VPU_PER_MM, "hit_height": SENSORE_ALTEZZA, "rotation": 0.0,
+		"shape": CAMPO_TRIGGER_FORMA, "dragpoints": [], "enabled": true, "visible": false,
+		"wire_thickness": 0.0, "surface": "", "timer_enabled": false, "timer_interval": CAMPO_TRIGGER_INTERVALLO,
+		"livello": 0, "quota": quota_mm, "innesto": id,
+	}
 
 
 ## Un Trigger cerchio (TriggerShape 4 = TriggerButton) di un pezzo esclusivo: centro in mm, raggio in mm.

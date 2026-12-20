@@ -102,6 +102,11 @@ var _ultimo_territorio_vpx := {}     # id territorio -> istante dell'ultimo even
 var _magnete_nativo := {}            # id campo «magnete» nativo -> [fase, secondi, Pallina]
 var _deviatori_vpx := {}             # id rampa dove finisce il deviatore -> [voce di d["deviatori"]]
 var _dev_pendenti := {}               # id deviatore -> voce: cambio di Collidable da applicare appena la giunzione e' libera
+## E11d (20/12/2026): INNESTI (incroci comunicanti) dei tavoli DISEGNATI. id innesto -> geometria di
+## TraduciEditor.innesti_info + stato dei due muri-deviatori ("a2b_on"/"b2a_on") e i loro nomi VPX. Vedi
+## `_innesti_passo` e `_innesto_passaggio`.
+var _innesti_vpx := {}
+var _innesti_trig := {}               # nome VPX (minuscolo) del Trigger d'incrocio -> id innesto
 var _campi_prova := 0
 ## E11b fase 3 (19/12/2026): BANCHE DEI BERSAGLI MOBILI dei tavoli DISEGNATI (solo con `_disegnato`). Vedi
 ## TraduciEditor.bersagli_mobili: N HitTarget `<id>@k` lungo da→a, uno solo in piedi alla volta (IsDropped).
@@ -142,23 +147,14 @@ static func nome_vpx(e: Dictionary) -> String:
 	var v := str(e.get("vpx", ""))
 	return v if v != "" else str(e.get("id", ""))
 
-## E11b fase 3, Passo A (19/12/2026): pezzi dell'editor che col motore VPX NON sono nativi. Oggi gli `innesti`
-## (incroci comunicanti a metà rampa): in VPX due rampe sovrapposte sono due pezzi indipendenti e non si biforcano
-## (la pallina resta sulla sua rampa; E11c 20/12: le pareti che fermerebbero la pallina dell'altra si tolgono nella
-## zona dell'incrocio, come farebbe un autore VPX, quindi l'incrocio si passa: misure in tests/test_incroci_vpx).
-## Elenco di testi per il pannello del tavolo, gli avvisi del motore e il rapporto; vuoto se il tavolo non ha questi
-## pezzi (tavoli importati e tavoli disegnati normali restano come prima).
-static func non_nativi(desc: Dictionary) -> Array:
-	var out: Array = []
-	var inn = desc.get("innesti", [])
-	if inn is Array and not (inn as Array).is_empty():
-		var nomi: Array = []
-		for i in inn:
-			if i is Dictionary:
-				nomi.append(str(i.get("id", "")))
-		out.append("Incroci comunicanti (innesti): %d%s. Con il motore VPX NON sono nativi: in VPX due rampe che si incrociano restano due pezzi indipendenti e la pallina non cambia strada; le pareti che fermerebbero la pallina dell'altra si tolgono nella zona dell'incrocio (misurato in tests/test_incroci_vpx), così l'incrocio si passa restando sulla propria rampa. La scelta del deviatore (alterna/sempre/mai/comandato) non viene applicata." % [
-			nomi.size(), (" (" + ", ".join(nomi) + ")") if not nomi.is_empty() else ""])
-	return out
+## E11b fase 3, Passo A (19/12/2026): pezzi dell'editor che col motore VPX NON sono nativi; elenco di testi per il
+## pannello del tavolo, gli avvisi del motore e il rapporto.
+## E11d (20/12/2026): gli `innesti` (incroci comunicanti) ora SONO nativi: TraduciEditor.innesti traduce per ogni
+## incrocio due Surface-deviatore (Collidable comandato da TPS) + un Trigger d'incrocio, e TavoloVPX copia la logica
+## di `_su_innesto` (`alterna`/`sempre`/`mai`/`comandato`, eventi `incrocio` e `deviatore`). Misure in
+## tests/test_incroci_vpx. Nessun pezzo TPS resta dichiarato non nativo.
+static func non_nativi(_desc: Dictionary) -> Array:
+	return []
 
 
 static func file_fisica(desc: Dictionary, cartella := "") -> String:
@@ -208,7 +204,7 @@ func _ready() -> void:
 		errore = str(r.get("errore", "cottura non leggibile"))
 		push_warning("TavoloVPX: " + errore)
 		return
-	# E11b fase 3, Passo A: gli `innesti` restano dichiarati non nativi col motore VPX (nessun silenzio)
+	# E11b fase 3, Passo A / E11d: pezzi non nativi col motore VPX (oggi nessuno: anche gli innesti sono nativi)
 	if _disegnato:
 		for av in non_nativi(d):
 			push_warning("TavoloVPX: " + str(av))
@@ -650,6 +646,7 @@ func _physics_process(delta: float) -> void:
 			_nasce_da_ritorno(r_rit)
 	_solidi_passo()          # G6 (a-3): richieste di collisione in attesa o scadute (anche col motore VPX)
 	_deviatori_passo()       # E11b: cambi di ramo dei deviatori in attesa che la pallina abbia lasciato la giunzione
+	_innesti_passo()         # E11d: muri-deviatori degli innesti (accesi solo in avvicinamento; mai cambiati a zona occupata)
 	_bersagli_mobili_passo() # E11b fase 3: banca dei bersagli mobili (un HitTarget in piedi alla volta, formula dell'editor)
 	# G6-F: le porte automatiche hanno il loro passo anche qui: prima `_porte_passo` girava solo nel motore dell'editor e
 	# col motore VPX una porta che si apre da sola restava aperta per sempre (la sua scadenza non arrivava mai).
@@ -1374,6 +1371,11 @@ func _evento_vpx(tipo: String, parte: String, vb) -> void:
 		if tipo == "colpito":
 			_colpo_lama_vpx(str(_lame_nomi[pl]))
 		return
+	# E11d: Trigger d'incrocio degli innesti: la pallina passa → `_su_innesto` (alterna/sempre/mai/comandato, eventi)
+	if _innesti_trig.has(pl):
+		if tipo == "entra":
+			_innesto_passaggio(str(_innesti_trig[pl]))
+		return
 	if _kicker_captive.has(pl):
 		return                      # la prigioniera torna a casa: BallReturn lo fa lo script generato
 	if _prigioni_vpx.has(pl):
@@ -1568,8 +1570,24 @@ func _prepara_pezzi_esclusivi() -> void:
 	_ultimo_territorio_vpx.clear()
 	_magnete_nativo.clear()
 	_deviatori_vpx.clear()
+	_innesti_vpx.clear()
+	_innesti_trig.clear()
 	_bersagli_mobili.clear()
 	_bersagli_mobili_nomi.clear()
+	for info in TraduciEditor.innesti_info(d):
+		var iid := str(info.get("id", ""))
+		if iid == "":
+			continue
+		var voce: Dictionary = info.duplicate(true)
+		voce["a2b_on"] = false
+		voce["b2a_on"] = false
+		_innesti_vpx[iid] = voce
+		_innesti_trig[str(info.get("trigger", "")).to_lower()] = iid
+	for iid in _innesti_vpx:
+		var inn: Dictionary = _innesti_vpx[iid]
+		if fisica != null:
+			fisica.solido(str(inn.get("muro_a2b", "")), false)
+			fisica.solido(str(inn.get("muro_b2a", "")), false)
 	for v in TraduciEditor.bersagli_mobili_voci(d):
 		var mid := str(v.get("id", ""))
 		if mid == "":
@@ -1864,6 +1882,109 @@ func _deviatori_passo() -> void:
 		if libero:
 			_deviatori_applica(dv)
 			_dev_pendenti.erase(id)
+
+
+## E11d: la pallina ha attraversato l'incrocio di un innesto (Trigger d'incrocio): stessa logica di
+## `TavoloFisico._su_innesto` (1256-1271). `deviatori[id]` dice se il passaggio CAMBIA strada; per «alterna» si
+## commuta a ogni passaggio (con l'evento «deviatore» di `imposta_deviatore`), ma il passaggio in corso usa il valore
+## di prima; «sempre»/«mai» non toccano lo stato; «comandato» ubbidisce a `imposta_deviatore`.
+func _innesto_passaggio(id: String) -> void:
+	if not _innesti_vpx.has(id):
+		return
+	var inn: Dictionary = _innesti_vpx[id]
+	var cambia := bool(deviatori.get(id, false))
+	match str(inn.get("devia", "alterna")):
+		"sempre":
+			cambia = true
+		"mai":
+			cambia = false
+		"alterna":
+			imposta_deviatore(id, not cambia)
+		# "comandato": resta lo stato messo da imposta_deviatore (missioni)
+	if cambia:
+		_segnala("incrocio", id, _vec2(inn.get("x", Vector2.ZERO)))
+
+
+## E11d: i due muri-deviatori di un innesto: acceso quello del senso d'arrivo che deve CAMBIARE strada, spento l'altro.
+## Chiama `fisica.solido` (Collidable delle Surface, come le lame) solo quando lo stato cambia davvero.
+func _innesto_muri(id: String, a2b: bool, b2a: bool) -> void:
+	if fisica == null or not _innesti_vpx.has(id):
+		return
+	var inn: Dictionary = _innesti_vpx[id]
+	if bool(inn.get("a2b_on", false)) != a2b:
+		inn["a2b_on"] = a2b
+		fisica.solido(str(inn.get("muro_a2b", "")), a2b)
+	if bool(inn.get("b2a_on", false)) != b2a:
+		inn["b2a_on"] = b2a
+		fisica.solido(str(inn.get("muro_b2a", "")), b2a)
+
+
+## E11d: passo degli innesti. Come un autore VPX: il muro-deviatore giusto si accende quando una pallina ARRIVA
+## lungo la sua rampa (prima del punto d'incrocio, dentro il corridoio, in avanti) e il deviatore vuole cambiare
+## strada (devia/stato come `_su_innesto`); resta acceso finché la pallina è nella «zona d'incrocio» e poi si spegne.
+## Il Collidable NON cambia mai mentre una pallina è nella zona (stessa attesa «zona libera» dei deviatori e delle lame:
+## una pallina a 40-50 mm dal punto d'incrocio può ancora toccare i muri). Se due palline arrivano insieme da due
+## rampe diverse e vogliono cambiare, si accende il muro della più vicina (una pallina per volta, come un diverter
+## fisico in VPX); l'altra passa dritta.
+func _innesti_passo() -> void:
+	if _innesti_vpx.is_empty() or fisica == null:
+		return
+	for id in _innesti_vpx:
+		var inn: Dictionary = _innesti_vpx[id]
+		var x: Vector2 = _vec2(inn.get("x", Vector2.ZERO))
+		var raggio_zona := float(inn.get("raggio_zona", 45.0))
+		var occupata := false
+		for vb in fisica.palline:
+			if vb.locked_in_kicker:
+				continue
+			if a_mm(vb.pos).distance_to(x) < raggio_zona:
+				occupata = true
+				break
+		if occupata:
+			continue
+		var ta: Vector2 = _vec2(inn.get("ta", Vector2.ZERO))
+		var tb: Vector2 = _vec2(inn.get("tb", Vector2.ZERO))
+		var pa: Vector2 = ta.orthogonal()
+		var pb: Vector2 = tb.orthogonal()
+		var ma := float(inn.get("mezzo_a", 19.0)) + r_pallina
+		var mb := float(inn.get("mezzo_b", 19.0)) + r_pallina
+		var arriva_a := false
+		var arriva_b := false
+		var vicino_a := INF
+		var vicino_b := INF
+		for vb in fisica.palline:
+			if vb.locked_in_kicker:
+				continue
+			var vel := Vector2(vb.vel.x, vb.vel.y)
+			if vel.length() < 1.0e-6:
+				continue
+			var dire := vel.normalized()
+			var rel := a_mm(vb.pos) - x
+			var dot_a := dire.dot(ta)
+			var dot_b := dire.dot(tb)
+			if dot_a > 0.0 and (dot_b <= 0.0 or dot_a >= dot_b):
+				var sa := rel.dot(ta)
+				if sa < 0.0 and absf(rel.dot(pa)) < ma:
+					arriva_a = true
+					vicino_a = minf(vicino_a, -sa)
+			elif dot_b > 0.0:
+				var sb := rel.dot(tb)
+				if sb < 0.0 and absf(rel.dot(pb)) < mb:
+					arriva_b = true
+					vicino_b = minf(vicino_b, -sb)
+		var devia := str(inn.get("devia", "alterna"))
+		var stato := bool(deviatori.get(id, false))
+		var cambia := false
+		match devia:
+			"sempre":
+				cambia = true
+			"mai":
+				cambia = false
+			"alterna", "comandato":
+				cambia = stato
+		var vuole_a := cambia and arriva_a and (not arriva_b or vicino_a <= vicino_b)
+		var vuole_b := cambia and arriva_b and (not arriva_a or vicino_b < vicino_a)
+		_innesto_muri(id, vuole_a, vuole_b)
 
 
 ## E11b fase 3 (19/12/2026): BANCA DEI BERSAGLI MOBILI. Stessa formula dell'editor (`tavolo_fisico.gd` 1903-1906):
