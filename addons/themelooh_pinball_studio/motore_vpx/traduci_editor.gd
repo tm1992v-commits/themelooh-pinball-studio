@@ -350,8 +350,15 @@ static func forme(tavolo: Dictionary) -> Array:
 			out.append_array(MotoreVPX.forme_gomma(_dati_gomma(p)))
 		for p in porte_surface(tavolo):
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+		# E11c (20/12/2026): dove due rampe si incrociano e le pareti dell'una fermerebbero la pallina dell'altra,
+		# quelle pareti si tolgono nella zona dell'incrocio (vedi `_zone_pareti_rampe`)
+		var zone_incroci: Dictionary = _zone_pareti_rampe(tavolo)
 		for p in rampe(tavolo):
-			out.append_array(MotoreVPX.forme_rampa(_dati_rampa(p)))
+			var forme_rampa: Array = MotoreVPX.forme_rampa(_dati_rampa(p))
+			var zone_p: Array = zone_incroci.get(str(p.get("name", "")), [])
+			if not zone_p.is_empty():
+				forme_rampa = _forme_rampa_tagliate(forme_rampa, zone_p)
+			out.append_array(forme_rampa)
 		# E8: le pareti solide dove la rampa è bassa (regola dell'editor, tradotta in Surface di VUPIICS)
 		for p in muri_rampe_solide(tavolo):
 			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
@@ -965,6 +972,328 @@ static func _punti_rampa_mm(r: Dictionary) -> Array:
 				continue
 		mm.append(v)
 	return mm
+
+
+# ================================================================================================================
+# E11c (20/12/2026): RAMPE CHE SI INCROCIANO — LE PARETI CHE FERMANO LA PALLINA DELL'ALTRA SI TAGLIANO NELL'INCROCIO.
+# In VUPIICS una rampa ha UNA coppia di pareti per tutta la sua lunghezza (`Ramp::PhysicSetup`,
+# vpx/parts/ramp_fisica.cpp 253-345: `left/right_wall_height` per la rampa piatta, valori fissi per i tipi a filo) e
+# niente le taglia dove l'altro corridoio attraversa: la pallina che corre su una rampa urta la parete dell'altra
+# (misurato in tests/test_incroci_vpx, casi 1 e 5). Come farebbe un autore VPX, nella zona dove l'altro corridoio
+# attraversa le pareti NON ci sono: si tolgono dalle forme che VUPIICS stesso costruisce (`MotoreVPX.forme_rampa`),
+# lasciando intatto tutto il resto — pavimento e pareti fuori dall'incrocio restano gli stessi segmenti, sulla stessa
+# retta, con gli stessi valori: nessuna curva rifatta e nessun tronco nuovo (la rampa è sempre quella di prima).
+#
+# QUANDO una parete ferma la pallina dell'altra rampa lo dice il test d'urto di VUPIICS (`LineSeg::HitTestBasic`,
+# vpx/physics/collide.cpp 169-174): la parete è provata solo se
+#     hitz + raggio/2 >= zlow   e   hitz - raggio/2 <= zhigh
+# con hitz = quota del CENTRO della pallina = pavimento dell'altra rampa + raggio della pallina (25 VPU), zlow =
+# pavimento della rampa della parete, zhigh = zlow + altezza della parete. Sono le stesse grandezze del motore:
+# nessun numero a occhio (per una parete di 62 VPU il dislivello limite è 62 - 25/2 = 49,5 VPU = 26,71 mm, il numero
+# misurato nel caso 5 di tests/test_incroci_vpx).
+# DOVE si taglia: la pallina che corre sull'altra rampa ha il centro dentro il corridoio dell'altra (fino a mezza
+# larghezza dal suo asse) e tocca ciò che dista meno del suo raggio: si toglie la parete fin dove dista
+# mezza_larghezza_altra + raggio_della_pallina dall'asse dell'altra rampa.
+# Altezze delle pareti dei tipi a FILO: Ramp::PhysicSetup, vpx/parts/ramp_fisica.cpp 258-285 (VUPIICS non le prende
+# dal pezzo: 31 VPU per 1 e 2 fili, 62 per 4 fili e per il lato alto dei 3 fili, 6 + 12,5 per il lato basso).
+const RAMPA_FILO_12_PARETI := 31.0       # ramp_fisica.cpp 260-268 (RampType1Wire, RampType2Wire)
+const RAMPA_FILO_4_PARETI := 62.0        # ramp_fisica.cpp 270-274 (RampType4Wire)
+const RAMPA_FILO_3_BASSA := 18.5         # ramp_fisica.cpp 276-284 (RampType3WireRight/Left: 6 + 12.5)
+## Raggio della pallina in mm (25 VPU: physics/physconst.h, PHYS_SKIN = 25, il raggio della pallina).
+const PALLINA_RAGGIO_MM := PALLINA_RAGGIO * MM
+
+## E11c: le zone d'incrocio in cui le pareti di una rampa vanno tolte. Ritorna {nome rampa: [{"pos" (mm), "altro"
+## (polilinea in mm dell'asse dell'altra rampa), "raggio" (mm)}]}; vuoto se nessuna rampa ne ha (una rampa sola, o
+## rampe che non si incrociano: niente cambia).
+static func _zone_pareti_rampe(tavolo: Dictionary) -> Dictionary:
+	var out := {}
+	var elenco: Array = _elenco_rampe(tavolo)
+	if elenco.size() < 2:
+		return out
+	var geo: Array = []
+	for e in elenco:
+		geo.append(_geo_rampa_incroci(e))
+	for i in geo.size():
+		var ga: Dictionary = geo[i]
+		if ga.is_empty():
+			continue
+		for j in range(i + 1, geo.size()):
+			var gb: Dictionary = geo[j]
+			if gb.is_empty() or not _box_si_toccano(ga["box"], gb["box"]):
+				continue
+			# stesse regole di `Incroci.trova` (editor/incroci.gd 72 e 91): due rampe che si proseguono
+			# (`prosegue_in`) non sono un incrocio, e un incontro vicino alle punte di tutte e due è un collegamento
+			if str(ga["prosegue"]) != "" and str(ga["prosegue"]) == str(gb["id"]):
+				continue
+			if str(gb["prosegue"]) != "" and str(gb["prosegue"]) == str(ga["id"]):
+				continue
+			var pa: PackedVector2Array = ga["pl"]
+			var pb: PackedVector2Array = gb["pl"]
+			var pos: Array = []
+			for u in pa.size() - 1:
+				for v in pb.size() - 1:
+					var x = Geometry2D.segment_intersects_segment(pa[u], pa[u + 1], pb[v], pb[v + 1])
+					if x == null or not _incrocio_vero(x, pa, pb):
+						continue
+					var doppio := false
+					for q in pos:
+						if (q as Vector2).distance_to(x) < 2.0:
+							doppio = true
+							break
+					if not doppio:
+						pos.append(x)
+			for x in pos:
+				var sa: Array = _su_polilinea(ga, x)
+				var sb: Array = _su_polilinea(gb, x)
+				var mezza_a := lerpf(float(ga["mezze"][0]), float(ga["mezze"][1]), clampf(float(sa[1]), 0.0, 1.0))
+				var mezza_b := lerpf(float(gb["mezze"][0]), float(gb["mezze"][1]), clampf(float(sb[1]), 0.0, 1.0))
+				if _parete_blocca(float(sa[0]) * VPU_PER_MM, float(ga["parete"]), float(sb[0]) * VPU_PER_MM):
+					_aggiungi_zona_incrocio(out, str(ga["nome"]), x, pb, mezza_b + PALLINA_RAGGIO_MM)
+				if _parete_blocca(float(sb[0]) * VPU_PER_MM, float(gb["parete"]), float(sa[0]) * VPU_PER_MM):
+					_aggiungi_zona_incrocio(out, str(gb["nome"]), x, pa, mezza_a + PALLINA_RAGGIO_MM)
+	return out
+
+
+## E11c: un incontro è un incrocio vero e non un collegamento vicino alle punte di tutte e due le rampe (regola di
+## `Incroci.trova`, editor/incroci.gd 91 e 21: `VICINO_ESTREMO` = 30 mm).
+static func _incrocio_vero(x: Vector2, pa: PackedVector2Array, pb: PackedVector2Array) -> bool:
+	var vicino_a := x.distance_to(pa[0]) < Incroci.VICINO_ESTREMO or x.distance_to(pa[pa.size() - 1]) < Incroci.VICINO_ESTREMO
+	if not vicino_a:
+		return true
+	return not (x.distance_to(pb[0]) < Incroci.VICINO_ESTREMO or x.distance_to(pb[pb.size() - 1]) < Incroci.VICINO_ESTREMO)
+
+
+## E11c: l'asse di una rampa per gli incroci (stessa polilinea morbida con cui si traducono i punti, `Binario.levigato`)
+## con la sua quota, l'altezza della sua parete (VPU) e la mezza larghezza ai due capi.
+static func _geo_rampa_incroci(e: Dictionary) -> Dictionary:
+	var r: Dictionary = e["r"]
+	var punti: Array = _punti_rampa_mm(r)
+	if punti.size() < 2:
+		return {}
+	var lev: Array = Binario.levigato(punti)
+	var pl := PackedVector2Array()
+	var zz := PackedFloat32Array()
+	var ss := PackedFloat32Array()
+	var acc := 0.0
+	for i in lev.size():
+		var v: Vector3 = lev[i]
+		pl.append(Vector2(v.x, v.y))
+		zz.append(v.z)
+		if i > 0:
+			acc += pl[i].distance_to(pl[i - 1])
+		ss.append(acc)
+	if pl.size() < 2 or acc <= 0.001:
+		return {}
+	var box := [1.0e30, 1.0e30, -1.0e30, -1.0e30]
+	for q in pl:
+		box[0] = minf(float(box[0]), q.x)
+		box[1] = minf(float(box[1]), q.y)
+		box[2] = maxf(float(box[2]), q.x)
+		box[3] = maxf(float(box[3]), q.y)
+	var larg: Array = _larghezze_rampa_mm(r)
+	var pareti: Array = _altezze_pareti_rampa(e["pezzo"])
+	return {"nome": str(e["nome"]), "id": str(r.get("id", "")), "prosegue": str(r.get("prosegue_in", "")),
+		"pl": pl, "z": zz, "s": ss, "tot": acc, "box": box,
+		"mezze": [float(larg[0]) * 0.5, float(larg[1]) * 0.5],
+		"parete": maxf(float(pareti[0]), float(pareti[1]))}
+
+
+## E11c: [quota in mm, frazione lungo la rampa 0..1] del punto dell'asse più vicino a `x` (piano, mm).
+static func _su_polilinea(geo: Dictionary, x: Vector2) -> Array:
+	var pl: PackedVector2Array = geo["pl"]
+	var zz: PackedFloat32Array = geo["z"]
+	var ss: PackedFloat32Array = geo["s"]
+	var dmin := INF
+	var z_out := 0.0
+	var s_out := 0.0
+	for i in pl.size() - 1:
+		var a := pl[i]
+		var ab := pl[i + 1] - a
+		var l2 := ab.length_squared()
+		var t := 0.0 if l2 < 1.0e-9 else clampf((x - a).dot(ab) / l2, 0.0, 1.0)
+		var dd := (a + ab * t).distance_squared_to(x)
+		if dd < dmin:
+			dmin = dd
+			z_out = lerpf(float(zz[i]), float(zz[i + 1]), t)
+			s_out = lerpf(float(ss[i]), float(ss[i + 1]), t)
+	return [z_out, s_out / maxf(float(geo["tot"]), 0.001)]
+
+
+## E11c: le altezze (VPU) delle due pareti che VUPIICS costruisce per un pezzo rampa: [sinistra, destra].
+static func _altezze_pareti_rampa(pezzo: Dictionary) -> Array:
+	match int(pezzo.get("type", RAMPA_TIPO_PIATTA)):
+		RAMPA_TIPO_1FILO, RAMPA_TIPO_2FILI:
+			return [RAMPA_FILO_12_PARETI, RAMPA_FILO_12_PARETI]
+		RAMPA_TIPO_4FILI:
+			return [RAMPA_FILO_4_PARETI, RAMPA_FILO_4_PARETI]
+		RAMPA_TIPO_3FILI_DX:
+			return [RAMPA_FILO_3_BASSA, RAMPA_FILO_4_PARETI]
+		RAMPA_TIPO_3FILI_SX:
+			return [RAMPA_FILO_4_PARETI, RAMPA_FILO_3_BASSA]
+	return [float(pezzo.get("left_wall_height", RAMPA_PARETE_SX)), float(pezzo.get("right_wall_height", RAMPA_PARETE_DX))]
+
+
+## E11c: la parete di una rampa ferma la pallina che corre sull'altra? È lo stesso controllo di `LineSeg::HitTestBasic`
+## (vpx/physics/collide.cpp 169-174): la parete (da z_parete a z_parete + h, in VPU) è provata se la fascia
+## hitz ± raggio/2 del centro della pallina la tocca. Quote in VPU.
+static func _parete_blocca(z_parete_vpu: float, h_parete_vpu: float, z_altra_vpu: float) -> bool:
+	if h_parete_vpu <= 0.0:
+		return false
+	var hitz := z_altra_vpu + PALLINA_RAGGIO
+	return not (hitz + PALLINA_RAGGIO * 0.5 < z_parete_vpu or hitz - PALLINA_RAGGIO * 0.5 > z_parete_vpu + h_parete_vpu)
+
+
+static func _aggiungi_zona_incrocio(out: Dictionary, nome: String, pos: Vector2, altro: PackedVector2Array, raggio: float) -> void:
+	if not out.has(nome):
+		out[nome] = []
+	for z in out[nome]:
+		if Vector2(z["pos"]).distance_to(pos) < 2.0 and absf(float(z["raggio"]) - raggio) < 0.01:
+			return
+	out[nome].append({"pos": pos, "altro": altro, "raggio": raggio})
+
+
+static func _box_si_toccano(a: Array, b: Array) -> bool:
+	return not (float(a[2]) < float(b[0]) or float(b[2]) < float(a[0]) or float(a[3]) < float(b[1]) or float(b[3]) < float(a[1]))
+
+
+## E11c: le forme di una rampa senza le PARETI che cadono nelle zone d'incrocio `zone` (di `_zone_pareti_rampe`).
+## Le pareti di VUPIICS sono i segmenti (`linea`: `AddWallLineSeg`, ramp_fisica.cpp 516-540) e i giunti in piedi ai
+## capi delle pareti (`punto`: `AddJoint2D`, HitLineZ); il pavimento sono i triangoli e i giunti del pavimento
+## (`triangolo`, `filo`), che restano sempre. Un segmento che attraversa la zona si SPEZZA: si tengono i pezzi fuori
+## dalla zona, con i capi sulla stessa retta, gli stessi valori e la stessa finestra in quota (box) del segmento di
+## VUPIICS; se la zona lo copre tutto, sparisce. Nessun'altra forma cambia: fuori dall'incrocio la rampa ha
+## esattamente le forme di VUPIICS.
+static func _forme_rampa_tagliate(forme: Array, zone: Array) -> Array:
+	var out: Array = []
+	for f in forme:
+		if not f is Dictionary:
+			out.append(f)
+			continue
+		var tipo := str(f.get("tipo", ""))
+		var p: Array = f.get("p", []) if f.get("p") is Array else []
+		if tipo == "linea" and p.size() >= 4:
+			var a := Vector2(float(p[0]), float(p[1])) * MM
+			var b := Vector2(float(p[2]), float(p[3])) * MM
+			for t in _fuori_dalle_zone(a, b, zone):
+				if float(t[0]) <= 0.0 and float(t[1]) >= 1.0:
+					out.append(f)
+				else:
+					out.append(_linea_tagliata(f, a.lerp(b, float(t[0])), a.lerp(b, float(t[1]))))
+		elif tipo == "punto" and p.size() >= 2:
+			if not _in_zone(Vector2(float(p[0]), float(p[1])) * MM, zone):
+				out.append(f)
+		else:
+			out.append(f)
+	return out
+
+
+## E11c: pezzo di un segmento-parete di VUPIICS (stessi valori, stessa finestra in quota) fra `qa` e `qb` (mm).
+static func _linea_tagliata(f: Dictionary, qa: Vector2, qb: Vector2) -> Dictionary:
+	var n: Dictionary = f.duplicate()
+	n["p"] = [qa.x * VPU_PER_MM, qa.y * VPU_PER_MM, qb.x * VPU_PER_MM, qb.y * VPU_PER_MM]
+	var box: Array = (f.get("box", []) as Array).duplicate()
+	if box.size() >= 6:
+		box[0] = minf(qa.x, qb.x) * VPU_PER_MM
+		box[1] = minf(qa.y, qb.y) * VPU_PER_MM
+		box[3] = maxf(qa.x, qb.x) * VPU_PER_MM
+		box[4] = maxf(qa.y, qb.y) * VPU_PER_MM
+		n["box"] = box
+	return n
+
+
+## E11c: i tratti (intervalli di t, P = a + t·(b−a)) del segmento a-b che stanno FUORI dalle zone d'incrocio.
+static func _fuori_dalle_zone(a: Vector2, b: Vector2, zone: Array) -> Array:
+	var d := b - a
+	var dentro: Array = []
+	for z in zone:
+		var pl: PackedVector2Array = z["altro"]
+		var rg := float(z["raggio"])
+		for i in pl.size() - 1:
+			var iv: Array = _intervallo_capsula(a, d, pl[i], pl[i + 1], rg)
+			if iv.is_empty():
+				continue
+			var t0 := maxf(float(iv[0]), 0.0)
+			var t1 := minf(float(iv[1]), 1.0)
+			if t1 > t0:
+				dentro.append([t0, t1])
+	if dentro.is_empty():
+		return [[0.0, 1.0]]
+	dentro.sort_custom(func(p, q): return float(p[0]) < float(q[0]))
+	var uniti: Array = []
+	for iv in dentro:
+		if uniti.is_empty() or float(iv[0]) > float(uniti[uniti.size() - 1][1]):
+			uniti.append([float(iv[0]), float(iv[1])])
+		else:
+			uniti[uniti.size() - 1][1] = maxf(float(uniti[uniti.size() - 1][1]), float(iv[1]))
+	# pezzi di ricambio: si scartano quelli più corti di 0,01 mm (un segmento degenere non è una parete)
+	var minimo := 0.01 / maxf(d.length(), 0.0001)
+	var fuori: Array = []
+	var t := 0.0
+	for iv in uniti:
+		if float(iv[0]) > t + minimo:
+			fuori.append([t, float(iv[0])])
+		t = maxf(t, float(iv[1]))
+	if t < 1.0 - minimo:
+		fuori.append([t, 1.0])
+	return fuori
+
+
+## E11c: intervallo di t per cui il punto a + t·d sta dentro la capsula attorno al segmento q1-q2 (raggio rg):
+## il rettangolo attorno al segmento più i due cerchi ai capi. [] se non la tocca.
+static func _intervallo_capsula(a: Vector2, d: Vector2, q1: Vector2, q2: Vector2, rg: float) -> Array:
+	var tmin := INF
+	var tmax := -INF
+	var aa := d.length_squared()
+	for qi in 2:
+		var q: Vector2 = q1 if qi == 0 else q2
+		var f: Vector2 = a - q
+		var bb: float = 2.0 * f.dot(d)
+		var cc: float = f.length_squared() - rg * rg
+		if aa < 1.0e-12:
+			if cc <= 0.0:
+				tmin = -INF
+				tmax = INF
+			continue
+		var disc := bb * bb - 4.0 * aa * cc
+		if disc < 0.0:
+			continue
+		var sq := sqrt(disc)
+		tmin = minf(tmin, (-bb - sq) / (2.0 * aa))
+		tmax = maxf(tmax, (-bb + sq) / (2.0 * aa))
+	var u := q2 - q1
+	var lung := u.length()
+	if lung > 1.0e-9:
+		u = u / lung
+		var n := u.orthogonal()
+		var perp: Array = _intervallo_lineare((a - q1).dot(n), d.dot(n), -rg, rg)
+		var proj: Array = _intervallo_lineare((a - q1).dot(u), d.dot(u), 0.0, lung)
+		if not perp.is_empty() and not proj.is_empty():
+			var r0 := maxf(float(perp[0]), float(proj[0]))
+			var r1 := minf(float(perp[1]), float(proj[1]))
+			if r1 >= r0:
+				tmin = minf(tmin, r0)
+				tmax = maxf(tmax, r1)
+	if tmin > tmax:
+		return []
+	return [tmin, tmax]
+
+
+static func _intervallo_lineare(c: float, k: float, lo: float, hi: float) -> Array:
+	if absf(k) < 1.0e-12:
+		return [-INF, INF] if c >= lo and c <= hi else []
+	var t0 := (lo - c) / k
+	var t1 := (hi - c) / k
+	return [minf(t0, t1), maxf(t0, t1)]
+
+
+static func _in_zone(q: Vector2, zone: Array) -> bool:
+	for z in zone:
+		var pl: PackedVector2Array = z["altro"]
+		var rg := float(z["raggio"])
+		for i in pl.size() - 1:
+			if Geometry2D.get_closest_point_to_segment(q, pl[i], pl[i + 1]).distance_to(q) <= rg:
+				return true
+	return false
 
 
 ## E8: le PARETI SOLIDE delle rampe dell'editor, dove la rampa è bassa, tradotte in pezzi «surface» di VUPIICS.

@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 ## E11b fase 3, Passo B (19/12/2026): MISURA DEGLI INCROCI DI RAMPE COL MOTORE VPX IN C++.
 ## Due rampe che si incrociano a metà (A verticale, B orizzontale), tradotte da TraduciEditor come in gioco
-## (dati_motore → CaricaVPX → mondo C++). Pallina lanciata lungo A a -900 mm/s; si registra se prosegue su A,
+## (dati_motore → CaricaVPX → mondo C++). Pallina lanciata lungo A a -1500 mm/s; si registra se prosegue su A,
 ## si ferma, rimbalza o passa su B.
 ## Casi: (1) stessa quota, (2) A 32 mm sopra B (margine LIBERO di editor/incroci.gd), (3) A 62 mm sopra B,
 ## (4) stessa quota con pareti a 0 (altezza_pareti 0 del nastro da cui TraduciEditor prende le pareti).
+## E11c (20/12/2026): le PARETI che fermano la pallina dell'altra rampa si tolgono nella zona dell'incrocio
+## (`TraduciEditor._zone_pareti_rampe`): i casi (1) e (5) ora passano come il (4); i casi (2) e (3) restano com'erano
+## (dislivello sopra la soglia del motore) e una rampa senza incroci ha le stesse forme di prima.
 ## Avvio: godot --headless --fixed-fps 60 --path . res://tests/test_incroci_vpx.tscn
 extends Node
 
@@ -34,6 +37,22 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	print("  S = %.6f VPU/mm, raggio pallina %.2f VPU (13,5 mm)" % [S, RAGGIO])
+	# 0) una rampa SOLA (nessun incrocio): le forme devono restare quelle di VUPIICS, identiche numero per numero
+	var tav0 := _tavolo_incrocio(100.0, 100.0, false)
+	(tav0["rampe"] as Array).remove_at(1)
+	var pezzi0 := TraduciEditor.rampe(tav0)
+	var uguali := pezzi0.size() == 1
+	if uguali:
+		var grezze: Array = MotoreVPX.forme_rampa(TraduciEditor._dati_rampa(pezzi0[0]))
+		var del_tavolo: Array = TraduciEditor.forme(tav0).filter(func(f): return str(f.get("parte", "")) == "A")
+		uguali = grezze.size() == del_tavolo.size() and grezze.size() > 0
+		if uguali:
+			for i in grezze.size():
+				if JSON.stringify(grezze[i]) != JSON.stringify(del_tavolo[i]):
+					uguali = false
+					break
+		print("  rampa sola (nessun incrocio): %d forme, identiche a MotoreVPX.forme_rampa: %s" % [grezze.size(), str(uguali)])
+	_prova("rampa senza incroci: le forme tradotte sono IDENTICHE (confronto numerico, stessi numeri) a quelle di VUPIICS", uguali)
 	_misura("1_stessa_quota", 100.0, 100.0, false)
 	_misura("2_dislivello_32", 132.0, 100.0, false)
 	_misura("3_dislivello_62", 162.0, 100.0, false)
@@ -162,13 +181,53 @@ func _verifica() -> void:
 	var c2: Dictionary = numeri.get("2_dislivello_32", {})
 	var c3: Dictionary = numeri.get("3_dislivello_62", {})
 	var c4: Dictionary = numeri.get("4_pareti_0", {})
-	# 1) stessa quota: la parete della rampa B (a y = 500 + 19 mm) ferma la pallina di A a 519 + 13,5 = 532,5 mm
-	#    (centro pallina) e la fa tornare indietro: non arriva all'incrocio (y = 500) e non va su B.
-	_prova("incrocio (1) stessa quota: la pallina di A urta la parete di B a y %.2f mm (atteso 532,5) e rimbalza (t_inversione %d ms), non attraversa y=500, x resta 300" % [
-		float(c1.get("y_min_mm", 0.0)), int(c1.get("t_inversione_ms", -1))],
-		int(c1.get("t_500_ms", -1)) == -1 and int(c1.get("t_inversione_ms", -1)) > 0
-		and absf(float(c1.get("y_min_mm", 0.0)) - 532.5) < 1.5
-		and absf(float(c1.get("x_dev_max_mm", 99.0))) < 0.5)
+	# 1) stessa quota (E11c): le pareti di B sono tagliate nella zona dell'incrocio come chiede il motore (parete
+	#    visibile alla pallina dell'altra rampa e distanza < mezza_larghezza + raggio): la pallina di A passa
+	#    l'incrocio a x 300 e prosegue su A, come nel caso (4) «pareti 0». Prima (E11b) urtava la parete di B a
+	#    y = 532,5 mm e tornava indietro.
+	_prova("incrocio (1) stessa quota: la pallina passa l'incrocio a y=500 a x %.2f mm con vy %.1f mm/s e prosegue su A (niente rimbalzo sulla parete di B)" % [
+		float(c1.get("x_500_mm", 0.0)), float(c1.get("vy_500_mm_s", 0.0))],
+		int(c1.get("t_500_ms", -1)) > 0 and absf(float(c1.get("x_500_mm", 0.0)) - 300.0) < 0.5
+		and float(c1.get("vy_500_mm_s", 0.0)) < -800.0
+		and absf(float(c1.get("x_dev_max_mm", 99.0))) < 0.5 and float(c1.get("y_min_mm", 999.0)) < 200.0)
+	# 1b) le pareti della rampa A nel caso (1): TAGLIATE solo nella zona dell'incrocio (|y − 500| < 19 + 13,49 = 32,49 mm,
+	#     mezza larghezza della rampa B più il raggio della pallina) e identiche a prima fuori (stessa retta, stessi
+	#     valori e stessa finestra in quota del segmento di VUPIICS; il pavimento non cambia).
+	var tav1 := _tavolo_incrocio(100.0, 100.0, false)
+	var grezze1: Array = []
+	for p in TraduciEditor.rampe(tav1):
+		if str(p["name"]) == "A":
+			grezze1 = MotoreVPX.forme_rampa(TraduciEditor._dati_rampa(p))
+	var tagliate1: Array = TraduciEditor.forme(tav1).filter(func(f): return str(f.get("parte", "")) == "A")
+	var segni: Array = []
+	var pav_grezzo: Array = grezze1.filter(func(f): return str(f.get("tipo", "")) != "linea" and str(f.get("tipo", "")) != "punto")
+	var pav_tagliato: Array = tagliate1.filter(func(f): return str(f.get("tipo", "")) != "linea" and str(f.get("tipo", "")) != "punto")
+	var pavimento_ok: bool = pav_grezzo.size() == pav_tagliato.size()
+	if pavimento_ok:
+		for i in pav_grezzo.size():
+			if JSON.stringify(pav_grezzo[i]) != JSON.stringify(pav_tagliato[i]):
+				pavimento_ok = false
+				break
+	var pareti_ok := true
+	var cima_min := 1e9
+	var cima_max := -1e9
+	for f in tagliate1:
+		if str(f.get("tipo", "")) != "linea":
+			continue
+		var p: Array = f["p"]
+		var ya := float(p[1]) * MM
+		var yb := float(p[3]) * MM
+		cima_min = minf(cima_min, minf(ya, yb))
+		cima_max = maxf(cima_max, maxf(ya, yb))
+		if absf(ya - 500.0) < 32.0 or absf(yb - 500.0) < 32.0:
+			pareti_ok = false
+		# stessa finestra in quota del segmento di VUPIICS (185,27..247,27 VPU sul pavimento a 100 mm)
+		if absf(float(f["box"][2]) - 100.0 * S) > 0.01 or absf(float(f["box"][5]) - (100.0 * S + 62.0)) > 0.01:
+			pareti_ok = false
+		segni.append(f)
+	pareti_ok = pareti_ok and segni.size() == 8 and absf(cima_min - 200.0) < 0.01 and absf(cima_max - 800.0) < 0.01
+	_prova("incrocio (1): pareti di A tagliate solo in |y−500| < 32,49 mm (8 segmenti, da y %.2f a %.2f mm, stessi valori e stessa quota di VUPIICS), pavimento identico (%d forme)" % [
+		cima_min, cima_max, pav_tagliato.size()], pareti_ok and pavimento_ok and pav_tagliato.size() > 0)
 	# 2) 32 mm (LIBERO): le pareti di B sono alte 62 VPU = 33,46 mm e sporgono di 1,46 mm sopra il pavimento di A,
 	#    ma la pallina di A passa sopra l'incrocio senza urtarle (vy a y=500 ancora -864 mm/s) e prosegue su A.
 	_prova("incrocio (2) dislivello 32 mm: la pallina passa l'incrocio a y=500 a x %.2f mm con vy %.1f mm/s (prosegue su A, non passa su B, non rimbalza all'incrocio)" % [
@@ -188,13 +247,21 @@ func _verifica() -> void:
 		int(c4.get("t_500_ms", -1)) > 0 and absf(float(c4.get("x_500_mm", 0.0)) - 300.0) < 0.5
 		and float(c4.get("vy_500_mm_s", 0.0)) < -800.0
 		and absf(float(c4.get("x_dev_max_mm", 99.0))) < 0.5 and float(c4.get("y_min_mm", 999.0)) < 200.0)
-	# 5) controllo del limite a 20 mm: la parete di B (33,46 mm) arriva sopra il centro pallina - raggio/2: urta.
+	# 5) controllo del limite a 20 mm: 20 mm < 62 VPU − 25/2 VPU = 49,5 VPU = 26,71 mm di dislivello, quindi le pareti
+	#    delle due rampe si vedono ancora (LineSeg::HitTestBasic) e vengono tagliate anche qui: la pallina passa.
 	var c5: Dictionary = numeri.get("5_dislivello_20_controllo", {})
-	_prova("incrocio (5) controllo 20 mm: la pallina di A urta la parete di B a y %.2f mm e rimbalza (soglia: 62 VPU = 33,46 mm - raggio/2 = 26,7 mm di dislivello)" % [
-		float(c5.get("y_min_mm", 0.0))],
-		int(c5.get("t_500_ms", -1)) == -1 and int(c5.get("t_inversione_ms", -1)) > 0
-		and absf(float(c5.get("y_min_mm", 0.0)) - 532.5) < 1.5
-		and absf(float(c5.get("x_dev_max_mm", 99.0))) < 0.5)
+	_prova("incrocio (5) controllo 20 mm (sotto la soglia di 26,71 mm): la pallina passa l'incrocio a y=500 a x %.2f mm con vy %.1f mm/s e prosegue su A" % [
+		float(c5.get("x_500_mm", 0.0)), float(c5.get("vy_500_mm_s", 0.0))],
+		int(c5.get("t_500_ms", -1)) > 0 and absf(float(c5.get("x_500_mm", 0.0)) - 300.0) < 0.5
+		and float(c5.get("vy_500_mm_s", 0.0)) < -800.0
+		and absf(float(c5.get("x_dev_max_mm", 99.0))) < 0.5 and float(c5.get("y_min_mm", 999.0)) < 200.0)
+	# 5b) controllo della SOGLIA del motore (nessun numero a occhio): `_parete_blocca` usa zlow/zhigh della parete e la
+	#     fascia hitz ± raggio/2 del centro pallina (collide.cpp 169-174), in VPU. Dislivello limite = 62 − 25/2 = 49,5 VPU.
+	var z0 := 100.0 * S
+	var sotto: bool = TraduciEditor._parete_blocca(z0, 62.0, z0 + 49.0)
+	var sopra: bool = TraduciEditor._parete_blocca(z0, 62.0, z0 + 50.0)
+	_prova("soglia del motore: parete di 62 VPU ferma la pallina con 49 VPU di dislivello (%s) e non con 50 VPU (%s): limite 62 − 25/2 = 49,5 VPU = %.2f mm" % [
+		str(sotto), str(sopra), 49.5 * MM], sotto and not sopra)
 	# 4b) traduzione: nel caso 4 le pareti della rampa tradotta sono davvero 0 (altezza_pareti 0).
 	var pezzi4 := TraduciEditor.rampe(_tavolo_incrocio(100.0, 100.0, true))
 	var pareti4_ok := pezzi4.size() == 2

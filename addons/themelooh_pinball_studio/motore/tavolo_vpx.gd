@@ -144,9 +144,10 @@ static func nome_vpx(e: Dictionary) -> String:
 
 ## E11b fase 3, Passo A (19/12/2026): pezzi dell'editor che col motore VPX NON sono nativi. Oggi gli `innesti`
 ## (incroci comunicanti a metà rampa): in VPX due rampe sovrapposte sono due pezzi indipendenti e non si biforcano
-## (la pallina resta sulla sua rampa; alla stessa quota le pareti di una fermano l'altra: misure in
-## tests/test_incroci_vpx). Elenco di testi per il pannello del tavolo, gli avvisi del motore e il rapporto; vuoto se
-## il tavolo non ha questi pezzi (tavoli importati e tavoli disegnati normali restano come prima).
+## (la pallina resta sulla sua rampa; E11c 20/12: le pareti che fermerebbero la pallina dell'altra si tolgono nella
+## zona dell'incrocio, come farebbe un autore VPX, quindi l'incrocio si passa: misure in tests/test_incroci_vpx).
+## Elenco di testi per il pannello del tavolo, gli avvisi del motore e il rapporto; vuoto se il tavolo non ha questi
+## pezzi (tavoli importati e tavoli disegnati normali restano come prima).
 static func non_nativi(desc: Dictionary) -> Array:
 	var out: Array = []
 	var inn = desc.get("innesti", [])
@@ -155,7 +156,7 @@ static func non_nativi(desc: Dictionary) -> Array:
 		for i in inn:
 			if i is Dictionary:
 				nomi.append(str(i.get("id", "")))
-		out.append("Incroci comunicanti (innesti): %d%s. Con il motore VPX NON sono nativi: in VPX due rampe che si incrociano restano due pezzi indipendenti, la pallina non cambia strada e alla stessa quota le pareti di una fermano l'altra (misurato in tests/test_incroci_vpx). La scelta del deviatore (alterna/sempre/mai/comandato) non viene applicata." % [
+		out.append("Incroci comunicanti (innesti): %d%s. Con il motore VPX NON sono nativi: in VPX due rampe che si incrociano restano due pezzi indipendenti e la pallina non cambia strada; le pareti che fermerebbero la pallina dell'altra si tolgono nella zona dell'incrocio (misurato in tests/test_incroci_vpx), così l'incrocio si passa restando sulla propria rampa. La scelta del deviatore (alterna/sempre/mai/comandato) non viene applicata." % [
 			nomi.size(), (" (" + ", ".join(nomi) + ")") if not nomi.is_empty() else ""])
 	return out
 
