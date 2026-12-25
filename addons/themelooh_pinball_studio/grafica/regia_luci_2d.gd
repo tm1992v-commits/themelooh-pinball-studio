@@ -172,6 +172,22 @@ func _collega_script() -> void:
 			_su_luce_scritta(str(s[0]), str(s[1]), s[2])
 	if luci_vpx:
 		_vtutte = luci_vpx.tutte()
+		if "luci_vive" in _script_vero:
+			_script_vero.luci_vive = _luce_viva
+
+## Light::GetInPlay* dello script (light.cpp 1389-1407): la luce vera, con sequenze, lampeggio e dissolvenza.
+## null = luce che la regia non ha.
+func _luce_viva(nome: String, membro: String):
+	var ins := str(_vpx_di_script.get(nome, ""))
+	if ins == "" or luci_vpx == null or not _id_vpx.has(ins):
+		return null
+	var id := int((_id_vpx[ins] as Array)[0])
+	match membro:
+		"getinplaystate":
+			return luci_vpx.stato(id)
+		"getinplaystatebool":
+			return luci_vpx.accesa(id)
+	return luci_vpx.intensita(id)
 
 ## L1: una luce ha ricevuto dallo script State, BlinkPattern o BlinkInterval.
 func _su_luce_scritta(nome: String, membro: String, valore) -> void:

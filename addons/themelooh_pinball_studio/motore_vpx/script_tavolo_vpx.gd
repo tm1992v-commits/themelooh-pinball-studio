@@ -1110,6 +1110,35 @@ func _scrivi_stato_luce(parte: int, valore) -> void:
 	luce_scritta.emit(nome_luce, "State", valore)
 
 
+## Stato della luce come si vede adesso: Light::GetInPlayState / GetInPlayStateBool / GetInPlayIntensity (light.cpp
+## 1389-1407), sequenze e lampeggio compresi. Lo dà la regia delle luci (`luci_vive`: nome minuscolo, membro -> valore,
+## null se non ha quella luce). Senza grafica si ricava da State: lampeggio sull'orologio, senza sequenze né dissolvenza.
+var luci_vive := Callable()
+
+func _luce_viva(parte: int, m: String):
+	if luci_vive.is_valid():
+		var v = luci_vive.call(str(_pezzi[parte]["nome"]).to_lower(), m)
+		if v != null:
+			return v
+	var stato := float(_stato_luce(_valore_luce(parte, "state", 0)))
+	if m == "getinplaystate":
+		return stato
+	var forza := stato
+	if stato == 2.0:
+		var schema := str(_valore_luce(parte, "blinkpattern", "10"))
+		var passo := maxi(1, int(_valore_luce(parte, "blinkinterval", 125)))
+		forza = 1.0 if schema != "" and schema[int(_tempo_ms / float(passo)) % schema.length()] == "1" else 0.0
+	if m == "getinplaystatebool":
+		return forza != 0.0
+	return forza * float(_valore_luce(parte, "intensity", 1.0)) * float(_valore_luce(parte, "intensityscale", 1.0))
+
+func _valore_luce(parte: int, m: String, predefinito):
+	var v = _memoria.get("%d:%s" % [parte, m])
+	if v == null:
+		v = (_pezzi[parte].get("valori", {}) as Dictionary).get(m)
+	return predefinito if v == null else v
+
+
 ## Scadenze delle durate delle luci: fine < ora (stretto) -> stato finale e durata annullata.
 func _scadi_durate_luci() -> void:
 	for parte in _durate_luci.keys():
@@ -1944,6 +1973,8 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		var rf = _azione_fisica(parte, p, m, modo, args)
 		if rf != null:
 			return rf
+		if modo != 1 and m.begins_with("getinplay") and _e_luce(parte):
+			return [true, _luce_viva(parte, m)]
 		if m == "duration" and modo != 1 and args.size() >= 3 and _e_luce(parte):
 			_scrivi_stato_luce(parte, _stato_luce(args[0]))
 			if int(args[1]) > 0:

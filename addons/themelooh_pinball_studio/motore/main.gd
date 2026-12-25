@@ -238,7 +238,7 @@ func _ready() -> void:
 				print(r)
 		for r in (MusichePezzi.modalita(desc).get("non_agganciate", []) as Array):
 			print(r)
-	elif not headless:
+	elif not headless and not _suoni_dallo_script():      # con lo script vero la musica la suona solo lui
 		Audio.musica(_musica("attract"))
 		regole.stato_cambiato.connect(func(st):
 			if st == RegoleBase.GIOCO:

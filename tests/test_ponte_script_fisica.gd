@@ -99,6 +99,7 @@ func _ready() -> void:
 	_prova_scossa()
 	_prova_urto_palline()
 	_prova_molla_script()
+	_prova_luci_vive()
 	_prova_fisica_muro()
 	_prova_flipper_current_angle()
 	_prova_flipper_proprieta()
@@ -751,6 +752,29 @@ func _prova_molla_script() -> void:
 	_prova("molla: AutoPlunger riletto spento", not bool(st._chiamata(int(a[0]._per_nome["molla1"]), "AutoPlunger", 0, [])[1]))
 	_prova("molla: lo script che la comanda si riconosce", st.comanda_molla("Molla1") and not st.comanda_molla("Molla2"))
 	_prova("molla: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty() and (a[0].rapporto()["errori"] as Array).is_empty(), str(st.rapporto()["errori"]) + str(a[0].rapporto()["errori"]))
+
+
+## Light.GetInPlayState / GetInPlayStateBool / GetInPlayIntensity (light.cpp 1389-1407): lo stato che si vede, sequenze comprese.
+func _prova_luci_vive() -> void:
+	var luce := {"tipo": "light", "tipo_cot": "luce", "prop": {"Name": "Luce1", "State": 0, "Intensity": 10.0, "IntensityScale": 1.0, "BlinkPattern": "10", "BlinkInterval": 100}}
+	var vbs := "Dim a, b, c, d\nSub Tavolo1_Init\n\ta = Luce1.GetInPlayStateBool\n\tLuce1.State = 1\n\tb = Luce1.GetInPlayStateBool\n\tc = Luce1.GetInPlayIntensity\n\tIf a = 0 And b = -1 And c = 10 Then d = 7\nEnd Sub\nSub Esito\n\tLuce1.UserValue = d\nEnd Sub\n"
+	var st = _prepara_fisica("pack_luci_vive", vbs, {"Luce1": luce}, {})[0]
+	var parte := int(st._per_nome.get("luce1", -1))
+	_prova("luce viva: spenta 0, accesa -1, intensità 10 dentro lo script", int(_uscita_luce(st, parte)) == 7, str(_uscita_luce(st, parte)))
+	st._chiamata(parte, "State", 1, [2])
+	var visti := {}
+	for i in 4:
+		st._tempo_ms += 100
+		visti[st._chiamata(parte, "GetInPlayStateBool", 2, [])[1]] = true
+	_prova("luce viva: lampeggiante, segue lo schema acceso/spento", visti.has(true) and visti.has(false), str(visti))
+	_prova("luce viva: GetInPlayState = 2 mentre lampeggia", float(st._chiamata(parte, "GetInPlayState", 2, [])[1]) == 2.0)
+	st.luci_vive = func(nome: String, cosa: String): return {"getinplaystate": 1.0, "getinplaystatebool": true, "getinplayintensity": 3.5}[cosa] if nome == "luce1" else null
+	_prova("luce viva: con la grafica accesa risponde la luce vera", absf(float(st._chiamata(parte, "GetInPlayIntensity", 2, [])[1]) - 3.5) < 0.001)
+
+
+func _uscita_luce(st, parte: int):
+	st._chiama_evento_sub("Esito", [])
+	return st._memoria.get("%d:uservalue" % parte, 0)
 
 
 func _prova_scossa() -> void:
