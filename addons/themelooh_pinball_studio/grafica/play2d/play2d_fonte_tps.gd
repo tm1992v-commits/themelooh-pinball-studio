@@ -2455,10 +2455,48 @@ func istantanea_play2d(palline: Array) -> Dictionary:
     var luci_state: PackedFloat64Array = p2d["luci_state"]
     var luci_id: PackedInt32Array = p2d["luci_id"]
     var luci_mia: PackedByteArray = p2d["luci_mia"]
+    if not p2d.has("luci_forza"):
+        var vuote := PackedFloat64Array()
+        vuote.resize(n_luci)
+        vuote.fill(NAN)
+        p2d["luci_forza"] = vuote
+    var luci_forza: PackedFloat64Array = p2d["luci_forza"]
+    var con_forza: bool = luci_obj != null and luci_obj.has_method("imposta_forza")   # le librerie vecchie non ce l'hanno
     var luci_f := PackedFloat64Array()
     luci_f.resize(n_luci * 7)
     var n_todas := todas.size()
     var chiavi_l: Dictionary = _p2d_chiavi_luce
+    # i valori scritti dallo script si rileggono solo quando il pezzo e' cambiato (_versione_parte di ScriptTavoloVPX);
+    # uno script finto di prova non ha le versioni: allora si rilegge sempre
+    var versioni = _script.get("_versione_parte") if _script != null else null
+    var con_ver: bool = versioni is Dictionary
+    if not p2d.has("luci_ver"):
+        var ver0 := PackedInt64Array()
+        ver0.resize(n_luci)
+        ver0.fill(-1)
+        p2d["luci_ver"] = ver0
+        var let0 := PackedFloat64Array()
+        let0.resize(n_luci * 7)
+        p2d["luci_lette"] = let0
+        var verf := PackedInt64Array()
+        verf.resize(n_fla)
+        verf.fill(-1)
+        p2d["fla_ver"] = verf
+        var letf: Array = []
+        letf.resize(n_fla)
+        p2d["fla_letti"] = letf
+        # i vettori dei flasher restano da un fotogramma all'altro: chi non e' cambiato non si riscrive
+        var ff0 := PackedFloat64Array()
+        ff0.resize(n_fla * 16)
+        p2d["fla_f"] = ff0
+        var fb0 := PackedByteArray()
+        fb0.resize(n_fla * 2)
+        p2d["fla_b"] = fb0
+        var fs0: Array = []
+        fs0.resize(n_fla)
+        p2d["fla_s"] = fs0
+    var luci_ver: PackedInt64Array = p2d["luci_ver"]
+    var luci_lette: PackedFloat64Array = p2d["luci_lette"]
     for u in n_luci:
         var o6 := u * 6
         var col := int(luci_base[o6])
@@ -2469,7 +2507,18 @@ func istantanea_play2d(palline: Array) -> Dictionary:
         var cy := luci_base[o6 + 5]
         var stv := luci_state[u]
         var pid_l: int = luci_pid[u]
-        var md_l = mem.get(pid_l) if pid_l >= 0 else null
+        var ver_l: int = int(versioni.get(pid_l, 0)) if con_ver and pid_l >= 0 else -2
+        var letta: bool = ver_l == luci_ver[u]
+        var md_l = mem.get(pid_l) if pid_l >= 0 and not letta else null
+        if letta:
+            var ol := u * 7
+            col = int(luci_lette[ol])
+            inte = luci_lette[ol + 1]
+            scal = luci_lette[ol + 2]
+            halo = luci_lette[ol + 3]
+            cx = luci_lette[ol + 4]
+            cy = luci_lette[ol + 5]
+            stv = luci_lette[ol + 6]
         if md_l != null:
             var xv_set := false
             var yv_set := false
@@ -2514,6 +2563,16 @@ func istantanea_play2d(palline: Array) -> Dictionary:
                 else:
                     cx = luci_xy[ox2 + 4]
                     cy = luci_xy[ox2 + 5]
+        if ver_l >= 0 and not letta:
+            var os := u * 7
+            luci_lette[os] = float(col)
+            luci_lette[os + 1] = inte
+            luci_lette[os + 2] = scal
+            luci_lette[os + 3] = halo
+            luci_lette[os + 4] = cx
+            luci_lette[os + 5] = cy
+            luci_lette[os + 6] = stv
+            luci_ver[u] = ver_l
         var viva := 0.0
         if luci_obj != null:
             var lid: int = luci_id[u]
@@ -2531,6 +2590,12 @@ func istantanea_play2d(palline: Array) -> Dictionary:
                     viva = float(todas[lid]) if lid < n_todas else float(luci_obj.intensita(lid))
             elif lid >= 0:
                 viva = float(todas[lid]) if lid < n_todas else float(luci_obj.intensita(lid))
+            # Intensity / IntensityScale scritti dallo script (light.cpp put_Intensity, put_IntensityScale): prima la forza
+            # si leggeva una volta sola, e una luce entrata nel motore durante un lampo restava accesa per sempre
+            if lid >= 0 and con_forza and inte * scal != luci_forza[u]:
+                luci_forza[u] = inte * scal
+                luci_obj.imposta_forza(lid, inte * scal)
+                viva = float(luci_obj.intensita(lid))
         else:
             var st_cl := stv
             if st_cl < 0.0:
@@ -2560,15 +2625,19 @@ func istantanea_play2d(palline: Array) -> Dictionary:
     var fla_lm_id: PackedInt32Array = p2d["fla_lm_id"]
     var fla_lm_mia: PackedByteArray = p2d["fla_lm_mia"]
     var fla_lm_state: PackedFloat64Array = p2d["fla_lm_state"]
-    var fla_f := PackedFloat64Array()
-    fla_f.resize(n_fla * 16)
-    var fla_b := PackedByteArray()
-    fla_b.resize(n_fla * 2)
-    var fla_s: Array = []
-    fla_s.resize(n_fla)
+    var fla_f: PackedFloat64Array = p2d["fla_f"]
+    var fla_b: PackedByteArray = p2d["fla_b"]
+    var fla_s: Array = p2d["fla_s"]
     var immagini_pack: Dictionary = p2d["immagini_pack"]
     var chiavi_f: Dictionary = _p2d_chiavi_fla
+    var fla_ver: PackedInt64Array = p2d["fla_ver"]
+    var fla_letti: Array = p2d["fla_letti"]
     for kf in n_fla:
+        var pid4: int = fla_pid[kf]
+        var ver_f: int = int(versioni.get(pid4, 0)) if con_ver and pid4 >= 0 else -2
+        var letto: bool = ver_f == fla_ver[kf]
+        if letto and fla_lm_esiste[kf] == 0 and not _foto_attiva:
+            continue   # niente di nuovo dallo script e nessuna luce che lo comanda: valori di prima
         var o16b := kf * 16
         var vis := fla_base[o16b] != 0.0
         var modo := int(fla_base[o16b + 1])
@@ -2587,8 +2656,24 @@ func istantanea_play2d(palline: Array) -> Dictionary:
         var lm_scala := fla_base[o16b + 15]
         var imm: String = fla_imm_dif[kf]
         var ha_imm: bool = fla_ha_imm[kf] != 0
-        var pid4: int = fla_pid[kf]
-        if pid4 >= 0:
+        if letto:
+            var lf: Array = fla_letti[kf]
+            vis = lf[0]
+            modo = lf[1]
+            col_f = lf[2]
+            alpha = lf[3]
+            scala = lf[4]
+            alt = lf[5]
+            qalt = lf[6]
+            modula = lf[7]
+            addb = lf[8]
+            imm = lf[9]
+            ha_imm = lf[10]
+            align = lf[11]
+            rx = lf[12]
+            ry = lf[13]
+            rz = lf[14]
+        if pid4 >= 0 and not letto:
             var md4 = mem.get(pid4)
             if md4 != null:
                 for ch in md4:
@@ -2633,6 +2718,9 @@ func istantanea_play2d(palline: Array) -> Dictionary:
                         ry = _a_float(v, fla_pack[kf * 4 + 2])
                     elif slot2 == 13:
                         rz = _a_float(v, fla_pack[kf * 4 + 3])
+        if ver_f >= 0 and not letto:
+            fla_letti[kf] = [vis, modo, col_f, alpha, scala, alt, qalt, modula, addb, imm, ha_imm, align, rx, ry, rz]
+            fla_ver[kf] = ver_f
         var lm_es := fla_lm_esiste[kf] != 0
         var lm_state := fla_lm_state[kf]
         var lm_viva := 0.0

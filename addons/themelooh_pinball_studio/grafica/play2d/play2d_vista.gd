@@ -47,6 +47,8 @@ extends Node2D
 ## dare (fonte finta delle prove), resta il GDScript di sempre (comandi_gdscript).
 var _cpp = null
 var _cpp_pronto := false
+# G5d: i quad del fotogramma li prepara e disegna il C++ se la libreria ha disegna_quad
+var _quad_cpp := ClassDB.class_exists("Play2DDisegnoCpp") and ClassDB.class_has_method("Play2DDisegnoCpp", "disegna_quad")
 
 # Caricati per percorso: il file compila anche senza la cache delle classi globali (stessa scelta di G0/G1).
 const Play2DDati := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_dati.gd")
@@ -185,6 +187,7 @@ func _init(dati_: Play2DDati, fonte_: Play2DFonte) -> void:
 	_prepara_parti()
 	_crea_materiali()
 	_prepara_cpp()
+	Play2DPalla.prepara_cpp(dati)
 
 
 func _ready() -> void:
@@ -1117,6 +1120,16 @@ func _fine_copie() -> void:
 		_bb_usate += 1
 
 
+## Un flasher AB_ADD aggiunge al massimo L * (m * dst + (1 - m) * alfa), con L = colore * alfa_piena
+## Gli script lasciano i bagliori spenti «visibili» a forza quasi zero, e ognuno faceva copiare lo schermo intero.
+const BAGLIORE_NULLO := 0.0015
+var salta_invisibili := true   # le prove lo spengono per confrontare i due disegni
+func _bagliore_nullo(cmd: Dictionary) -> bool:
+	var c: Color = cmd["colore"]
+	var m := absf(float(cmd.get("modula", 0.9)))
+	return maxf(c.r, maxf(c.g, c.b)) * absf(c.a) * maxf(1.0, m + absf(1.0 - m)) < BAGLIORE_NULLO
+
+
 func _disegna_comandi(cmds: Array) -> void:
 	# Play2D.cpp:4104: s_coverFrame++ una volta per fotogramma (giro delle texture della toppa)
 	_cover_frame += 1
@@ -1134,6 +1147,9 @@ func _disegna_comandi(cmds: Array) -> void:
 		# G8: il flasher vivo AB_ADD legge lo schermo (Play2D.cpp:3306): copia fresca subito prima, nello stesso punto
 		# della sequenza in cui il C++ legge il dst.
 		var modo_fl := int((cmds[i] as Dictionary).get("add_blend", 0)) if fus == "flasher_vivo" else 0
+		if modo_fl == 1 and salta_invisibili and _bagliore_nullo(cmds[i]):
+			i = j
+			continue
 		if modo_fl == 1:
 			_copia_schermo(z_voce)
 			z_voce += 1
@@ -1159,6 +1175,9 @@ func _disegna_comandi(cmds: Array) -> void:
 			if tipo == "flasher_vivo" or tipo == "palla_toppa":
 				_aggiungi_poligono(rid, cmd, mat)
 				k += 1
+				continue
+			if _quad_cpp:
+				k = ClassDB.class_call_static("Play2DDisegnoCpp", "disegna_quad", rid, cmds, k, j, _pagine)
 				continue
 			var tex := _pagina_texture(cmd["pagina"])
 			if tex == null:

@@ -38,6 +38,12 @@ void LuciVPX::imposta_intervallo(int id, int intervallo)
 		luci_vpx::intervallo(luci[id], intervallo, tempo_ms);
 }
 
+void LuciVPX::imposta_forza(int id, double piena)
+{
+	if (id >= 0 && id < (int)luci.size())
+		luci_vpx::forza(luci[id], (float)piena);
+}
+
 void LuciVPX::avanza(int ms)
 {
 	if (ms <= 0)
@@ -66,6 +72,7 @@ void LuciVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("imposta_stato", "id", "stato"), &LuciVPX::imposta_stato);
 	ClassDB::bind_method(D_METHOD("imposta_schema", "id", "pattern"), &LuciVPX::imposta_schema);
 	ClassDB::bind_method(D_METHOD("imposta_intervallo", "id", "intervallo"), &LuciVPX::imposta_intervallo);
+	ClassDB::bind_method(D_METHOD("imposta_forza", "id", "piena"), &LuciVPX::imposta_forza);
 	ClassDB::bind_method(D_METHOD("avanza", "ms"), &LuciVPX::avanza);
 	ClassDB::bind_method(D_METHOD("stato", "id"), &LuciVPX::stato);
 	ClassDB::bind_method(D_METHOD("intensita", "id"), &LuciVPX::intensita);

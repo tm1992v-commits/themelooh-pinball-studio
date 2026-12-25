@@ -437,6 +437,9 @@ func spinta(dir: Vector2) -> void:
 	if stato != GIOCO or tavolo.tilt:
 		return
 	tavolo.spingi(dir)
+	# Col vero script del tavolo il tilt lo decide solo lui (Sub CheckTilt), come VUPIICS.
+	if tavolo.has_method("script_vero_acceso") and tavolo.script_vero_acceso():
+		return
 	if t - _ultima_spinta < Parametri.f("tilt_finestra", 1.2):
 		avvisi_tilt += 1
 		if avvisi_tilt >= int(Parametri.f("tilt_avvisi", 3)):

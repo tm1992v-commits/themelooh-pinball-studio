@@ -24,6 +24,7 @@ public:
 	void imposta_stato(int id, double stato);
 	void imposta_schema(int id, const String &pattern);
 	void imposta_intervallo(int id, int intervallo);
+	void imposta_forza(int id, double piena);  // Intensity * IntensityScale written by the script
 	void avanza(int ms);                       // time goes on by ms (VPX calls UpdateAnimation once per frame)
 	double stato(int id) const;                // m_inPlayState of the light (0..1, 2 = blinking)
 	double intensita(int id) const;

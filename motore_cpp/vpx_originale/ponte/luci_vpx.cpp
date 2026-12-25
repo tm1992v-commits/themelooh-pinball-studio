@@ -68,6 +68,17 @@ void stato(Luce &l, float newVal, uint32_t time_msec)
    }
 }
 
+// VPX light.cpp Light::put_Intensity / Light::put_IntensityScale: the current intensity follows at once, no fading.
+void forza(Luce &l, float piena)
+{
+   piena = piena > 0.f ? piena : 0.f;
+   if (piena == l.m_intensity * l.m_intensity_scale)
+      return;
+   l.m_intensity = piena;
+   l.m_intensity_scale = 1.f;
+   l.m_currentIntensity = piena * ((l.m_inPlayState == LightStateBlinking) ? (float)BlinkOn(l) : l.m_inPlayState);
+}
+
 // VPX light.cpp Light::put_BlinkPattern (1091): empty pattern becomes "0"; in play the blinker restarts.
 void schema(Luce &l, const std::string &pattern, uint32_t time_msec)
 {

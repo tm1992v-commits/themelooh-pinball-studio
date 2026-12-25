@@ -253,7 +253,7 @@ const VALORI := {
 		"hashitevent": "bool",
 		"hitthreshold": "r4",
 		"image": "str",
-		"isdropped": "bool",
+		"isdropped": "i4",
 		"legacymode": "bool",
 		"material": "str",
 		"name": "str",

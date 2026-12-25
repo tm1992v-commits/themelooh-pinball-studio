@@ -623,7 +623,10 @@ Sub TPalle_Timer
 End Sub
 Sub TDrop_Timer
 	TDrop.TimerEnabled = False
+	If Target1.IsDropped = 0 Then Debug.Print "su=0"
 	Target1.IsDropped = 1
+	If Target1.IsDropped = 1 Then Debug.Print "giu=1"
+	If Target1.IsDropped Then Debug.Print "giu vero"
 End Sub
 Sub TDestroy_Timer
 	TDestroy.TimerEnabled = False
@@ -665,6 +668,8 @@ End Sub
 	st.scatta_timer(20)
 	var bz = fisica.bersaglio("Target1")
 	_prova("fisica: Target1.IsDropped = 1 -> bersaglio giu nella fisica", bz != null and bz.is_dropped, str(bz.is_dropped) if bz else "no")
+	var u2: Array = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("fisica: IsDropped letto dallo script vale 1 e 0 come VUPIICS", u2.has("su=0") and u2.has("giu=1") and u2.has("giu vero"), str(u2))
 	st.scatta_timer(30)
 	_prova("fisica: seconda CreateBall in buca -> seconda pallina (2)", fisica.palline.size() == 2, str(fisica.palline.size()))
 	st.scatta_timer(40)

@@ -156,6 +156,13 @@ var _nome_tavolo := ""
 var _testo_script := ""
 var _caricato := false
 var _avvio_ok := false
+var _uscito := false
+## SaveValue/LoadValue: un file per tavolo, letto alla prima chiamata; mai letto/scritto se valori_su_disco e' falso.
+var valori_su_disco := true
+var _valori_cfg: ConfigFile = null
+var _sezioni_vere := {}    # sezione minuscola -> grafia usata nel file
+var _chiavi_vere := {}     # "sezione\nchiave" in minuscolo -> grafia usata nel file
+var _valori_avvisato := false
 
 var _globali_set := {}
 ## S2c2a2: valori delle proprietà dalla cottura di VUPIICS (editor2d.json, cartella data a carica()).
@@ -176,6 +183,7 @@ var _memoria := {}          # "parte:membro" -> valore scritto dallo script
 ## G5b (prestazioni, stessi valori): lo stesso di _memoria per parte -> {membro minuscolo: valore} (per valore_pezzo,
 ## che si chiama a centinaia per fotogramma nel disegno Play2D), e i nomi/membri gia' in minuscolo
 var _memoria_n := {}
+var _versione_parte := {}   # parte -> _versione_memoria dell'ultima scrittura: chi disegna rilegge solo i pezzi cambiati
 var _solo_memoria_noti := {}        # parte -> true se il pezzo è flasher/primitive (solo da disegnare)
 var _veloci := false                # V2: risposte veloci del C++ attive
 var toccato := true                 # V3: nell'ultimo scatta_timer lo script può aver cambiato la fisica
@@ -339,6 +347,12 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_cottura = str(cottura)
 	_caricato = false
 	_avvio_ok = false
+	_uscito = false
+	_valori_cfg = null
+	_sezioni_vere.clear()
+	_chiavi_vere.clear()
+	_valori_avvisato = false
+	valori_su_disco = _valori_ammessi_da_args()
 	_errori.clear()
 	_uscita.clear()
 	_uso_n.clear()
@@ -358,6 +372,8 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_per_nome.clear()
 	_memoria.clear()
 	_memoria_n.clear()
+	_versione_parte.clear()
+	_parti_senza_specchi.clear()
 	_solo_memoria_noti.clear()
 	_veloci = false
 	_parti_fisiche.clear()
@@ -862,6 +878,100 @@ func avvia() -> bool:
 	return _avvio_ok
 
 
+## VUPIICS manda DISPID_GameEvents_Exit alla chiusura; molti tavoli salvano li' la classifica.
+func esci() -> void:
+	if _uscito or _motore == null or not _caricato or _nome_tavolo == "":
+		return
+	_uscito = true
+	_chiama_se_esiste(_nome_tavolo + "_Exit")
+
+
+## Vero a meno che la chiamata venga dalle prove (--script/-s, /tests/, --prova...); --salva_valori li vince.
+static func _valori_ammessi_da_args() -> bool:
+	var ua := OS.get_cmdline_user_args()
+	if ua.has("--salva_valori"):
+		return true
+	for a in OS.get_cmdline_args():
+		var s := str(a)
+		if s == "--script" or s == "-s" or s.contains("/tests/") or s.contains("res://tests"):
+			return false
+	for a in ua:
+		if str(a).begins_with("--prova"):
+			return false
+	return true
+
+
+func _percorso_valori() -> String:
+	var n := _pack.trim_suffix("/").get_base_dir().get_file()
+	if n == "":
+		n = _nome_tavolo
+	return "user://valori_tavoli/%s.cfg" % n.validate_filename()
+
+
+func _cfg_valori() -> ConfigFile:
+	if _valori_cfg == null:
+		_valori_cfg = ConfigFile.new()
+		if valori_su_disco:
+			_valori_cfg.load(_percorso_valori())
+		for sez in _valori_cfg.get_sections():
+			_sezioni_vere[str(sez).to_lower()] = str(sez)
+			for k in _valori_cfg.get_section_keys(sez):
+				_chiavi_vere[str(sez).to_lower() + "\n" + str(k).to_lower()] = str(k)
+	return _valori_cfg
+
+
+## Testo del valore come VUPIICS: bool "True"/"False", float intero senza decimali, null "".
+static func _testo_valore(v) -> String:
+	if v == null:
+		return ""
+	if v is bool:
+		return "True" if v else "False"
+	if v is float and v == floorf(v) and absf(v) < 1e15:
+		return "%d" % int(v)
+	return str(v)
+
+
+func _salva_valore(args: Array) -> void:
+	if args.size() < 3:
+		return
+	var cfg := _cfg_valori()
+	var a0 := "" if args[0] == null else str(args[0])
+	var a1 := "" if args[1] == null else str(args[1])
+	var sl := a0.to_lower()
+	var kid := sl + "\n" + a1.to_lower()
+	var sez: String = str(_sezioni_vere.get(sl, a0))
+	var chiave: String = str(_chiavi_vere.get(kid, a1))
+	var testo := _testo_valore(args[2])
+	if cfg.has_section_key(sez, chiave) and str(cfg.get_value(sez, chiave)) == testo:
+		return
+	_sezioni_vere[sl] = sez
+	_chiavi_vere[kid] = chiave
+	cfg.set_value(sez, chiave, testo)
+	if not valori_su_disco:
+		return
+	DirAccess.make_dir_recursive_absolute(_percorso_valori().get_base_dir())
+	var err := cfg.save(_percorso_valori())
+	if err != OK and not _valori_avvisato:
+		_valori_avvisato = true
+		push_warning("valori del tavolo non salvati (%s): %s" % [_percorso_valori(), error_string(err)])
+
+
+func _leggi_valore(args: Array):
+	if args.size() < 2:
+		return ""
+	var cfg := _cfg_valori()
+	var a0 := "" if args[0] == null else str(args[0])
+	var a1 := "" if args[1] == null else str(args[1])
+	var sl := a0.to_lower()
+	if not _sezioni_vere.has(sl):
+		return ""
+	var sez: String = str(_sezioni_vere[sl])
+	var kid := sl + "\n" + a1.to_lower()
+	if not _chiavi_vere.has(kid):
+		return ""
+	return str(cfg.get_value(sez, str(_chiavi_vere[kid]), ""))
+
+
 func _chiama_se_esiste(nome_sub: String) -> void:
 	var ok: bool = _motore.script_chiama_args(nome_sub, [])
 	_raccogli_uscita()
@@ -952,7 +1062,9 @@ func scatta_timer(tempo_ms: int) -> void:
 	_accendi_letture(true)
 	var lista := _timers_attivi.duplicate()
 	for parte in lista:
-		if _timer.has(parte):
+		# stessa condizione di _timer_update, provata qui: a ogni ms quasi tutti i timer accesi non devono scattare
+		var st = _timer.get(parte)
+		if st != null and int(st["nextfire"]) <= _tempo_ms and int(st["interval"]) >= 0:
 			_timer_update(int(parte))
 	_spegni_letture()
 	_defer_timer_changes = false
@@ -1171,6 +1283,20 @@ func _copia_specchi_pigri() -> void:
 	_specchi_pigri = false
 	_fisica.aggiorna_specchi()
 
+## Domande che non guardano palline ne' pezzi della fisica: rispondono uguale anche con gli specchi di prima, quindi non
+## fanno ricopiare tutto a ogni ms (le palette tenute su chiedono GameTime a ogni scatto del loro timer).
+const SENZA_SPECCHI := {"gametime": true, "playsound": true, "playsoundat": true, "stopsound": true, "updatematerial": true}
+const TIPI_SENZA_SPECCHI := {"light": true, "timer": true, "flasher": true, "primitive": true}
+var _parti_senza_specchi := {}
+func _serve_specchi(parte: int, membro: String) -> bool:
+	if parte == 0:
+		return not SENZA_SPECCHI.has(_minuscolo(membro))
+	var f = _parti_senza_specchi.get(parte)
+	if f == null:
+		f = _pezzi.has(parte) and TIPI_SENZA_SPECCHI.has(str(_pezzi[parte].get("tipo", "")).to_lower())
+		_parti_senza_specchi[parte] = f
+	return not bool(f)
+
 func _chiamata_ponte(parte: int, membro: String, modo: int, args: Array) -> Array:
 	if not traccia.is_valid():
 		if modo == 0:
@@ -1208,7 +1334,7 @@ func _chiamata_ponte(parte: int, membro: String, modo: int, args: Array) -> Arra
 				_conta(str(_pezzi[parte]["tipo"]), ml, modo)
 				_memoria_scrivi(parte, ml, args[0])      # non scrive nulla se il valore e' lo stesso
 				return [true]
-	if _specchi_pigri: _copia_specchi_pigri()
+	if _specchi_pigri and _serve_specchi(parte, membro): _copia_specchi_pigri()
 	if _veloci and _puo_toccare_fisica(parte, membro, modo):
 		toccato = true
 		_motore.script_specchi_sporchi()
@@ -1260,6 +1386,7 @@ func _memoria_scrivi(parte: int, m: String, valore) -> void:
 	if vecchia != null and (vecchia as Dictionary).has(m) and typeof((vecchia as Dictionary)[m]) == typeof(valore) and (vecchia as Dictionary)[m] == valore:
 		return
 	_versione_memoria += 1
+	_versione_parte[parte] = _versione_memoria
 	_memoria["%d:%s" % [parte, m]] = valore
 	var d = _memoria_n.get(parte)
 	if d == null:
@@ -1624,6 +1751,17 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			if modo == 1:
 				return [true] if not severo else [false]
 			return [true, VERSIONE_VPX[m]]
+		# Orologio di gioco: VUPIICS src/core/ScriptGlobalTable.cpp get_GameTime -> LONG g_pplayer->m_time_msec;
+		# get_PreciseGameTime -> double g_pplayer->m_time_sec. In TPS lo stesso tempo è _tempo_ms.
+		if m == "gametime" or m == "precisegametime":
+			if modo == 3:
+				return [true]
+			_conta("globale", m, modo)
+			if modo == 1:
+				return [true] if not severo else [false]
+			if m == "gametime":
+				return [true, int(_tempo_ms)]
+			return [true, float(_tempo_ms) / 1000.0]
 		# H (21/12/2026): le proprietà della modalità di gioco, come ScriptGlobalTable.cpp di VUPIICS
 		# (get_RenderingMode 1293-1308: 0 = 2D, 1 = Stereo 3D, 2 = VR; get_ShowDT/get_ShowFSS 792-812: in
 		# Play2D fasulle, Play2D::RispostaCabinato, R21M). TPS gioca solo in 2D (nessuno stereo, nessun visore):
@@ -1679,6 +1817,11 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			return [true, _get_text_file(args)]
 		if m == "createpluginobject":
 			return _crea_oggetto_plugin(args)
+		if m == "savevalue":
+			_salva_valore(args)
+			return [true, null]
+		if m == "loadvalue":
+			return [true, _leggi_valore(args)]
 		if severo:
 			return [false]
 		# A1a (18/12/2026): PlaySound/PlaySoundAt/StopSound in permissiva (in severa restano [false] come prima).

@@ -7,8 +7,13 @@
 // exactly where the GDScript commands are.
 #include "play2d_disegno.h"
 
+#include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/packed_color_array.hpp>
+#include <godot_cpp/variant/packed_vector2_array.hpp>
+#include <godot_cpp/variant/rid.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -40,6 +45,93 @@ inline int coloreDaDouble(double v) {
 void Play2DDisegnoCpp::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("configura", "cfg"), &Play2DDisegnoCpp::configura);
 	ClassDB::bind_method(D_METHOD("comandi", "stato"), &Play2DDisegnoCpp::comandi);
+	ClassDB::bind_static_method("Play2DDisegnoCpp", D_METHOD("disegna_quad", "rid", "cmds", "da", "a", "pagine"),
+		&Play2DDisegnoCpp::disegna_quad);
+}
+
+int Play2DDisegnoCpp::disegna_quad(const RID &rid, const Array &cmds, int da, int a, const Dictionary &pagine) {
+	int k = da;
+	if (a > cmds.size())
+		a = cmds.size();
+	RenderingServer *rs = RenderingServer::get_singleton();
+	while (k < a) {
+		const Dictionary cmd = cmds[k];
+		const std::string tipo = daString(String(cmd.get("tipo", String())));
+		if (tipo == "flasher_vivo" || tipo == "palla_toppa")
+			return k;
+		Texture2D *tex = Object::cast_to<Texture2D>(pagine.get(cmd.get("pagina", Variant()), Variant()).get_validated_object());
+		if (tex == nullptr) {
+			k++;
+			continue;
+		}
+		const RID trid = tex->get_rid();
+		int k2 = k + 1;
+		while (k2 < a) {
+			const Dictionary c2 = cmds[k2];
+			const std::string t2 = daString(String(c2.get("tipo", String())));
+			if (t2 == "flasher_vivo" || t2 == "palla_toppa")
+				break;
+			Texture2D *tex2 = Object::cast_to<Texture2D>(pagine.get(c2.get("pagina", Variant()), Variant()).get_validated_object());
+			if (tex2 == nullptr || !(tex2->get_rid() == trid))
+				break;
+			k2++;
+		}
+		const int n = k2 - k;
+		PackedVector2Array punti;
+		PackedVector2Array uvs;
+		PackedColorArray colori;
+		PackedInt32Array indici;
+		punti.resize(4 * n);
+		uvs.resize(4 * n);
+		colori.resize(4 * n);
+		indici.resize(6 * n);
+		Vector2 *pp = punti.ptrw();
+		Vector2 *pu = uvs.ptrw();
+		Color *pc = colori.ptrw();
+		int32_t *pi = indici.ptrw();
+		int q = 0;
+		for (int kk = k; kk < k2; kk++) {
+			const Dictionary cc = cmds[kk];
+			const Array an = cc.get("angoli", Array());
+			const Array uu = cc.get("uv", Array());
+			if (an.size() != 4 || uu.size() != 4)
+				continue;
+			const int b = q * 4;
+			const Color col = cc.get("colore", Color());
+			pp[b] = an[0];
+			pp[b + 1] = an[1];
+			pp[b + 2] = an[2];
+			pp[b + 3] = an[3];
+			pu[b] = uu[0];
+			pu[b + 1] = uu[1];
+			pu[b + 2] = uu[2];
+			pu[b + 3] = uu[3];
+			pc[b] = col;
+			pc[b + 1] = col;
+			pc[b + 2] = col;
+			pc[b + 3] = col;
+			const int ib = q * 6;
+			pi[ib] = b;
+			pi[ib + 1] = b + 1;
+			pi[ib + 2] = b + 2;
+			pi[ib + 3] = b + 2;
+			pi[ib + 4] = b + 1;
+			pi[ib + 5] = b + 3;
+			q++;
+		}
+		if (q > 0) {
+			if (q != n) {
+				punti.resize(4 * q);
+				uvs.resize(4 * q);
+				colori.resize(4 * q);
+				indici.resize(6 * q);
+			}
+			if (rs != nullptr)
+				rs->canvas_item_add_triangle_array(rid, indici, punti, colori, uvs, PackedInt32Array(), PackedFloat32Array(), trid);
+		}
+		k = k2;
+	}
+	return a;
 }
 
 std::string Play2DDisegnoCpp::minuscolo(const String &s) {

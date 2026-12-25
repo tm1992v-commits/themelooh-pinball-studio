@@ -274,10 +274,11 @@ static func _indici_con_prof(scelte) -> Array:
 	return con_prof_indici
 
 
-## G5b: DrawBallMasked per mezzo della classe C++ Play2DPallaCpp (stesso risultato di maschera_gdscript).
-## Il fotogramma (BallBestFrame) e le pose attive (ScriptPartFrame) si scelgono qui, come nel C++ Play2D;
-## il ciclo per pixel e' in C++ (play2d_palla.cpp, copiato da Play2D.cpp 1580-2031).
-static func _maschera_cpp(dati: Play2DDati, ball: Dictionary, scelte) -> Dictionary:
+## 25/12/2026: prepara la classe C++ della pallina durante il caricamento della vista,
+## cosi' la prima pallina non ferma il gioco (prima si faceva alla prima chiamata di _maschera_cpp).
+static func prepara_cpp(dati: Play2DDati) -> void:
+	if dati.distanza.is_empty() or not dati.ha_vp or not _cpp_esiste():
+		return
 	if _cpp == null or _cpp_cartella != dati.cartella or _cpp_larghezza != int(dati.larghezza) \
 			or _cpp_altezza != int(dati.altezza):
 		_cpp = ClassDB.instantiate("Play2DPallaCpp")
@@ -295,6 +296,13 @@ static func _maschera_cpp(dati: Play2DDati, ball: Dictionary, scelte) -> Diction
 		_cpp_inv_vp = dati.inv_vp
 		_cpp_vp = dati.vp
 		_cpp_z = float(dati.z_vicino)
+
+
+## G5b: DrawBallMasked per mezzo della classe C++ Play2DPallaCpp (stesso risultato di maschera_gdscript).
+## Il fotogramma (BallBestFrame) e le pose attive (ScriptPartFrame) si scelgono qui, come nel C++ Play2D;
+## il ciclo per pixel e' in C++ (play2d_palla.cpp, copiato da Play2D.cpp 1580-2031).
+static func _maschera_cpp(dati: Play2DDati, ball: Dictionary, scelte) -> Dictionary:
+	prepara_cpp(dati)
 	# Play2D.cpp:1593-1604: il fotogramma scelto da BallBestFrame (null = palla.png)
 	var best = ball_best_frame(dati, ball)
 	var fr := {}

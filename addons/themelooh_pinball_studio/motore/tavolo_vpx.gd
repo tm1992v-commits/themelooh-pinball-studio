@@ -285,6 +285,8 @@ func _exit_tree() -> void:
 		_tick_prima = 0
 	# F22 (20/12/2026): rompe i riferimenti circolari della fisica (FisicaVPX ↔ palline/urti/pezzi/bersagli e
 	# ponte ↔ script ↔ fisica), altrimenti alla chiusura Godot segnala «ObjectDB instances were leaked at exit».
+	if script_vero_acceso():
+		_script_tavolo.esci()
 	if _ponte_script != null:
 		_ponte_script.scollega()
 		_ponte_script = null
@@ -743,6 +745,7 @@ func _physics_process(delta: float) -> void:
 	# grafica segue l'angolo vero della paletta.
 	var su_sx := Comandi.premuto("paletta_sx")
 	var su_dx := Comandi.premuto("paletta_dx")
+	var lati := {}   # comando -> almeno una paletta di quel lato e' su (un lato puo' averne piu' di una)
 	for id in palette:
 		var p: AnimatableBody2D = palette[id]
 		var info: Dictionary = p.get_meta("info")
@@ -753,10 +756,7 @@ func _physics_process(delta: float) -> void:
 			su = bool(palette_forzate[id])
 		if tilt:
 			su = false
-		if str(info["comando"]) == "paletta_sx":
-			su_sx = su
-		elif str(info["comando"]) == "paletta_dx":
-			su_dx = su
+		lati[str(info["comando"])] = su or bool(lati.get(str(info["comando"]), false))
 		p.set_meta("su", su)
 		var pv = _palette_vpx.get(id)
 		if pv:
@@ -765,6 +765,8 @@ func _physics_process(delta: float) -> void:
 			var corsa: float = pv.angle_end - pv.angle_start
 			var f := clampf((pv.angle_cur - pv.angle_start) / corsa, 0.0, 1.0) if absf(corsa) > 1.0e-6 else 0.0
 			p.rotation = rot_paletta(info, f)
+	su_sx = bool(lati.get("paletta_sx", su_sx))
+	su_dx = bool(lati.get("paletta_dx", su_dx))
 	if _script_tavolo != null:
 		_tasti_allo_script(su_sx, su_dx)
 	# buche che tengono la pallina: calcio dopo il loro tempo

@@ -81,6 +81,12 @@ TIPI = {
     "BSTR": "str",
 }
 
+# Eccezioni per singolo membro (25/12/2026): HitTarget::get_IsDropped (hittarget.cpp 1077) restituisce apposta 1
+# invece di -1 («don't use FTOVB here because it converts a TRUE to -1 instead to 1»), quindi e' un i4 e non un bool.
+ECCEZIONI_TIPO = {
+    ("IHitTarget", "IsDropped"): "i4",
+}
+
 
 def togli_commenti(testo):
     testo = re.sub(r"/\*.*?\*/", "", testo, flags=re.S)
@@ -147,6 +153,7 @@ def genera(idl):
     conteggi = Counter()
     senza = []
     trovati = set()
+    eccezioni_tipo_usate = set()
     per_interf = coclassi(testo)
     for nome, corpo in interfacce(testo):
         trovati.add(nome)
@@ -155,9 +162,11 @@ def genera(idl):
             senza.append(nome)
             continue
         for membro, tipo_com in membri(corpo):
-            chiave = TIPI.get(tipo_com)
+            chiave = ECCEZIONI_TIPO.get((nome, membro)) or TIPI.get(tipo_com)
             if not chiave:
                 continue
+            if (nome, membro) in ECCEZIONI_TIPO:
+                eccezioni_tipo_usate.add((nome, membro))
             for tipo_tps in tipi_tps:
                 tabella.setdefault(tipo_tps, {})[membro.lower()] = chiave
             conteggi[chiave] += 1
@@ -173,6 +182,9 @@ def genera(idl):
     for nome in ECCEZIONI_CLASSE:
         if nome not in trovati:
             raise SystemExit("eccezione di classe per interfaccia assente dall'IDL: %s" % nome)
+    for chiave_eccezione in ECCEZIONI_TIPO:
+        if chiave_eccezione not in eccezioni_tipo_usate:
+            raise SystemExit("eccezione di tipo per membro assente dall'IDL: %s.%s" % chiave_eccezione)
     return tabella, nomi_classe, conteggi, senza
 
 

@@ -18,6 +18,7 @@
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector3.hpp>
@@ -140,6 +141,10 @@ public:
 	// and palette; "sopra_palline" holds DrawParts over the balls (or the "sopra" layer of old bakes); "dopo" holds
 	// the high flashers. The ball commands (Play2DPallaCpp) are inserted by GDScript between "prima" and "dopo".
 	Dictionary comandi(const Dictionary &stato);
+	// G5d: prepara e disegna in C++ i quad consecutivi con la stessa texture dei comandi [da, a) sul canvas item rid
+	// (stesso disegno del ciclo GDScript di Play2DVista._disegna_comandi). Si ferma e restituisce k su flasher_vivo /
+	// palla_toppa (li disegna il GDScript); restituisce a quando ha finito.
+	static int disegna_quad(const RID &rid, const Array &cmds, int da, int a, const Dictionary &pagine);
 
 private:
 	static std::string minuscolo(const String &s);
