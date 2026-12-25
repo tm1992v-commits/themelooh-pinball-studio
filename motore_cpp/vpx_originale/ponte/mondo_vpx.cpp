@@ -970,6 +970,23 @@ void apri_cancello(Mondo *m, int i, bool v)
 
 // Plunger::PullBack / Plunger::Fire of VPX (src/parts/plunger.cpp, GPLv3+): the original mover methods. The player
 // option «pull back and retract» lives in a VPX file without free licence: off (our choice), as in our GDScript engine.
+bool imposta_molla(Mondo *m, int i, const char *k, float v)
+{
+	if (k == nullptr || i < 0 || i >= (int)m->mobili.size() || m->mobili[i].genere != MOLLA)
+		return false;
+	auto &d = static_cast<HitPlunger *>(m->mobili[i].h.get())->m_pplunger->m_d;
+	// as Plunger::put_* (parts/plunger.cpp, GPLv3+): the value goes to m_d, read live by hitplunger.cpp
+	if (!strcmp(k, "autoplunger")) d.m_autoPlunger = v != 0.f;
+	else if (!strcmp(k, "mechplunger")) d.m_mechPlunger = v != 0.f;
+	else if (!strcmp(k, "pullspeed")) d.m_speedPull = v;
+	else if (!strcmp(k, "firespeed")) d.m_speedFire = v;
+	else if (!strcmp(k, "mechstrength")) d.m_mechStrength = v;
+	else if (!strcmp(k, "momentumxfer")) d.m_momentumXfer = v;
+	else if (!strcmp(k, "scattervelocity")) d.m_scatterVelocity = v;
+	else return false;
+	return true;
+}
+
 void tira_molla(Mondo *m, int i)
 {
 	if (i < 0 || i >= (int)m->mobili.size() || m->mobili[i].genere != MOLLA)

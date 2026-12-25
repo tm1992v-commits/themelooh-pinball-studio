@@ -835,6 +835,12 @@ class MollaVPX extends UrtiVPX.Urto:
 		joint_end[0].xy = Vector2(x, len_)
 		joint_end[1].xy = Vector2(x2, len_)
 
+	## Proprietà che lo script legge e scrive (Plunger::get_*/put_*, parts/plunger.cpp): nome VPX minuscolo → variabile
+	const PROPRIETA := {"autoplunger": "auto_plunger", "mechplunger": "mech_plunger", "pullspeed": "speed_pull", "firespeed": "speed_fire",
+		"mechstrength": "mech_strength", "momentumxfer": "momentum_xfer", "scattervelocity": "scatter_velocity"}
+	func imposta_proprieta(chiave: String, valore: float) -> void:
+		set(PROPRIETA[chiave], valore != 0.0 if chiave.ends_with("plunger") else valore)
+
 	## Script: Plunger.PullBack (tasto premuto)
 	func pull_back() -> void:
 		if fisica != null and fisica.mondo != null:

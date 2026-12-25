@@ -2447,7 +2447,36 @@ func _azione_fisica(parte: int, p: Dictionary, m: String, modo: int, args: Array
 			return _azione_flipper(parte, str(p.get("nome", "")), m, modo, args)
 		"spinner", "gate":
 			return _azione_girello(str(p.get("nome", "")), m, modo)
+		"plunger":
+			return _azione_molla(str(p.get("nome", "")), m, modo, args)
 	return null
+
+## Molla comandata dallo script: PullBack, Fire, Position e proprietà vive, come VUPIICS (parts/plunger.cpp 938-1376).
+## Senza molla nella fisica si scende nel comportamento di sempre (null).
+func _azione_molla(nome: String, m: String, modo: int, args: Array):
+	var mo = null
+	for x in _fisica.molle:
+		if str(x.parte).to_lower() == nome.to_lower():
+			mo = x
+	if mo == null:
+		return null
+	if modo != 1:
+		match m:
+			"pullback": mo.pull_back(); return [true]
+			"fire": mo.fire_script(); return [true]
+			"position": return [true, mo.posizione_script()]
+	if not mo.PROPRIETA.has(m):
+		return null
+	if modo != 1:
+		return [true, mo.get(mo.PROPRIETA[m])]
+	var a = args[0] if args.size() > 0 else 0.0
+	_fisica.imposta_molla(mo, m, (1.0 if _vero(a) else 0.0) if m.ends_with("plunger") else float(a))
+	return [true]
+
+## Vero se lo script tira o lascia da sé questa molla: allora il tasto del giocatore passa solo da lui (come VUPIICS).
+func comanda_molla(nome: String) -> bool:
+	var re := RegEx.new()
+	return nome != "" and re.compile("(?im)^[^'\\r\\n]*\\b" + nome + "\\s*\\.\\s*(pullback|fire)\\b") == OK and re.search(_testo_script) != null
 
 # Spinner::get_CurrentAngle (VUPIICS src/parts/spinner.cpp 732-741) = RADTOANG(m_spinnerMover.m_angle);
 # Gate::get_CurrentAngle (VUPIICS src/parts/gate.cpp 913-922) = RADTOANG(m_gateMover.m_angle):

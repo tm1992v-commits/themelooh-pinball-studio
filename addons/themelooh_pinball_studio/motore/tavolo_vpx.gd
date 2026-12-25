@@ -58,6 +58,7 @@ var _passaggi_vpx := {}
 var _vel_prima_passo := {}
 var _molla = null                    # PezziVPX.MollaVPX della corsia di lancio
 var _tirata := false
+var _tiro_dello_script := false      # la molla la sta tirando lo script del tavolo, non il gioco
 ## E7 (19/12/2026): posizione della punta della molla a cui il GIOCATORE AUTOMATICO la lascia (unità VPX, fra il
 ## riposo e il fondo corsa); INF = nessuna scelta (si lascia allo scadere del tempo, per il giocatore umano e per le
 ## palline che partono da sole). La forza poi la calcola il motore: vedi `_scegli_carica_molla` e Physics/Plunger.Fire.
@@ -613,14 +614,24 @@ func lancia(forza: float) -> void:
 	caricando = false
 	carica = 0.0
 	_tirata = false
-	_molla.fire_script()
+	if not _tiro_dello_script:
+		_molla.fire_script()
+	_tiro_dello_script = false
 	_segnala("lancio", "lancio", _lancio_pos)
 
 func inizia_carica() -> void:
 	super.inizia_carica()
 	if caricando and _molla and not _tirata:
-		_molla.pull_back()
+		_tiro_dello_script = not autoplay and Comandi.premuto("lancio") and _molla_dello_script()
+		if not _tiro_dello_script:
+			_molla.pull_back()
 		_tirata = true
+
+## Col vero script del tavolo il tasto del giocatore arriva allo script (_tasti_allo_script), che tira e lascia la molla:
+## se la muovesse anche il gioco scatterebbe due volte. Si decide quando si tira e vale fino al rilascio. Chi non preme il
+## tasto (giocatore automatico, prove) la fa muovere dal gioco.
+func _molla_dello_script() -> bool:
+	return _script_tavolo != null and not _script_generato and _script_tavolo.comanda_molla(str(_molla.parte))
 
 func spingi(direzione: Vector2) -> void:
 	if fisica == null:

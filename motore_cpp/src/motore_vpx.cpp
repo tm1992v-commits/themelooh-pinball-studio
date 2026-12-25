@@ -1069,6 +1069,11 @@ int MotoreVPX::paletta(int p, PackedFloat32Array a, bool attiva)
 
 void MotoreVPX::premi(int i, bool su) { mondo_vpx::premi(mondo, i, su); }
 
+bool MotoreVPX::imposta_molla(int i, const String &chiave, double valore)
+{
+	return mondo_vpx::imposta_molla(mondo, i, chiave.utf8().get_data(), (float)valore);
+}
+
 bool MotoreVPX::imposta_paletta(int i, const String &chiave, double valore)
 {
 	return mondo_vpx::imposta_paletta(mondo, i, chiave.utf8().get_data(), (float)valore);
@@ -1811,6 +1816,7 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("sensore_cerchio", "p", "c", "r", "zl", "zh", "mat"), &MotoreVPX::sensore_cerchio);
 	ClassDB::bind_method(D_METHOD("paletta", "p", "dati", "attiva"), &MotoreVPX::paletta);
 	ClassDB::bind_method(D_METHOD("premi", "i", "su"), &MotoreVPX::premi);
+	ClassDB::bind_method(D_METHOD("imposta_molla", "i", "chiave", "valore"), &MotoreVPX::imposta_molla);
 	ClassDB::bind_method(D_METHOD("imposta_paletta", "i", "chiave", "valore"), &MotoreVPX::imposta_paletta);
 	ClassDB::bind_method(D_METHOD("leggi_paletta_proprieta", "i", "chiave"), &MotoreVPX::leggi_paletta_proprieta);
 	ClassDB::bind_method(D_METHOD("stato_paletta", "i"), &MotoreVPX::stato_paletta);

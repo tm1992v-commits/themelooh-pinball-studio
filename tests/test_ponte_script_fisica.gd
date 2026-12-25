@@ -98,6 +98,7 @@ func _ready() -> void:
 	_prova_fisica_comandi()
 	_prova_scossa()
 	_prova_urto_palline()
+	_prova_molla_script()
 	_prova_fisica_muro()
 	_prova_flipper_current_angle()
 	_prova_flipper_proprieta()
@@ -714,6 +715,42 @@ func _prova_urto_palline() -> void:
 	f0.nuova_pallina(Vector3(150, 200, 25), Vector3(0, 0, 0), 25, 1)
 	f0.avanza_ms(500)
 	_prova("urto palline: appoggiate e ferme, nessuna chiamata", int(r0[0]._eventi_chiamati.get("OnBallBallCollision", 0)) == 0, str(r0[0]._eventi_chiamati))
+
+
+## Plunger.PullBack / Fire / AutoPlunger dallo script (Plunger::PullBack, Fire, put_*, parts/plunger.cpp 938-1376).
+func _molla_script(nome: String, corpo: String, ms := 300) -> Array:
+	var vbs := "Dim p\nSub Tavolo1_Init\n" + corpo + "End Sub\n"
+	var pezzi := {"Molla1": {"tipo": "plunger", "tipo_cot": "molla", "prop": {"Name": "Molla1", "X": 300.0, "Y": 800.0, "Width": 25.0,
+		"Height": 20.0, "Stroke": 180.0, "ParkPosition": 0.1667, "FireSpeed": 100.0, "PullSpeed": 0.3, "MechStrength": 85.0, "MomentumXfer": 1.0,
+		"ScatterVelocity": 0.0, "AutoPlunger": false, "MechPlunger": true}}}
+	var r := _prepara_fisica(nome, vbs, pezzi, {"urti_tutti": [{"tipo": "molla", "parte": "Molla1", "box": [275.0, 620.0, 0.0, 325.0, 820.0, 50.0], "attivo": true,
+		"elasticita": 0.3, "attrito": 0.0, "dispersione_gradi": 0.0, "soglia": 0.0}]})
+	var f: FisicaVPX = r[1]
+	var m = f.molle[0] if f.molle.size() else null
+	var su := 0.0
+	var b = f.nuova_pallina(Vector3(300, 620, 25), Vector3.ZERO, 25, 1)
+	for i in ms:
+		f.avanza_ms(1)
+		su = minf(su, b.vel.y)
+	return [r[0], f, m, su]
+
+
+func _prova_molla_script() -> void:
+	var a := _molla_script("pack_molla_a", "\tMolla1.AutoPlunger = True\n\tMolla1.PullBack\n\tMolla1.Fire\n\tMolla1.AutoPlunger = False\n")
+	_prova("molla: nella fisica", a[2] != null)
+	_prova("molla: AutoPlunger + PullBack + Fire dallo script lanciano forte la pallina", a[3] < -20.0, str(a[3]))
+	var b := _molla_script("pack_molla_b", "\tMolla1.PullBack\n\tMolla1.Fire\n")
+	_prova("molla: senza AutoPlunger, tirata e lasciata subito, lancia piano", b[3] > -5.0, str(b[3]))
+	var c := _molla_script("pack_molla_c", "\tMolla1.PullBack\n", 1500)
+	var st = c[0]
+	var parte := int(st._per_nome.get("molla1", -1))
+	var pos: Array = st._chiamata(parte, "Position", 2, [])
+	_prova("molla: PullBack la tira fino in fondo, Position = 25", pos.size() > 1 and pos[1] != null and absf(float(pos[1]) - 25.0) < 0.1, str(pos))
+	st._chiamata(parte, "FireSpeed", 1, [50.0])
+	_prova("molla: FireSpeed scritto e riletto", absf(float(st._chiamata(parte, "FireSpeed", 0, [])[1]) - 50.0) < 0.001)
+	_prova("molla: AutoPlunger riletto spento", not bool(st._chiamata(int(a[0]._per_nome["molla1"]), "AutoPlunger", 0, [])[1]))
+	_prova("molla: lo script che la comanda si riconosce", st.comanda_molla("Molla1") and not st.comanda_molla("Molla2"))
+	_prova("molla: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty() and (a[0].rapporto()["errori"] as Array).is_empty(), str(st.rapporto()["errori"]) + str(a[0].rapporto()["errori"]))
 
 
 func _prova_scossa() -> void:

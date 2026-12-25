@@ -135,6 +135,7 @@ void premi(Mondo *m, int paletta, bool su);
 // the lowercase property name (strength, elasticity, elasticityfalloff, friction, scatter, return, rampup, mass,
 // eostorque, eostorqueangle, startangle, endangle, enabled, overridephysics). Both return false for an unknown name.
 bool imposta_paletta(Mondo *m, int paletta, const char *chiave, float valore);
+bool imposta_molla(Mondo *m, int mobile, const char *chiave, float valore); // Plunger::put_* (parts/plunger.cpp)
 bool leggi_paletta_proprieta(const Mondo *m, int paletta, const char *chiave, float &valore);
 StatoPaletta leggi_paletta(const Mondo *m, int paletta);
 // sets the flipper angle, angular speed and momentum (bench: flipper back at rest between two shots)

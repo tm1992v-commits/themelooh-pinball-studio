@@ -882,9 +882,9 @@ func _tocco(e: InputEvent) -> void:
 			# basso a destra, vicino alla corsia (prima: tutta la metà destra sotto il 45%, e la paletta destra non rispondeva)
 			if destra and tavolo.aspetta_molla() and e.position.x > dim.x * 0.76 and e.position.y > dim.y * 0.5:
 				azione = "lancio"
-				tavolo.inizia_carica()
 				if con_script:
-					Input.action_press("lancio")
+					Input.action_press("lancio")      # prima del tiro: la molla la muove lo script
+				tavolo.inizia_carica()
 			else:
 				Input.action_press(azione)
 				if regole.in_gioco():

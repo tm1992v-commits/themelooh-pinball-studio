@@ -1225,6 +1225,16 @@ func _stato_scritto(mv) -> Array:
 		return [mv.pos, mv.speed, mv.pull_force, mv.fire_timer, mv.fire_speed, mv.fire_bounce, mv.travel_limit]
 	return [mv.angle, mv.anglespeed]
 
+## Proprietà della molla cambiata dallo script a partita in corso (Plunger::put_*): fisica GDScript e mondo C++.
+func imposta_molla(mv, chiave: String, valore: float) -> void:
+	mv.imposta_proprieta(chiave, valore)
+	if mondo == null or not mondo.has_method("imposta_molla"):      # librerie di altri sistemi non ancora ricompilate
+		return
+	for e in _mobili_mondo:
+		if e[0] == mv:
+			mondo.imposta_molla(e[1], chiave, valore)
+			return
+
 ## azione dello script su un pezzo quando il motore C++ è in uso (Gate.Open, Plunger.PullBack, Plunger.Fire)
 func azione_mondo(mv, cosa: String, v: bool) -> void:
 	for e in _mobili_mondo:
