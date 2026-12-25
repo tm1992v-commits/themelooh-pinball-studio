@@ -774,6 +774,8 @@ var _letto_bz := {}
 var _id_statico := {}                   # forma fissa GDScript → id nel mondo (muro del senso unico dei cancelletti)
 var _mobili_mondo: Array = []           # [pezzo GDScript, id nel mondo] di spinner, cancelletti, molle
 var _letto_mob := {}                    # pezzo → stato letto dal mondo
+var _crudo_mob := {}                    # id → ultimi numeri letti dal mondo: se uguali non si ricopia
+var _crudo_bz := {}
 
 ## Perché il tavolo non può andare tutto in C++ ("" = può). Codice nostro.
 func _mondo_impossibile() -> String:
@@ -835,6 +837,7 @@ func _prepara_mondo() -> bool:
 	_letto_pal = []
 	_mobili_mondo = []
 	_letto_mob = {}
+	_crudo_mob = {}
 	_genere_di = {}
 	if ordine_costruzione:
 		# 17/12/2026: stesso ordine di costruzione di VPX (forme e pezzi mobili mescolati come nella cottura), una parte
@@ -864,6 +867,7 @@ func _prepara_mondo() -> bool:
 		# bersagli: stato del pezzo (le forme sono già nel mondo, con la parte «bersaglio»)
 		_bersagli_mondo = []
 		_letto_bz = {}
+		_crudo_bz = {}
 		for bz in bersagli.values():
 			var bid: int = mondo.bersaglio(_parte_mondo(bz.parte, G_BERSAGLIO), PackedFloat32Array([bz.tipo,
 				1.0 if bz.visibile else 0.0, 1.0 if bz.is_dropped else 0.0, bz.drop_speed, bz.raise_delay, 1.0 if bz.con_eventi else 0.0]))
@@ -876,6 +880,7 @@ func _prepara_mondo() -> bool:
 		# bersagli: stato del pezzo (le forme sono già nel mondo, con la parte «bersaglio»)
 		_bersagli_mondo = []
 		_letto_bz = {}
+		_crudo_bz = {}
 		for bz in bersagli.values():
 			var bid: int = mondo.bersaglio(_parte_mondo(bz.parte, G_BERSAGLIO), PackedFloat32Array([bz.tipo,
 				1.0 if bz.visibile else 0.0, 1.0 if bz.is_dropped else 0.0, bz.drop_speed, bz.raise_delay, 1.0 if bz.con_eventi else 0.0]))
@@ -1132,10 +1137,13 @@ func buca_mondo(k, cosa: String, a: Array):
 	_aggiorna_buche()
 	return r
 
-func _leggi_bersaglio(bz, id: int) -> void:
+func _leggi_bersaglio(bz, id: int, tutto := true) -> void:
 	var r: PackedFloat32Array = mondo.stato_bersaglio(id)
 	if r.size() < 6:
 		return
+	if not tutto and _crudo_bz.get(id) == r:
+		return
+	_crudo_bz[id] = r
 	bz.is_dropped = r[0] > 0.5; bz.offset = r[1]; bz.move_animation = r[2] > 0.5; bz.move_down = r[3] > 0.5
 	bz.time_stamp = int(r[4]); bz.hit_event = r[5] > 0.5
 	_letto_bz[bz] = _stato_bz(bz)
@@ -1143,9 +1151,9 @@ func _leggi_bersaglio(bz, id: int) -> void:
 static func _stato_bz(bz) -> Array:
 	return [bz.is_dropped, bz.offset, bz.move_animation, bz.move_down, bz.time_stamp, bz.hit_event]
 
-func _aggiorna_bersagli() -> void:
+func _aggiorna_bersagli(tutto := true) -> void:
 	for e in _bersagli_mondo:
-		_leggi_bersaglio(e[0], e[1])
+		_leggi_bersaglio(e[0], e[1], tutto)
 
 ## script: IsDropped col motore C++
 func bersaglio_mondo(bz, v: bool) -> void:
@@ -1157,9 +1165,13 @@ func bersaglio_mondo(bz, v: bool) -> void:
 			return
 
 func _spingi_bersaglio(bz, id: int) -> void:
+	var l = _letto_bz.get(bz)
+	if l != null and l[0] == bz.is_dropped and l[1] == bz.offset and l[2] == bz.move_animation and l[3] == bz.move_down and l[4] == bz.time_stamp and l[5] == bz.hit_event:
+		return
 	var st := _stato_bz(bz)
 	if st != _letto_bz.get(bz, []):
 		mondo.scrivi_bersaglio(id, PackedFloat32Array([1.0 if st[0] else 0.0, st[1], 1.0 if st[2] else 0.0, 1.0 if st[3] else 0.0, float(st[4]), 1.0 if st[5] else 0.0]))
+		_crudo_bz.erase(id)
 
 ## palline: nuove, tolte, cambiate dal gioco (lancio, spinta…) → nel mondo
 func _allinea_palline() -> void:
@@ -1184,8 +1196,11 @@ func _allinea_palline() -> void:
 				mondo.scrivi_palla(_id_mondo[b], b.pos, b.vel, b.angmom, b.locked_in_kicker)
 
 ## stato di spinner, cancelletto, molla: lista di numeri (mondo_vpx.cpp, stato_mobile)
-func _leggi_mobile(mv, id: int) -> void:
+func _leggi_mobile(mv, id: int, tutto := true) -> void:
 	var r: PackedFloat32Array = mondo.stato_mobile(id)
+	if not tutto and _crudo_mob.get(id) == r:
+		return
+	_crudo_mob[id] = r
 	if mv is PezziVPX.SpinnerVPX and r.size() >= 2:
 		mv.angle = r[0]; mv.anglespeed = r[1]
 		_letto_mob[mv] = [mv.angle, mv.anglespeed]
@@ -1217,9 +1232,17 @@ func azione_mondo(mv, cosa: String, v: bool) -> void:
 			return
 
 func _spingi_mobile(mv, id: int) -> void:
+	var l = _letto_mob.get(mv)
+	if l != null:
+		if mv is PezziVPX.MollaVPX:
+			if mv.pos == l[0] and mv.speed == l[1] and mv.pull_force == l[2] and mv.fire_timer == l[3] and mv.fire_speed == l[4] and mv.fire_bounce == l[5] and mv.travel_limit == l[6]:
+				return
+		elif l[0] == mv.angle and l[1] == mv.anglespeed:
+			return
 	var st := _stato_scritto(mv)
 	if st != _letto_mob.get(mv, []):
 		mondo.scrivi_mobile(id, PackedFloat32Array(st))
+		_crudo_mob.erase(id)
 
 func _avanza_mondo(n: int) -> void:
 	# G6 (a-2): il mondo C++ avanza a blocchi; se c'è una regola a tempo in attesa si spezza il blocco alla scadenza,
@@ -1327,6 +1350,7 @@ func chiudi() -> void:
 	buche.clear(); bersagli.clear(); palline.clear(); bordi_mobile.clear(); eventi.clear(); _contatti.clear()
 	_per_parte.clear(); _nat_urti.clear(); _celle.clear()
 	_letto.clear(); _letto_pal.clear(); _letto_mob.clear(); _letto_bz.clear()
+	_crudo_mob.clear(); _crudo_bz.clear()
 	_id_mondo.clear(); _palla_mondo.clear(); _buche_mondo.clear(); _bersagli_mondo.clear()
 	_mobili_mondo.clear(); _id_statico.clear()
 
@@ -1350,10 +1374,10 @@ func _spingi_specchi() -> void:
 	_da_spingere = false
 
 ## Tutto ciò che prima si faceva dopo mondo.avanza_ms(n): riporta gli specchi allo stato vero del mondo.
-func _leggi_specchi() -> void:
+func _leggi_specchi(tutto := true) -> void:
 	for e in _mobili_mondo:
-		_leggi_mobile(e[0], e[1])
-	_aggiorna_bersagli()
+		_leggi_mobile(e[0], e[1], tutto)
+	_aggiorna_bersagli(tutto)
 	tempo_ms = mondo.tempo_ms()
 	conta_giri = mondo.giri()
 	for b in palline:
@@ -1382,7 +1406,7 @@ func specchi_toccati() -> void:
 ## Specchi aggiornati allo stato vero del mondo (solo se sono rimasti indietro).
 func aggiorna_specchi() -> void:
 	if mondo != null and _specchi_vecchi:
-		_leggi_specchi()
+		_leggi_specchi(false)
 
 ## V2: id del mondo C++ delle palline vive, nell'ordine di «palline», SOLO se gli specchi GDScript di palline e palette sono uguali al mondo; altrimenti null.
 func id_palline_se_allineate():
@@ -1398,6 +1422,18 @@ func id_palline_se_allineate():
 	for i in palette.size():
 		if _letto_pal[i][0] != palette[i].angle_cur:
 			return null
+	return r
+
+## V3 (25/12/2026): come sopra, ma senza copiare gli specchi: gli id valgono perché non c'è niente da spingere nel mondo (la verità è già lì).
+func id_palline_dal_mondo():
+	if mondo == null or _da_spingere or _id_mondo.size() != palline.size() or _letto_pal.size() != palette.size():
+		return null
+	var r := PackedInt32Array()
+	for b in palline:
+		var id = _id_mondo.get(b)
+		if id == null:
+			return null
+		r.append(int(id))
 	return r
 
 ## 1 ms di fisica senza ricopiare gli specchi se nessuno li ha toccati: stessi passi e stesso ordine di avanza_ms(1).

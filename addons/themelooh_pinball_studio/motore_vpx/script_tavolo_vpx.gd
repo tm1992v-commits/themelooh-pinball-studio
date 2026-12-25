@@ -178,6 +178,8 @@ var _memoria := {}          # "parte:membro" -> valore scritto dallo script
 var _memoria_n := {}
 var _solo_memoria_noti := {}        # parte -> true se il pezzo è flasher/primitive (solo da disegnare)
 var _veloci := false                # V2: risposte veloci del C++ attive
+var toccato := true                 # V3: nell'ultimo scatta_timer lo script può aver cambiato la fisica
+var _specchi_pigri := false         # V3: specchi non ancora copiati: li copia la prima lettura che passa da qui
 var _parti_fisiche := {}            # V2: parte -> bool (il pezzo può toccare la fisica)
 var _minuscole := {}
 ## Aumenta a ogni scrittura dello script in _memoria: chi legge le proprieta' per disegnare (Play2DFonteTPS) tiene una
@@ -798,10 +800,20 @@ func _prepara_veloci() -> void:
 	_aggiorna_veloci()
 
 ## Le letture veloci di palline e palette valgono solo DURANTE i timer, con gli specchi uguali al mondo C++.
-func _accendi_letture() -> void:
+func _accendi_letture(pigro := false) -> void:
+	_specchi_pigri = false
+	var ids = null
+	if pigro and _fisica != null and _fisica.has_method("aggiorna_specchi"):
+		if _veloci and not severo and not traccia.is_valid() and _fisica.has_method("id_palline_dal_mondo"):
+			ids = _fisica.id_palline_dal_mondo()
+		if ids != null:
+			_specchi_pigri = true
+		else:
+			_fisica.aggiorna_specchi()
 	if not _veloci or _fisica == null or not _fisica.has_method("id_palline_se_allineate"):
 		return
-	var ids = _fisica.id_palline_se_allineate()
+	if ids == null:
+		ids = _fisica.id_palline_se_allineate()
 	if ids == null:
 		return
 	_sincronizza_palline()
@@ -814,6 +826,7 @@ func _accendi_letture() -> void:
 	_motore.script_letture_veloci(true, _fisica.mondo, terne)
 
 func _spegni_letture() -> void:
+	_specchi_pigri = false
 	if _veloci:
 		_motore.script_letture_veloci(false, null, PackedInt32Array())
 
@@ -932,10 +945,11 @@ func segna_tempo(tempo_ms: int) -> void:
 ## HitTimer::Update fa scattare al massimo UNA volta per chiamata; i cambi di stato fatti dallo script durante lo
 ## scatto (m_deferTimerChanges) si applicano in fondo, come m_changed_vht.
 func scatta_timer(tempo_ms: int) -> void:
+	toccato = not _veloci or severo or traccia.is_valid()
 	_tempo_ms = int(tempo_ms)
 	_orologio_gioco()
 	_defer_timer_changes = true
-	_accendi_letture()
+	_accendi_letture(true)
 	var lista := _timers_attivi.duplicate()
 	for parte in lista:
 		if _timer.has(parte):
@@ -1152,11 +1166,17 @@ func _puo_toccare_fisica(parte: int, membro: String, modo: int) -> bool:
 		_parti_fisiche[parte] = f
 	return bool(f) and (modo != 0 or str(_pezzi[parte].get("tipo", "")).to_lower() == "kicker")
 
+## V3: prima lettura vera di questo scatto: adesso gli specchi servono.
+func _copia_specchi_pigri() -> void:
+	_specchi_pigri = false
+	_fisica.aggiorna_specchi()
+
 func _chiamata_ponte(parte: int, membro: String, modo: int, args: Array) -> Array:
 	if not traccia.is_valid():
 		if modo == 0:
 			var palla = _parte_palline.get(parte)
 			if palla != null:
+				if _specchi_pigri: _copia_specchi_pigri()
 				var mv := _minuscolo(membro)
 				var val := 0.0
 				var noto := true
@@ -1188,7 +1208,9 @@ func _chiamata_ponte(parte: int, membro: String, modo: int, args: Array) -> Arra
 				_conta(str(_pezzi[parte]["tipo"]), ml, modo)
 				_memoria_scrivi(parte, ml, args[0])      # non scrive nulla se il valore e' lo stesso
 				return [true]
+	if _specchi_pigri: _copia_specchi_pigri()
 	if _veloci and _puo_toccare_fisica(parte, membro, modo):
+		toccato = true
 		_motore.script_specchi_sporchi()
 	var r: Array = _chiamata(parte, membro, modo, args)
 	if (modo != 0 and modo != 2) or r.size() < 2 or not bool(r[0]):

@@ -209,6 +209,9 @@ func _ready() -> void:
 		if Pubblicita.disponibile():
 			_prepara_pubblicita()
 		Engine.max_fps = int(Parametri.valore("grafica", "fps_massimi", 60))
+		# 25/12/2026: FPS fissi: se il PC non regge il limite, si scende al valore che regge e si resta lì
+		if Engine.max_fps > 0:
+			add_child(preload("res://addons/themelooh_pinball_studio/motore/fps_fissi.gd").new(Engine.max_fps))
 		if bool(Parametri.valore("sistema", "schermo_intero", false)) and not Parametri.argomenti.has("finestra"):
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	# musica: brano principale in gioco, versione d'attesa fuori partita, più veloce nel multiball.

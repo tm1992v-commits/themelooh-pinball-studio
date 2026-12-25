@@ -802,9 +802,10 @@ func _physics_process(delta: float) -> void:
 		fisica.specchi_toccati()
 		for _q in n:
 			if _script_tavolo.timer_da_scattare(fisica.tempo_ms):
-				fisica.aggiorna_specchi()
+				# V3 (25/12/2026): gli specchi li copia lo script alla prima lettura; si rispingono solo se ha toccato la fisica
 				_script_tavolo.scatta_timer(fisica.tempo_ms)
-				fisica.specchi_toccati()
+				if _script_tavolo.toccato:
+					fisica.specchi_toccati()
 			else:
 				_script_tavolo.segna_tempo(fisica.tempo_ms)
 			fisica.avanza_ms_leggero()
