@@ -515,7 +515,7 @@ func collide(c: U.Coll) -> void:
 		b.apply_surface_impulse(jt * crossB, jt * tangent)
 		apply_impulse(-jt * crossF)
 	if fisica and bnv < -0.25 and fisica.tempo_ms - last_hittime_ms > 250:
-		fisica.evento("paletta", parte, b)
+		fisica.evento("paletta", parte, b, -bnv)   # hitflipper.cpp 1046: flipperHit = -bnv
 	if fisica:
 		last_hittime_ms = fisica.tempo_ms
 

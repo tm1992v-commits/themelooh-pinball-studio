@@ -4,9 +4,9 @@
 ## e src/core/generated/vpinball_standalone_i_proxy.cpp, GPLv3+): Hit(), Unhit(), Slingshot(), Spin(), Dropped(),
 ## Raised(), LimitEOS(parm), LimitBOS(parm), Collide(parm).
 ## entra/colpito → Hit, esce → Unhit, fionda → Slingshot, giro → Spin, abbattuto → Dropped, rialzato → Raised,
-## fine_corsa → LimitEOS(0), a_riposo → LimitBOS(0), paletta → Collide(0).
+## fine_corsa → LimitEOS(velocità), a_riposo → LimitBOS(velocità), paletta → Collide(velocità dell'urto).
 ## «palline» (parte vuota) è un evento interno del ponte motore_vpx: in VUPIICS non esiste → si ignora.
-## FisicaVPX non porta la velocità di LimitEOS/LimitBOS/Collide: il parametro vale 0.
+## 25/12/2026: la velocità è quella che il codice VPX passa a FireVoidEventParm (prima valeva sempre 0).
 class_name PonteScriptFisica
 extends RefCounted
 
@@ -19,9 +19,9 @@ const EVENTI := {
 	"giro": ["Spin", []],
 	"abbattuto": ["Dropped", []],
 	"rialzato": ["Raised", []],
-	"fine_corsa": ["LimitEOS", [0]],
-	"a_riposo": ["LimitBOS", [0]],
-	"paletta": ["Collide", [0]],
+	"fine_corsa": ["LimitEOS", [0.0]],
+	"a_riposo": ["LimitBOS", [0.0]],
+	"paletta": ["Collide", [0.0]],
 	"anima": ["Animate", []],   # G2c: Bumper::UpdateAnimation / Trigger::UpdateAnimation (DISPID_AnimateEvents_Animate)
 }
 
@@ -46,7 +46,7 @@ func scollega() -> void:
 	_script = null
 	_fisica = null
 
-func _evento(tipo: String, parte: String, palla) -> void:
+func _evento(tipo: String, parte: String, palla, valore := 0.0) -> void:
 	if _script == null or parte == "":
 		return
 	if not EVENTI.has(tipo):
@@ -56,4 +56,5 @@ func _evento(tipo: String, parte: String, palla) -> void:
 	if palla != null and _script.has_method("imposta_palla_attiva"):
 		_script.imposta_palla_attiva(palla)
 	var e: Array = EVENTI[tipo]
-	_script.chiama_evento(parte, str(e[0]), (e[1] as Array).duplicate())
+	var args: Array = [] if (e[1] as Array).is_empty() else [valore]
+	_script.chiama_evento(parte, str(e[0]), args)

@@ -256,6 +256,7 @@ var _changed_timer: Array = []      # m_changed_vht: [[parte, abilitato], ...]
 ## parte (int) -> {"raccolte": [{"nome", "indice"}], "singolo": bool}
 var _eventi_pezzo := {}
 var _eventi_chiamati := {}          # nome Sub -> quante volte chiamata
+var _opzioni := {}                   # chiave normalizzata -> valore (Table1.Option di VUPIICS, pintable.cpp 6965-7117)
 var timer_scattati := 0
 
 const TIMER_NEXT_INF := 0xFFFFFFFF
@@ -874,6 +875,9 @@ func avvia() -> bool:
 		_chiama_se_esiste(nome_p + "_Init")
 		if TIPI_ANIMATE.has(str(p["tipo"]).to_lower()):
 			_chiama_se_esiste(nome_p + "_Animate")
+	# VUPIICS player.cpp 1023 FireOptionEvent(Initialized) = 0 dopo tutti gli Init; pintable.cpp 4257-4287 chiama <Tavolo>_OptionEvent(0) e vpmOptionEvent(0).
+	_chiama_evento_sub(_nome_tavolo + "_OptionEvent", [0])
+	_chiama_evento_sub("vpmOptionEvent", [0])
 	_avvio_ok = _errori.is_empty()
 	return _avvio_ok
 
@@ -1859,6 +1863,32 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 	# ---- pezzi (tavolo compreso)
 	if _pezzi.has(parte):
 		var p: Dictionary = _pezzi[parte]
+		# VUPIICS pintable.cpp 6965-7117 (PinTable::get_Option): valore salvato o predefinito; E_FAIL se i parametri non tornano.
+		if parte == 1 and m == "option":
+			if modo == 3:
+				return [true]
+			_conta("table", m, modo)
+			var nome_opt: String = str(args[0]).strip_edges().to_lower() if args.size() > 0 else ""
+			var chiave: String = ""
+			for i in nome_opt.length():
+				var c: String = nome_opt[i]
+				chiave += c if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") else "_"
+			if modo == 1:
+				if args.size() > 0:
+					_opzioni[chiave] = float(args[-1])
+				return [true]
+			if args.size() < 5:
+				return [false]
+			var vmin: float = float(args[1])
+			var vmax: float = float(args[2])
+			var passo: float = float(args[3])
+			var predef: float = float(args[4])
+			if vmin >= vmax or passo <= 0.0 or predef < vmin or predef > vmax:
+				return [false]
+			var valore: float = float(_opzioni.get(chiave, predef))
+			if (args.size() > 6 and typeof(args[6]) == TYPE_ARRAY) or (round(passo) == 1.0 and round(vmin) == vmin):
+				valore = float(int(valore))
+			return [true, valore]
 		# D1c3 (18/12/2026): Table1.Filename in VUPIICS e' il path del file .vpx del tavolo (senza estensione): lo
 		# script fa FlexDMD.TableFile = Table1.Filename & ".vpx" per le risorse VPX.* lette dal plugin col file .vpx.
 		if parte == 1 and m == "filename":

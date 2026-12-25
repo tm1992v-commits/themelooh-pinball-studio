@@ -244,6 +244,17 @@ func _prova_eventi() -> void:
 	fisica.evento("paletta", "Paletta1", null)
 	u = (st.rapporto()["uscita"] as Array).slice(u0)
 	_prova("eventi: paletta → Collide(0), NON Hit", str(u) == str(["Paletta1_Collide:0"]), str(u))
+	# 25/12/2026: la velocità dell'urto arriva dal codice VPX (hitflipper.cpp 1046-1050, dispid 9) fino alla Sub, come in VUPIICS
+	u0 = (st.rapporto()["uscita"] as Array).size()
+	var info_prima: Array = fisica._info_parte
+	fisica._info_parte = [["Paletta1", fisica.G_PALETTA], ["Spinner1", fisica.G_SPINNER]]
+	fisica._evento_mondo(0, 9, -1, 12.0)
+	fisica._evento_mondo(1, 3, -1, 8.0)
+	fisica._evento_mondo(1, 4, -1, 5.0)
+	fisica._info_parte = info_prima
+	u = (st.rapporto()["uscita"] as Array).slice(u0)
+	_prova("eventi: velocità vera in Collide(12), LimitEOS(8), LimitBOS(5)",
+		str(u) == str(["Paletta1_Collide:12", "Spinner1_LimitEOS:8", "Spinner1_LimitBOS:5"]), str(u))
 
 	u0 = (st.rapporto()["uscita"] as Array).size()
 	fisica.evento("giro", "Spinner2", null)
@@ -266,10 +277,10 @@ func _prova_eventi() -> void:
 		not ec.has("Muta_Hit") and not (rp["uscita"] as Array).has("Muta_Hit"), str(ec))
 	_prova("eventi: Paletta1_Hit NON chiamata e Spinner2_Spin NON chiamata",
 		not ec.has("Paletta1_Hit") and not ec.has("Spinner2_Spin"), str(ec))
-	_prova("eventi: Bersaglio1_Dropped, Raised, Slingshot e LimitEOS/LimitBOS/Collide contati 1",
+	_prova("eventi: Bersaglio1_Dropped, Raised, Slingshot contati 1, LimitEOS/LimitBOS/Collide 2",
 		int(ec.get("Bersaglio1_Dropped", 0)) == 1 and int(ec.get("Bersaglio1_Raised", 0)) == 1
-			and int(ec.get("Bersaglio1_Slingshot", 0)) == 1 and int(ec.get("Spinner1_LimitEOS", 0)) == 1
-			and int(ec.get("Spinner1_LimitBOS", 0)) == 1 and int(ec.get("Paletta1_Collide", 0)) == 1, str(ec))
+			and int(ec.get("Bersaglio1_Slingshot", 0)) == 1 and int(ec.get("Spinner1_LimitEOS", 0)) == 2
+			and int(ec.get("Spinner1_LimitBOS", 0)) == 2 and int(ec.get("Paletta1_Collide", 0)) == 2, str(ec))
 	_prova("eventi: timer_scattati 0", int(rp["timer_scattati"]) == 0, str(rp["timer_scattati"]))
 
 

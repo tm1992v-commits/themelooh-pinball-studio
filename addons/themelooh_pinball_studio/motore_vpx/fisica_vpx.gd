@@ -187,7 +187,8 @@ func materiale(nome: String) -> Dictionary:
 			return materiali[k]
 	return {}
 
-func evento(tipo: String, parte: String, palla) -> void:
+## valore: la velocità di FireVoidEventParm (Collide, LimitEOS, LimitBOS); 0 per gli eventi senza parametro
+func evento(tipo: String, parte: String, palla, valore := 0.0) -> void:
 	eventi.append([tipo, parte, palla])
 	if not regole_pezzi.is_empty():
 		var q := ("unhit:" if tipo == "esce" else "hit:") + parte.to_lower()
@@ -210,7 +211,7 @@ func evento(tipo: String, parte: String, palla) -> void:
 						if g and g.has_method("apri"):
 							g.apri(r["valore"])
 	if ascolta_eventi.is_valid():
-		ascolta_eventi.call(tipo, parte, palla)
+		ascolta_eventi.call(tipo, parte, palla, valore)
 
 ## G6 (a-2): programma il ritorno di una regola a tempo («per_ms») sul tempo della FISICA, senza timer di Godot.
 func _ritorna(r: Dictionary, valore: bool) -> void:
@@ -1028,7 +1029,7 @@ func _generi_dei_pezzi() -> Dictionary:
 	return g
 
 ## evento dal codice VPX (dentro il passo, come in VPX): diventa l'evento del gioco con il nome del pezzo
-func _evento_mondo(pid: int, dispid: int, palla_id: int, _valore: float) -> void:
+func _evento_mondo(pid: int, dispid: int, palla_id: int, valore: float) -> void:
 	_evento_nel_passo = true
 	if _specchi_vecchi:
 		_leggi_specchi()              # l'evento legge lo stato vivo, come in VUPIICS
@@ -1047,10 +1048,10 @@ func _evento_mondo(pid: int, dispid: int, palla_id: int, _valore: float) -> void
 	match dispid:
 		3:  # LimitEvents_EOS (spinner, cancelletto, molla)
 			if genere != G_PALETTA:
-				evento("fine_corsa", nome, null)
+				evento("fine_corsa", nome, null, valore)
 		4:  # LimitEvents_BOS
 			if genere != G_PALETTA:
-				evento("a_riposo", nome, null)
+				evento("a_riposo", nome, null, valore)
 		5:  # SpinnerEvents_Spin
 			evento("giro", nome, null)
 		6:  # TargetEvents_Dropped
@@ -1075,7 +1076,7 @@ func _evento_mondo(pid: int, dispid: int, palla_id: int, _valore: float) -> void
 		8:
 			evento("fionda", nome, b)
 		9:  # VPX: urto con la paletta in movimento (FlipperEvents_Collide, con la velocità) = per noi «paletta» come Hit
-			evento("paletta", nome, b)
+			evento("paletta", nome, b, valore)
 		1404:  # G2c: AnimateEvents_Animate (VUPIICS dispid.h 103): Bumper::UpdateAnimation, Trigger::UpdateAnimation
 			evento("anima", nome, null)
 
