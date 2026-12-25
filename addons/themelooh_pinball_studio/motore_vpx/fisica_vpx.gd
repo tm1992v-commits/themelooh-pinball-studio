@@ -80,6 +80,7 @@ var ordine_corrente := -1                   # posto della forma che il caricator
 var eventi: Array = []                  # [tipo, parte, pallina] per il gioco
 ## S2c1a: chi ascolta gli eventi appena accaduti (PonteScriptFisica): riceve (tipo, parte, palla) come evento().
 var ascolta_eventi := Callable()
+var altra_palla = null                  # seconda pallina dell'urto in corso (evento «palline»)
 var _contatti: Array = []
 var _registra_contatti := false
 var _rng := RandomNumberGenerator.new()
@@ -1037,7 +1038,11 @@ func _evento_mondo(pid: int, dispid: int, palla_id: int, valore: float) -> void:
 	if b != null:
 		_leggi_palla(b, palla_id)
 	if dispid == 100:
-		evento("palline", "", b)
+		altra_palla = _palla_mondo.get(pid)      # qui «pid» è la seconda pallina (mondo_vpx.cpp palline_urto)
+		if altra_palla != null:
+			_leggi_palla(altra_palla, pid)
+		evento("palline", "", b, valore)
+		altra_palla = null
 		return
 	if pid < 0 or pid >= _info_parte.size():
 		return
@@ -1345,6 +1350,7 @@ func chiudi() -> void:
 	_nc.palla = null
 	_nc.obj = null
 	ascolta_eventi = Callable()
+	altra_palla = null
 	nativo = null
 	mondo = null
 	urti.clear(); mobili.clear(); palette.clear(); spinner.clear(); cancelli.clear(); molle.clear()

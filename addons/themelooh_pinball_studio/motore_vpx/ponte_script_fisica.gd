@@ -5,7 +5,8 @@
 ## Raised(), LimitEOS(parm), LimitBOS(parm), Collide(parm).
 ## entra/colpito → Hit, esce → Unhit, fionda → Slingshot, giro → Spin, abbattuto → Dropped, rialzato → Raised,
 ## fine_corsa → LimitEOS(velocità), a_riposo → LimitBOS(velocità), paletta → Collide(velocità dell'urto).
-## «palline» (parte vuota) è un evento interno del ponte motore_vpx: in VUPIICS non esiste → si ignora.
+## «palline» (parte vuota) → Sub globale OnBallBallCollision(ball1, ball2, velocity), come VUPIICS
+## PinTable::InvokeBallBallCollisionCallback (pintable.cpp 7140): non cambia ActiveBall.
 ## 25/12/2026: la velocità è quella che il codice VPX passa a FireVoidEventParm (prima valeva sempre 0).
 class_name PonteScriptFisica
 extends RefCounted
@@ -47,7 +48,13 @@ func scollega() -> void:
 	_fisica = null
 
 func _evento(tipo: String, parte: String, palla, valore := 0.0) -> void:
-	if _script == null or parte == "":
+	if _script == null:
+		return
+	if tipo == "palline":
+		if palla != null and _fisica.altra_palla != null:
+			_script.chiama_urto_palline(palla, _fisica.altra_palla, valore)
+		return
+	if parte == "":
 		return
 	if not EVENTI.has(tipo):
 		return

@@ -97,6 +97,7 @@ func _ready() -> void:
 	_prova_pallina()
 	_prova_fisica_comandi()
 	_prova_scossa()
+	_prova_urto_palline()
 	_prova_fisica_muro()
 	_prova_flipper_current_angle()
 	_prova_flipper_proprieta()
@@ -692,6 +693,29 @@ End Sub
 
 
 ## 25/12/2026: Nudge angolo, forza dello script -> modello del mobile di VUPIICS (KeyboardNudge.cpp, CabModel). Prima non faceva nulla.
+## Urto fra due palline → OnBallBallCollision(ball1, ball2, velocity) una volta sola; palline appoggiate: nessun urto.
+func _prova_urto_palline() -> void:
+	var vbs := "Dim n, v, r1, r2\nn = 0\nSub OnBallBallCollision(ball1, ball2, velocity)\n\tn = n + 1\n\tv = velocity\n\tr1 = ball1.ID\n\tr2 = ball2.ID\n\tMuro1.TimerInterval = n * 1000 + CInt(velocity)\n\tMuro1.UserValue = (ball1.X < ball2.X) & \" \" & (ball1.ID <> ball2.ID)\nEnd Sub\n"
+	var pezzi := {"Muro1": {"tipo": "wall", "tipo_cot": "muro", "prop": {"Name": "Muro1", "TimerEnabled": false, "TimerInterval": 7}}}
+	var r := _prepara_fisica("pack_urto_palline", vbs, pezzi, {"urti_tutti": [_muro_js()]})
+	var st = r[0]
+	var f: FisicaVPX = r[1]
+	f.nuova_pallina(Vector3(100, 200, 25), Vector3(20, 0, 0), 25, 1)
+	f.nuova_pallina(Vector3(250, 200, 25), Vector3(0, 0, 0), 25, 1)
+	f.avanza_ms(100)
+	_prova("urto palline: OnBallBallCollision chiamata una volta", int(st._eventi_chiamati.get("OnBallBallCollision", 0)) == 1, str(st._eventi_chiamati))
+	var i := int(st.valore_pezzo("Muro1", "TimerInterval", 0))
+	_prova("urto palline: velocita' vera (circa 20)", i >= 1017 and i <= 1021, str(i))
+	_prova("urto palline: due palline diverse", str(st.valore_pezzo("Muro1", "UserValue", "")).ends_with("True"), str(st.valore_pezzo("Muro1", "UserValue", "")))
+	_prova("urto palline: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty(), str(st.rapporto()["errori"]))
+	var r0 := _prepara_fisica("pack_urto_ferme", vbs, pezzi, {"urti_tutti": [_muro_js()]})
+	var f0: FisicaVPX = r0[1]
+	f0.nuova_pallina(Vector3(100, 200, 25), Vector3(0, 0, 0), 25, 1)
+	f0.nuova_pallina(Vector3(150, 200, 25), Vector3(0, 0, 0), 25, 1)
+	f0.avanza_ms(500)
+	_prova("urto palline: appoggiate e ferme, nessuna chiamata", int(r0[0]._eventi_chiamati.get("OnBallBallCollision", 0)) == 0, str(r0[0]._eventi_chiamati))
+
+
 func _prova_scossa() -> void:
 	var pezzi := {"Kicker1": {"tipo": "kicker", "prop": {"Name": "Kicker1", "Enabled": true, "Legacy": true, "FallThrough": false, "HitAccuracy": 0.7, "Scatter": 0.0, "TimerEnabled": false, "TimerInterval": 100}}}
 	var arrivi := {}

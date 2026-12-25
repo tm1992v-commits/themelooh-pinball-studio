@@ -1027,6 +1027,15 @@ func tasto(chiave: int, premuto: bool) -> void:
 	_chiama_evento_sub(_nome_tavolo + ("_KeyDown" if premuto else "_KeyUp"), [chiave])
 
 
+## Urto fra due palline → OnBallBallCollision(ball1, ball2, velocity), se il tavolo ce l'ha (pintable.cpp 7140).
+func chiama_urto_palline(b1, b2, velocita: float) -> void:
+	if _motore == null:
+		return
+	_sincronizza_palline()
+	if _palline_parte.has(b1) and _palline_parte.has(b2):
+		_chiama_evento_sub("OnBallBallCollision", [{"parte": int(_palline_parte[b1])}, {"parte": int(_palline_parte[b2])}, velocita])
+
+
 func _chiama_evento_sub(nome_sub: String, args: Array) -> void:
 	var ok: bool = _motore.script_chiama_args(nome_sub, args)
 	_raccogli_uscita()

@@ -170,7 +170,7 @@ void palline_urto(void *chi, HitBall *a, HitBall *b, float v)
 {
 	Mondo *m = (Mondo *)chi;
 	if (m->evento)
-		m->evento(m->utente, -1, 100, id_di(m, a), v);
+		m->evento(m->utente, id_di(m, b), 100, id_di(m, a), v);      // 100: al posto della parte va la seconda pallina
 }
 
 eObjType tipo_vpx(const int tipo, const eObjType base)
