@@ -96,6 +96,7 @@ func _ready() -> void:
 	_prova_timer_alias()
 	_prova_pallina()
 	_prova_fisica_comandi()
+	_prova_scossa()
 	_prova_fisica_muro()
 	_prova_flipper_current_angle()
 	_prova_flipper_proprieta()
@@ -672,6 +673,23 @@ End Sub
 		fisica.avanza_ms(100)
 	_prova("fisica: paletta si alza (angolo verso fine)", pt != null and pt.angle_cur < pt.angle_start - 0.05, str(pt.angle_cur) if pt else "no")
 	_prova("fisica: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty(), str(st.rapporto()["errori"]))
+
+
+## 25/12/2026: Nudge angolo, forza dello script -> modello del mobile di VUPIICS (KeyboardNudge.cpp, CabModel). Prima non faceva nulla.
+func _prova_scossa() -> void:
+	var pezzi := {"Kicker1": {"tipo": "kicker", "prop": {"Name": "Kicker1", "Enabled": true, "Legacy": true, "FallThrough": false, "HitAccuracy": 0.7, "Scatter": 0.0, "TimerEnabled": false, "TimerInterval": 100}}}
+	var arrivi := {}
+	for c in [["ferma", ""], ["sinistra", "Nudge 90, 8"], ["destra", "Nudge 270, 8"], ["avanti", "Nudge 0, 9"], ["dopo", ""]]:
+		var r := _prepara_fisica("pack_scossa_" + c[0], "Dim b\nSub Tavolo1_Init\n\tSet b = Kicker1.CreateBall\n\tKicker1.Kick 180, 5\n\t%s\nEnd Sub\n" % c[1], pezzi, {"urti_tutti": [_buca_js()]})
+		var fisica: FisicaVPX = r[1]
+		fisica.avanza_ms(60)
+		arrivi[c[0]] = fisica.palline[0].pos if fisica.palline.size() > 0 else Vector3.INF
+	print("scossa: ", arrivi)
+	var f: Vector3 = arrivi["ferma"]
+	_prova("scossa: Nudge 90 sposta la pallina di lato", absf(arrivi["sinistra"].x - f.x) > 1.0, str(arrivi["sinistra"] - f))
+	_prova("scossa: Nudge 270 = lato opposto, stessa misura", absf((arrivi["destra"].x - f.x) + (arrivi["sinistra"].x - f.x)) < 0.05)
+	_prova("scossa: Nudge 0 la sposta in lungo e non di lato", absf(arrivi["avanti"].y - f.y) > 1.0 and absf(arrivi["avanti"].x - f.x) < 0.01, str(arrivi["avanti"] - f))
+	_prova("scossa: tavolo nuovo senza scossa = identico", arrivi["dopo"] == f, str(arrivi["dopo"] - f))
 
 
 ## S2c2b1d: Flipper.CurrentAngle letto dallo script = angolo VIVO in gradi, come Flipper::get_CurrentAngle di VUPIICS

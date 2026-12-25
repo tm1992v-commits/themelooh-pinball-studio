@@ -213,7 +213,7 @@ func _intestazione() -> void:
 	print("================================================================")
 	print("PARTITA GUIDATA — tavolo: %s" % _file)
 	print("  tavolo «%s» · motore %s · modo %s · seme %d · tempo %ds · passi %d" % [
-		str(desc.get("titolo", desc.get("nome", "?"))), ("VPX" if str(desc.get("motore_fisico", "")) == "vpx" else "editor"),
+		str(desc.get("titolo", desc.get("nome", "?"))), ("VPX" if TavoloVPX.scelto(desc) else "editor"),
 		modo, seme, int(tempo_max), passi_max])
 	print("  traguardi chiesti: %s" % (", ".join(traguardi) if not traguardi.is_empty() else "(nessuno: è un giro di prova)"))
 	# le regole lette dal tavolo: è da qui che lo strumento sceglie i tiri

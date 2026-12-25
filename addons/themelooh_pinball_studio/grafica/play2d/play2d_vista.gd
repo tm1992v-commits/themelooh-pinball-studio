@@ -123,6 +123,8 @@ var _cover_frame := 0         # s_coverFrame (Play2D.cpp:626): fotogramma del gi
 var _velo_imgs := {}          # "flasher|immagine" -> Texture2D della copia velata (s_veloImgs, Play2D.cpp:82)
 var _velo_no := {}            # "flasher|immagine" -> true: copia velata impossibile, non si ritenta (s_veloNo, 83)
 var _velo_imgs_bytes := 0     # s_veloImgsBytes (Play2D.cpp:86): byte delle copie velate calcolate
+var _velo_in_corso := {}      # "flasher|immagine" -> {"task": int, "esito": Array} copia velata in calcolo in un altro thread
+var velo_subito := false      # prove: calcola la copia subito, senza thread
 var _ultima_dim := Vector2.ZERO
 ## Quante volte _draw ha eseguito il disegno (per le prove)
 var disegni_eseguiti := 0
@@ -203,6 +205,7 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_chiudi_velo_in_corso()
 	_libera_voci()
 	if misura and misura_fotogrammi > 0:
 		for riga in _righe_misura():
@@ -212,6 +215,14 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		_libera_voci()
+
+
+func _chiudi_velo_in_corso() -> void:
+	# Aspetta le copie velate in calcolo in altri thread prima di lasciarle andare.
+	for k in _velo_in_corso:
+		var vc: Dictionary = _velo_in_corso[k]
+		WorkerThreadPool.wait_for_task_completion(int(vc["task"]))
+	_velo_in_corso.clear()
 
 
 func _libera_voci() -> void:
@@ -1339,6 +1350,13 @@ func _texture_flasher_velata(cmd: Dictionary, tex: Texture2D) -> Texture2D:
 		return _velo_imgs[key]
 	if _velo_no.has(key):
 		return null
+	if _velo_in_corso.has(key):
+		var vc: Dictionary = _velo_in_corso[key]
+		if not WorkerThreadPool.is_task_completed(int(vc["task"])):
+			return null                       # non pronta: per qualche fotogramma si disegna l'originale
+		WorkerThreadPool.wait_for_task_completion(int(vc["task"]))
+		_velo_in_corso.erase(key)
+		return _registra_velata(key, (vc["esito"] as Array)[0], int(vc["bytes"]))
 	var t0 := _t_inizio()
 	# Play2D.cpp:773-802: la copia gia' cotta dalla cottura (s_veloBake: nome immagine -> velati/<immagine>.png),
 	# caricata col caricatore delle immagini del tavolo; se non si carica si calcola qui, come il C++ (799-802).
@@ -1372,17 +1390,37 @@ func _texture_flasher_velata(cmd: Dictionary, tex: Texture2D) -> Texture2D:
 		_t_fine("tex.velo", t0)
 		return null
 	# Play2D.cpp:827-881: il calcolo della copia (Play2DVelo.vela_immagine); addBlend = add_blend != AB_NONE (3276)
-	var out := Play2DVelo.vela_immagine(dati, ang["px"], ang["py"], ang["tu"], ang["tv"], img,
-		int(cmd.get("add_blend", 0)) != 0)
+	if velo_subito:
+		# prove: calcolo sincrono, come prima
+		_velo_imgs_bytes += bytes
+		var out := Play2DVelo.vela_immagine(dati, ang["px"], ang["py"], ang["tu"], ang["tv"], img,
+			int(cmd.get("add_blend", 0)) != 0)
+		return _registra_velata(key, out, bytes, t0)
+	# il calcolo in un altro thread: il disegno non si ferma
+	var esito := [{}]
+	var dt := dati
+	var add := int(cmd.get("add_blend", 0)) != 0
+	_velo_imgs_bytes += bytes                 # prenotati subito: il tetto vale anche per le copie in corso
+	var task := WorkerThreadPool.add_task(func() -> void:
+		esito[0] = Play2DVelo.vela_immagine(dt, ang["px"], ang["py"], ang["tu"], ang["tv"], img, add))
+	_velo_in_corso[key] = {"task": task, "esito": esito, "bytes": bytes}
+	_t_fine("tex.velo", t0)
+	return null
+
+
+func _registra_velata(key: String, out: Dictionary, bytes := 0, t0 := 0) -> Texture2D:
+	# Parte finale della copia velata: texture registrata e byte (solo le copie calcolate, Play2D.cpp:855-877);
+	# se il calcolo non ha dato niente, la chiave si segna impossibile e i byte prenotati si tolgono.
 	if out.is_empty():
 		_velo_no[key] = true
-		_t_fine("tex.velo", t0)
+		_velo_imgs_bytes -= bytes
+		if t0 > 0:
+			_t_fine("tex.velo", t0)
 		return null
-	# Play2D.cpp:855-877: la texture della copia e il conto dei byte (solo le copie calcolate, non quelle della cottura)
 	var tex_v := ImageTexture.create_from_image(out["immagine"])
 	if misura:
 		misura_aggiungi("create.velo", 0.0)
 	_velo_imgs[key] = tex_v
-	_velo_imgs_bytes += bytes
-	_t_fine("tex.velo", t0)
+	if t0 > 0:
+		_t_fine("tex.velo", t0)
 	return tex_v

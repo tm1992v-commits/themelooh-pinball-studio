@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://1al0n1wf7pgl"
+path="res://.godot/imported/udmd-f6by12.fnt-f45a7cf9e689a7ff7bd1c3482134d078.fontdata"
+
+[deps]
+
+source_file="res://addons/themelooh_pinball_studio/motore_vpx/bin/plugins/flexdmd/assets/udmd-f6by12.fnt"
+dest_files=["res://.godot/imported/udmd-f6by12.fnt-f45a7cf9e689a7ff7bd1c3482134d078.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

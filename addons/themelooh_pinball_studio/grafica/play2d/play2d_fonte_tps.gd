@@ -8,6 +8,9 @@
 class_name Play2DFonteTPS
 extends "res://addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte.gd"
 
+## W1 (25/12/2026): editor2d.json letto una volta sola, con cache leggera (qui non serve «urti_tutti»).
+const LetturaCottura = preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
+
 const TIPO_EL := {"bumper": "bumper", "flasher": "flasher", "luce": "light", "paletta": "flipper",
     "spinner": "spinner", "cancello": "gate", "primitiva": "primitive", "bersaglio": "hittarget",
     "sensore": "trigger", "molla": "plunger", "gomma": "rubber", "rampa": "ramp", "muro": "surface"}
@@ -209,7 +212,7 @@ func _carica() -> void:
         if _cartella != "":
             var f := _cartella.path_join("editor2d.json")
             if FileAccess.file_exists(f):
-                var x = JSON.parse_string(FileAccess.get_file_as_string(f))
+                var x = LetturaCottura.leggera(f)
                 if x is Dictionary:
                     j = x
         if j.is_empty() and _tavolo.has_method("_dati_cottura_del_tavolo"):

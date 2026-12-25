@@ -17,3 +17,19 @@ windows.debug.x86_64 = "bin/libpinball_vpx.windows.template_release.x86_64.dll"
 windows.release.x86_64 = "bin/libpinball_vpx.windows.template_release.x86_64.dll"
 android.debug.arm64 = "bin/libpinball_vpx.android.template_release.arm64.so"
 android.release.arm64 = "bin/libpinball_vpx.android.template_release.arm64.so"
+
+; and the plugins/ folder next to its own library, and the plugins find libpinmame/libSDL3*/libpupdmd there.
+[dependencies]
+
+linux.x86_64 = {
+"bin/libpinmame.so.3.7.0" : "",
+"bin/libpupdmd.so.0.4.1" : "",
+"bin/libSDL3.so.0" : "",
+"bin/libSDL3_image.so.0" : "",
+"bin/libSDL3_ttf.so.0" : "",
+"bin/plugins" : ""
+}
+
+; 25/12/2026: the VBScript engine inside the APK (lib/arm64-v8a), loaded by name.
+android.arm64 = {
+}

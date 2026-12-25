@@ -1,0 +1,498 @@
+{
+"formato": 1,
+"tavolo": {
+"libreria_pezzi": true,
+"_incroci": [{
+"a": 1,
+"b": 0,
+"bloccato": false,
+"chiave": "r_incrocio_alto|r_incrocio_basso#0",
+"conflitto": "",
+"da": "",
+"id_a": "r_incrocio_alto",
+"id_b": "r_incrocio_basso",
+"modo": "",
+"muove": -1,
+"pos": Vector2(250, 230),
+"rampa_a": "r_incrocio_alto",
+"rampa_b": "r_incrocio_basso",
+"sa": 160.0,
+"sb": 70.0,
+"seno": 1.0,
+"su": true,
+"za": 46.0,
+"za_gioco": 46.0,
+"zb": 10.769230769230768,
+"zb_gioco": 10.769230769230768
+}],
+"bersagli": [],
+"bocca_rampa": 40.0,
+"buche": [],
+"bumper": [],
+"campi": [],
+"campo": 586.0,
+"cancello": [Vector2(531.8668, 99.237335), Vector2(562.99194, 68.137024)],
+"captive": [],
+"cartella_grafica": "res://addons/themelooh_pinball_studio/grafica/_editor/",
+"centro_x": 300.0,
+"colori": {
+"livello": Color(0.25, 0.2, 0.3, 1),
+"palette": Color(0.97, 0.96, 0.94, 1),
+"piano": Color(0.12, 0.13, 0.16, 1),
+"piano_2": Color(0.16, 0.17, 0.2, 1),
+"primario": Color(1, 0.7, 0.3, 1),
+"rampe": {
+"n_rampa@rampa": Color(0.95, 0.25, 0.2, 1)
+},
+"secondario": Color(0.4, 0.75, 1, 1)
+},
+"descrizione": "K4: tutte le strisce della libreria (rampe 9 stili, 3 varianti di luce, curve strette e larghe, S, salite e discese, incroci; muri/guide legno, metallo, plastica, plastica sopra tinta; gomme tese e ad anello attorno ai paletti; nastri e corsie). Libreria accesa a livello tavolo.",
+"deviatori": [],
+"dimensioni": Vector2(635, 1240),
+"elastici": [{
+"id": "post_1",
+"libreria": true,
+"pos": Vector2(300, 760),
+"raggio": 7.0
+}, {
+"id": "post_2",
+"libreria": true,
+"pos": Vector2(360, 760),
+"raggio": 7.0
+}, {
+"id": "post_3",
+"libreria": true,
+"pos": Vector2(290, 850),
+"raggio": 7.0
+}, {
+"id": "post_4",
+"libreria": true,
+"pos": Vector2(420, 850),
+"raggio": 7.0
+}],
+"fionde": [{
+"id": "fionda_sx",
+"punti": [Vector2(151, 905), Vector2(146, 1006), Vector2(203, 1038)]
+}, {
+"id": "fionda_dx",
+"punti": [Vector2(484, 905), Vector2(490, 1006), Vector2(429, 1038)]
+}],
+"forma": {
+"larghezza": 635.0,
+"r_dx": 230.0,
+"r_sx": 120.0
+},
+"inserti": [],
+"kickback": [],
+"lancio": {
+"canale": {
+"angolo_uscita": -0.785,
+"centro": Vector2(401, 230),
+"r_dentro": 185.0,
+"r_fuori": 230.0
+},
+"corsia_x": 586.0,
+"pos": Vector2(608.5, 1200)
+},
+"livelli": {},
+"luci": "res://addons/themelooh_pinball_studio/tavoli/base/luci_tavolo.gd",
+"muri": [{
+"altezza": 55.0,
+"chiuso": false,
+"controllo": PackedVector2Array(0, 1300, 0, 120, 0, 120, 1.0266113, 104.33686, 4.0889053, 88.94171, 9.13446, 74.07799, 16.07695, 60, 24.7976, 46.94863, 35.147186, 35.147186, 46.94863, 24.7976, 60, 16.07695, 74.07799, 9.13446, 88.94171, 4.0889053, 104.33686, 1.0266113, 120, 0, 401, 0, 423.54395, 1.1075134, 445.8708, 4.419388, 467.76547, 9.903717, 489.01718, 17.50772, 509.42126, 27.158096, 528.7811, 38.761993, 546.91046, 52.207596, 563.6345, 67.36545, 578.7924, 84.089554, 592.23804, 102.21884, 603.8419, 121.57875, 613.4923, 141.98282, 621.0963, 163.23453, 626.5806, 185.12923, 629.89246, 207.45605, 631, 230, 631, 1300),
+"curvi": [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false],
+"fionda": [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false],
+"fionde_tratti": [],
+"id": "sponda",
+"punti": PackedVector2Array(0, 1300, 0, 120, 0, 120, 1.0266113, 104.33686, 4.0889053, 88.94171, 9.13446, 74.07799, 16.07695, 60, 24.7976, 46.94863, 35.147186, 35.147186, 46.94863, 24.7976, 60, 16.07695, 74.07799, 9.13446, 88.94171, 4.0889053, 104.33686, 1.0266113, 120, 0, 401, 0, 423.54395, 1.1075134, 445.8708, 4.419388, 467.76547, 9.903717, 489.01718, 17.50772, 509.42126, 27.158096, 528.7811, 38.761993, 546.91046, 52.207596, 563.6345, 67.36545, 578.7924, 84.089554, 592.23804, 102.21884, 603.8419, 121.57875, 613.4923, 141.98282, 621.0963, 163.23453, 626.5806, 185.12923, 629.89246, 207.45605, 631, 230, 631, 1300),
+"tipo": "legno"
+}, {
+"altezza": 30.0,
+"chiuso": false,
+"controllo": PackedVector2Array(586, 1300, 586, 230, 586, 230, 585.4303, 215.49242, 583.7247, 201.07417, 580.8936, 186.83409, 576.9546, 172.85988, 571.93176, 159.2376, 565.85626, 146.05115, 558.7654, 133.38173, 550.70276, 121.30741, 541.71814, 109.90253, 531.8668, 99.237335),
+"curvi": [false, false, false, false, false, false, false, false, false, false, false, false, false],
+"fionda": [false, false, false, false, false, false, false, false, false, false, false, false, false],
+"fionde_tratti": [],
+"id": "corsia_lancio",
+"punti": PackedVector2Array(586, 1300, 586, 230, 586, 230, 585.4303, 215.49242, 583.7247, 201.07417, 580.8936, 186.83409, 576.9546, 172.85988, 571.93176, 159.2376, 565.85626, 146.05115, 558.7654, 133.38173, 550.70276, 121.30741, 541.71814, 109.90253, 531.8668, 99.237335),
+"tipo": "metallo"
+}, {
+"altezza": 10.0,
+"chiuso": false,
+"controllo": PackedVector2Array(586, 1215, 631, 1215),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"id": "fondo_lancio",
+"punti": PackedVector2Array(586, 1215, 631, 1215),
+"tipo": "metallo"
+}, {
+"altezza": 20.0,
+"chiuso": false,
+"controllo": PackedVector2Array(0, 1069, 246, 1233, 246, 1300),
+"curvi": [false, false, false],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"id": "grembiule_sx",
+"punti": PackedVector2Array(0, 1069, 246, 1233, 246, 1300),
+"tipo": "metallo"
+}, {
+"altezza": 20.0,
+"chiuso": false,
+"controllo": PackedVector2Array(586, 1097, 389, 1233, 389, 1300),
+"curvi": [false, false, false],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"id": "grembiule_dx",
+"punti": PackedVector2Array(586, 1097, 389, 1233, 389, 1300),
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"chiuso": false,
+"controllo": PackedVector2Array(95, 898, 95, 1066, 206, 1119),
+"curvi": [false, false, false],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"id": "guida_27",
+"punti": PackedVector2Array(95, 898, 95, 1066, 206, 1119),
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"chiuso": false,
+"controllo": PackedVector2Array(540, 898, 540, 1066, 428, 1119),
+"curvi": [false, false, false],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"id": "guida_28",
+"punti": PackedVector2Array(540, 898, 540, 1066, 428, 1119),
+"tipo": "metallo"
+}, {
+"altezza": 25.0,
+"chiuso": false,
+"controllo": PackedVector2Array(586, 852, 540, 898),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"id": "guida_colonna",
+"punti": PackedVector2Array(586, 852, 540, 898),
+"tipo": "metallo"
+}, {
+"altezza": 15.0,
+"chiuso": true,
+"controllo": PackedVector2Array(545, 905, 581, 870, 581, 1090, 545, 1075),
+"curvi": [false, false, false, false],
+"fionda": [false, false, false, false],
+"fionde_tratti": [],
+"id": "riempimento_dx",
+"punti": PackedVector2Array(545, 905, 581, 870, 581, 1090, 545, 1075, 545, 905),
+"tipo": "metallo"
+}, {
+"altezza": 26.0,
+"chiuso": false,
+"controllo": PackedVector2Array(80, 760, 80, 830, 120, 865, 200, 865),
+"curvi": [false, true, true, false],
+"fionda": [false, false, false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "m_legno",
+"libreria": true,
+"punti": PackedVector2Array(80, 760, 79.780525, 764.89716, 79.23183, 771.52264, 78.51852, 779.44446, 77.805214, 788.2304, 77.256516, 797.44855, 77.03704, 806.6667, 77.311386, 815.45264, 78.24417, 823.37445, 80, 830, 83.265305, 837.1429, 87.34694, 843.5714, 92.244896, 849.2857, 97.95918, 854.2857, 104.48979, 858.5714, 111.83673, 862.1429, 120, 865, 126.740005, 866.41754, 134.72, 867.24, 143.58, 867.57245, 152.96, 867.52, 162.5, 867.1875, 171.84, 866.68005, 180.62, 866.1025, 188.48, 865.56, 195.06, 865.15753, 200, 865),
+"senso_unico": false,
+"tipo": "legno"
+}, {
+"altezza": 18.0,
+"chiuso": false,
+"controllo": PackedVector2Array(25, 760, 35, 820, 60, 855),
+"curvi": [false, true, true],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "m_metallo",
+"libreria": true,
+"punti": PackedVector2Array(25, 760, 25.668945, 764.7998, 26.445313, 771.3672, 27.358398, 779.2041, 28.4375, 787.8125, 29.711914, 796.69434, 31.210938, 805.35156, 32.963867, 813.28613, 35, 820, 38.587963, 827.68524, 43.148148, 834.8148, 48.125, 841.25, 52.962963, 846.85187, 57.106483, 851.4815, 60, 855),
+"senso_unico": false,
+"tipo": "metallo"
+}, {
+"altezza": 24.0,
+"chiuso": false,
+"colore": Color(0.25, 0.7, 1, 1),
+"controllo": PackedVector2Array(450, 760, 450, 830, 500, 850),
+"curvi": [false, true, true],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "m_plastica_sopra",
+"libreria": "plastica_sopra",
+"punti": PackedVector2Array(450, 760, 449.72565, 764.9795, 449.0398, 771.81067, 448.14816, 780, 447.25653, 789.05347, 446.57062, 798.47736, 446.2963, 807.7778, 446.63925, 816.4609, 447.8052, 824.0329, 450, 830, 454.95627, 835.656, 462.09912, 839.94165, 470.55396, 843.11957, 479.44608, 845.4519, 487.90085, 847.20123, 495.0437, 848.6297, 500, 850),
+"senso_unico": false,
+"tipo": "metallo"
+}, {
+"altezza": 24.0,
+"chiuso": false,
+"controllo": PackedVector2Array(22, 690, 55, 690, 55, 740),
+"curvi": [false, true, true],
+"fionda": [false, false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "m_plastica",
+"libreria": "plastica",
+"punti": PackedVector2Array(22, 690, 27.015999, 689.2, 34.408, 687.6, 42.592003, 686.4, 49.983997, 686.8, 55, 690, 56.731777, 694.9563, 57.405247, 702.0991, 57.309036, 710.55396, 56.73178, 719.44604, 55.962097, 727.9009, 55.288635, 735.04376, 55, 740),
+"senso_unico": false,
+"tipo": "legno"
+}, {
+"altezza": 24.0,
+"chiuso": true,
+"controllo": PackedVector2Array(258, 760, 300, 730, 360, 730, 402, 760, 360, 790, 300, 790),
+"curvi": [true, true, true, true, true, true],
+"fionda": [false, false, false, false, false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "g_anello",
+"libreria": "gomma_rossa",
+"punti": PackedVector2Array(258, 760, 259.4344, 755.4519, 263.35275, 750.55396, 269.17786, 745.56854, 276.33237, 740.758, 284.23907, 736.3848, 292.3207, 732.71136, 300, 730, 306.76172, 728.3594, 314.15625, 727.1875, 321.97266, 726.4844, 330, 726.25, 338.02734, 726.4844, 345.84375, 727.1875, 353.23828, 728.3594, 360, 730, 367.6793, 732.71136, 375.76096, 736.3848, 383.66766, 740.758, 390.82214, 745.5685, 396.64725, 750.5539, 400.5656, 755.4519, 402, 760, 400.5656, 764.5481, 396.64725, 769.44604, 390.82214, 774.43146, 383.66763, 779.242, 375.76093, 783.6152, 367.6793, 787.28864, 360, 790, 353.23828, 791.6406, 345.84375, 792.8125, 338.02734, 793.5156, 330, 793.75, 321.97266, 793.5156, 314.15625, 792.8125, 306.76172, 791.6406, 300, 790, 292.3207, 787.28864, 284.23904, 783.6152, 276.33234, 779.242, 269.17786, 774.4315, 263.35275, 769.4461, 259.4344, 764.5481, 258, 760),
+"senso_unico": false,
+"tipo": "gomma"
+}, {
+"altezza": 24.0,
+"chiuso": false,
+"controllo": PackedVector2Array(290, 850, 420, 850),
+"curvi": [false, false],
+"fionda": [false, false],
+"fionde_tratti": [],
+"forza_fionda": 680.0,
+"id": "g_tesa",
+"libreria": "gomma_nera",
+"punti": PackedVector2Array(290, 850, 420, 850),
+"senso_unico": false,
+"tipo": "gomma"
+}, {
+"altezza": 20.0,
+"da_nastro": "n_corsia",
+"id": "n_corsia@sx",
+"punti": PackedVector2Array(272, 890, 272, 914, 272, 938, 272, 962, 272, 986, 272, 1010),
+"tipo": "metallo"
+}, {
+"altezza": 20.0,
+"da_nastro": "n_corsia",
+"id": "n_corsia@dx",
+"punti": PackedVector2Array(228, 890, 228, 914, 228, 938, 228, 962, 228, 986, 228, 1010),
+"tipo": "metallo"
+}, {
+"altezza": 18.0,
+"da_nastro": "n_legno",
+"id": "n_legno@sx",
+"punti": PackedVector2Array(23.865477, 1026.3118, 28.53014, 1024.2229, 34.86858, 1021.56757, 41.955704, 1018.5149, 49.153103, 1015.13464, 55.682007, 1011.6004, 60.73269, 1008.2052, 65.31932, 1004.0231, 70.507454, 998.33466, 75.755646, 991.9189, 80.66317, 985.5363, 84.962494, 979.8358, 88.23381, 975.6964),
+"tipo": "legno"
+}, {
+"altezza": 18.0,
+"da_nastro": "n_legno",
+"id": "n_legno@dx",
+"punti": PackedVector2Array(36.13452, 1053.6882, 40.40504, 1051.7727, 46.612904, 1049.1732, 54.294296, 1045.8601, 62.698757, 1041.9025, 71.21614, 1037.2654, 79.26731, 1031.7948, 86.53253, 1025.2362, 93.19625, 1017.9616, 99.244354, 1010.5811, 104.52201, 1003.72296, 108.74121, 998.1271, 111.76619, 994.3036),
+"tipo": "legno"
+}],
+"nastri": [{
+"altezza_pareti": 20.0,
+"altezze": [0.0, 0.0],
+"aspetto": "3d",
+"colore": Color(0.15, 0.45, 1, 1),
+"controllo": PackedVector2Array(250, 890, 250, 1010),
+"curvi": [false, false],
+"frecce": true,
+"id": "n_corsia",
+"larghezze": [44.0, 44.0],
+"libreria": true,
+"materiale": "metallo",
+"nome": "corsia blu",
+"pareti_dx": true,
+"pareti_sx": true,
+"stile": ""
+}, {
+"altezza_pareti": 22.0,
+"altezze": [0.0, 16.0, 30.0, 30.0],
+"aspetto": "3d",
+"colore": Color(0.95, 0.25, 0.2, 1),
+"controllo": PackedVector2Array(310, 1040, 320, 960, 370, 920, 385, 920),
+"curvi": [false, true, true, true],
+"frecce": true,
+"id": "n_rampa",
+"larghezze": [50.0, 44.0, 44.0, 44.0],
+"libreria": true,
+"materiale": "metallo",
+"nome": "rampa rossa a nastro",
+"pareti_dx": true,
+"pareti_sx": true,
+"stile": ""
+}, {
+"altezza_pareti": 18.0,
+"altezze": [0.0, 0.0, 0.0],
+"aspetto": "3d",
+"colore": Color(0.95, 0.75, 0.2, 1),
+"controllo": PackedVector2Array(30, 1040, 70, 1020, 100, 985),
+"curvi": [false, true, true],
+"frecce": false,
+"id": "n_legno",
+"larghezze": [30.0, 30.0, 30.0],
+"libreria": true,
+"materiale": "legno",
+"nome": "corsia legno",
+"pareti_dx": true,
+"pareti_sx": true,
+"stile": ""
+}],
+"nome": "prova_libreria_strisce",
+"paletta_angoli": Vector2(0.5, -0.5),
+"palette": [{
+"comando": "paletta_sx",
+"id": "sx",
+"lunghezza": 84.0,
+"perno": Vector2(209, 1130),
+"verso": 1.0
+}, {
+"comando": "paletta_dx",
+"id": "dx",
+"lunghezza": 84.0,
+"perno": Vector2(425, 1130),
+"verso": -1.0
+}],
+"passaggi": [],
+"porte": [{
+"aperta": true,
+"id": "perno",
+"punti": PackedVector2Array(292, 1186, 342, 1186),
+"tipo": "gomma"
+}],
+"raggio_pallina": 13.5,
+"rampe": [{
+"frecce": false,
+"id": "r_incrocio_basso",
+"larghezza": 44.0,
+"libreria": "filo_1",
+"nome": "1 filo incrocio sotto",
+"punti": [Vector3(250, 300, 0), Vector3(250, 170, 20)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_incrocio_alto",
+"larghezza": 46.0,
+"libreria": "plastica_verde",
+"nome": "plastica verde incrocio sopra",
+"punti": [Vector3(90, 230, 24), Vector3(230, 230, 46), Vector3(380, 230, 44)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_salita_tonda",
+"larghezza": 44.0,
+"libreria": "plastica_blu",
+"nome": "salita plastica blu",
+"punti": [Vector3(380, 330, 0), Vector3(420, 285, 22), Vector3(470, 270, 42)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_fili_2",
+"larghezza": 44.0,
+"libreria": "fili_metallo",
+"nome": "2 fili",
+"punti": [Vector3(90, 500, 0), Vector3(90, 400, 24), Vector3(155, 355, 24)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_fili_4",
+"larghezza": 44.0,
+"libreria": "fili_4",
+"nome": "4 fili",
+"punti": [Vector3(215, 500, 0), Vector3(215, 400, 24), Vector3(280, 355, 24)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_fili_3sx",
+"larghezza": 44.0,
+"libreria": "fili_3_sx",
+"nome": "3 fili sinistra",
+"punti": [Vector3(340, 500, 0), Vector3(340, 400, 24), Vector3(405, 355, 24)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_fili_3dx",
+"larghezza": 44.0,
+"libreria": "fili_3_dx",
+"nome": "3 fili destra",
+"punti": [Vector3(460, 500, 0), Vector3(460, 400, 24), Vector3(520, 360, 24)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_filo_1",
+"larghezza": 44.0,
+"libreria": "filo_1",
+"nome": "1 filo",
+"punti": [Vector3(550, 470, 0), Vector3(550, 380, 22), Vector3(520, 320, 22)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_S_bianca",
+"larghezza": 40.0,
+"libreria": "plastica_bianca",
+"nome": "S plastica bianca",
+"punti": [Vector3(90, 700, 0), Vector3(140, 650, 16), Vector3(100, 600, 32), Vector3(160, 570, 32), Vector3(230, 600, 16)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_stretta_rossa",
+"larghezza": 40.0,
+"libreria": "plastica_rossa",
+"nome": "curva stretta rossa",
+"punti": [Vector3(300, 700, 6), Vector3(300, 650, 24), Vector3(350, 650, 24)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_larga_blu",
+"larghezza": 42.0,
+"libreria": "plastica_blu",
+"nome": "curva larga blu",
+"punti": [Vector3(430, 700, 0), Vector3(470, 650, 20), Vector3(540, 625, 36)],
+"solida": true,
+"stile": ""
+}, {
+"frecce": false,
+"id": "r_discesa_verde",
+"larghezza": 42.0,
+"libreria": "plastica_verde",
+"nome": "discesa verde",
+"punti": [Vector3(480, 560, 34), Vector3(430, 560, 17), Vector3(380, 560, 0)],
+"solida": true,
+"stile": ""
+}, {
+"da_nastro": "n_rampa",
+"id": "n_rampa@rampa",
+"mezze": [[0.0, 25.0], [0.027385255399257423, 24.727272], [0.06324910077751607, 24.454546], [0.1059654169155836, 24.181818], [0.1538836100856155, 23.90909], [0.20535306889076804, 23.636364], [0.25873635711789505, 23.363636], [0.31242291015672025, 23.09091], [0.3648481793604133, 22.818182], [0.4145262431283495, 22.545454], [0.46011290879173117, 22.272728], [0.500539764365285, 22.0], [0.5472262368805915, 22.0], [0.5955217044100832, 22.0], [0.6450747894573841, 22.0], [0.6949940998500114, 22.0], [0.7440538929446179, 22.0], [0.7908231123277644, 22.0], [0.8337420859963852, 22.0], [0.8711765463778481, 22.0], [0.9014714707151887, 22.0], [0.9688808816387672, 22.0], [1.0, 22.0]],
+"nome": "rampa rossa a nastro",
+"punti": [Vector3(310, 1040, 0), Vector3(310.38318, 1035.5823, 1.4545455), Vector3(310.66867, 1029.7821, 2.909091), Vector3(310.92413, 1022.87006, 4.3636365), Vector3(311.2171, 1015.1165, 5.818182), Vector3(311.61536, 1006.79193, 7.2727275), Vector3(312.1863, 998.1668, 8.727273), Vector3(312.99774, 989.51166, 10.181818), Vector3(314.11722, 981.0969, 11.636364), Vector3(315.61234, 973.19305, 13.090909), Vector3(317.5507, 966.07056, 14.545455), Vector3(320, 960, 16), Vector3(323.99176, 953.5802, 17.555555), Vector3(329.09464, 947.65436, 19.11111), Vector3(335, 942.2222, 20.666666), Vector3(341.3992, 937.28394, 22.222221), Vector3(347.98352, 932.83954, 23.777779), Vector3(354.44443, 928.8889, 25.333334), Vector3(360.47327, 925.43207, 26.88889), Vector3(365.7613, 922.4692, 28.444445), Vector3(370, 920, 30), Vector3(380.625, 917.5, 30), Vector3(385, 920, 30)],
+"solida": true,
+"stile": ""
+}],
+"rampe_solide": false,
+"regole": "res://addons/themelooh_pinball_studio/tavoli/base/regole_tavolo.gd",
+"sensori": [{
+"dim": Vector2(42, 8),
+"dir": Vector2(0, 1),
+"id": "corsia_27",
+"pos": Vector2(120, 960)
+}, {
+"dim": Vector2(42, 8),
+"dir": Vector2(0, 1),
+"id": "corsia_28",
+"pos": Vector2(514, 960)
+}],
+"spinner": [],
+"titolo": "PROVA LIBRERIA STRISCE"
+}
+}

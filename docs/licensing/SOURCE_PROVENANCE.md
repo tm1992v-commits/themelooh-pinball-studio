@@ -181,6 +181,30 @@ Other editors studied for ideas only: listed in `../research/VPX_RESEARCH.md`.
   to the table folder); no VPX code.
 - `tests/test_percorsi_vpx.gd`, `tests/test_percorsi_vpx.tscn`: E2 (19/12/2026), GPL-3.0-or-later; our tests (they name
   VPX paths only).
+- `tests/test_dipendenze_export.gd`, `tests/test_dipendenze_export.tscn`: 21/12/2026, GPL-3.0-or-later; our test (it names
+  the VPX engine library and its runtime libraries in `pinball_vpx.gdextension`); no VPX code.
 - `addons/themelooh_pinball_studio/editor/esportazione.gd`: E2 (19/12/2026), GPL-3.0-or-later; our own code: copies
   the bake and pack files used by the game into the exported project and the original table file (`.vpx`) when the
   game search finds it; only file paths and copies, no VPX code.
+
+## 25/12/2026 - values and formulas that follow VPX / VUPIICS (GPL-3.0-or-later)
+Origin: https://github.com/vpinball/vpinball through our fork https://github.com/tm1992v-commits/VUPIICS (GPLv3+).
+- `addons/themelooh_pinball_studio/motore_vpx/predefiniti_vpx.gd`: generated file; default values copied as text from
+  `src/assets/blankTable.vpz`, `src/parts/pintable.h`, `src/parts/pintable.cpp`, `src/physics/hitplunger.cpp`.
+- `tools/genera_predefiniti_vupiics.py`: our script that generates the file above.
+- `tools/genera_mesh_bersagli.py`: our script that copies the hit target vertices from `src/meshes/*.h` and
+  `src/parts/hittarget.cpp` into `motore_vpx/bersagli_mesh_vpx.gd`.
+- `addons/themelooh_pinball_studio/grafica/vista_camera.gd`: follows the camera projection and the 4x4 inverse of the
+  VUPIICS 2D bake (`Play2D.cpp`).
+- `addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd`: our compositor for images baked from our own kit; the
+  image wrapping on ramps follows `ramp.cpp`.
+- `addons/themelooh_pinball_studio/motore_vpx/esporta_vpx.gd`: writes the VPX JSON pack format; file name rules follow
+  `JSONSerializer.cpp`.
+
+## 25/12/2026 - files that only name VPX, our own code
+- `addons/themelooh_pinball_studio/grafica/pittore_pezzi.gd`: draws the parts; names VPX units and camera only.
+- `addons/themelooh_pinball_studio/motore_vpx/script_campi.gd`: writes a small table script that calls `core.vbs` objects.
+- `tools/esporta_vpx.gd`: command line tool for `esporta_vpx.gd`.
+- Tests: `tests/test_campi_nativi.gd` and `tests/test_pezzi_esclusivi.gd` (repeat `core.vbs` formulas only to check the
+  results), `tests/test_elementi_gioco.gd`, `tests/test_elementi_immagine.gd`, `tests/test_esporta_vpx.gd`,
+  `tests/test_gruppi_vpx.gd`, `tests/test_incroci_vpx.gd`, `tests/test_parametri_vpx.gd`, `tests/test_vpx_esportato.gd`.

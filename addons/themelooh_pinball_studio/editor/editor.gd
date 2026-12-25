@@ -8,6 +8,9 @@ extends Control
 
 const VERSIONE := "0.30"
 const CARTELLA_PROGETTI := "res://../progetti"
+# E12 (Passo 7): predefiniti di VUPIICS copiati per script (motore_vpx/predefiniti_vpx.gd)
+const PVPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/predefiniti_vpx.gd")
+const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
 
 var progetto := ProgettoEditor.new()
 var vista: VistaTavolo
@@ -39,6 +42,9 @@ var _scopo_dialogo := ""
 var pro := false
 var _thread: Thread
 var _ricostruisci_pannello := true
+var _vpx_fisica_aperta := false      # E12: sezione avanzata «Fisica del tavolo (VUPIICS)» nel pannello TAVOLO
+var _vpx_materiali_aperta := false   # E12 (Passo 6): sezione avanzata «Materiali fisici (VUPIICS)» nel pannello TAVOLO
+var _vpx_molla_aperta := false       # E12 (Passo 7): sezione avanzata «Molla di lancio (VUPIICS)» nel pannello TAVOLO
 var _appunti: Array = []                # pezzi copiati (Ctrl+C): [lista, dizionario]
 ## R12A: anteprime dello stile del tabellone (scheda Aspetto) e pezzo scelto per spostarlo.
 var _anteprime: Array = []
@@ -268,6 +274,7 @@ func _costruisci() -> void:
 	col.add_child(barra)
 	_bottone(barra, "Nuovo", _nuovo, "Nuovo tavolo dal modello Base (zona bassa pronta)")
 	_bottone(barra, "Apri", _apri_elenco, "Apri un tavolo salvato")
+	_bottone(barra, "📂 Apri cottura", _scegli_cottura, "Apre un tavolo cotto da VUPIICS: scegli la sua cartella, TPS prende forme, script e grafica insieme")
 	var imp := MenuButton.new()
 	imp.text = "📥 Importa flipper"
 	imp.tooltip_text = "Apre come tavolo nuovo un tuo flipper 2D già fatto (copia: l'originale non cambia)"
@@ -279,6 +286,10 @@ func _costruisci() -> void:
 	imp.get_popup().add_separator()
 	imp.get_popup().add_item("Tavolo di Visual Pinball X (.vpz o table.json)…")
 	imp.get_popup().add_item("Grafica cotta da VPX (play2d.json della cartella _2d)…")
+	# T1-T5 (20/12/2026): GRUPPI esportati da VUPIICS («Converti in 2D», cartella gruppi/NOME)
+	imp.get_popup().add_item("Gruppo di Visual Pinball X (pacchetto.json di gruppi/NOME)…")
+	imp.get_popup().add_item("Inserisci un gruppo nel tavolo aperto (pacchetto.json o .vpz)…")
+	imp.get_popup().add_item("Salva un gruppo in «I miei elementi» (pacchetto.json o .vpz)…")
 	imp.get_popup().id_pressed.connect(func(i):
 		if i < trovati.size():
 			_importa_flipper(str(trovati[i]["file"]))
@@ -286,7 +297,7 @@ func _costruisci() -> void:
 			_scegli_file("Scegli il file del tavolo (tavoli/NOME/layout_NOME.gd)", _importa_flipper, "*.gd ; Tavolo di un flipper")
 		elif i == trovati.size() + 1:
 			_scegli_file("Scegli un tavolo di Visual Pinball X: file .vpz oppure table.json nella sua cartella", _importa_vpx, "*.vpz, table.json ; Tavolo VPX")
-		else:
+		elif i == trovati.size() + 2:
 			# v0.34: dopo il tavolo VPX, le sue immagini cotte (vista piatta dall'alto)
 			_scegli_file("Scegli play2d.json nella cartella della grafica cotta (esportazione 2D di VPX, vista dall'alto)", func(f):
 				vista.chiudi_disegno()
@@ -294,7 +305,13 @@ func _costruisci() -> void:
 				if r.get("ok", false):
 					_ricostruisci_pannello = true
 					_aggiorna_pannello()
-				_avviso(r["messaggio"]), "play2d.json ; Grafica cotta da VPX"))
+				_avviso(r["messaggio"]), "play2d.json ; Grafica cotta da VPX")
+		elif i == trovati.size() + 3:
+			_scegli_file("Scegli pacchetto.json nella cartella del gruppo (gruppi/NOME)", _apri_gruppo, "pacchetto.json ; Gruppo VPX")
+		elif i == trovati.size() + 4:
+			_scegli_file("Scegli il gruppo da inserire nel tavolo aperto (pacchetto.json o .vpz)", _inserisci_gruppo, "pacchetto.json, *.vpz ; Gruppo VPX")
+		else:
+			_scegli_file("Scegli il gruppo da salvare in «I miei elementi» (pacchetto.json o .vpz)", _salva_gruppo_libreria, "pacchetto.json, *.vpz ; Gruppo VPX"))
 	barra.add_child(imp)
 	_bottone(barra, "Salva", _salva, "Salva il progetto (Ctrl+S)")
 	_bottone(barra, "Salva con nome", _salva_con_nome, "Salva il tavolo con un nome nuovo, nella cartella «progetti»")
@@ -360,12 +377,13 @@ func _costruisci() -> void:
 	barra.add_child(_cb_debug)
 	# tutti i tavoli. VPX = fisica di Visual Pinball X (codice originale in C++). Da F4d (16/12) vale anche per i
 	# tavoli disegnati nell'editor: i pezzi vengono tradotti in pezzi di VUPIICS (TraduciEditor).
+	# E13 (20/12/2026): VUPIICS (VPX) è il PREDEFINITO; il motore Godot dell'editor resta solo come riserva esplicita.
 	_ob_motore = OptionButton.new()
-	_ob_motore.add_item("⚙ Motore: Godot (editor)", 0)
-	_ob_motore.add_item("⚙ Motore: VPX", 1)
+	_ob_motore.add_item("⚙ Motore: VUPIICS (VPX)", 0)
+	_ob_motore.add_item("⚙ Motore: Godot (editor) — riserva", 1)
 	_ob_motore.focus_mode = Control.FOCUS_NONE
 	_ob_motore.item_selected.connect(func(i):
-		var r: Dictionary = progetto.esegui({"comando": "imposta_tavolo", "campo": "motore_fisico", "valore": "vpx" if i == 1 else ""})
+		var r: Dictionary = progetto.esegui({"comando": "imposta_tavolo", "campo": "motore_fisico", "valore": TavoloVPX.MOTORE_EDITOR if i == 1 else ""})
 		_avviso(r["messaggio"])
 		_aggiorna_motore())
 	barra.add_child(_ob_motore)
@@ -2230,6 +2248,10 @@ func _aggiorna_pannello() -> void:
 	for f in SchedeEditor.campi(chiave):
 		if bool(f.get("pro", false)) and not pro:
 			continue
+		# K5: su rampe e nastri il campo «stile» era il tipo (plastica/fili); se ora tiene uno stile della libreria,
+		# quel menu non si mostra (lo stile si sceglie nella sezione STILE GRAFICO qui sotto)
+		if f["k"] == "stile" and chiave in ["rampe", "nastri"] and LibreriaPezzi.e_valore_stile(e.get("stile", ""), LibreriaPezzi.tipo_di(chiave)):
+			continue
 		if bool(f.get("sempre", false)):
 			if f.has("solo_se") and str(e.get(f["solo_se"], "")) == "":
 				continue
@@ -2250,12 +2272,21 @@ func _aggiorna_pannello() -> void:
 			continue
 		if f.has("solo_se_valore") and str(e.get(f["solo_se_valore"][0], "")) != str(f["solo_se_valore"][1]):
 			continue
+		# E12: campo visibile solo se un altro campo NON ha un certo valore (es. i campi della gomma sui muri non-gomma)
+		if f.has("solo_se_non_valore") and str(e.get(f["solo_se_non_valore"][0], "")) == str(f["solo_se_non_valore"][1]):
+			continue
 		# v0.19: "pred" = valore mostrato finché il pezzo non ha il campo; "pred_da" = lo prende da un altro campo
 		if not e.has(f["k"]) and f["k"] != cp and not f.has("pred") and not f.has("pred_da"):
 			if not s.has("nuovo") or not s["nuovo"].has(f["k"]):
 				continue
 		var v = e.get(f["k"], s.get("nuovo", {}).get(f["k"], e.get(str(f.get("pred_da", "")), f.get("pred"))))
+		# K5: su rampe e nastri il vecchio tipo mostra «fili» anche quando il tipo VPX esplicito è 1..5
+		if f["k"] == "stile" and chiave in ["rampe", "nastri"] and int(e.get("type", -1)) >= 1:
+			v = "filo"
 		_campo(f, v)
+	_sezione_stile_pezzo(chiave, e)
+	if chiave == "bumper":
+		_sezione_bumper_vpx(id, e)        # EA4: avviso del motore VUPIICS e offerta «forma libera»
 	if chiave == "buche":
 		_pannello_ritorno(id, e)
 	_pannello_script(id, chiave, e)      # R11A: cosa comanda lo script di questo pezzo (sola lettura)
@@ -2650,6 +2681,50 @@ func _pannello_gruppo() -> void:
 		_avviso(progetto.esegui({"comando": "gruppo", "ids": vista.selezionati.duplicate(), "azione": "colore", "valore": ""})["messaggio"]), "Tutti i pezzi scelti tornano col colore del tavolo")
 
 ## Pannello del TAVOLO (nessun pezzo scelto): nome, forma esterna (forme pronte + larghezza e curve), sponda a mano.
+## K5 (20/12/2026): sezione STILE GRAFICO del pezzo (sotto le proprietà): «come il tavolo», le voci disponibili per il
+## tipo del pezzo (libreria base e stili dei tavoli trovati) e «Godot (disegno semplice)». Cambiando voce si ridisegna
+## subito (comando «imposta» campo stile_grafico_pezzo -> progetto.cambiato -> vista.queue_redraw).
+func _sezione_stile_pezzo(chiave: String, e: Dictionary) -> void:
+	var tipo := LibreriaPezzi.tipo_di(chiave)
+	if tipo == "":
+		return
+	_pannello.add_child(HSeparator.new())
+	_titolo_pannello("STILE GRAFICO")
+	var ob := OptionButton.new()
+	var valori: Array = [""]
+	ob.add_item("come il tavolo")
+	var disp: Array = LibreriaPezzi.stili_per_tipo(tipo)
+	for nome in disp:
+		var s := str(nome)
+		var et := s
+		if s.begins_with("base/"):
+			et = "Base: " + s.substr(5)
+		elif s.find("/") > 0:
+			et = s.get_slice("/", 0).capitalize() + ": " + s.get_slice("/", 1)
+		ob.add_item(et)
+		valori.append(s)
+	ob.add_item("Godot (disegno semplice)")
+	valori.append("godot")
+	var att := str(e.get("stile", "")) if e.has("stile") and LibreriaPezzi.e_valore_stile(e.get("stile", ""), tipo) else ""
+	if att != "" and not att in valori:
+		ob.add_item(att + " (non trovato)")
+		valori.append(att)
+	var idx := 0
+	for i in valori.size():
+		if str(valori[i]) == att:
+			idx = i
+	ob.selected = idx
+	ob.tooltip_text = "Stile di questo pezzo: «come il tavolo» segue lo stile grafico del tavolo. Si ridisegna subito."
+	var id := vista.selezionato
+	ob.item_selected.connect(func(i):
+		var r := progetto.esegui({"comando": "imposta", "id": id, "campo": "stile_grafico_pezzo", "valore": str(valori[i])})
+		_avviso(r["messaggio"])
+		# su rampe e nastri il menu del vecchio «tipo» compare/sparisce secondo lo stile scelto: si rifà il pannello
+		if chiave in ["rampe", "nastri"]:
+			_ricostruisci_pannello = true
+			_aggiorna_pannello.call_deferred())
+	_pannello.add_child(ob)
+
 func _pannello_tavolo() -> void:
 	_titolo_pannello("TAVOLO")
 	_campo_testo("Nome del tavolo", str(progetto.desc.get("titolo", "")).capitalize(), func(v):
@@ -2868,6 +2943,32 @@ func _pannello_tavolo() -> void:
 	_pannello.add_child(ob)
 	_bottone(_pannello, "Uguale per tutti i pezzi", func():
 		_avviso(progetto.esegui({"comando": "imposta_tavolo", "campo": "aspetto_tutti", "valore": str(progetto.desc.get("aspetto", "3d"))})["messaggio"]), "Anche i pezzi con un aspetto proprio tornano come il tavolo")
+	# K5 (20/12/2026): STILE GRAFICO DEI PEZZI: Godot (disegno semplice, predefinito), Base (libreria di serie)
+	# oppure uno stile di un tavolo (pezzi cotti da VUPIICS coi materiali originali di quel tavolo).
+	_pannello.add_child(HSeparator.new())
+	_titolo_pannello("STILE GRAFICO DEI PEZZI")
+	_etichetta("Stile grafico")
+	var ob_sg := OptionButton.new()
+	var sg_valori: Array = ["godot", "base"]
+	ob_sg.add_item("Godot (disegno semplice di oggi)")
+	ob_sg.add_item("Base (libreria di serie)")
+	for tv in LibreriaPezzi.tavoli_stile():
+		sg_valori.append(str(tv))
+		ob_sg.add_item(str(tv).capitalize() + " (stile realistico del tavolo)")
+	var sg_ora := str(progetto.desc.get("stile_grafico", "godot")).strip_edges()
+	if sg_ora == "":
+		sg_ora = "godot"
+	if not sg_ora in sg_valori:
+		ob_sg.add_item(sg_ora + " (non trovato: si usa la base)")
+		sg_valori.append(sg_ora)
+	ob_sg.selected = sg_valori.find(sg_ora)
+	ob_sg.tooltip_text = "Stile di tutti i pezzi del tavolo; il singolo pezzo può avere il suo (pannello del pezzo). Si ridisegna subito."
+	ob_sg.item_selected.connect(func(i):
+		var r := progetto.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": str(sg_valori[i])})
+		_avviso(r["messaggio"]))
+	_pannello.add_child(ob_sg)
+	if LibreriaPezzi.tavoli_stile().is_empty():
+		_etichetta("Nessuno stile di tavolo trovato (la cartella stili/ sta solo sul PC): restano Godot e la libreria Base.")
 	var cc = progetto.desc.get("colori", {})
 	for voce in [["colore_primario", "primario", "Colore 1 (palette, paletti, fionde)"], ["colore_secondario", "secondario", "Colore 2 (bumper, gomme)"], ["colore_piano", "piano", "Colore del piano"]]:
 		_etichetta(voce[2])
@@ -2975,6 +3076,223 @@ func _pannello_tavolo() -> void:
 	nota.custom_minimum_size = Vector2(260, 0)
 	nota.add_theme_font_size_override("font_size", 12)
 	_pannello.add_child(nota)
+	_sezione_fisica_tavolo_vpx()
+	_sezione_molla_vpx()
+	_sezione_materiali_vpx()
+
+## E12 (20/12/2026, Passo 6): sezione avanzata «Materiali fisici (VUPIICS)» del pannello TAVOLO. Tabella dei materiali
+## in desc["materiali_vpx"] (nome, elasticità, calo, attrito, dispersione in gradi): nomi e unità del materiale di
+## VUPIICS (Material.h). Un pezzo lo sceglie col campo «Materiale fisico» e con «Usa i valori fisici del pezzo»
+## spento (overwrite_physics falso): allora valgono i valori del materiale (nome vuoto o mancante = tutti 0).
+func _sezione_materiali_vpx() -> void:
+	_pannello.add_child(HSeparator.new())
+	_titolo_pannello("MATERIALI FISICI (VUPIICS)")
+	var cb := CheckBox.new()
+	cb.text = "Mostra i materiali fisici del tavolo (avanzati)"
+	cb.button_pressed = _vpx_materiali_aperta
+	cb.tooltip_text = "Tabella dei materiali fisici di Visual Pinball / VUPIICS: elasticità, calo, attrito, dispersione. I pezzi con «Usa i valori fisici del pezzo» spento prendono questi valori."
+	cb.toggled.connect(func(v): _vpx_materiali_aperta = v; _ricostruisci_pannello = true; _aggiorna_pannello.call_deferred())
+	_pannello.add_child(cb)
+	if not _vpx_materiali_aperta:
+		return
+	var elenco: Array = progetto.desc.get("materiali_vpx", []) if progetto.desc.get("materiali_vpx") is Array else []
+	if elenco.is_empty():
+		_etichetta("Nessun materiale fisico: i pezzi con «Usa i valori fisici del pezzo» spento valgono 0 (materiale vuoto di VUPIICS).")
+	for m in elenco:
+		if not m is Dictionary:
+			continue
+		var nome := str(m.get("nome", ""))
+		var riga := HBoxContainer.new()
+		_pannello.add_child(riga)
+		var ln := Label.new()
+		ln.text = nome
+		ln.custom_minimum_size = Vector2(70, 0)
+		riga.add_child(ln)
+		for voce in [["elasticity", "Elasticità", "Elasticità del materiale (VUPIICS)"],
+				["elasticity_falloff", "Calo", "Calo elasticità del materiale (VUPIICS)"],
+				["friction", "Attrito", "Attrito del materiale (VUPIICS)"],
+				["scatter_angle", "Dispersione °", "Dispersione del materiale in gradi (VUPIICS)"]]:
+			var k: String = voce[0]
+			var sb := SpinBox.new()
+			sb.min_value = 0.0
+			sb.max_value = 10.0 if k == "friction" else (90.0 if k == "scatter_angle" else 1.0)
+			sb.step = 0.01
+			sb.value = float(m.get(k, 0.0))
+			sb.tooltip_text = "%s — nome del campo: %s" % [voce[2], k]
+			sb.custom_minimum_size = Vector2(72, 0)
+			var nome_m := nome
+			var campo_m := k
+			sb.value_changed.connect(func(n): _avviso(progetto.esegui({"comando": "materiale_vpx", "nome": nome_m, "campo": campo_m, "valore": n})["messaggio"]))
+			riga.add_child(sb)
+			var lt := Label.new()
+			lt.text = voce[1]
+			lt.add_theme_font_size_override("font_size", 10)
+			riga.add_child(lt)
+		var bt := _bottone(riga, "Togli", func():
+			_avviso(progetto.esegui({"comando": "materiale_vpx", "azione": "togli", "nome": nome})["messaggio"])
+			_ricostruisci_pannello = true
+			_aggiorna_pannello.call_deferred(), "Toglie il materiale fisico dal tavolo")
+		bt.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
+	var aggiungi := HBoxContainer.new()
+	_pannello.add_child(aggiungi)
+	var le := LineEdit.new()
+	le.placeholder_text = "nome del materiale nuovo"
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	aggiungi.add_child(le)
+	_bottone(aggiungi, "Aggiungi materiale", func():
+		var r := progetto.esegui({"comando": "materiale_vpx", "azione": "nuovo", "nome": le.text})
+		_avviso(str(r.get("messaggio", "")))
+		if bool(r.get("ok", false)):
+			_ricostruisci_pannello = true
+			_aggiorna_pannello.call_deferred(), "Aggiunge un materiale fisico nuovo (valori 0)")
+
+## E12 (20/12/2026, Passo 7): sezione avanzata «Molla di lancio (VUPIICS)» del pannello TAVOLO. Tutti i campi del
+## Plunger di VUPIICS in desc["lancio"] (nomi del pezzo JSON tavolo/parts/Plunger.json, predefiniti di DefaultPropsPlunger
+## in predefiniti_vpx.gd, P.MOLLA_*). Unità di VUPIICS: VPU (1 VPU = 0,53975 mm), VPU/VPT (1 = 53,975 mm/s). Il campo si
+## scrive nel .tavolo solo quando lo si cambia. `surface` (nome della superficie di VUPIICS) non c'è: TPS non ha superfici.
+func _sezione_molla_vpx() -> void:
+	_pannello.add_child(HSeparator.new())
+	_titolo_pannello("MOLLA DI LANCIO (VUPIICS)")
+	var cb := CheckBox.new()
+	cb.text = "Mostra i parametri della molla di lancio (avanzati)"
+	cb.button_pressed = _vpx_molla_aperta
+	cb.tooltip_text = "I campi del Plunger di Visual Pinball / VUPIICS: misure, spinta, ritorno, molla meccanica, tipo. Senza questi campi valgono i predefiniti di VUPIICS."
+	cb.toggled.connect(func(v): _vpx_molla_aperta = v; _ricostruisci_pannello = true; _aggiorna_pannello.call_deferred())
+	_pannello.add_child(cb)
+	if not _vpx_molla_aperta:
+		return
+	var c: Dictionary = TraduciEditor.lancio_vpx(progetto.desc)
+	var scrive := func(chiave: String, valore) -> void:
+		var r := progetto.esegui({"comando": "lancio_vpx", "chiave": chiave, "valore": valore})
+		_avviso(str(r.get("messaggio", "")))
+	var num := func(chiave: String, etichetta: String, unita: String, minimo: float, massimo: float, passo: float, aiuto: String) -> void:
+		_etichetta("%s (%s)" % [etichetta, unita] if unita != "" else etichetta)
+		var sb := _numero(_pannello, float(c[chiave]), minimo, massimo, passo)
+		sb.tooltip_text = aiuto + " — predefinito: %s" % str(float(c[chiave]))
+		sb.value_changed.connect(func(n): scrive.call(chiave, n))
+	_etichetta("Misure del pistone (VPU; 1 VPU = 0,53975 mm)")
+	num.call("width", "Larghezza (mezza: da X−Width a X+Width)", "VPU", 1.0, 500.0, 0.5,
+		"Width del Plunger: metà larghezza del pistone (VUPIICS 25)")
+	num.call("height", "Altezza (fondo dietro il pistone)", "VPU", 0.0, 300.0, 0.5,
+		"Height: quanto sporca dietro il centro del pistone (VUPIICS 20)")
+	num.call("stroke", "Corsa", "VPU", 1.0, 600.0, 1.0,
+		"Stroke: quanto arretra il pistone tirato (VUPIICS 80)")
+	num.call("park_position", "Posizione di riposo (0 = tutto avanti, 1 = tutto tirato)", "", 0.0, 1.0, 0.005,
+		"ParkPosition: frazione della corsa a riposo (VUPIICS 0,5/3 = 0,1667)")
+	_etichetta("Spinta e ritorno (VPU/VPT; 1 VPU/VPT = 53,975 mm/s)")
+	num.call("speed_fire", "Velocità di rilascio (ReleaseSpeed)", "VPU/VPT", 0.0, 2000.0, 0.5,
+		"ReleaseSpeed: velocità del pistone in rilascio (VUPIICS 80). Nel tavolo disegnato, se non è scritta, si usa quella che a carica piena lancia a lancio_max mm/s")
+	num.call("speed_pull", "Velocità di ritorno (PullSpeed)", "VPU/VPT", 0.0, 200.0, 0.1,
+		"PullSpeed: velocità con cui il pistone viene tirato indietro dal tasto (VUPIICS 5)")
+	num.call("mech_strength", "Forza della molla meccanica (MechStrength)", "", 0.0, 500.0, 0.5,
+		"MechStrength: molla che insegue il plunger meccanico (VUPIICS 85)")
+	num.call("momentum_transfer", "Trasferimento d'impulso (MomentumXfer)", "", 0.0, 5.0, 0.01,
+		"MomentumXfer: quanta spinta del pistone va alla pallina (VUPIICS 1)")
+	num.call("scatter_velocity", "Dispersione della velocità di uscita (ScatterVelocity)", "", 0.0, 100.0, 0.1,
+		"ScatterVelocity: dispersione della velocità di lancio, pesata dalla difficoltà del tavolo (VUPIICS 0)")
+	_etichetta("Tipo di pistone (solo disegno in VUPIICS: Type)")
+	var ob_t := OptionButton.new()
+	ob_t.add_item("moderno (PlungerTypeModern)")
+	ob_t.add_item("piatto (PlungerTypeFlat)")
+	ob_t.add_item("personalizzato (PlungerTypeCustom)")
+	ob_t.selected = clampi(int(c["type"]) - 1, 0, 2)
+	ob_t.tooltip_text = "Type del Plunger (VUPIICS 1 = moderno): in VUPIICS cambia solo il disegno, non la fisica"
+	ob_t.item_selected.connect(func(i): scrive.call("type", i + 1))
+	_pannello.add_child(ob_t)
+	for voce in [["mech_plunger", "Plunger meccanico (MechPlunger: segue un sensore meccanico)"],
+			["auto_plunger", "Plunger automatico (AutoPlunger: a riposo, rilascio a carica piena)"],
+			["visible", "Visibile (Visible)"]]:
+		var ckb := CheckBox.new()
+		ckb.text = voce[1]
+		ckb.button_pressed = bool(c[voce[0]])
+		ckb.tooltip_text = "%s — VUPIICS: %s" % [voce[0], str(PVPX.MOLLA_MECH_PLUNGER if voce[0] == "mech_plunger" else (PVPX.MOLLA_AUTO_PLUNGER if voce[0] == "auto_plunger" else PVPX.MOLLA_VISIBLE))]
+		var chiave_v: String = voce[0]
+		ckb.toggled.connect(func(n): scrive.call(chiave_v, n))
+		_pannello.add_child(ckb)
+	num.call("z_adjust", "Spostamento in quota (ZAdjust, solo disegno)", "VPU", -200.0, 200.0, 0.5,
+		"ZAdjust: alzamento del disegno del pistone (VUPIICS 0); la fisica non lo usa")
+	var vel := TraduciEditor._velocita_molla_mm_s(float(c["speed_fire"]), float(c["stroke"]), float(c["park_position"]))
+	var l: Dictionary = progetto.desc.get("lancio", {}) if progetto.desc.get("lancio") is Dictionary else {}
+	_etichetta("A carica piena la pallina esce a %.0f mm/s%s" % [vel,
+		"" if l.has("speed_fire") else " (ReleaseSpeed non scritta: è quella che dà lancio_max = %.0f mm/s)" % Parametri.f("lancio_max", 2300.0)])
+
+## E12 (20/12/2026, Passo 1): sezione avanzata «Fisica del tavolo (VUPIICS)» del pannello TAVOLO. Mostra i campi del
+## table.json di VUPIICS con i predefiniti del tavolo nuovo (TraduciEditor.tavola_fisica_vpx): il campo si scrive nel
+## .tavolo (desc["tavola_fisica_vpx"]) solo quando lo si cambia. Unità come VUPIICS: gravity VPU/VPT², angoli in gradi,
+## vetro e lunghezze in VPU (1 VPU = 0,53975 mm).
+func _sezione_fisica_tavolo_vpx() -> void:
+	_pannello.add_child(HSeparator.new())
+	_titolo_pannello("FISICA DEL TAVOLO (VUPIICS)")
+	var cb := CheckBox.new()
+	cb.text = "Mostra i parametri fisici di VUPIICS (avanzati)"
+	cb.button_pressed = _vpx_fisica_aperta
+	cb.tooltip_text = "I campi del tavolo di Visual Pinball / VUPIICS: gravità, materiale del piano, pendenze, difficoltà, profilo fisico, vetro. Un tavolo senza questi campi usa i predefiniti del tavolo nuovo di VUPIICS."
+	cb.toggled.connect(func(v): _vpx_fisica_aperta = v; _ricostruisci_pannello = true; _aggiorna_pannello.call_deferred())
+	_pannello.add_child(cb)
+	if not _vpx_fisica_aperta:
+		return
+	var tp: Dictionary = TraduciEditor.tavola_fisica_vpx(progetto.desc)
+	var scrive := func(chiave: String, valore, ricostruisci := false) -> void:
+		var r := progetto.esegui({"comando": "fisica_tavolo", "chiave": chiave, "valore": valore})
+		_avviso(str(r.get("messaggio", "")))
+		if ricostruisci:
+			_ricostruisci_pannello = true
+			_aggiorna_pannello.call_deferred()
+	var num := func(chiave: String, etichetta: String, unita: String, minimo: float, massimo: float, passo: float, aiuto: String) -> void:
+		_etichetta("%s (%s)" % [etichetta, unita] if unita != "" else etichetta)
+		var sb := _numero(_pannello, float(tp[chiave]), minimo, massimo, passo)
+		sb.tooltip_text = aiuto + " — predefinito: %s" % str(float(tp[chiave]))
+		sb.value_changed.connect(func(n): scrive.call(chiave, n))
+	# pendenza e accelerazione che ne risultano (come VUPIICS: player.cpp 654-657 e SetGravity)
+	var pend := lerpf(float(tp["angle_tilt_min"]), float(tp["angle_tilt_max"]), float(tp["difficulty"]))
+	var acc := TraduciEditor.ROTOLAMENTO_SFERA * sin(deg_to_rad(pend)) * float(tp["gravity"]) \
+		* TraduciEditor.MM / (TraduciEditor.VPT * TraduciEditor.VPT)
+	_etichetta("Pendenza in gioco: %.3f° → pallina che rotola %.1f mm/s² (5/7·g·sin(pendenza))" % [pend, acc])
+	_etichetta("Gravità e piano")
+	num.call("gravity", "Gravità (forza)", "VPU/VPT²", 0.0, 10.0, 0.01,
+		"Forza della gravità di VUPIICS (0,97·GRAVITYCONST = 1,762985). Predefinito 1,762985")
+	num.call("friction", "Attrito del piano", "", 0.0, 10.0, 0.01, "Friction del piano di gioco (VUPIICS 0,075)")
+	num.call("elasticity", "Elasticità del piano", "", 0.0, 1.0, 0.01, "Elasticity del piano (VUPIICS 0,25)")
+	num.call("elasticity_falloff", "Calo elasticità del piano", "", 0.0, 1.0, 0.01, "ElasticityFalloff del piano (VUPIICS 0)")
+	num.call("scatter", "Dispersione del piano", "gradi", 0.0, 90.0, 0.1, "Scatter del piano in gradi (VUPIICS 0)")
+	num.call("default_scatter", "Dispersione predefinita dei pezzi", "gradi", 0.0, 90.0, 0.1,
+		"DefaultScatter del tavolo: usata dai pezzi con dispersione negativa (VUPIICS 0)")
+	_etichetta("Pendenze e difficoltà")
+	num.call("angle_tilt_min", "Pendenza minima", "gradi", 0.0, 45.0, 0.1, "SlopeMin: pendenza a difficoltà 0 (tavolo nuovo di VUPIICS 5,0; PinTable di codice 4,5)")
+	num.call("angle_tilt_max", "Pendenza massima", "gradi", 0.0, 45.0, 0.1, "SlopeMax: pendenza a difficoltà 1 (tavolo nuovo di VUPIICS 10,0; PinTable di codice 6,0)")
+	num.call("difficulty", "Difficoltà del tavolo (0-1)", "", 0.0, 1.0, 0.01,
+		"Game Difficulty: pesa dispersione e raggi; la pendenza in gioco è lerp(min, max, difficoltà) (VUPIICS 0,2)")
+	_etichetta("Profilo e insieme fisico")
+	_etichetta("Profilo fisico (PhysicProfile)")
+	var ob_p := OptionButton.new()
+	ob_p.add_item("10.8 (V10_8)")
+	ob_p.add_item("10.9 (V10_9)")
+	ob_p.selected = 1 if int(tp["physic_profile"]) == 1 else 0
+	ob_p.tooltip_text = "Profilo di collisione di VUPIICS (V10_8 = 0, V10_9 = 1). Predefinito di TPS: 10.8 (VUPIICS PinTable parte da 10.8; il modello di tavolo nuovo blankTable.vpz ha 10.9)"
+	ob_p.item_selected.connect(func(i): scrive.call("physic_profile", i, true))
+	_pannello.add_child(ob_p)
+	_etichetta("Usa insieme fisica globale (0 = spento, 1..8 = Set 1..Set 8)")
+	var sb_ov := _numero(_pannello, float(tp["override_physics"]), 0.0, 8.0, 1.0)
+	sb_ov.tooltip_text = "OverridePhysics: sostituisce i valori del tavolo con un insieme globale (VUPIICS 0 = spento)"
+	sb_ov.value_changed.connect(func(n): scrive.call("override_physics", int(n), true))
+	var cb_opf := CheckBox.new()
+	cb_opf.text = "Anche le palette usano l'insieme globale"
+	cb_opf.button_pressed = bool(tp["override_physics_flipper"])
+	cb_opf.tooltip_text = "OverridePhysicsFlipper (VUPIICS: spento)"
+	cb_opf.toggled.connect(func(n): scrive.call("override_physics_flipper", n, true))
+	_pannello.add_child(cb_opf)
+	_etichetta("Vetro (in VPU: 1 VPU = 0,53975 mm)")
+	var d_tav = progetto.desc.get("tavola_fisica_vpx", null)
+	if not (d_tav is Dictionary and ((d_tav as Dictionary).has("glass_top_height") or (d_tav as Dictionary).has("glass_bottom_height"))):
+		_etichetta("Vetro non scritto: si usa quello del tavolo nuovo di VUPIICS (alto 294,118 VPU = 6,25\", basso 117,647 = 2,5\") e si alza da solo quanto basta sopra le rampe più alte.")
+	num.call("glass_top_height", "Altezza vetro in alto", "VPU", 0.0, 2000.0, 1.0,
+		"GlassTopHeight: vetro dal lato alto del tavolo (in alto a video). VUPIICS nuovo: 294,118 VPU (6,25\")")
+	num.call("glass_bottom_height", "Altezza vetro in basso", "VPU", 0.0, 2000.0, 1.0,
+		"GlassBottomHeight: vetro dal lato basso del tavolo. VUPIICS nuovo: 117,647 VPU (2,5\")")
+	_etichetta("Spinta e limiti del motore")
+	num.call("nudge_time", "Nudge time", "", 0.0, 100.0, 0.1, "Durata dell'impulso della spinta al tavolo (VUPIICS 5,0)")
+	num.call("physics_max_loops", "Physics max loops (-1 = spento)", "", -1.0, 100000.0, 1.0,
+		"PhysicsMaxLoops: massimo di passi di recupero per fotogramma (VUPIICS -1 = spento)")
 
 ## IMMAGINE PROPRIA del pezzo (v0.6): scegli un file, grande come il pezzo o solo al centro, misura, spostamento,
 ## rotazione, sopra il disegno o al posto del disegno, togli.
@@ -3428,6 +3746,40 @@ func _imposta(campo: String, valore, ricostruisci := false) -> void:
 		_aggiorna_pannello.call_deferred()
 
 # ================================================================ comandi della barra
+## EA4 (20/12, decisione del direttore): col motore VUPIICS il bumper è ROTONDO (un cerchio col `raggio`). L'ovale
+## (`raggio_y`, `angolo_coll`) e il `rimbalzo` valgono solo nel motore dell'editor. In modo PRO si avvisa e si offre
+## la FORMA LIBERA (muro chiuso di gomma, oppure con i tratti-fionda) per le sagome non rotonde.
+func _sezione_bumper_vpx(id: String, e: Dictionary) -> void:
+	if not pro:
+		return
+	var nn: Array = TraduciEditor.non_nativi({"bumper": [e]})
+	if nn.is_empty():
+		return
+	var avviso: Dictionary = nn[0]
+	_pannello.add_child(HSeparator.new())
+	_titolo_pannello("COL MOTORE DI VUPIICS")
+	_etichetta(str(avviso.get("testo", "")))
+	_etichetta("Qui hai: %s. Per una sagoma non rotonda puoi farne una FORMA LIBERA (un pezzo che VUPIICS sa fare):" % ", ".join(PackedStringArray(avviso.get("campi", []))))
+	var r := HBoxContainer.new()
+	_pannello.add_child(r)
+	_bottone(r, "Forma libera: gomma", func(): _bumper_forma_libera(id, "gomma"), "La stessa sagoma come muro chiuso di gomma: col motore VUPIICS è un Rubber (la pallina rimbalza)")
+	_bottone(r, "Forma libera: fionda", func(): _bumper_forma_libera(id, "fionda"), "La stessa sagoma con i tratti-fionda: col motore VUPIICS è una Surface che spara la pallina")
+	var n2 := Label.new()
+	n2.text = "Il bumper tondo va benissimo: questo avviso compare solo se hai messo un ovale o un rimbalzo."
+	n2.autowrap_mode = TextServer.AUTOWRAP_WORD
+	n2.custom_minimum_size = Vector2(260, 0)
+	n2.add_theme_font_size_override("font_size", 12)
+	_pannello.add_child(n2)
+
+## EA4: il pulsante «Forma libera» del pannello: il bumper diventa un muro chiuso (gomma o fionda) della stessa sagoma.
+func _bumper_forma_libera(id: String, forma: String) -> void:
+	var rr := progetto.esegui({"comando": "bumper_a_forma_libera", "id": id, "forma": forma})
+	_avviso(rr["messaggio"])
+	if rr.get("ok", false):
+		vista.seleziona(str(rr["id"]))
+	_ricostruisci_pannello = true
+	_aggiorna_pannello()
+
 func _comando(c: Dictionary, seleziona_nuovo := false) -> void:
 	var r := progetto.esegui(c)
 	_avviso(r["messaggio"])
@@ -3521,6 +3873,35 @@ func _salva() -> void:
 func _importa_vpx(f: String) -> void:
 	_importa_flipper(f.get_base_dir() if f.get_file() == "table.json" else f, "importa_vpx")
 
+## T2/T5 (20/12/2026): apre un GRUPPO di VUPIICS («Converti in 2D») come tavolo nuovo (pacchetto.json o cartella/vpz).
+func _apri_gruppo(f: String) -> void:
+	if f.get_file() in ["pacchetto.json", "table.json"]:
+		f = f.get_base_dir()
+	vista.chiudi_disegno()
+	var r := progetto.esegui({"comando": "apri_gruppo", "file": f})
+	if r.get("ok", false):
+		vista.seleziona("")
+		vista.problemi.clear()
+		_mostra_problemi()
+		vista.adatta()
+		_ricostruisci_pannello = true
+		_aggiorna_pannello()
+	_avviso(r["messaggio"])
+
+## T3: inserisce un gruppo di VUPIICS nel tavolo aperto, al centro della vista (un solo «annulla»).
+func _inserisci_gruppo(f: String) -> void:
+	if f.get_file() in ["pacchetto.json", "table.json"]:
+		f = f.get_base_dir()
+	_comando({"comando": "inserisci_gruppo", "file": f, "pos": vista.centro_vista()}, true)
+
+## T4: salva un gruppo di VUPIICS in «I miei elementi» (come <nome>.vpz).
+func _salva_gruppo_libreria(f: String) -> void:
+	if f.get_file() in ["pacchetto.json", "table.json"]:
+		f = f.get_base_dir()
+	var letto := ImportaVPX.leggi(f)
+	var nome := str(letto.get("nome_gruppo", "")) if bool(letto.get("ok", false)) else ""
+	_avviso(progetto.esegui({"comando": "elemento_salva", "gruppo": f, "nome": nome})["messaggio"])
+
 func _importa_flipper(f: String, comando := "importa_flipper") -> void:
 	vista.chiudi_disegno()
 	var r := progetto.esegui({"comando": comando, "file": f})
@@ -3532,6 +3913,44 @@ func _importa_flipper(f: String, comando := "importa_flipper") -> void:
 		_ricostruisci_pannello = true
 		_aggiorna_pannello()
 	_avviso(r["messaggio"])
+
+## «Apri cottura» (25/12/2026): sceglie la CARTELLA di una cottura di VUPIICS (quella con play2d.json).
+func _scegli_cottura() -> void:
+	var fd := FileDialog.new()
+	fd.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.title = "Scegli la cartella della cottura di VUPIICS"
+	fd.use_native_dialog = true
+	fd.current_dir = cartella_progetti().get_base_dir()
+	fd.dir_selected.connect(func(d):
+		_apri_cottura(d)
+		_ricostruisci_pannello = true
+		_aggiorna_pannello.call_deferred()
+		fd.queue_free())
+	fd.canceled.connect(func(): fd.queue_free())
+	add_child(fd)
+	fd.popup_centered_ratio(0.7)
+
+## Apre una cottura di VUPIICS in un colpo solo (forme, script e grafica): un solo comando del progetto.
+func _apri_cottura(d: String) -> void:
+	vista.chiudi_disegno()
+	_avviso("Apro la cottura: con i tavoli grandi ci vuole circa un minuto, aspetta…")
+	for i in 3:                                # l'avviso si deve vedere prima che TPS si fermi a leggere
+		await get_tree().process_frame
+	var r := progetto.esegui({"comando": "apri_cottura", "cartella": d})
+	if not r.get("ok", false):
+		_avviso(r["messaggio"])
+		return
+	vista.seleziona("")
+	vista.problemi.clear()
+	_mostra_problemi()
+	_ricostruisci_pannello = true
+	_aggiorna_pannello()
+	# in basso una riga sola (il rapporto dell'importazione è di decine di righe e schiacciava il tavolo): il resto nel Diario
+	_diario.append_text(str(r["messaggio"]) + "\n")
+	_avviso("Cottura aperta: «%s». GIOCA per provarla, «Salva con nome» per tenerla (dettagli nel Diario)." % str(progetto.desc.get("titolo", "")))
+	await get_tree().process_frame             # il tavolo si inquadra quando la finestra ha ripreso le sue misure
+	vista.adatta()
 
 func _apri_elenco() -> void:
 	vista.chiudi_disegno()
@@ -3699,7 +4118,7 @@ func rendi_pezzo(chiave: String, e: Dictionary, desc: Dictionary, px_mm := 6.0) 
 	n.position = -r.position * k
 	n.draw.connect(func():
 		if chiave == "nastri":
-			CurveEditor.disegna_nastro(n, e, func(q): return q, 1.0)
+			CurveEditor.disegna_nastro(n, e, func(q): return q, 1.0, desc)
 		else:
 			PittorePezzi.disegna(n, chiave, e, desc)
 			if chiave == "muri":
@@ -3733,7 +4152,7 @@ static func riquadro_pezzo(chiave: String, e: Dictionary, desc: Dictionary) -> R
 		var lato := maxf(mp.x, mp.y) + 20.0
 		r = Rect2(Vector2(e["pos"]) - Vector2(lato, lato) * 0.5, Vector2(lato, lato))
 	var h := 70.0 if chiave == "nastri" else PittorePezzi.altezza(chiave, e) + 4.0
-	r = r.merge(Rect2(r.position + PittorePezzi.su(h), r.size))            # cima alzata
+	r = r.merge(Rect2(r.position + VistaCamera.vettore(desc) * h, r.size))  # cima alzata (inclinazione di VUPIICS)
 	r = r.merge(Rect2(r.position + PittorePezzi.OMBRA * h * 1.2, r.size))  # ombra
 	if PittorePezzi.ha_immagine(e) and chiave != "palette":
 		var im: Dictionary = e["immagine"]
@@ -3756,9 +4175,9 @@ func _aggiorna_motore() -> void:
 	if _ob_motore == null:
 		return
 	var adatto := TavoloVPX.possibile(progetto.desc, progetto.cartella)
-	_ob_motore.set_item_disabled(1, not adatto)
-	_ob_motore.select(1 if adatto and str(progetto.desc.get("motore_fisico", "")) == "vpx" else 0)
-	_ob_motore.tooltip_text = ("Motore che muove la pallina in GIOCA e nel gioco esportato. Godot = motore dell'editor; VPX = fisica di Visual Pinball X (codice originale, in C++ dove possibile). Vale per i tavoli importati da VPX e per i tavoli disegnati nell'editor (i pezzi diventano pezzi di VUPIICS). Con «🐞 Debug» acceso vedi in partita quale motore gira." if adatto
+	_ob_motore.set_item_disabled(0, not adatto)
+	_ob_motore.select(1 if not adatto or str(progetto.desc.get("motore_fisico", "")) == TavoloVPX.MOTORE_EDITOR else 0)
+	_ob_motore.tooltip_text = ("Motore che muove la pallina in GIOCA, nell'anteprima e nel gioco esportato. VUPIICS (VPX) è il predefinito: fisica di Visual Pinball X (codice originale, in C++ dove possibile), per i tavoli importati da VPX e per i tavoli disegnati nell'editor (i pezzi diventano pezzi di VUPIICS). Godot (editor) resta solo come riserva. Con «🐞 Debug» acceso vedi in partita quale motore gira." if adatto
 		else "Motore che muove la pallina: questo tavolo usa il motore dell'editor (Godot).")
 	# E11b fase 3, Passo A: gli avvisi dei pezzi non nativi col motore VPX si vedono anche qui (suggerimento di «⚙ Motore»)
 	var nn_m: Array = TavoloVPX.non_nativi(progetto.desc)
@@ -4704,7 +5123,7 @@ func _elemento_da_immagine() -> void:
 		var pm := PopupMenu.new()
 		var cats: Array = ProgettoEditor.CATEGORIE_IMMAGINE.keys()
 		for i in cats.size():
-			pm.add_item(str(ProgettoEditor.CATEGORIE_IMMAGINE[cats[i]][0]), i)
+			pm.add_item(str(ProgettoEditor.CATEGORIE_IMMAGINE[cats[i]]["nome"]), i)
 		pm.id_pressed.connect(func(i):
 			var r := progetto.esegui({"comando": "elemento_da_immagine", "file": f, "categoria": cats[i], "pos": vista.centro_vista() if vista.has_method("centro_vista") else Vector2(317, 560)})
 			_avviso(r["messaggio"])
@@ -4734,16 +5153,30 @@ func _apri_libreria_elementi() -> void:
 	spieg.text = "Per salvare: scegli un pezzo sul tavolo e premi «Salva in I miei elementi» nel suo pannello."
 	spieg.autowrap_mode = TextServer.AUTOWRAP_WORD
 	col.add_child(spieg)
-	var el := ProgettoEditor.elenco_elementi()
+	var el := ProgettoEditor.dettagli_elementi()       # EA3: nome, tipo, numero di pezzi, immagine di anteprima
 	if el.is_empty():
 		var vuoto := Label.new()
 		vuoto.text = "(la libreria è vuota)"
 		col.add_child(vuoto)
-	for n in el:
+	for voce in el:
+		var n := str(voce["nome"])
 		var r := HBoxContainer.new()
 		col.add_child(r)
+		if str(voce.get("anteprima", "")) != "":
+			var img := Image.new()
+			if img.load_png_from_buffer(Marshalls.base64_to_raw(str(voce["anteprima"]))) == OK:
+				var tr := TextureRect.new()
+				tr.texture = ImageTexture.create_from_image(img)
+				tr.custom_minimum_size = Vector2(40, 40)
+				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				r.add_child(tr)
 		var l := Label.new()
-		l.text = str(n)
+		var tipo := str(voce.get("tipo", ""))
+		var cat: Dictionary = ProgettoEditor.CATEGORIE_IMMAGINE.get(tipo, {})
+		var nome_tipo: String = str(cat.get("nome", "")).get_slice(" (", 0) if not cat.is_empty() else (tipo if tipo != "" else "pezzo")
+		var np := int(voce.get("pezzi", 0))
+		l.text = n + ("" if bool(voce.get("gruppo", false)) else "  ·  " + nome_tipo + ("" if np <= 1 else ", %d pezzi" % np))
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r.add_child(l)
 		var nome: String = n

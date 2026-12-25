@@ -8,6 +8,7 @@
 ## cambia per le curve.
 class_name CurveEditor
 
+const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
 const PASSO := 8.0          # mm tra due punti generati su un tratto curvo
 
 ## Prepara un muro vecchio (solo "punti") per l'editor: punti di controllo = punti, tutti ad angolo.
@@ -230,18 +231,23 @@ static func genera_nastri(desc: Dictionary) -> void:
 						"altezza": float(n.get("altezza_pareti", 25.0)), "da_nastro": n["id"]})
 
 ## Disegno del NASTRO (gioco e editor). Due aspetti:
-##      stessa vista inclinata dei pezzi (PittorePezzi.K): il nastro sollevato si vede PIÙ IN ALTO di quanto è alto,
+##      stessa vista inclinata dei pezzi (VistaCamera: la camera di VUPIICS): il nastro sollevato si vede spostato,
 ##      con lo SPESSORE del pavimento visibile, i SOSTEGNI cromati fino al piano e l'ombra morbida sul piano sotto.
 ##      Pavimento colorato intenso, più scuro vicino alle pareti (ombra negli angoli) e con la striscia lucida al
 ##      centro; PARETI ALTE di plastica trasparente (o metallo/gomma/legno) con il bordo lucido in cima.
 ##  "piatto": solo il colore pieno e le pareti come linee, senza ombre né fianchi.
 ## Unità: mm. `px` trasforma i mm in pixel (editor) o niente (gioco).
-static func disegna_nastro(ci: CanvasItem, n: Dictionary, px: Callable, scala: float) -> void:
+static func disegna_nastro(ci: CanvasItem, n: Dictionary, px: Callable, scala: float, desc := {}) -> void:
 	var e := espandi_nastro(n)
 	var centri: PackedVector2Array = e[0]
 	var larg: PackedFloat32Array = e[1]
 	var alt: PackedFloat32Array = e[2]
 	if centri.size() < 2:
+		return
+	var vista := VistaCamera.vettore(desc)      # I: inclinazione della vista (mm del piano per mm di altezza)
+	# K4: nastro dalla libreria di strisce (pavimento tinto col colore del nastro + pareti della libreria)
+	if LibreriaPezzi.disegna_nastro(ci, n, desc, Transform2D(0.0, Vector2(scala, scala), 0.0, px.call(Vector2.ZERO)), centri, larg, alt):
+		_frecce_nastro(ci, n, centri, larg, px, Vector2.ZERO, alt, vista)
 		return
 	var b := bordi_nastro(centri, larg)
 	var sx: PackedVector2Array = b[0]
@@ -255,7 +261,7 @@ static func disegna_nastro(ci: CanvasItem, n: Dictionary, px: Callable, scala: f
 	if piatto:
 		for i in nseg:
 			quad.call(sx[i], sx[i + 1], dx[i + 1], dx[i], col, col)
-		_frecce_nastro(ci, n, centri, larg, px, Vector2.ZERO, alt)
+		_frecce_nastro(ci, n, centri, larg, px, Vector2.ZERO, alt, vista)
 		for lato in [[sx, "pareti_sx"], [dx, "pareti_dx"]]:
 			if bool(n.get(lato[1], true)):
 				var lp := PackedVector2Array()
@@ -263,8 +269,7 @@ static func disegna_nastro(ci: CanvasItem, n: Dictionary, px: Callable, scala: f
 					lp.append(px.call(q))
 				ci.draw_polyline(lp, col.lightened(0.55), maxf(1.5, 2.0 * scala), true)
 		return
-	var K := PittorePezzi.K
-	var u := func(i: int) -> Vector2: return Vector2(0.0, -alt[i] * K)
+	var u := func(i: int) -> Vector2: return vista * alt[i]
 	var alto := false
 	for z in alt:
 		alto = alto or z > 2.0
@@ -293,7 +298,7 @@ static func disegna_nastro(ci: CanvasItem, n: Dictionary, px: Callable, scala: f
 					ci.draw_circle(px.call(piede), maxf(1.0, 2.4 * scala), Color(0.35, 0.36, 0.4))
 	# 3) spessore del pavimento (si vede sul lato verso chi guarda)
 	if spess > 0.0:
-		var sp := Vector2(0.0, spess * K * 1.6)
+		var sp := -vista * spess          # spessore del pavimento visto dal fianco (verso opposto alla cima)
 		for i in nseg:
 			var fs := col.darkened(0.55)
 			var fd := col.darkened(0.7)
@@ -320,10 +325,10 @@ static func disegna_nastro(ci: CanvasItem, n: Dictionary, px: Callable, scala: f
 		var r2: Vector2 = sx[i + 1].lerp(dx[i + 1], 0.46) + u.call(i + 1)
 		var r3: Vector2 = sx[i].lerp(dx[i], 0.46) + u.call(i)
 		quad.call(r0, r1, r2, r3, Color(1, 1, 1, 0.16), Color(1, 1, 1, 0.16))
-	_frecce_nastro(ci, n, centri, larg, px, Vector2.ZERO, alt)
+	_frecce_nastro(ci, n, centri, larg, px, Vector2.ZERO, alt, vista)
 	# 5) pareti alte: faccia dalla base (pavimento) alla cima, poi bordo lucido in cima
 	var mat := str(n.get("materiale", "metallo"))
-	var hp := Vector2(0.0, -h_par * K)
+	var hp := vista * h_par
 	for lato in [[sx, "pareti_sx", 1.0], [dx, "pareti_dx", -1.0]]:
 		if not bool(n.get(lato[1], true)):
 			continue
@@ -361,7 +366,7 @@ static func disegna_nastro(ci: CanvasItem, n: Dictionary, px: Callable, scala: f
 		ci.draw_polyline(luce_l, Color(1, 1, 1, 0.75), maxf(0.6, 0.9 * scala), true)
 
 ## Frecce sul fondo del nastro (se richieste), alla quota del pavimento.
-static func _frecce_nastro(ci: CanvasItem, n: Dictionary, centri: PackedVector2Array, larg: PackedFloat32Array, px: Callable, _o: Vector2, alt: PackedFloat32Array) -> void:
+static func _frecce_nastro(ci: CanvasItem, n: Dictionary, centri: PackedVector2Array, larg: PackedFloat32Array, px: Callable, _o: Vector2, alt: PackedFloat32Array, vista := Vector2.ZERO) -> void:
 	if not bool(n.get("frecce", false)):
 		return
 	var piatto := str(n.get("aspetto", "3d")) == "piatto"
@@ -370,7 +375,7 @@ static func _frecce_nastro(ci: CanvasItem, n: Dictionary, centri: PackedVector2A
 		acc += centri[i].distance_to(centri[i - 1])
 		if acc >= 70.0:
 			acc = 0.0
-			var su := Vector2.ZERO if piatto else Vector2(0.0, -alt[i] * PittorePezzi.K)
+			var su := Vector2.ZERO if piatto else vista * alt[i]
 			var dirz := (centri[i] - centri[i - 1]).normalized()
 			var lat := Vector2(-dirz.y, dirz.x) * larg[i] * 0.22
 			var punta := centri[i] + dirz * larg[i] * 0.2 + su

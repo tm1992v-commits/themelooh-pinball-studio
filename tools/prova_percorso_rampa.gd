@@ -86,7 +86,7 @@ func _ready() -> void:
 		return
 	var motore := Parametri.arg("motore")
 	if motore == "":
-		motore = "vpx" if str(_desc.get("motore_fisico", "")) == "vpx" else "editor"
+		motore = "vpx" if TavoloVPX.scelto(_desc) else "editor"
 	_vpx = motore == "vpx"
 	var vel := float(Parametri.arg("vel")) if Parametri.arg("vel") != "" else VEL_MANO
 	var lista: Array = []
@@ -98,7 +98,7 @@ func _ready() -> void:
 		("velocità %.0f mm/s" % vel) if lista.size() == 1 else ("scansione di %d velocità" % lista.size())])
 	_descrivi_catena()
 	_carica_ritorni()
-	_desc["motore_fisico"] = "vpx" if _vpx else ""
+	_desc["motore_fisico"] = "vpx" if _vpx else TavoloVPX.MOTORE_EDITOR
 	Parametri.argomenti.erase("motore_vpx")
 	Parametri.argomenti["partita"] = ""
 	_desc["vpx_motore"] = _togli_pezzo(_desc.get("vpx_motore"), Parametri.arg("togli"))
@@ -626,9 +626,9 @@ func _togli_pezzo(m, elenco: String):
 
 ## ------------------------------------------------------------------ modo flipper: la velocità di un tiro vero
 func _modo_flipper() -> void:
-	_vpx = str(_desc.get("motore_fisico", "")) == "vpx" or Parametri.argomenti.has("motore_vpx")
+	_vpx = TavoloVPX.scelto(_desc)
 	print("=== PROVA TIRO VERO (paletta destra) sul tavolo %s" % str(_desc.get("nome", "")))
-	_desc["motore_fisico"] = "vpx" if _vpx else ""
+	_desc["motore_fisico"] = "vpx" if _vpx else TavoloVPX.MOTORE_EDITOR
 	Parametri.argomenti["partita"] = ""
 	var temp := OS.get_temp_dir().path_join("prova_tiro.tavolo")
 	FileTavolo.salva(_desc, temp)

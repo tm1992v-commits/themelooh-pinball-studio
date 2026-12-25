@@ -6,6 +6,9 @@
 ## Solo se copre almeno il 95 % dei nomi contati; a parità o sotto soglia nessun pack (regola generale, nessun nome).
 class_name TrovaPack
 
+## W1 (25/12/2026): editor2d.json letto una volta sola, con cache leggera (qui non serve «urti_tutti»).
+const LetturaCottura = preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
+
 
 ## Restituisce {"percorso": String, "coperti": int, "totale": int, "motivo": String}.
 ## «percorso» vuoto = nessun pack; «motivo» spiega perché (vuoto se trovato).
@@ -16,7 +19,7 @@ static func cerca(cottura: String) -> Dictionary:
 	if not FileAccess.file_exists(f):
 		out["motivo"] = "manca editor2d.json"
 		return out
-	var dati = JSON.parse_string(FileAccess.get_file_as_string(f))
+	var dati = LetturaCottura.leggera(f)
 	if not (dati is Dictionary):
 		out["motivo"] = "editor2d.json non valido"
 		return out

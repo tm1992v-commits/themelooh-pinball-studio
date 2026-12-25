@@ -8,6 +8,8 @@
 ##   --prova_fionde=N (R14E: N tiri a turno sulla fionda sinistra e destra, foto dei pixel in user://prova_fionde/)
 extends Node
 
+const DatiAndroid := preload("res://addons/themelooh_pinball_studio/motore/dati_android.gd")
+
 var desc: Dictionary
 var tavolo: TavoloFisico
 var regole: RegoleBase
@@ -19,6 +21,7 @@ var _strisce := {}                   # tocco -> [posizione e tempo di partenza] 
 var _gravita := Vector3.ZERO         # accelerometro medio (per riconoscere un colpo secco)
 var _attesa_scossa := 0.0
 var _tocchi := {}                    # dito -> azione tenuta premuta (palette, lancio)
+var _moneta_in_corso := false        # tocco in alto sul tabellone: gettone e START in corso
 var _prova := -1.0
 var _t := 0.0
 var conteggio := {}
@@ -75,6 +78,10 @@ func _mem(fase: String) -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_mem("avvio")
+	# E13 (20/12/2026): partite ripetibili con --seme=N (stessa successione di numeri casuali di Godot per giocatore
+	# automatico e carica della molla delle prove); senza l'argomento resta tutto come prima.
+	if Parametri.arg("seme") != "":
+		seed(int(Parametri.arg("seme")))
 	_risoluzione()
 	# tavolo: --tavolo=NOME dalla riga di comando, altrimenti [sistema] tavolo nel file dei parametri
 	var nome_tavolo: String = Parametri.arg("tavolo") if Parametri.arg("tavolo") != "" else str(Parametri.valore("sistema", "tavolo", "base"))
@@ -85,6 +92,14 @@ func _ready() -> void:
 	var tavolo_file := Parametri.arg("tavolo_file")
 	if tavolo_file == "":
 		tavolo_file = FileTavolo.file_del_gioco("res://gioco")
+	# Android: i dati del tavolo arrivano in un archivio ZIP dentro l'APK e si scompattano in user:// al primo avvio
+	var da_archivio := false
+	if tavolo_file == "" and FileAccess.file_exists("res://gioco/" + DatiAndroid.ARCHIVIO):
+		var dove := ProjectSettings.globalize_path("user://gioco")
+		var quanti := DatiAndroid.scompatta("res://gioco/" + DatiAndroid.ARCHIVIO, dove)
+		print("DATI_ANDROID scompattati %d file in %s" % [quanti, dove])
+		tavolo_file = FileTavolo.file_del_gioco(dove)
+		da_archivio = tavolo_file != ""
 	if tavolo_file != "":
 		# Pinball Editor 2D: tavolo da un file salvato dall'editor (GIOCA, prove, esportazione)
 		# E2 (19/12/2026): i percorsi della cottura e del pack scritti relativi nel tavolo si risolvono rispetto alla
@@ -112,8 +127,8 @@ func _ready() -> void:
 			push_error("FILE TAVOLO NON LEGGIBILE: " + tavolo_file)
 			get_tree().quit(1)
 			return
-		if tavolo_file.begins_with("res://gioco/"):
-			desc["cartella_musica"] = "res://gioco/musica"
+		if tavolo_file.begins_with("res://gioco/") or da_archivio:
+			desc["cartella_musica"] = tavolo_file.get_base_dir().path_join("musica")
 			DisplayServer.window_set_title(str(desc.get("titolo", desc.get("nome", "Pinball"))).capitalize())
 		nome_tavolo = str(desc.get("nome", "tavolo"))
 		script_regole = str(desc.get("regole", FileTavolo.REGOLE_BASE))
@@ -150,13 +165,21 @@ func _ready() -> void:
 		sequenze_luci = SequenzeLuci.new()
 		var n_seq := sequenze_luci.prepara(desc["sequenze_luci"])
 		print("SEQUENZE_LUCI sequenze=%d luci=%d" % [n_seq, sequenze_luci.luci_totali()])
-		# R10E: gli effetti agganciati agli eventi delle regole (partono dai segnali del tavolo e delle regole)
-		effetti_luci = EffettiLuci.new()
-		effetti_luci.name = "effetti_luci"
-		add_child(effetti_luci)
-		var n_ev := effetti_luci.prepara(desc, sequenze_luci)
-		effetti_luci.collega(tavolo, regole)
-		print("LUCI_SEQ effetti=%d eventi=%d" % [effetti_luci.chiamate_agganciate, n_ev])
+		if tavolo.has_method("script_vero_acceso") and tavolo.script_vero_acceso():
+			# con lo script vero le sequenze le comanda solo lui (come in VUPIICS): i comandi già dati e poi il segnale
+			sequenze_luci.da_script = true
+			var st = tavolo.script_tavolo()
+			for c in st.comandi_sequenze():
+				sequenze_luci.comanda(str(c[0]), str(c[1]), c[2])
+			st.sequenza_comandata.connect(sequenze_luci.comanda)
+		else:
+			# R10E: gli effetti agganciati agli eventi delle regole (partono dai segnali del tavolo e delle regole)
+			effetti_luci = EffettiLuci.new()
+			effetti_luci.name = "effetti_luci"
+			add_child(effetti_luci)
+			var n_ev := effetti_luci.prepara(desc, sequenze_luci)
+			effetti_luci.collega(tavolo, regole)
+			print("LUCI_SEQ effetti=%d eventi=%d" % [effetti_luci.chiamate_agganciate, n_ev])
 	if Parametri.argomenti.has("prova"):
 		_prova = float(Parametri.arg("prova"))
 		tavolo.autoplay = true
@@ -251,14 +274,23 @@ func _ready() -> void:
 	if Parametri.arg("esci_dopo") != "":
 		tavolo.evento.connect(func(ti, id, _p): conta_eventi[ti + ":" + id.get_slice("#", 0)] = int(conta_eventi.get(ti + ":" + id.get_slice("#", 0), 0)) + 1)
 		if Parametri.argomenti.has("gioca"):
-			# prova lunga: a fine partita ne riparte subito un'altra
+			# prova lunga: a fine partita ne riparte un'altra. F2 (20/12/2026): prima il Timer a 3 s in polling poteva
+			# scattare nello STESSO fotogramma del GAME OVER e azzerare punti/pallina prima che il messaggio GAME OVER
+			# (6 s, RegoleBase._fine_partita) fosse mostrato: la prova a tempo leggeva la partita nuova (0 punti,
+			# pallina 1) invece di quella appena finita. Ora si aspetta la durata del messaggio GAME OVER.
 			var t_rip := Timer.new()
-			t_rip.wait_time = 3.0
-			t_rip.autostart = true
-			t_rip.timeout.connect(func():
-				if regole.stato == RegoleBase.GAME_OVER:
-					regole.nuova_partita())
+			t_rip.one_shot = true
+			t_rip.wait_time = 6.0
 			add_child(t_rip)
+			t_rip.timeout.connect(func():
+				if regole.stato == RegoleBase.GAME_OVER and float(Parametri.arg("esci_dopo")) - regole.t > 20.0:
+					# F2: non si fa ripartire una partita nuova se alla chiusura mancano meno di 20 s (non si
+					# farebbe in tempo a giocarla: la prova a tempo riporterebbe punti 0 e pallina 1 di una
+					# partita appena cominciata invece dell'ultima giocata).
+					regole.nuova_partita())
+			regole.stato_cambiato.connect(func(s):
+				if s == RegoleBase.GAME_OVER:
+					t_rip.start())
 
 		# prova (sviluppo): chiude il gioco dopo N secondi e stampa il riassunto della partita
 		get_tree().create_timer(float(Parametri.arg("esci_dopo")), true, true).timeout.connect(func():
@@ -540,6 +572,9 @@ func _process(delta: float) -> void:
 	var fuori := regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER
 	var t0 := Time.get_ticks_usec()
 	sequenze_luci.passo(delta * 1000.0, fuori, tavolo.tilt)
+	if sequenze_luci.da_script:
+		for nome in sequenze_luci.prendi_finiti():
+			tavolo.script_tavolo().chiama_evento(str(nome), "PlayDone")
 	var costo := Time.get_ticks_usec() - t0
 	_seq_ore_us += costo
 	_seq_fotogrammi += 1
@@ -822,9 +857,13 @@ func _pannello_debug() -> void:
 ## (I pulsanti del menu e della telecamera prendono il tocco prima: questa funzione riceve solo il resto.)
 func _tocco(e: InputEvent) -> void:
 	var dim := get_viewport().get_visible_rect().size
+	var con_script: bool = tavolo.has_method("script_vero_acceso") and tavolo.script_vero_acceso()
 	if e is InputEventScreenTouch:
 		if e.pressed:
-			if regole.scrive_iniziali():
+			if con_script and e.position.y < dim.y * 0.14:
+				_moneta_e_start()
+				return
+			if not con_script and regole.scrive_iniziali():
 				# v0.23: tocco in alto = conferma la lettera; a sinistra / a destra = lettera prima / dopo
 				# (in basso a destra) conferma, come nei suoi flipper
 				if e.position.y < dim.y * 0.3 or (e.position.x > dim.x * 0.5 and e.position.y > dim.y * 0.75):
@@ -832,7 +871,7 @@ func _tocco(e: InputEvent) -> void:
 				else:
 					regole.iniziali_cambia(-1 if e.position.x < dim.x * 0.5 else 1)
 				return
-			if regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER:
+			if not con_script and (regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER):
 				regole.nuova_partita()
 				return
 			var destra: bool = e.position.x > dim.x * 0.5
@@ -841,6 +880,8 @@ func _tocco(e: InputEvent) -> void:
 			if destra and tavolo.aspetta_molla() and e.position.x > dim.x * 0.76 and e.position.y > dim.y * 0.5:
 				azione = "lancio"
 				tavolo.inizia_carica()
+				if con_script:
+					Input.action_press("lancio")
 			else:
 				Input.action_press(azione)
 				if regole.in_gioco():
@@ -855,6 +896,8 @@ func _tocco(e: InputEvent) -> void:
 			_tocchi.erase(e.index)
 			if azione == "lancio":
 				tavolo.rilascia_carica()
+				if con_script:
+					Input.action_release("lancio")
 			elif not _tocchi.values().has(azione):
 				Input.action_release(azione)
 
@@ -871,6 +914,33 @@ func _tocco(e: InputEvent) -> void:
 				_spinta(Vector2(0, -1))
 		elif tempo >= 300:
 			_strisce.erase(e.index)
+
+## Tocco sul tabellone (striscia in alto) = gettone e START, per chi gioca sul telefono e non ha i tasti del cabinato.
+## Le azioni "credito" e "start" passano dallo stesso Input che legge lo script vero (tavolo_vpx._tasti_allo_script).
+func _moneta_e_start() -> void:
+	if _moneta_in_corso:
+		return
+	_moneta_in_corso = true
+	var premi_credito := InputEventAction.new()
+	premi_credito.action = "credito"
+	premi_credito.pressed = true
+	Input.parse_input_event(premi_credito)
+	await get_tree().create_timer(0.15).timeout
+	var lascia_credito := InputEventAction.new()
+	lascia_credito.action = "credito"
+	lascia_credito.pressed = false
+	Input.parse_input_event(lascia_credito)
+	await get_tree().create_timer(0.35).timeout
+	var premi_start := InputEventAction.new()
+	premi_start.action = "start"
+	premi_start.pressed = true
+	Input.parse_input_event(premi_start)
+	await get_tree().create_timer(0.15).timeout
+	var lascia_start := InputEventAction.new()
+	lascia_start.action = "start"
+	lascia_start.pressed = false
+	Input.parse_input_event(lascia_start)
+	_moneta_in_corso = false
 
 ## Scossa del telefono (accelerometro): un colpo secco del telefono = nudge, come sul flipper vero.
 func _scossa_telefono(delta: float) -> void:

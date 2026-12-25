@@ -8,6 +8,7 @@
 ## Il disegno qui è SOLO per costruire (lo strumento): il gioco usa la sua grafica, prerenderizzata col BAKE.
 class_name VistaTavolo
 extends Control
+const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
 
 signal pezzo_cliccato(id: String)       # v0.21: ogni clic su un pezzo (anche già scelto): simulatore
 signal selezione_cambiata(id: String)
@@ -55,6 +56,10 @@ var _rett_da := Vector2(-1, -1)        # selezione a rettangolo (mm), -1 = nessu
 var _rett_aggiungi := false             # v0.32: Ctrl/Maiusc+rettangolo = AGGIUNGE alla scelta (non la sostituisce)
 var _rett_fondo := ""                   # v0.32: rettangolo partito sopra l'immagine di fondo (clic corto = la sceglie)
 var _centri0 := {}                     # id -> centro all'inizio del trascinamento di gruppo
+## EA2: pezzi dello stesso elemento da immagine (stesso `elemento_id`) trascinati insieme al pezzo scelto:
+## id -> centro all'inizio del trascinamento.
+var _fratelli0 := {}
+var _centro_pz0 := Vector2.ZERO
 var da_inserire := ""                  # tipo di pezzo scelto nella libreria ("" = selezione)
 ## v0.29: strumento «varco nel muro» (da_inserire = "varco"): cosa mettere nel varco e quanto è largo (mm)
 var varco_metti := "cancelli"
@@ -426,7 +431,7 @@ func _muovi_maniglia_pezzo(m: Vector2, ctrl: bool) -> void:
 		"pz_angolo":
 			var f := clampf(maxf(v.length(), 2.0) / maxf(v0.length(), 2.0), 0.05, 20.0)
 			ProgettoEditor._scala_pezzo(k, e, f, c)
-			for campo in ["raggio", "raggio_y", "larghezza", "lunghezza"]:
+			for campo in ["raggio", "raggio_y", "larghezza", "lunghezza", "spessore"]:
 				if e.has(campo) and (e[campo] is float or e[campo] is int):
 					e[campo] = snappedf(maxf(float(e[campo]), 2.0), 0.5)
 			if e.get("dim") is Vector2:
@@ -717,6 +722,7 @@ func _draw() -> void:
 		return
 	PittorePezzi.editor = true            # v0.34: i pezzi «solo fisica» si vedono come contorno
 	var d := _desc_visibile()
+	PittorePezzi.prepara(d)               # I: inclinazione della vista dalla camera di VUPIICS (cottura o kit)
 	var dim: Vector2 = d.get("dimensioni", Vector2(635, 1240))
 	var col: Dictionary = d.get("colori", {}) if d.get("colori", {}) is Dictionary else {}
 	var piano: Color = col.get("piano", Color(0.15, 0.15, 0.18))
@@ -767,12 +773,14 @@ func _draw() -> void:
 		draw_set_transform_matrix(base)
 		if play2d:
 			_contorno_luce(i)
-		else:
+		elif not LibreriaPezzi.disegna_luce(self, i, d, base, 0.7):
 			PittorePezzi.luce(self, i, d, 0.7)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for s in d.get("sensori", []):
 		# R10C: un sensore invisibile (nel formato del pezzo: `visible: false`) si vede come CONTORNO TRATTEGGIATO solo qui
 		# nell'editor; in partita non si disegna (non si vedeva neanche nel tavolo di origine, ma contava la pallina).
+		if not play2d and not bool(s.get("invisibile", false)) and LibreriaPezzi.disegna_pezzo(self, "sensori", s, d, base, {}):
+			continue
 		if bool(s.get("invisibile", false)):
 			_rettangolo_tratteggiato(s["pos"], s["dim"], 0.0, Color(0.95, 0.75, 1.0, 0.9))
 		else:
@@ -789,7 +797,7 @@ func _draw() -> void:
 		if play2d:
 			_contorno_nastro(nn)
 		else:
-			CurveEditor.disegna_nastro(self, nn, px, scala)
+			CurveEditor.disegna_nastro(self, nn, px, scala, progetto.desc)
 	for r in d.get("rampe", []):
 		_disegna_rampa(r)
 	for m in d.get("muri", []):
@@ -850,7 +858,7 @@ func _draw() -> void:
 		if play2d:
 			_contorno_nastro(nn)
 		else:
-			CurveEditor.disegna_nastro(self, nn, px, scala)
+			CurveEditor.disegna_nastro(self, nn, px, scala, progetto.desc)
 		# v0.5: il nastro sollevato si vede più in alto (vista 3D): qui la sua «pianta» sul piano, dove stanno i punti
 		if not PittorePezzi.piatto(nn, d):
 			var eb := CurveEditor.espandi_nastro(nn)
@@ -1074,6 +1082,9 @@ func _disegna_rampa(r: Dictionary) -> void:
 	if r.has("da_nastro"):
 		return                      # nastro sollevato: già disegnato come nastro (con ombra e fianchi)
 	if r["punti"].size() < 2:
+		return
+	# K1: kit di immagini pre-renderizzate (solo se la rampa chiede la libreria)
+	if not play2d and LibreriaPezzi.disegna_rampa(self, r, progetto.desc, Transform2D(0.0, Vector2(scala, scala), 0.0, origine)):
 		return
 	# v0.19: rampa da immagine: si vede l'immagine; sopra resta solo la linea del percorso (guida dell'editor)
 	# v0.34: rampa «solo fisica» (la grafica è nel fondo cotto): solo la linea del percorso e i bordi
@@ -1773,6 +1784,16 @@ func _gui_input(ev: InputEvent) -> void:
 				var e: Dictionary = progetto.desc[t[0]][t[1]]
 				var nuovo_centro := _aggancia(m - _inizio_trascina)
 				ProgettoEditor.trasla(t[0], e, nuovo_centro - ProgettoEditor.centro(t[0], e))
+				# EA2: gli altri pezzi dello stesso elemento da immagine (es. la corsia) vanno insieme
+				var d_el := nuovo_centro - _centro_pz0
+				for fid in _fratelli0:
+					var tf := progetto.trova(str(fid))
+					if tf.is_empty():
+						continue
+					var ef: Dictionary = progetto.desc[tf[0]][tf[1]]
+					ProgettoEditor.trasla(tf[0], ef, Vector2(_fratelli0[fid]) + d_el - ProgettoEditor.centro(tf[0], ef))
+					if tf[0] == "muri":
+						CurveEditor.rigenera(ef)
 				if t[0] == "muri":
 					CurveEditor.rigenera(e)
 				elif t[0] == "nastri":
@@ -2035,6 +2056,14 @@ func _gui_input(ev: InputEvent) -> void:
 					var tg2 := progetto.trova(str(gid))
 					if not tg2.is_empty():
 						_centri0[gid] = ProgettoEditor.centro(tg2[0], progetto.desc[tg2[0]][tg2[1]])
+				# EA2: anche gli altri pezzi dello stesso elemento da immagine (es. guida, sensore, luce della corsia)
+				for gid in _centri0.keys():
+					var tg3 := progetto.trova(str(gid))
+					if tg3.is_empty():
+						continue
+					for pr in ProgettoEditor.fratelli_elemento(progetto.desc, str(gid)):
+						if not _centri0.has(str(pr[1].get("id", ""))):
+							_centri0[str(pr[1]["id"])] = ProgettoEditor.centro(pr[0], pr[1])
 				_inizio_trascina = m2
 				_trascina = "gruppo"
 				_mosso = false
@@ -2052,7 +2081,12 @@ func _gui_input(ev: InputEvent) -> void:
 				return
 			if id != "":
 				var t4 := progetto.trova(id)
-				_inizio_trascina = m2 - ProgettoEditor.centro(t4[0], progetto.desc[t4[0]][t4[1]])
+				_centro_pz0 = ProgettoEditor.centro(t4[0], progetto.desc[t4[0]][t4[1]])
+				_inizio_trascina = m2 - _centro_pz0
+				# EA2: gli altri pezzi dello stesso elemento da immagine si muovono con lui
+				_fratelli0.clear()
+				for pr in ProgettoEditor.fratelli_elemento(progetto.desc, id):
+					_fratelli0[str(pr[1]["id"])] = ProgettoEditor.centro(pr[0], pr[1])
 				_trascina = "pezzo"
 				_mosso = false
 		else:
@@ -2106,6 +2140,7 @@ func _gui_input(ev: InputEvent) -> void:
 				selezione_cambiata.emit(selezionato)       # il pannello mostra la posizione nuova
 			_trascina = ""
 			_punto_trascinato = -1
+			_fratelli0.clear()
 			queue_redraw()
 
 func _inserisci(m: Vector2, doppio: bool, maiusc := false) -> void:

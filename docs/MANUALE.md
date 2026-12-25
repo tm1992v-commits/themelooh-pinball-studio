@@ -239,7 +239,8 @@ c'è «Altezza» in modalità PRO.
 ## 7g. IMMAGINI TUE sui pezzi (novità 0.6)
 1. Scegli il pezzo (bumper, bersaglio, fionda, paletta, spinner, buca, paletto, muro, kickback).
 2. A destra, sezione **IMMAGINE TUA** → **Scegli immagine…** → un file **PNG, JPG o WEBP** (meglio PNG con lo sfondo
-   trasparente). L'immagine **entra nel file del tavolo** (ridotta a massimo 1024 px): viaggia con lui, non si perde.
+   trasparente). L'immagine **entra nel file del tavolo** (ridotta a massimo 2048 px sul lato lungo): viaggia con
+   lui, non si perde.
 3. **Come il pezzo** = copre tutto il pezzo (es. tutto il bumper); **Al centro** = piccola al centro (es. sulla cupola).
 4. **Mostra**: *sopra il disegno del pezzo* (il bumper 3D resta, l'immagine è in cima) oppure *al posto del disegno*
    (si vede solo la tua immagine, con l'ombra sotto se il tavolo è in 3D).
@@ -496,6 +497,15 @@ mancavano. La fisica non è cambiata.
 - Ricorda di fare **Salva con nome**.
   schermata.
 
+**📂 Apri cottura**. Apre in un colpo solo un tavolo cotto da VUPIICS: forme, fisica, script e grafica.
+- Premi **📂 Apri cottura** (in alto, accanto ad «Apri») e scegli la **cartella** della cottura, quella con `play2d.json`.
+- Con i tavoli grandi ci vuole circa un minuto: TPS lo scrive in basso e sembra fermo, ma sta lavorando.
+- Poi **▶ GIOCA** per provarla e **Salva con nome** per tenerla. **Annulla** torna al tavolo di prima.
+- Se la cottura non si può aprire, il tavolo che avevi aperto resta com'era e in basso c'è scritto il motivo.
+- Vale per le cotture viste dall'alto, di qualsiasi misura (PC, 7 pollici, telefono, Raspberry). Quelle inclinate o in
+  prospettiva non si aprono ancora.
+- Le due voci separate qui sotto restano, per chi vuole importare solo le forme o solo la grafica.
+
 **📥 Importa flipper → Tavolo di Visual Pinball X** (novità 0.33). Apre come tavolo nuovo un tavolo fatto con VPX.
 - Cosa scegliere: un file **.vpz** oppure il file **table.json** dentro la cartella del tavolo (il formato «pack» di
   VPX). Il vecchio formato **.vpx** non si legge ancora: in VPX si salva come .vpz.
@@ -564,6 +574,8 @@ dentro le **sue immagini vere**, cotte con l'esportazione 2D di VPX in **vista p
   buca vanno dove va l'immagine.
 - **Quadratino nell'angolo**: ingrandisce o rimpicciolisce **tutto insieme**. Lo fanno anche i tasti **+ / −**;
   **R** ruota l'immagine insieme al pezzo.
+- Un elemento fatto di più pezzi (la **corsia** di 7ac: immagine + guide + sensore + luce) si sposta, si ingrandisce,
+  si gira e si elimina **tutto insieme**: basta prendere l'immagine.
 - Solo per ritoccare: **Alt + trascina** il rombo o il quadratino = muovi o ridimensiona **solo l'immagine**.
 - «Fionda» ora si chiama «Fionda (triangolo con l'elastico che spara la pallina)», per non confonderla con la molla del
   lancio.
@@ -605,17 +617,26 @@ pallina.
    chiavi o ID (per la versione con pubblicità serve un passaggio insieme).
 
 1. A sinistra, sopra i pezzi: **🖼 Da immagine…** → scegli la tua immagine (PNG, JPG, WEBP) → scegli **che cos'è**:
-   Bumper · Bersaglio · Buca · Paletto di gomma · Forma libera (muro o isola) · Fionda · **Rampa già disegnata** ·
-   Solo immagine.
+   Bumper · **Paletta** · Bersaglio · Buca · Paletto di gomma · Forma libera (muro o isola) · Fionda · **Corsia** ·
+   **Rampa già disegnata** · Solo immagine.
 2. Il pezzo nasce al centro della vista con la **tua immagine intatta al posto del disegno** dell'editor (il
    programma non la ridisegna) e con una **collisione invisibile** grande più o meno come l'immagine.
+   La tua immagine entra nel tavolo **fino a 2048 pixel sul lato lungo** (prima 1024): un'immagine più piccola non
+   viene toccata, una più grande viene rimpicciolita in proporzione.
 3. La collisione si vede **in azzurro solo nell'editor** (mai nel gioco). In alto, **Collisioni** la mostra anche per
    tutti gli altri pezzi.
 4. Regoli la collisione a destra, senza toccare l'immagine:
    - **Bumper**: raggio e «raggio in altezza» (cerchio od ovale, es. una zucca larga), **Forza con cui respinge**,
      Rimbalzo (PRO), rotazione dell'ovale (PRO);
+   - **Paletta**: la tua immagine diventa una paletta: **lunghezza** e **spessore** si prendono dalle
+     proporzioni dell'immagine (un'immagine più alta che larga viene girata di 90°). Nasce come paletta **sinistra**:
+     per farla destra si usa **A specchio** (o si cambia «Si muove col tasto» in PRO);
    - **Bersaglio**: larghezza e spessore, rimbalzo (PRO);
    - **Forma libera e Fionda**: la sagoma si disegna trascinando i quadratini gialli, come i muri (anche curvi);
+   - **Corsia**: la corsia È la tua immagine (sta sul piano) e intorno nascono da soli **due guide di
+     metallo**, il **sensore che accende la corsia** e la sua **luce**, come nella corsia del menu. La corsia segue il
+     lato lungo dell'immagine e non si fa più stretta di 36 mm (la pallina, 27 mm, deve passare). Spostando
+     l'immagine si spostano anche guida, sensore e luce; con **Elimina** spariscono tutti insieme;
    - **Rampa già disegnata**: il percorso sono i punti della rampa (trascinali sull'immagine), l'altezza come tutte le
      rampe, la **Larghezza delle pareti**, l'imbocco largo. Nell'editor vedi il percorso tratteggiato sopra
      l'immagine; nel gioco solo la tua immagine.
@@ -623,6 +644,16 @@ pallina.
 5. **⭐ I miei elementi**: scegli un pezzo, scrivi un nome e premi **⭐ Salva in I miei elementi** (in fondo al
    pannello). Lo ritrovi in OGNI tavolo con il pulsante **⭐ I miei elementi** → **Inserisci** (con immagine, collisione
    e fisica). I file stanno nella cartella `libreria_elementi` accanto al progetto dell'editor.
+   Novità 20/12: si salva **tutto l'elemento**, anche quando è fatto di più pezzi (la corsia: immagine + 2 guide +
+   sensore + luce): l'elenco mostra un'**anteprima** e il **tipo** («Corsia, 5 pezzi»), e inserendolo in un altro
+   tavolo tornano tutti i pezzi insieme con **un solo Ctrl+Z** per toglierli.
+6. **Col motore VUPIICS il bumper è ROTONDO**. Con il motore di VUPIICS il
+   bumper è un **cerchio col raggio** e l'elasticità è quella fissa di VUPIICS (0,3): il **raggio in altezza**
+   («ovale») e il **Rimbalzo** valgono **solo nel motore dell'editor**. In **modo PRO**, se il bumper è ovale o ha un
+   rimbalzo, il pannello lo dice con un avviso e offre due pulsanti **Forma libera: gomma** (la stessa sagoma diventa
+   un muro chiuso di gomma: in VUPIICS è un *Rubber*, la pallina rimbalza) e **Forma libera: fionda** (la stessa
+   sagoma coi tratti-fionda: in VUPIICS è una *Surface* che spara la pallina, con la forza del bumper). Nessuna
+   fisica inventata: sono pezzi che ci sono già, e si torna indietro con Ctrl+Z. Un bumper tondo non ha nessun avviso.
 
 ## 7ab. NOVITÀ 0.18.3 – MISSIONI
 - **COME si conta → «tieni vivo per N secondi»**: il primo colpo accende, poi serve un colpo almeno ogni «X secondi»

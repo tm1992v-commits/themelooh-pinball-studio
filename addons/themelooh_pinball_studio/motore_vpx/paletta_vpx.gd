@@ -44,10 +44,12 @@ var torque_damping_angle := 6.0         # gradi (m_d.m_torqueDampingAngle)
 var eos_angle := 0.0                    # ANGTORAD(torque_damping_angle), come hitflipper.cpp 419
 var scatter_gradi := 0.0                # dispersione del pezzo in gradi (m_d.m_scatter: il ponte C++ fa ANGTORAD)
 var profilo := U.Profilo.V10_8
+var dati := {}                       # voce di fisica.palette (per il mondo C++)
 
 ## d = una voce di fisica.palette della cottura; box = riquadro esportato (zlow/zhigh)
 func _init(d: Dictionary, zl: float, zh: float, prof: int) -> void:
 	profilo = prof
+	dati = d
 	tipo_obj = U.Tipo.FLIPPER
 	parte = str(d.get("parte", ""))
 	var c: Array = d.get("centro", [0, 0])

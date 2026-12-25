@@ -66,6 +66,7 @@ func _ready() -> void:
 	_prova_plugin_limite()
 	_prova_plugin_stesso_figlio()
 	_prova_versione_e_vbs_letti()
+	_prova_modalita_gioco()
 	_prova_costanti_vpx()
 	_prova_definisce()
 	_prova_tipi_com()
@@ -685,6 +686,40 @@ End Sub
 			rnd_ok = false
 			rnd_dett += "%d: letto %d, dopo %d (atteso %d); " % [stato, letto, dopo, atteso]
 	_prova("Rnd: imposta_rnd mette lo stato voluto e Rnd() estrae il numero seguente di Wine vbscript", rnd_ok, rnd_dett)
+
+
+## H (21/12/2026): RenderingMode, ShowDT, ShowFSS dell'oggetto globale come ScriptGlobalTable.cpp di VUPIICS.
+## TPS è solo 2D: RenderingMode = 0 (Long), ShowDT/ShowFSS = False (in Play2D, Play2D::RispostaCabinato). In
+## permissiva e in severa: prima rispondevano vuoto (Empty) e in severa fallivano.
+func _prova_modalita_gioco() -> void:
+	var pack := RADICE.path_join("pack_modalita")
+	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
+	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
+	_scritti(pack.path_join("script.vbs"), """Option Explicit
+Sub Tavolo1_Init
+	Debug.Print "mode=" & TypeName(RenderingMode) & ":" & CStr(RenderingMode)
+	Debug.Print "vr=" & CStr(RenderingMode = 2)
+	Debug.Print "due=" & CStr(RenderingMode = 0)
+	Debug.Print "dt=" & TypeName(ShowDT) & ":" & CStr(ShowDT)
+	Debug.Print "fss=" & TypeName(ShowFSS) & ":" & CStr(ShowFSS)
+End Sub
+""")
+	var atteso := ["mode=Long:0", "vr=False", "due=True", "dt=Boolean:False", "fss=Boolean:False"]
+	for severo in [false, true]:
+		var etichetta := "severa" if severo else "permissiva"
+		var motore = ClassDB.instantiate("MotoreVPX")
+		var st := ScriptTavoloVPX.new()
+		st.plugin_veri = false
+		st.severo = severo
+		_prova("modalita %s: carica() vero" % etichetta, st.carica(motore, pack, []),
+			str(st.rapporto()["errori"]))
+		_prova("modalita %s: avvia() vero" % etichetta, st.avvia(), str(st.rapporto()["errori"]))
+		var r: Dictionary = st.rapporto()
+		_prova("modalita %s: RenderingMode Long 0, ShowDT/ShowFSS Boolean False" % etichetta,
+			str(r["uscita"]) == str(atteso), str(r["uscita"]))
+		_prova("modalita %s: nessun errore" % etichetta,
+			bool(r["ok"]) and (r["errori"] as Array).is_empty() and int(r["errori_script"]) == 0,
+			str(r["errori"]) + " " + str(r["errori_script"]))
 
 
 ## 17/12/2026: lo stesso membro con gli stessi argomenti sullo stesso oggetto muto dà lo stesso figlio (come un oggetto

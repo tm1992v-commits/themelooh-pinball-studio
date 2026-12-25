@@ -39,112 +39,33 @@
 ## core/Settings_properties.inl 1230-1256; le forme le dà `MotoreVPX.forme_rampa`, codice originale di VUPIICS), i NASTRI
 ## danno i loro muri/rampa (CurveEditor.genera_nastri), e la CORSIA DI LANCIO aggiunge il cancelletto a senso unico del
 ## canale curvo (`tavolo["cancello"]` → gate) e la forza giusta della molla (l'editor lancia a `lancio_max` mm/s, non ai
-## 1036 mm/s dei predefiniti del pistone di VUPIICS).
+## 1036 mm/s dei predefiniti del pistone di VUPIICS; E12 Passo 7: se `lancio["speed_fire"]` è scritta, vince lei).
 ## Nessun nome di tavolo o di pezzo qui dentro: vale per qualunque tavolo disegnato in TPS.
 class_name TraduciEditor
 
 const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd")
+## E12 (20/12/2026): predefiniti di VUPIICS copiati per script (motore_vpx/predefiniti_vpx.gd).
+const P = preload("res://addons/themelooh_pinball_studio/motore_vpx/predefiniti_vpx.gd")
 
 ## mm → unità di VPX (VUPIICS renderer/Export2D.cpp: `vpu_per_mm = 50.0 / 26.9875`; 1 VPU = 0,53975 mm)
 const VPU_PER_MM := 50.0 / 26.9875
 
-# --- predefiniti dei pezzi di VUPIICS (core/Settings_properties.inl, DefaultPropsWall / DefaultPropsRubber) ---
-const MURO_ELASTICITA := 0.3
-const MURO_CALO := 0.0
-const MURO_ATTRITO := 0.3
-const MURO_DISPERSIONE_GRADI := 0.0
-const MURO_SOGLIA := 2.0
-const MURO_FORZA_FIONDA := 80.0
-const MURO_SOGLIA_FIONDA := 0.0
-const MURO_ALTEZZA := 50.0
-const GOMMA_ELASTICITA := 0.8
-const GOMMA_CALO := 0.3
-const GOMMA_ATTRITO := 0.6
-const GOMMA_DISPERSIONE_GRADI := 5.0
-const GOMMA_SPESSORE := 8
-const GOMMA_ALTEZZA := 25.0
-const GOMMA_ALTEZZA_COLPITA := 25.0
-
-# --- F4b (18/12/2026): predefiniti dei PEZZI CHE SI MUOVONO (core/Settings_properties.inl + physics/collide.h) ---
-# paletta (Flipper): Settings_properties.inl righe 1022-1049 (DefaultPropsFlipper)
-const PALETTA_ANGOLO_RIPOSO := 121.0
-const PALETTA_ANGOLO_ALZATA := 70.0
-const PALETTA_RAGGIO_BASE := 21.5
-const PALETTA_RAGGIO_PUNTA := 13.0
-const PALETTA_LUNGHEZZA := 130.0
-const PALETTA_FORZA := 2200.0
-const PALETTA_SMORZAMENTO_FINE := 0.75
-const PALETTA_ANGOLO_SMORZAMENTO := 6.0
-const PALETTA_RITORNO := 0.058
-const PALETTA_MASSA := 1.0
-const PALETTA_ELASTICITA := 0.8
-const PALETTA_CALO := 0.43
-const PALETTA_ATTRITO := 0.6
-const PALETTA_DISPERSIONE_GRADI := 0.0
-const PALETTA_SALITA := 3.0
-const PALETTA_ALTEZZA := 50.0
-# bumper: Settings_properties.inl righe 946-962; elasticità e attrito sono i predefiniti di HitObject
-# (physics/collide.h righe 141-144: 0.3 / 0.0 / 0.3 / 0) perché Bumper::PhysicSetup non li cambia
-const BUMPER_RAGGIO := 45.0
-const BUMPER_FORZA := 15.0
-const BUMPER_SOGLIA := 1.0
-const BUMPER_DISPERSIONE_GRADI := 0.0
-const BUMPER_ALTEZZA := 90.0
+# --- E12 (20/12/2026, Passi 2-7): i predefiniti dei PEZZI di VUPIICS stanno tutti in predefiniti_vpx.gd (P.*),
+# copiati per script da core/Settings_properties.inl e dagli enum di vpinball_standalone_i.h: un solo posto (regola 16/12).
+# Qui restano solo le costanti che NON vengono da lì:
+#  - bumper: elasticità e attrito sono i predefiniti di HitObject (physics/collide.h 141-144: 0.3 / 0.0 / 0.3 / 0)
+#    perché Bumper::PhysicSetup non li cambia;
+#  - punte d'urto del kicker (parts/kicker.cpp 100: 0,6 e 0,75);
+#  - unità e pallina (physconst.h: 1 VPU = 0,53975 mm, 1 VPT = 10 ms, DEFAULT_BALL_SIZE, massa 1);
+#  - la «pelle» di VPX (physconst.h 57: PHYS_SKIN = 25). ---
 const BUMPER_ELASTICITA := 0.3
 const BUMPER_ATTRITO := 0.3
-const BUMPER_FORZA_EDITOR := 760.0     # mm/s: tavolo_fisico.gd `fis("spinta_bumper", 760.0)`
-# molla (Plunger): Settings_properties.inl righe 1163-1191; PLUNGERHEIGHT = 50 (physics/hitplunger.cpp 43)
-const MOLLA_ALTEZZA := 20.0
-const MOLLA_LARGHEZZA := 25.0
-const MOLLA_CORSA := 80.0
-const MOLLA_POSIZIONE_RIPOSO := 0.5 / 3.0
-const MOLLA_VELOCITA_LANCIO := 80.0
-const MOLLA_FORZA_MECCANICA := 85.0
-const MOLLA_TRASFERIMENTO := 1.0
-const MOLLA_DISPERSIONE_VELOCITA := 0.0
-const MOLLA_VELOCITA_TIRO := 5.0
-const MOLLA_ALTEZZA_URTO := 50.0
-# fionda (slingshot): DefaultPropsWall.SlingshotForce, riga 1313; soglia riga 1304
-const FIONDA_FORZA := 80.0
-# unità e pallina
+const BUCA_RIDUZIONE_LEGACY := 0.6
+const BUCA_RIDUZIONE_SCARICO := 0.75
 const MM := 26.9875 / 50.0              # 1 unità di VPX in mm (physconst.h; = 1 / VPU_PER_MM)
 const VPT := 0.01                       # 1 VPT = 10 ms (forze: VPU per VPT → mm/s = × MM / VPT)
-const PALLINA_RAGGIO := 25.0
+const PALLINA_RAGGIO := 25.0            # DEFAULT_BALL_SIZE (physconst.h 58; in predefiniti_vpx.gd PALLINA_RAGGIO)
 const PALLINA_MASSA := 1.0
-# --- F4b-2 (19/12/2026): predefiniti degli altri pezzi (core/Settings_properties.inl) ---
-# spinner: righe 1280-1293
-const SPINNER_ALTEZZA := 60.0
-const SPINNER_SMORZAMENTO := 0.9879        # AntiFriction
-const SPINNER_ELASTICITA := 0.3
-const SPINNER_MOSTRA_STAFFE := true
-# cancello/porta a barra (gate): righe 1052-1069; GateType 1 = GateWireW (vpinball_standalone_i.h 721-726)
-const CANCELLO_ALTEZZA := 50.0
-const CANCELLO_ANGOLO_MIN := 0.0
-const CANCELLO_ANGOLO_MAX := 90.0
-const CANCELLO_SMORZAMENTO := 0.985        # AntiFriction
-const CANCELLO_GRAVITA := 0.25             # GravityFactor
-const CANCELLO_ELASTICITA := 0.3
-const CANCELLO_ATTRITO := 0.02
-const CANCELLO_STAFFE := true
-const CANCELLO_TIPO := 1
-# buca/kickback (kicker): righe 1100-1111; KickType 0 = KickerInvisible
-const BUCA_ACCURATEZZA := 0.5
-const BUCA_ALTEZZA := 35.0
-const BUCA_DISPERSIONE := 0.0
-const BUCA_LEGACY := true
-const BUCA_RIDUZIONE_LEGACY := 0.6        # parts/kicker.cpp 100: il cerchio d'urto è più piccolo del disegno
-const BUCA_RIDUZIONE_SCARICO := 0.75
-# bersaglio: righe 1073-1096; TargetType 4 = HitTargetRectangle, 2 = DropTargetSimple (vpinball_standalone_i.h 711-720)
-const BERSAGLIO_SCALA := 32.0
-const BERSAGLIO_ELASTICITA := 0.35
-const BERSAGLIO_CALO := 0.5
-const BERSAGLIO_ATTRITO := 0.2
-const BERSAGLIO_DISPERSIONE := 5.0
-const BERSAGLIO_SOGLIA := 2.0
-const BERSAGLIO_VELOCITA_GIU := 0.2
-const BERSAGLIO_RITARDO_ALZATA := 100
-const BERSAGLIO_TIPO_FISSO := 4
-const BERSAGLIO_TIPO_ABBATTIBILE := 2
 ## E11b fase 3 (19/12/2026): BANCA DI HitTarget PER UN BERSAGLIO MOBILE (`tavolo["bersagli_mobili"]`). VUPIICS non
 ## sposta la collisione di un HitTarget (put_X/put_Y scrivono solo il disegno: HitTarget::PhysicSetup si fa una volta),
 ## quindi il bersaglio mobile diventa N HitTarget fissi `<id>@k` lungo da→a, uno solo su alla volta (IsDropped): TPS li
@@ -158,9 +79,6 @@ const BERSAGLIO_MOBILE_PASSO_MAX := 7.0
 const BERSAGLIO_MOBILE_PASSO_MIN := 0.5
 const BERSAGLIO_MOBILE_N_MIN := 2
 const BERSAGLIO_MOBILE_N_MAX := 64
-# sensore (trigger): righe 1377-1390; TriggerShape 1 = TriggerWireA (vpinball_standalone_i.h 662-671)
-const SENSORE_ALTEZZA := 50.0
-const SENSORE_FORMA := 1
 # E11a (19/12/2026): CAMPI dell'editor con un equivalente NATIVO in VUPIICS. Il campo va su un pezzo Trigger CERCHIO
 # (TriggerShape 4 = TriggerButton, core/vpinball.idl 83-95: in VUPIICS parts/trigger.cpp 152-166 crea un
 # TriggerHitCircle dal centro al raggio, in z dal piano fino a piano + hit_height) e la fisica la fa la classe di
@@ -184,28 +102,7 @@ const PELLE := 25.0
 
 # --- F4c (19/12/2026): predefiniti della RAMPA (core/Settings_properties.inl 1230-1256, DefaultPropsRamp) ---
 # Valori copiati dal testo di VUPIICS con uno script (nessun numero scritto a mano).
-const RAMPA_ALTEZZA_BOTTOM := 0.0    # HeightBottom (riga 1231: PropFloatUnbounded(DefaultPropsRamp, HeightBottom, "HeightBottom"s, ""s, 0.f);)
-const RAMPA_ALTEZZA_TOP := 50.0    # HeightTop (riga 1232: PropFloatUnbounded(DefaultPropsRamp, HeightTop, "HeightTop"s, ""s, 50.f);)
-const RAMPA_LARGHEZZA_BOTTOM := 75.0    # WidthBottom (riga 1233: PropFloatUnbounded(DefaultPropsRamp, WidthBottom, "WidthBottom"s, ""s, 75.f);)
-const RAMPA_LARGHEZZA_TOP := 60.0    # WidthTop (riga 1234: PropFloatUnbounded(DefaultPropsRamp, WidthTop, "WidthTop"s, ""s, 60.f);)
-const RAMPA_PARETE_SX := 62.0    # LeftWallHeight (riga 1240: PropFloatUnbounded(DefaultPropsRamp, LeftWallHeight, "LeftWallHeight"s, ""s, 62.f);)
-const RAMPA_PARETE_DX := 62.0    # RightWallHeight (riga 1241: PropFloatUnbounded(DefaultPropsRamp, RightWallHeight, "RightWallHeight"s, ""s, 62.f);)
-const RAMPA_PARETE_SX_VISIBILE := 30.0    # LeftWallHeightVisible (riga 1242: PropFloatUnbounded(DefaultPropsRamp, LeftWallHeightVisible, "LeftWallHeightVisible"s, ""s, 30.f);)
-const RAMPA_PARETE_DX_VISIBILE := 30.0    # RightWallHeightVisible (riga 1243: PropFloatUnbounded(DefaultPropsRamp, RightWallHeightVisible, "RightWallHeightVisible"s, ""s, 30.f);)
-const RAMPA_SOGLIA := 2.0    # HitThreshold (riga 1245: PropFloatUnbounded(DefaultPropsRamp, HitThreshold, "HitThreshold"s, ""s, 2.f);)
-const RAMPA_DIAMETRO_FILO := 8.0    # WireDiameter (riga 1248: PropFloatUnbounded(DefaultPropsRamp, WireDiameter, "WireDiameter"s, ""s, 8.f);)
-const RAMPA_DISTANZA_FILI_X := 38.0    # WireDistanceX (riga 1249: PropFloatUnbounded(DefaultPropsRamp, WireDistanceX, "WireDistanceX"s, ""s, 38.f);)
-const RAMPA_DISTANZA_FILI_Y := 88.0    # WireDistanceY (riga 1250: PropFloatUnbounded(DefaultPropsRamp, WireDistanceY, "WireDistanceY"s, ""s, 88.f);)
-const RAMPA_ELASTICITA := 0.3    # Elasticity (riga 1251: PropFloatUnbounded(DefaultPropsRamp, Elasticity, "Elasticity"s, ""s, 0.3f);)
-const RAMPA_ATTRITO := 0.3    # Friction (riga 1252: PropFloatUnbounded(DefaultPropsRamp, Friction, "Friction"s, ""s, 0.3f);)
-const RAMPA_DISPERSIONE_GRADI := 0.0    # Scatter (riga 1253: PropFloatUnbounded(DefaultPropsRamp, Scatter, "Scatter"s, ""s, 0.f);)
 # tipi di rampa di VPX (core/generated/vpinball_standalone_i.h righe 671-676, enum RampType), copiati con script
-const RAMPA_TIPO_PIATTA := 0    # RampTypeFlat (riga 671)
-const RAMPA_TIPO_4FILI := 1    # RampType4Wire (riga 672)
-const RAMPA_TIPO_2FILI := 2    # RampType2Wire (riga 673)
-const RAMPA_TIPO_3FILI_SX := 3    # RampType3WireLeft (riga 674)
-const RAMPA_TIPO_3FILI_DX := 4    # RampType3WireRight (riga 675)
-const RAMPA_TIPO_1FILO := 5    # RampType1Wire (riga 676)
 # E8 (19/12/2026): la rampa dell'editor è SOLIDA dove è bassa (`motore/tavolo_fisico.gd` 815-907: `_crea_solido_rampa` /
 # `_pareti_rampa`): sotto `libero_sotto_rampa` mm dal piano del livello due pareti laterali a ±mezza larghezza dal piano
 # fino a oltre la pallina, con invito svasato all'imbocco a terra e chiusure inclinate ai capi del tratto basso. Il pezzo
@@ -256,10 +153,6 @@ const RAMPA_LARGHEZZA_PREDEFINITA := 38.0
 # vecchiaia del nastro sollevato: `pareti_sx`/`pareti_dx` dicono se le pareti ci sono, `altezza_pareti` quanto sono alte
 # (editor/schede.gd righe 199-207; un nastro senza questi campi usa 25 mm)
 const NASTRO_ALTEZZA_PARETI := 25.0
-# molla di lancio di VUPIICS: massa del pistone (physics/hitplunger.cpp riga 13: `m_mass = 30.0f`) e fattore dell'impulso
-# di collisione col pistone (physics/hitplunger.cpp riga 800: `dot * -1.45f / (1.0f + 1.0f / m_mass)`)
-const MOLLA_MASSA := 30.0
-const MOLLA_IMPULSO := 1.45
 # il cancelletto della corsia di lancio (tavolo["cancello"]: i due capi del varco fra i due archi del canale) diventa un
 # gate a senso unico con questo nome
 const CANCELLO_CORSIA := "cancello_corsia"
@@ -301,6 +194,153 @@ const INNESTO_ELASTICITA := 1.0
 const INNESTO_ATTRITO := 0.0
 const INNESTO_TRIGGER_EXTRA := 2.0     # mm: raggio del Trigger d'incrocio oltre mezza larghezza della rampa
 const INNESTO_ZONA_MARGINE := 2.0      # mm: margine della «zona d'incrocio» (nessun cambio di Collidable mentre è occupata)
+
+
+## E14 (20/12/2026): ORDINE DEI PEZZI DI UN TAVOLO DISEGNATO NEL PACK VPX (lo stesso che usa l'esportatore): un pezzo
+## per gruppo, senza doppioni, più i Trigger di rampa (trigger_rampe) in fondo. È anche l'ordine in cui il motore C++
+## costruisce l'albero degli urti quando gioca il pack in VUPIICS (`ordine_urti` = «costruzione»): per giocare identici
+## i due motori vedono le stesse forme nello stesso ordine.
+const GRUPPI_PARTI := ["muri", "muri_rampe_solide", "rampe", "nastri", "palette", "bumper", "torrette", "elastici",
+	"fionde", "lanciatore", "buche", "kickback", "spinner", "cancelli", "porte_surface", "bersagli", "sensori",
+	"territori", "campi", "timer_pulse", "captive", "lame", "innesti"]
+
+static func gruppo_parti(g: String, tavolo: Dictionary) -> Array:
+	match g:
+		"muri": return muri(tavolo)
+		"muri_rampe_solide": return muri_rampe_solide(tavolo)
+		"rampe": return rampe(tavolo)
+		"nastri": return nastri(tavolo)
+		"palette": return palette(tavolo)
+		"bumper": return bumper(tavolo)
+		"torrette": return torrette(tavolo)
+		"elastici": return elastici(tavolo)
+		"fionde": return fionde(tavolo)
+		"lanciatore": return lanciatore(tavolo)
+		"buche": return buche(tavolo)
+		"kickback": return kickback(tavolo)
+		"spinner": return spinner(tavolo)
+		"cancelli": return cancelli(tavolo)
+		"porte_surface": return porte_surface(tavolo)
+		"bersagli": return bersagli(tavolo)
+		"sensori": return sensori(tavolo)
+		"territori": return territori(tavolo)
+		"campi": return campi(tavolo)
+		"timer_pulse": return timer_pulse(tavolo)
+		"captive": return captive(tavolo)
+		"lame": return lame(tavolo)
+		"innesti": return innesti(tavolo)
+	return []
+
+
+## Tutti i pezzi del tavolo tradotti (dizionari col formato JSON dei pezzi di VUPIICS), in un unico elenco ordinato e
+## senza doppioni (vince il primo con quel nome, maiuscole/minuscole uguali). Comprende i Trigger di rampa.
+static func parti_ordinate(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var visti := {}
+	for g in GRUPPI_PARTI:
+		for p in gruppo_parti(g, tavolo):
+			if not p is Dictionary or (p as Dictionary).is_empty():
+				continue
+			var n := str((p as Dictionary).get("name", ""))
+			if n == "" or visti.has(n.to_lower()):
+				continue
+			visti[n.to_lower()] = true
+			out.append(p)
+	for e in trigger_rampe(tavolo):
+		if not e is Dictionary:
+			continue
+		var tp = e.get("pezzo", {})
+		if not tp is Dictionary:
+			continue
+		var n2 := str((tp as Dictionary).get("name", ""))
+		if n2 == "" or visti.has(n2.to_lower()):
+			continue
+		visti[n2.to_lower()] = true
+		out.append(tp)
+	return _rampe_con_forme_esatte(tavolo, out)
+
+
+## E14 (20/12/2026): PER LE RAMPE CHE SI INCROCIANO il pack porta le forme d'urto esatte (`shape_override` nel pezzo:
+## le stesse che il nostro motore costruisce con `_forme_rampa_tagliate`, con le pareti tagliate dove l'altra rampa
+## passa). VUPIICS, caricando il pack, le usa al posto di quelle che rigenererebbe dalla rampa (che avrebbero le pareti
+## intere e fermerebbero la pallina dell'altra rampa): così il tavolo disegnato giocato in VUPIICS ha le stesse identiche
+## forme del nostro motore, nello stesso ordine. Per le rampe senza incroci il campo non c'è (niente cambia).
+static func _rampe_con_forme_esatte(tavolo: Dictionary, parti: Array) -> Array:
+	if not ClassDB.class_exists("MotoreVPX"):
+		return parti
+	var zone: Dictionary = _zone_pareti_rampe(tavolo)
+	if zone.is_empty():
+		return parti
+	var prof := profilo_109(tavolo)
+	var mat := materiali_motore(tavolo)
+	var out: Array = []
+	for p in parti:
+		if not p is Dictionary or str((p as Dictionary).get("$type", "")) != "ramp":
+			out.append(p)
+			continue
+		var nome := str((p as Dictionary).get("name", ""))
+		var z: Array = zone.get(nome, [])
+		if z.is_empty():
+			out.append(p)
+			continue
+		var forme: Array = _forme_rampa_tagliate(MotoreVPX.forme_rampa(_dati_rampa(p, prof, mat)), z)
+		var testo := ""
+		var ok := true
+		for f in forme:
+			if not f is Dictionary:
+				ok = false
+				break
+			var t := str((f as Dictionary).get("tipo", ""))
+			var pt: Array = (f as Dictionary).get("p", []) if (f as Dictionary).get("p") is Array else []
+			var bx: Array = (f as Dictionary).get("box", []) if (f as Dictionary).get("box") is Array else []
+			var riga := ""
+			match t:
+				"linea":
+					if pt.size() < 4 or bx.size() < 6:
+						ok = false
+						break
+					riga = "l,%s,%s,%s,%s,%s,%s" % [_num_testo(pt[0]), _num_testo(pt[1]), _num_testo(pt[2]), _num_testo(pt[3]),
+						_num_testo(bx[2]), _num_testo(bx[5])]
+				"punto":
+					if pt.size() < 2 or bx.size() < 6:
+						ok = false
+						break
+					riga = "p,%s,%s,%s,%s" % [_num_testo(pt[0]), _num_testo(pt[1]), _num_testo(bx[2]), _num_testo(bx[5])]
+				"filo":
+					if pt.size() < 6:
+						ok = false
+						break
+					riga = "f,%s,%s,%s,%s,%s,%s" % [_num_testo(pt[0]), _num_testo(pt[1]), _num_testo(pt[2]),
+						_num_testo(pt[3]), _num_testo(pt[4]), _num_testo(pt[5])]
+				"triangolo":
+					if pt.size() < 9:
+						ok = false
+						break
+					riga = "t,%s,%s,%s,%s,%s,%s,%s,%s,%s" % [_num_testo(pt[0]), _num_testo(pt[1]), _num_testo(pt[2]),
+						_num_testo(pt[3]), _num_testo(pt[4]), _num_testo(pt[5]),
+						_num_testo(pt[6]), _num_testo(pt[7]), _num_testo(pt[8])]
+				_:
+					ok = false
+			if not ok:
+				break
+			if testo != "":
+				testo += ";"
+			testo += riga
+		if not ok or testo == "":
+			out.append(p)
+			continue
+		var copia: Dictionary = (p as Dictionary).duplicate()
+		copia["shape_override"] = testo
+		out.append(copia)
+	return out
+
+
+## Un numero come testo a precisione piena (stessa rappresentazione di EsportaVPX.testo_json/VUPIICS strtof).
+static func _num_testo(v) -> String:
+	var t := String.num_scientific(float(v))
+	if not t.contains(".") and not t.contains("e") and not t.contains("E"):
+		t += ".0"
+	return t
 
 
 ## I muri del tavolo tradotti in pezzi di VUPIICS (Dizionari col formato JSON dei pezzi di VUPIICS, in VPU).
@@ -347,14 +387,16 @@ static func forme_muri(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	if not ClassDB.class_exists("MotoreVPX"):
 		return out
+	var prof := profilo_109(tavolo)
+	var mat := materiali_motore(tavolo)
 	for pezzo in muri(tavolo):
 		if not pezzo is Dictionary:
 			continue
 		match str(pezzo.get("$type", "")):
 			"surface":
-				out.append_array(MotoreVPX.forme_muro(_dati_muro(pezzo)))
+				out.append_array(MotoreVPX.forme_muro(_dati_muro(pezzo, prof, mat)))
 			"rubber":
-				out.append_array(MotoreVPX.forme_gomma(_dati_gomma(pezzo)))
+				out.append_array(MotoreVPX.forme_gomma(_dati_gomma(pezzo, prof, mat)))
 	return out
 
 
@@ -364,35 +406,37 @@ static func forme_muri(tavolo: Dictionary) -> Array:
 static func forme(tavolo: Dictionary) -> Array:
 	var out := forme_muri(tavolo)
 	if ClassDB.class_exists("MotoreVPX"):
+		var prof := profilo_109(tavolo)
+		var mat := materiali_motore(tavolo)
 		for p in fionde(tavolo):
-			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+			out.append_array(MotoreVPX.forme_muro(_dati_muro(p, prof, mat)))
 		for p in elastici(tavolo):
-			out.append_array(MotoreVPX.forme_gomma(_dati_gomma(p)))
+			out.append_array(MotoreVPX.forme_gomma(_dati_gomma(p, prof, mat)))
 		for p in porte_surface(tavolo):
-			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+			out.append_array(MotoreVPX.forme_muro(_dati_muro(p, prof, mat)))
 		# E11c (20/12/2026): dove due rampe si incrociano e le pareti dell'una fermerebbero la pallina dell'altra,
 		# quelle pareti si tolgono nella zona dell'incrocio (vedi `_zone_pareti_rampe`)
 		var zone_incroci: Dictionary = _zone_pareti_rampe(tavolo)
 		for p in rampe(tavolo):
-			var forme_rampa: Array = MotoreVPX.forme_rampa(_dati_rampa(p))
+			var forme_rampa: Array = MotoreVPX.forme_rampa(_dati_rampa(p, prof, mat))
 			var zone_p: Array = zone_incroci.get(str(p.get("name", "")), [])
 			if not zone_p.is_empty():
 				forme_rampa = _forme_rampa_tagliate(forme_rampa, zone_p)
 			out.append_array(forme_rampa)
 		# E8: le pareti solide dove la rampa è bassa (regola dell'editor, tradotta in Surface di VUPIICS)
 		for p in muri_rampe_solide(tavolo):
-			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+			out.append_array(MotoreVPX.forme_muro(_dati_muro(p, prof, mat)))
 		# E11b: le lame (due surface per posizione) e il collare della pallina prigioniera
 		for p in lame(tavolo):
-			out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+			out.append_array(MotoreVPX.forme_muro(_dati_muro(p, prof, mat)))
 		for p in captive(tavolo):
 			if str(p.get("$type", "")) == "surface":
-				out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+				out.append_array(MotoreVPX.forme_muro(_dati_muro(p, prof, mat)))
 		# E11d: i muri-deviatori degli innesti (due Surface per incrocio) e i loro Trigger
 		for p in innesti(tavolo):
 			match str(p.get("$type", "")):
 				"surface":
-					out.append_array(MotoreVPX.forme_muro(_dati_muro(p)))
+					out.append_array(MotoreVPX.forme_muro(_dati_muro(p, prof, mat)))
 				"trigger":
 					out.append_array(_urti_sensore(tavolo, p))
 	for p in bumper(tavolo):
@@ -430,6 +474,66 @@ static func forme(tavolo: Dictionary) -> Array:
 				out.append(_urti_kicker(tavolo, p))
 			"trigger":
 				out.append_array(_urti_sensore(tavolo, p))
+	# E14 (20/12/2026): le forme vanno al motore NELLO STESSO ORDINE in cui VUPIICS le costruisce dal pack esportato
+	# (pezzi nell'ordine di `parti_ordinate`, e dentro ogni pezzo l'ordine di PhysicSetup): il mondo C++ costruisce
+	# l'albero degli urti nello stesso ordine, quindi le stesse prove e gli stessi contatti. Senza questo una pallina
+	# che rotola su una rampa si stacca da VUPIICS per il diverso ordine di due contatti.
+	return ordina_per_parti(out, parti_ordinate(tavolo))
+
+
+## EA4 (20/12/2026, decisione del direttore): i campi del pezzo dell'editor che il motore di VUPIICS NON sa fare, con
+## la spiegazione in italiano semplice. Oggi solo il BUMPER: in VUPIICS è un CERCHIO col solo `raggio`
+## (`Bumper::PhysicSetup`, parts/bumper.cpp 124-128: HitCircle col Radius; Settings_properties.inl 946-962); l'ovale
+## dell'editor (`raggio_y`, `angolo_coll`) e il `rimbalzo` (elasticità propria del vecchio motore) restano solo nel
+## motore dell'editor (l'elasticità del bumper di VUPIICS è quella fissa di HitObject, 0,3: collide.h 141-144).
+## NESSUNA fisica inventata: qui si dice soltanto cosa si perde col motore di VUPIICS.
+const NON_NATIVI := {
+	"bumper": {"campi": ["raggio_y", "angolo_coll", "rimbalzo"],
+		"testo": "Col motore VUPIICS il bumper è ROTONDO (un cerchio col raggio): l'ovale e il rimbalzo valgono solo nel motore dell'editor."},
+}
+
+## Elenco dei pezzi del tavolo con campi che il motore di VUPIICS non può fare:
+## [{chiave, id, campi: [...], testo}]. `raggio_y` uguale al `raggio` non è un avviso (il bumper è già rotondo).
+static func non_nativi(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	for k in NON_NATIVI:
+		var reg: Dictionary = NON_NATIVI[k]
+		var elenco = tavolo.get(k, [])
+		if not elenco is Array:
+			continue
+		for e in elenco:
+			if not e is Dictionary:
+				continue
+			var presenti: Array = []
+			for c in reg["campi"]:
+				if not e.has(c) or e[c] == null:
+					continue
+				if c == "raggio_y" and absf(float(e[c]) - float(e.get("raggio", 0.0))) < 0.01:
+					continue                    # ovale quanto il cerchio: è già rotondo
+				presenti.append(str(c))
+			if not presenti.is_empty():
+				out.append({"chiave": str(k), "id": str(e.get("id", "")), "campi": presenti, "testo": str(reg["testo"])})
+	return out
+
+
+## Forme nell'ordine dei pezzi di `parti` (stabile dentro ogni pezzo; un nome che non è in `parti` va in fondo).
+static func ordina_per_parti(forme: Array, parti: Array) -> Array:
+	var rango := {}
+	for i in parti.size():
+		if parti[i] is Dictionary:
+			rango[str((parti[i] as Dictionary).get("name", "")).to_lower()] = i
+	var coppie: Array = []
+	for i in forme.size():
+		var u = forme[i]
+		var k := str((u as Dictionary).get("parte", "")).to_lower() if u is Dictionary else ""
+		coppie.append([int(rango.get(k, 1000000 + i)), i, u])
+	coppie.sort_custom(func(a, b):
+		if int(a[0]) != int(b[0]):
+			return int(a[0]) < int(b[0])
+		return int(a[1]) < int(b[1]))
+	var out: Array = []
+	for c in coppie:
+		out.append(c[2])
 	return out
 
 
@@ -486,7 +590,7 @@ static func elastici(tavolo: Dictionary) -> Array:
 		if nome == "":
 			nome = "elastico%d" % i
 		var pos := _v2(e.get("pos", Vector2.ZERO))
-		var r_mm := maxf(float(e.get("raggio", 6.0)) - GOMMA_SPESSORE * MM * 0.5, 0.5)
+		var r_mm := maxf(float(e.get("raggio", 6.0)) - P.GOMMA_THICKNESS * MM * 0.5, 0.5)
 		var giri: Array = []
 		var quanti := 16
 		for k in quanti:
@@ -496,8 +600,12 @@ static func elastici(tavolo: Dictionary) -> Array:
 		flag.resize(quanti)
 		flag.fill(false)
 		var hb := _quota_livello_mm(tavolo, e) * VPU_PER_MM
-		var pez := _pezzo_gomma(nome, giri, flag, hb, hb + GOMMA_ALTEZZA, bool(e.get("solido_iniziale", true)))
-		pez["hitEvent"] = true
+		# E12: il paletto predefinito manda l'evento «elastico» (hitEvent vero) come prima; il campo del pezzo, se
+		# c'è, decide (la scheda «elastici» ha hitEvent con predefinito vero)
+		var fonte_el: Dictionary = e.duplicate()
+		if not fonte_el.has("hitEvent"):
+			fonte_el["hitEvent"] = true
+		var pez := _pezzo_gomma(nome, giri, flag, hb, hb + P.GOMMA_HEIGHT_TOP, bool(e.get("solido_iniziale", true)), fonte_el)
 		pez["livello"] = int(e.get("livello", 0))
 		# cerchio liscio (Catmull, come i dragpoint smooth di VUPIICS): il paletto resta tondo
 		for d in pez.get("dragpoints", []):
@@ -528,27 +636,64 @@ static func fionde(tavolo: Dictionary) -> Array:
 		if nome == "":
 			nome = "fionda%d" % i
 		var hb := _quota_livello_mm(tavolo, e) * VPU_PER_MM
-		var ht := hb + MURO_ALTEZZA
+		var ht := hb + P.MURO_HEIGHT_TOP
 		# la fionda dell'editor è un poligono chiuso di 3 punti: il lato attivo è quello che CHIUDE (da punti[2] a
 		# punti[0]), che è il tratto che parte dal punto d'indice 2 (`slingshot` dei dragpoint di VUPIICS)
 		var fio: Array = []
 		fio.resize(punti.size())
 		fio.fill(false)
 		fio[punti.size() - 1] = true
-		var pez := _pezzo_surface(nome, {"punti": punti, "fionda": fio}, hb, ht, _forza_fionda(e), true)
+		var pez := _pezzo_surface(nome, {"punti": punti, "fionda": fio}, hb, ht, _forza_fionda(e), true, e)
 		pez["livello"] = int(e.get("livello", 0))
 		out.append(pez)
 	return out
 
 
+## E12 (Passo 7): i campi del Plunger (lanciatore/molla) di VUPIICS che stanno in `tavolo["lancio"]`: nomi del pezzo
+## JSON di VUPIICS (tavolo/parts/Plunger.json) e predefiniti di DefaultPropsPlunger (Settings_properties.inl 1152-1183,
+## copiati per script in predefiniti_vpx.gd, P.MOLLA_*). Valori in vigore (VPU, VPU/VPT, booleani, testo per la superficie).
+## Due convenzioni dell'editor, come prima di E12:
+##  - `width` (VPU) non scritta: si ricava da `corsia_x` (inverso di importa_vpx.gd 891-898: corsia_x = center.x − width·MM − 6),
+##    altrimenti il predefinito di VUPIICS 25 VPU;
+##  - `speed_fire` (ReleaseSpeed) non scritta: è quella che a carica piena dà alla pallina `lancio_max` mm/s (l'editor non ha
+##    un pistone fisico: F4c; formula di VUPIICS in `_speed_fire_per_velocita`). Se scritta nel tavolo, vince.
+static func lancio_vpx(tavolo: Dictionary) -> Dictionary:
+	var l = tavolo.get("lancio", {})
+	if not l is Dictionary:
+		l = {}
+	var corsa := float(l.get("stroke", P.MOLLA_STROKE))
+	var riposo := float(l.get("park_position", P.MOLLA_PARK_POSITION))
+	var w := float(P.MOLLA_WIDTH)
+	if l.has("width"):
+		w = float(l["width"])
+	elif l.has("corsia_x") and l.has("pos"):
+		var pos := _v2(l["pos"])
+		w = maxf(pos.x - float(l["corsia_x"]) - 6.0, 1.0) * VPU_PER_MM
+	var speed_fire := float(l["speed_fire"]) if l.has("speed_fire") \
+		else _speed_fire_per_velocita(Parametri.f("lancio_max", 2300.0), corsa, riposo)
+	return {
+		"width": w,
+		"height": float(l.get("height", P.MOLLA_HEIGHT)),
+		"stroke": corsa,
+		"park_position": riposo,
+		"speed_fire": speed_fire,
+		"speed_pull": float(l.get("speed_pull", P.MOLLA_PULL_SPEED)),
+		"mech_strength": float(l.get("mech_strength", P.MOLLA_MECH_STRENGTH)),
+		"momentum_transfer": float(l.get("momentum_transfer", P.MOLLA_MOMENTUM_XFER)),
+		"scatter_velocity": float(l.get("scatter_velocity", P.MOLLA_SCATTER_VELOCITY)),
+		"auto_plunger": bool(l.get("auto_plunger", P.MOLLA_AUTO_PLUNGER)),
+		"mech_plunger": bool(l.get("mech_plunger", P.MOLLA_MECH_PLUNGER)),
+		"type": int(l.get("type", P.MOLLA_TIPO)),
+		"z_adjust": float(l.get("z_adjust", P.MOLLA_Z_ADJUST)),
+		"visible": bool(l.get("visible", P.MOLLA_VISIBLE)),
+		"surface": str(l.get("surface", "")),
+	}
+
+
 ## Il lanciatore del tavolo (`tavolo["lancio"]`: `pos` = dove sta la pallina ferma sulla punta, `corsia_x` = dove
 ## comincia la corsia) → pezzo «plunger» di VUPIICS. È l'inverso esatto di `importa_vpx.gd` righe 891-898:
 ##   VPX → editor: punta = center.y − stroke × MM × (1 − park); pos = (center.x, punta − 14,5); corsia_x = center.x − width × MM − 6
-## F4c: la `speed_fire` non è il predefinito di VUPIICS (80: a carica piena la pallina parte a 1036 mm/s, misurato, e non
-## arriva in cima alla corsia dell'editor, lunga ~1,1 m): l'editor non ha un pistone fisico, lancia la pallina a
-## `Parametri.f("lancio_max")` mm/s (motore/tavolo_fisico.gd 1848-1849) e in VUPIICS `TavoloVPX.lancia` usa sempre la
-## carica piena (`_molla.fire_script()`, motore/tavolo_vpx.gd 204). Qui si sceglie la speed_fire che, con la formula di
-## `PlungerMoverObject::Fire` + `HitPlunger::Collide`, dà alla pallina proprio quella velocità (`_speed_fire_per_velocita`).
+## I campi sono quelli di `lancio_vpx` (tutti i campi del Plunger di VUPIICS, predefiniti compresi).
 static func lanciatore(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	var l = tavolo.get("lancio", {})
@@ -556,32 +701,28 @@ static func lanciatore(tavolo: Dictionary) -> Array:
 		return out
 	var pos := _v2(l.get("pos", Vector2.ZERO))
 	var x := pos.x * VPU_PER_MM
-	# larghezza (mezza: in VUPIICS il plunger occupa da X − Width a X + Width) dall'inverso di corsia_x = pc.x − w − 6
-	var w_mm := MOLLA_LARGHEZZA * MM
-	if l.has("corsia_x"):
-		w_mm = maxf(pos.x - float(l["corsia_x"]) - 6.0, 1.0)
-	var w := w_mm * VPU_PER_MM
+	var c := lancio_vpx(tavolo)
 	var punta := (pos.y + 14.5) * VPU_PER_MM
-	var y := punta + MOLLA_CORSA * (1.0 - MOLLA_POSIZIONE_RIPOSO)
-	var speed_fire := _speed_fire_per_velocita(Parametri.f("lancio_max", 2300.0), MOLLA_CORSA, MOLLA_POSIZIONE_RIPOSO)
+	var y := punta + float(c["stroke"]) * (1.0 - float(c["park_position"]))
 	out.append({
 		"$type": "plunger",
 		"name": "molla",
 		"center": {"x": x, "y": y},
-		"width": w,
-		"stroke": MOLLA_CORSA,
-		"height": MOLLA_ALTEZZA,
-		"park_position": MOLLA_POSIZIONE_RIPOSO,
-		"speed_fire": speed_fire,
-		"speed_pull": MOLLA_VELOCITA_TIRO,
-		"mech_strength": MOLLA_FORZA_MECCANICA,
-		"momentum_transfer": MOLLA_TRASFERIMENTO,
-		"scatter_velocity": MOLLA_DISPERSIONE_VELOCITA,
-		"auto_plunger": false,
-		"mech_plunger": false,
-		"type": 3,
-		"visible": true,
-		"surface": "",
+		"width": float(c["width"]),
+		"stroke": float(c["stroke"]),
+		"height": float(c["height"]),
+		"park_position": float(c["park_position"]),
+		"speed_fire": float(c["speed_fire"]),
+		"speed_pull": float(c["speed_pull"]),
+		"mech_strength": float(c["mech_strength"]),
+		"momentum_transfer": float(c["momentum_transfer"]),
+		"scatter_velocity": float(c["scatter_velocity"]),
+		"auto_plunger": bool(c["auto_plunger"]),
+		"mech_plunger": bool(c["mech_plunger"]),
+		"type": int(c["type"]),
+		"z_adjust": float(c["z_adjust"]),
+		"visible": bool(c["visible"]),
+		"surface": str(c["surface"]),
 		"livello": 0,
 	})
 	return out
@@ -590,13 +731,13 @@ static func lanciatore(tavolo: Dictionary) -> Array:
 ## Velocità (mm/s) con cui la pallina esce da un pistone di VUPIICS a carica piena, con l'unità di VUPIICS (VPU per VPT
 ## = 10 ms): è il conto di physics/hitplunger.cpp:
 ##  - riga 258 `PlungerMoverObject::Fire`: m_fireSpeed = −(speedFire/100) · corsa · (dx·100/13) / massa con
-##    dx = partenza − riposo (carica piena: 1 − riposo) e massa 30 (riga 13);
-##  - riga 800 `HitPlunger::Collide`: impulso = dot · −1.45 / (1 + 1/massa); quando il pistone colpisce la pallina
-##    ferma, la pallina riceve la velocità del pistone × 1.45/(1+1/massa).
+##    dx = partenza − riposo (carica piena: 1 − riposo) e massa 30 (riga 13, P.MOLLA_MASSA);
+##  - riga 800 `HitPlunger::Collide`: impulso = dot · −1.45 / (1 + 1/massa) (P.MOLLA_IMPULSO); quando il pistone
+##    colpisce la pallina ferma, la pallina riceve la velocità del pistone × 1.45/(1+1/massa).
 static func _velocita_molla_mm_s(speed_fire: float, corsa: float, riposo: float) -> float:
 	var dx := 1.0 - riposo
-	var v_pistone := (speed_fire / 100.0) * corsa * (dx * (100.0 / 13.0)) / MOLLA_MASSA
-	var v_pallina := v_pistone * MOLLA_IMPULSO / (1.0 + 1.0 / MOLLA_MASSA)
+	var v_pistone := (speed_fire / 100.0) * corsa * (dx * (100.0 / 13.0)) / P.MOLLA_MASSA
+	var v_pallina := v_pistone * P.MOLLA_IMPULSO / (1.0 + 1.0 / P.MOLLA_MASSA)
 	return v_pallina * 100.0 * MM
 
 
@@ -604,7 +745,7 @@ static func _velocita_molla_mm_s(speed_fire: float, corsa: float, riposo: float)
 static func _speed_fire_per_velocita(vel_mm_s: float, corsa: float, riposo: float) -> float:
 	var unitario := _velocita_molla_mm_s(1.0, corsa, riposo)
 	if unitario <= 0.0:
-		return MOLLA_VELOCITA_LANCIO
+		return P.MOLLA_RELEASE_SPEED
 	return vel_mm_s / unitario
 
 
@@ -718,14 +859,14 @@ static func _trigger_rampa(nome: String, rampa_id: String, lato: String, punto: 
 		"name": nome,
 		"center": {"x": centro.x * VPU_PER_MM, "y": centro.y * VPU_PER_MM},
 		"radius": 0.0,
-		"hit_height": SENSORE_ALTEZZA,
+		"hit_height": P.SENSORE_HIT_HEIGHT,
 		"rotation": 0.0,
-		"shape": SENSORE_FORMA,
+		"shape": P.SENSORE_TIPO,
 		"dragpoints": drag,
 		"enabled": true,
 		"visible": false,
 		"wire_thickness": 0.0,
-		"surface": "",
+		"surface": _superficie_z(quota_mm * VPU_PER_MM),
 		"livello": 0,
 		"quota": quota_mm,
 	}
@@ -893,23 +1034,49 @@ static func _pezzo_rampa(tavolo: Dictionary, r: Dictionary, indice: int) -> Dict
 	var larg: Array = _larghezze_rampa_mm(r)
 	var wb: float = float(larg[0]) * VPU_PER_MM
 	var wt: float = float(larg[1]) * VPU_PER_MM
-	# tipo (piatta o a fili)
-	var tipo := RAMPA_TIPO_2FILI if str(r.get("stile", "")) == "filo" else RAMPA_TIPO_PIATTA
-	# pareti: da nastro (pareti_sx/dx, altezza_pareti) oppure predefiniti di VUPIICS
-	var parete_sx := RAMPA_PARETE_SX
-	var parete_dx := RAMPA_PARETE_DX
+	# tipo: E12 (Passo 3) `type` 0..5 di VUPIICS (RampType) se c'è; altrimenti lo `stile` dell'editor ("" o "filo")
+	var tipo := P.RAMPA_TIPO_2FILI if str(r.get("stile", "")) == "filo" else P.RAMPA_TIPO_PIATTA
+	# il tipo VUPIICS esplicito può stare sulla rampa o (per una rampa generata) sul nastro che l'ha fatta
+	var da_fonte := r.get("da_nastro", null) != null
+	if da_fonte:
+		var n0 := _nastro_da_id(tavolo, str(r.get("da_nastro", "")))
+		var tv = r.get("type", n0.get("type", -1))
+		if int(tv) >= 0 and int(tv) <= 5:
+			tipo = int(tv)
+	elif r.has("type") and int(r["type"]) >= 0 and int(r["type"]) <= 5:
+		tipo = int(r["type"])
+	# pareti: da nastro (pareti_sx/dx, altezza_pareti), poi i campi VUPIICS left/right_wall_height se scritti;
+	# altrimenti i predefiniti di VUPIICS (62/62)
+	var parete_sx := P.RAMPA_LEFT_WALL_HEIGHT
+	var parete_dx := P.RAMPA_RIGHT_WALL_HEIGHT
 	var da_nastro := str(r.get("da_nastro", ""))
+	var nastro := {}
 	if da_nastro != "":
-		var n := _nastro_da_id(tavolo, da_nastro)
-		if not n.is_empty():
-			var alta_p := float(n.get("altezza_pareti", NASTRO_ALTEZZA_PARETI)) * VPU_PER_MM
-			parete_sx = alta_p if bool(n.get("pareti_sx", true)) else 0.0
-			parete_dx = alta_p if bool(n.get("pareti_dx", true)) else 0.0
-	# fisica
-	var el := RAMPA_ELASTICITA
-	var fr := RAMPA_ATTRITO
-	var sc := RAMPA_DISPERSIONE_GRADI
-	var soglia := RAMPA_SOGLIA
+		nastro = _nastro_da_id(tavolo, da_nastro)
+		if not nastro.is_empty():
+			var alta_p := float(nastro.get("altezza_pareti", NASTRO_ALTEZZA_PARETI)) * VPU_PER_MM
+			parete_sx = alta_p if bool(nastro.get("pareti_sx", true)) else 0.0
+			parete_dx = alta_p if bool(nastro.get("pareti_dx", true)) else 0.0
+	var fonte_r: Dictionary = r if not r.has("da_nastro") else nastro
+	if r.has("left_wall_height"):
+		parete_sx = float(r["left_wall_height"])
+	elif fonte_r.has("left_wall_height"):
+		parete_sx = float(fonte_r["left_wall_height"])
+	if r.has("right_wall_height"):
+		parete_dx = float(r["right_wall_height"])
+	elif fonte_r.has("right_wall_height"):
+		parete_dx = float(fonte_r["right_wall_height"])
+	# fisica: E12 (Passo 3) i campi VUPIICS del pezzo (elasticity, friction, scatter, threshold); `fisica_vpx` dei
+	# muri importati vince; `attrito_vpx` (vecchio campo TPS) resta come ripiego
+	var el := float(r.get("elasticity", P.RAMPA_ELASTICITY))
+	var fr := float(r.get("friction", P.RAMPA_FRICTION))
+	var sc := float(r.get("scatter", P.RAMPA_SCATTER))
+	var soglia := float(r.get("threshold", P.RAMPA_THRESHOLD))
+	if fonte_r != r:
+		el = float(r.get("elasticity", fonte_r.get("elasticity", el)))
+		fr = float(r.get("friction", fonte_r.get("friction", fr)))
+		sc = float(r.get("scatter", fonte_r.get("scatter", sc)))
+		soglia = float(r.get("threshold", fonte_r.get("threshold", soglia)))
 	var fv = r.get("fisica_vpx", null)
 	if fv is Dictionary:
 		el = float(fv.get("elasticita", el))
@@ -918,6 +1085,14 @@ static func _pezzo_rampa(tavolo: Dictionary, r: Dictionary, indice: int) -> Dict
 		soglia = float(fv.get("soglia", soglia))
 	elif r.has("attrito_vpx"):
 		fr = float(r["attrito_vpx"])
+	# filo: diametro (nel JSON VUPIICS si chiama `radius`), distanze dei fili; hitEvent, materiale, overwrite
+	var raggio_filo := float(r.get("radius", fonte_r.get("radius", P.RAMPA_WIRE_DIAMETER)))
+	var filo_dx := float(r.get("wire_distance_x", fonte_r.get("wire_distance_x", P.RAMPA_WIRE_DISTANCE_X)))
+	var filo_dy := float(r.get("wire_distance_y", fonte_r.get("wire_distance_y", P.RAMPA_WIRE_DISTANCE_Y)))
+	var coll := bool(r.get("collidable", r.get("solido_iniziale", fonte_r.get("collidable", true))))
+	var evento := bool(r.get("hitEvent", fonte_r.get("hitEvent", false)))
+	var mat_fis := str(r.get("physics_material", fonte_r.get("physics_material", "")))
+	var sovrascrivi := bool(r.get("overwrite_physics", fonte_r.get("overwrite_physics", true)))
 	return {
 		"$type": "ramp",
 		"name": nome,
@@ -930,20 +1105,20 @@ static func _pezzo_rampa(tavolo: Dictionary, r: Dictionary, indice: int) -> Dict
 		"part_group": "Ramp",
 		"dragpoints": drag,
 		"alignment": 0,
-		"collidable": bool(r.get("solido_iniziale", true)),
+		"collidable": coll,
 		"elasticity": el,
 		"height_bottom": hb,
-		"hitEvent": false,
+		"hitEvent": evento,
 		"height_top": ht,
 		"image": "",
 		"image_walls": true,
-		"physics_material": "",
+		"physics_material": mat_fis,
 		"material": "",
-		"overwrite_physics": true,
+		"overwrite_physics": sovrascrivi,
 		"depth_bias": 0.0,
-		"radius": RAMPA_DIAMETRO_FILO,
-		"wire_distance_x": RAMPA_DISTANZA_FILI_X,
-		"wire_distance_y": RAMPA_DISTANZA_FILI_Y,
+		"radius": raggio_filo,
+		"wire_distance_x": filo_dx,
+		"wire_distance_y": filo_dy,
 		"reflection_enabled": true,
 		"friction": fr,
 		"scatter": sc,
@@ -954,8 +1129,8 @@ static func _pezzo_rampa(tavolo: Dictionary, r: Dictionary, indice: int) -> Dict
 		"width_top": wt,
 		"left_wall_height": parete_sx,
 		"right_wall_height": parete_dx,
-		"left_wall_height_visible": RAMPA_PARETE_SX_VISIBILE,
-		"right_wall_height_visible": RAMPA_PARETE_DX_VISIBILE,
+		"left_wall_height_visible": float(r.get("left_wall_height_visible", P.RAMPA_LEFT_WALL_HEIGHT_VISIBLE)),
+		"right_wall_height_visible": float(r.get("right_wall_height_visible", P.RAMPA_RIGHT_WALL_HEIGHT_VISIBLE)),
 	}
 
 
@@ -1148,16 +1323,16 @@ static func _su_polilinea(geo: Dictionary, x: Vector2) -> Array:
 
 ## E11c: le altezze (VPU) delle due pareti che VUPIICS costruisce per un pezzo rampa: [sinistra, destra].
 static func _altezze_pareti_rampa(pezzo: Dictionary) -> Array:
-	match int(pezzo.get("type", RAMPA_TIPO_PIATTA)):
-		RAMPA_TIPO_1FILO, RAMPA_TIPO_2FILI:
+	match int(pezzo.get("type", P.RAMPA_TIPO_PIATTA)):
+		P.RAMPA_TIPO_1FILO, P.RAMPA_TIPO_2FILI:
 			return [RAMPA_FILO_12_PARETI, RAMPA_FILO_12_PARETI]
-		RAMPA_TIPO_4FILI:
+		P.RAMPA_TIPO_4FILI:
 			return [RAMPA_FILO_4_PARETI, RAMPA_FILO_4_PARETI]
-		RAMPA_TIPO_3FILI_DX:
+		P.RAMPA_TIPO_3FILI_DX:
 			return [RAMPA_FILO_3_BASSA, RAMPA_FILO_4_PARETI]
-		RAMPA_TIPO_3FILI_SX:
+		P.RAMPA_TIPO_3FILI_SX:
 			return [RAMPA_FILO_4_PARETI, RAMPA_FILO_3_BASSA]
-	return [float(pezzo.get("left_wall_height", RAMPA_PARETE_SX)), float(pezzo.get("right_wall_height", RAMPA_PARETE_DX))]
+	return [float(pezzo.get("left_wall_height", P.RAMPA_LEFT_WALL_HEIGHT)), float(pezzo.get("right_wall_height", P.RAMPA_RIGHT_WALL_HEIGHT))]
 
 
 ## E11c: la parete di una rampa ferma la pallina che corre sull'altra? È lo stesso controllo di `LineSeg::HitTestBasic`
@@ -1402,12 +1577,17 @@ static func muri_rampe_solide(tavolo: Dictionary) -> Array:
 	for rn in _nastri_generati(tavolo)["rampe"]:
 		if not da_nastro_gia.has(str(rn.get("da_nastro", ""))):
 			elenco.append(rn)
+	# G (20/12/2026): le pareti solide E8 si TAGLIANO nella zona d'incrocio come le pareti della rampa (E11c): dove
+	# un'altra rampa attraversa il corridoio, la sua pallina non deve trovare la parete solida (32 mm da terra) di
+	# questa rampa. Le stesse zone di `_zone_pareti_rampe` (solo incroci fra rampe: per un nastro piatto la rampa bassa
+	# resta solida, regola dell'editor: `test_collaudo` «incroci gioco test 1»). Senza incroci: nessuna zona, niente cambia.
+	var zone_incroci: Dictionary = _zone_pareti_rampe(tavolo)
 	for r in elenco:
-		out.append_array(_pareti_solide_rampa(tavolo, r))
+		out.append_array(_pareti_solide_rampa(tavolo, r, zone_incroci.get(str(r.get("id", "")), [])))
 	return out
 
 
-static func _pareti_solide_rampa(tavolo: Dictionary, r: Dictionary) -> Array:
+static func _pareti_solide_rampa(tavolo: Dictionary, r: Dictionary, zone: Array = []) -> Array:
 	var out: Array = []
 	var id := str(r.get("id", ""))
 	if id == "":
@@ -1448,14 +1628,14 @@ static func _pareti_solide_rampa(tavolo: Dictionary, r: Dictionary) -> Array:
 			if j > i:
 				var aperto_inizio := i == 0 and absf(bin.altezze[0] - q) < 1.0
 				var aperto_fine := j == bin.punti.size() - 1 and absf(bin.altezze[j] - q) < 1.0
-				out.append_array(_pezzi_pareti_rampa(tavolo, r, bin, larg, collidable, i, j, q, libero, aperto_inizio, aperto_fine, run))
+				out.append_array(_pezzi_pareti_rampa(tavolo, r, bin, larg, collidable, i, j, q, libero, aperto_inizio, aperto_fine, run, zone))
 				run += 1
 			i = j + 1
 	return out
 
 
 static func _pezzi_pareti_rampa(tavolo: Dictionary, r: Dictionary, bin: Binario, larg: Array, collidable: bool,
-		i0: int, i1: int, q: float, libero: float, aperto_inizio: bool, aperto_fine: bool, run: int) -> Array:
+		i0: int, i1: int, q: float, libero: float, aperto_inizio: bool, aperto_fine: bool, run: int, zone: Array = []) -> Array:
 	var out: Array = []
 	var nome := str(r.get("id", ""))
 	var invito := float(r.get("invito", RAMPA_INVITO))
@@ -1481,40 +1661,105 @@ static func _pezzi_pareti_rampa(tavolo: Dictionary, r: Dictionary, bin: Binario,
 	var hb := q * VPU_PER_MM
 	for lato in [1.0, -1.0]:
 		var linea: PackedVector2Array = lati[lato]
-		var tenere := _semplifica_polilinea(linea, RAMPA_PARETE_SEMPLIFICA)
-		var inner: Array = []
-		var outer: Array = []
-		for ki in tenere:
-			var k: int = int(ki)
+		var nrms: Array = []
+		for k in range(i0, i1 + 1):
 			var s := float(bin.lunghezze[k])
-			var n: Vector2 = bin.direzione(minf(s, bin.lunghezza - 0.5)).orthogonal() * float(lato)
-			inner.append(linea[k])
-			outer.append(linea[k] + n * spess)
-		var poly: Array = inner.duplicate()
-		var i := outer.size() - 1
-		while i >= 0:
-			poly.append(outer[i])
-			i -= 1
+			nrms.append(bin.direzione(minf(s, bin.lunghezza - 0.5)).orthogonal() * float(lato))
+		var tenere := _semplifica_polilinea(linea, RAMPA_PARETE_SEMPLIFICA)
+		# G: la fascia (interna a `marg` dal bordo, spessa `spess` verso l'esterno) si spezza nelle zone d'incrocio:
+		# ogni pezzo fuori dalle zone è una Surface chiusa (dentro avanti, fuori indietro) come prima.
+		var fasce: Array = _fasce_parete(linea, nrms, tenere, spess, zone)
 		var suff: String = "sx" if float(lato) > 0.0 else "dx"
-		out.append(_pezzo_surface("%s@solido%d_%s" % [nome, run, suff], {"punti": poly, "fionda": []}, hb, ht_parete, 0.0, collidable))
+		for nf in fasce.size():
+			var inner: PackedVector2Array = fasce[nf][0]
+			var outer: PackedVector2Array = fasce[nf][1]
+			var poly: Array = []
+			for q_in in inner:
+				poly.append(q_in)
+			var i := outer.size() - 1
+			while i >= 0:
+				poly.append(outer[i])
+				i -= 1
+			var nome_f := "%s@solido%d_%s" % [nome, run, suff]
+			if fasce.size() > 1:
+				nome_f += "_%d" % nf
+			out.append(_pezzo_surface(nome_f, {"punti": poly, "fionda": []}, hb, ht_parete, 0.0, collidable))
 	# chiusure ai capi del tratto basso che non toccano terra (`_chiusura_rampa`, tavolo_fisico.gd 881-884, 896-907)
 	var fuori := Vector2.ZERO
 	var h_capo := 0.0
 	if not aperto_inizio:
 		fuori = -bin.direzione(float(bin.lunghezze[i0]))
 		h_capo = float(bin.altezze[i0])
-		for k in _chiusura_rampa(tavolo, r, lati[1.0][0], lati[-1.0][0], fuori):
-			var pz := _pezzo_parete_linea("%s@solido%d_chiusa_in_%d" % [nome, run, out.size()], k, hb, h_capo * VPU_PER_MM, collidable)
-			if not pz.is_empty():
-				out.append(pz)
+		_chiusure_solide(out, nome, run, "in", _chiusura_rampa(tavolo, r, lati[1.0][0], lati[-1.0][0], fuori),
+			hb, h_capo * VPU_PER_MM, collidable, zone)
 	if not aperto_fine:
 		fuori = bin.direzione(minf(float(bin.lunghezze[i1]), bin.lunghezza - 0.5))
 		h_capo = float(bin.altezze[i1])
-		for k in _chiusura_rampa(tavolo, r, lati[1.0][lati[1.0].size() - 1], lati[-1.0][lati[-1.0].size() - 1], fuori):
-			var pz := _pezzo_parete_linea("%s@solido%d_chiusa_fine_%d" % [nome, run, out.size()], k, hb, h_capo * VPU_PER_MM, collidable)
+		_chiusure_solide(out, nome, run, "fine", _chiusura_rampa(tavolo, r, lati[1.0][lati[1.0].size() - 1], lati[-1.0][lati[-1.0].size() - 1], fuori),
+			hb, h_capo * VPU_PER_MM, collidable, zone)
+	return out
+
+
+## G: le fasce (interna, esterna) di una parete solida E8 fuori dalle zone d'incrocio `zone`: stessi punti della
+## polilinea semplificata (`tenere`) e stessa fascia di prima quando `zone` è vuota; un tratto dentro la zona si toglie
+## e la fascia si spezza in due pezzi (la faccia interna resta a `linea`, l'esterna a `linea` + normale × spessore).
+static func _fasce_parete(linea: PackedVector2Array, nrms: Array, tenere: Array, spess: float, zone: Array) -> Array:
+	var fasce: Array = []
+	var cur_in := PackedVector2Array()
+	var cur_out := PackedVector2Array()
+	for idx in tenere.size() - 1:
+		var ai: int = int(tenere[idx])
+		var bi: int = int(tenere[idx + 1])
+		var p0 := linea[ai]
+		var p1 := linea[bi]
+		var pezzi: Array = [[0.0, 1.0]] if zone.is_empty() else _fuori_dalle_zone(p0, p1, zone)
+		for pc in pezzi:
+			var t0 := float(pc[0])
+			var t1 := float(pc[1])
+			if (t1 - t0) * p0.distance_to(p1) < 0.01:
+				continue
+			var in0 := p0.lerp(p1, t0)
+			var in1 := p0.lerp(p1, t1)
+			var n0: Vector2 = (nrms[ai] as Vector2).lerp(nrms[bi], t0)
+			var n1: Vector2 = (nrms[ai] as Vector2).lerp(nrms[bi], t1)
+			var continua := cur_in.size() > 0 and t0 <= 1.0e-9
+			if not continua:
+				if cur_in.size() >= 2:
+					fasce.append([cur_in, cur_out])
+				cur_in = PackedVector2Array()
+				cur_out = PackedVector2Array()
+				cur_in.append(in0)
+				cur_out.append(in0 + n0 * spess)
+			cur_in.append(in1)
+			cur_out.append(in1 + n1 * spess)
+			if t1 < 1.0 - 1.0e-9:
+				if cur_in.size() >= 2:
+					fasce.append([cur_in, cur_out])
+				cur_in = PackedVector2Array()
+				cur_out = PackedVector2Array()
+	if cur_in.size() >= 2:
+		fasce.append([cur_in, cur_out])
+	return fasce
+
+
+## G: le chiusure solide E8 (`_pezzo_parete_linea`) tagliate nelle zone d'incrocio. Senza zone: stessi pezzi e stessi
+## nomi di prima (`<nome>@solido<run>_chiusa_<lato>_<out.size()>`).
+static func _chiusure_solide(out: Array, nome: String, run: int, lato_ch: String, linee: Array, hb: float, ht: float,
+		collidable: bool, zone: Array) -> void:
+	for linea in linee:
+		var pts: PackedVector2Array = linea
+		var a := pts[0]
+		var b := pts[pts.size() - 1]
+		var pezzi: Array = [[0.0, 1.0]] if zone.is_empty() else _fuori_dalle_zone(a, b, zone)
+		for pc in pezzi:
+			var t0 := float(pc[0])
+			var t1 := float(pc[1])
+			if (t1 - t0) * a.distance_to(b) < 0.01:
+				continue
+			var sub := PackedVector2Array([a.lerp(b, t0), a.lerp(b, t1)])
+			var pz := _pezzo_parete_linea("%s@solido%d_chiusa_%s_%d" % [nome, run, lato_ch, out.size()], sub, hb, ht, collidable)
 			if not pz.is_empty():
 				out.append(pz)
-	return out
 
 
 ## Le due linee della chiusura inclinata dell'editor (`tavolo_fisico.gd` 896-907).
@@ -1584,29 +1829,189 @@ static func _rdp(p: PackedVector2Array, a: int, b: int, toll: float, tenere: Arr
 ## config/gioco.cfg, poi il predefinito 950 mm/s²). L'inverso di `fisica_vpx.gd` 191-199 / 285 (dove la misura di VPX
 ## in mm/s² diventa `fisica.gravita`, l'accelerazione della pallina che rotola): si tiene la forza di gravità
 ## predefinita di VUPIICS e si ricava la pendenza.
+## E12 (20/12/2026, Passo 1): i campi fisici del TAVOLO del tavolo disegnato, coi nomi e le unità del table.json di
+## VUPIICS (utils/JSONSerializer.cpp 609-660: gravity VPU/VPT², gradi per le pendenze, VPU per il vetro).
+## I predefiniti sono quelli del tavolo NUOVO di VUPIICS (src/assets/blankTable.vpz/table.json, copiati per script in
+## predefiniti_vpx.gd): pendenze 5/10 → 6,0° a difficoltà 0,2, gravità 0,97·GRAVITYCONST, vetro 294,1176/117,647 VPU
+## (6,25"/2,5", non i 210/210 di pintable.h). Il profilo resta 10.8 (0: SetLoadDefaults pintable.cpp 3804; il modello
+## blankTable.vpz ha 1 = 10.9 ed è esposto nel pannello).
+## I campi si scrivono in `tavolo["tavola_fisica_vpx"]` quando l'utente li cambia (pannello TAVOLO, sezione avanzata).
+## Per i tavoli vecchi con `tavolo["fisica"]` (pendenza_gradi/gravita_forza o gravita in mm/s² misurata in VPX) si
+## usano quei valori come prima: i tavoli senza `tavola_fisica_vpx` e senza `fisica` prendono i predefiniti di VUPIICS.
+static func tavola_fisica_vpx(tavolo: Dictionary) -> Dictionary:
+	var out := {
+		"override_physics": 0,
+		"physic_profile": P.PIN_TABLE_PROFILE,
+		"override_physics_flipper": false,
+		"gravity": P.TAVOLO_GRAVITY,
+		"friction": P.TAVOLO_FRICTION,
+		"elasticity": P.TAVOLO_ELASTICITY,
+		"elasticity_falloff": P.TAVOLO_ELASTICITY_FALLOFF,
+		"scatter": P.TAVOLO_SCATTER,
+		"default_scatter": P.TAVOLO_DEFAULT_SCATTER,
+		"nudge_time": P.TAVOLO_NUDGE_TIME,
+		"physics_max_loops": P.TAVOLO_PHYSICS_MAX_LOOPS,
+		"angle_tilt_min": P.TAVOLO_ANGLE_TILT_MIN,
+		"angle_tilt_max": P.TAVOLO_ANGLE_TILT_MAX,
+		"difficulty": P.TAVOLO_DIFFICULTY,
+		"glass_top_height": P.TAVOLO_GLASS_TOP_HEIGHT,
+		"glass_bottom_height": P.TAVOLO_GLASS_BOTTOM_HEIGHT,
+	}
+	var d = tavolo.get("tavola_fisica_vpx", null)
+	var aveva := d is Dictionary and not (d as Dictionary).is_empty()
+	if d is Dictionary:
+		for k in out.keys():
+			if not (d as Dictionary).has(k):
+				continue
+			var v = (d as Dictionary)[k]
+			if k in ["override_physics", "physic_profile", "physics_max_loops"]:
+				if k == "physic_profile" and v is String:
+					out[k] = 1 if str(v) == "10.9" else 0
+				else:
+					out[k] = int(v)
+			elif k == "override_physics_flipper":
+				out[k] = bool(v)
+			else:
+				out[k] = float(v)
+		# i campi dell'insieme fisica globale, se un giorno ci saranno (stessi nomi di DatiTavolo in mondo_vpx.h)
+		for k in ["override_min_slope", "override_max_slope", "override_gravity_constant",
+				"override_contact_friction", "override_elasticity", "override_elasticity_falloff",
+				"override_scatter_angle", "override_contact_scatter_angle"]:
+			if (d as Dictionary).has(k):
+				out[k] = float((d as Dictionary)[k])
+	if not aveva:
+		var f = tavolo.get("fisica", {})
+		if f is Dictionary and not (f as Dictionary).is_empty():
+			if (f as Dictionary).has("pendenza_gradi") and (f as Dictionary).has("gravita_forza"):
+				out["angle_tilt_min"] = float(f["pendenza_gradi"])
+				out["angle_tilt_max"] = float(f["pendenza_gradi"])
+				out["gravity"] = float(f["gravita_forza"])
+			elif (f as Dictionary).has("gravita"):
+				var g := float(f["gravita"])
+				var c := MM / (VPT * VPT)                         # 1 VPU/VPT² in mm/s²
+				var seno := clampf(g / (ROTOLAMENTO_SFERA * GRAVITA_VPX * c), 0.0, 1.0)
+				var pendenza := rad_to_deg(asin(seno))
+				out["angle_tilt_min"] = pendenza
+				out["angle_tilt_max"] = pendenza
+				out["gravity"] = GRAVITA_VPX
+	return out
+
+
+## Profilo fisico del tavolo disegnato: vero = 10.9 (PhysicProfile::V10_9 = 1), falso = 10.8.
+static func profilo_109(tavolo: Dictionary) -> bool:
+	return int(tavola_fisica_vpx(tavolo).get("physic_profile", 0)) == 1
+
+
 static func dati_fisica_tavolo(tavolo: Dictionary) -> Dictionary:
-	var f = tavolo.get("fisica", {})
-	if not f is Dictionary:
-		f = {}
-	# se il tavolo porta già i due campi di VUPIICS (pendenza in gradi e forza in VPU/VPT²) si passano quelli
-	if f.has("pendenza_gradi") and f.has("gravita_forza"):
-		return {"angle_tilt_min": float(f["pendenza_gradi"]), "angle_tilt_max": float(f["pendenza_gradi"]),
-			"gravity": float(f["gravita_forza"])}
-	var g := float(f["gravita"]) if f.has("gravita") else float(Parametri.valore("fisica", "gravita", 950.0))
-	var c := MM / (VPT * VPT)                         # 1 VPU/VPT² in mm/s²
-	var seno := clampf(g / (ROTOLAMENTO_SFERA * GRAVITA_VPX * c), 0.0, 1.0)
-	var pendenza := rad_to_deg(asin(seno))
-	return {"angle_tilt_min": pendenza, "angle_tilt_max": pendenza, "gravity": GRAVITA_VPX}
+	var tp := tavola_fisica_vpx(tavolo)
+	var out := {
+		"angle_tilt_min": float(tp["angle_tilt_min"]),
+		"angle_tilt_max": float(tp["angle_tilt_max"]),
+		"difficulty": float(tp["difficulty"]),
+		"gravity": float(tp["gravity"]),
+		"friction": float(tp["friction"]),
+		"elasticity": float(tp["elasticity"]),
+		"elasticity_falloff": float(tp["elasticity_falloff"]),
+		"scatter": float(tp["scatter"]),
+		"default_scatter": float(tp["default_scatter"]),
+		"override_physics": int(tp["override_physics"]),
+	}
+	for k in tp:
+		if str(k).begins_with("override_") and not str(k) in ["override_physics", "override_physics_flipper"]:
+			out[k] = float(tp[k])
+	return out
+
+
+## E12 (20/12/2026, VETRO): altezze del vetro in VPU [alto, basso]. Se l'utente non le ha scritte si parte dal
+## predefinito del tavolo nuovo di VUPIICS (blankTable.vpz) e lo si alza, mantenendo la pendenza, quanto basta perché la
+## pallina non resti schiacciata contro il vetro sopra qualunque forma del tavolo: come farebbe un autore VPX che in
+## Table -> Physics alza «Glass Top/Bottom Height» guardando la rampa più alta. Il controllo usa il riquadro di ogni
+## forma (zlow = pavimento della forma, y minima e massima) e il vetro nel punto più basso della forma.
+## Con le forme basse il vetro resta esattamente il predefinito di VUPIICS.
+const VETRO_MARGINE := 5.0   # VPU (2,7 mm) oltre il diametro della pallina
+static func vetro_tavolo(tavolo: Dictionary, urti: Array, tp: Dictionary) -> Array:
+	var gtop := float(tp["glass_top_height"])
+	var gbot := float(tp["glass_bottom_height"])
+	var d = tavolo.get("tavola_fisica_vpx", null)
+	if d is Dictionary and ((d as Dictionary).has("glass_top_height") or (d as Dictionary).has("glass_bottom_height")):
+		return [gtop, gbot]                                   # li ha scritti l'autore: si usano come sono
+	var bordi := [0.0, 0.0, 952.0, 2162.0]
+	var dim = tavolo.get("dimensioni", null)
+	if dim is Vector2:
+		bordi = [0.0, 0.0, float(dim.x) * VPU_PER_MM, float(dim.y) * VPU_PER_MM]
+	elif tavolo.has("campo"):
+		bordi = [0.0, 0.0, float(tavolo["campo"]) * VPU_PER_MM, 1240.0 * VPU_PER_MM]
+	var alto := float(bordi[1])
+	var basso := float(bordi[3])
+	var alza := 0.0
+	for u in urti:
+		if not u is Dictionary:
+			continue
+		if str(u.get("tipo", "")) in ["sensore", "kicker"]:
+			continue                                           # sensori e buche non sono pavimenti
+		var box = u.get("box", null)
+		if not box is Array or (box as Array).size() < 6:
+			continue
+		var zl := float(box[2])
+		var y_worst := float(box[4]) if gtop > gbot else float(box[1])
+		var f := clampf((y_worst - alto) / maxf(basso - alto, 1.0e-6), 0.0, 1.0)
+		var zg := lerpf(gtop, gbot, f)
+		alza = maxf(alza, zl + 2.0 * PALLINA_RAGGIO + VETRO_MARGINE - zg)
+	if alza > 0.0:
+		gtop += alza
+		gbot += alza
+	return [gtop, gbot]
+
+
+## E14 (20/12/2026): QUOTA DI UN PEZZO NEL PACK. VUPIICS prende la quota di base di flipper, bumper, spinner, cancello,
+## kicker e Trigger dal campo `surface` (nome di un pezzo Surface/Ramp: PinTable::GetSurfaceHeight). I tavoli disegnati
+## non hanno superfici con nome: quel campo porta la quota in VPU con la forma `tps_z=<numero>` (VUPIICS la legge in
+## GetSurfaceHeight), la stessa che il nostro motore usa per quel pezzo: stesso z nei due motori.
+static func _superficie_z(z_vpu: float) -> String:
+	return "tps_z=" + _num_testo(z_vpu)
+
+
+## Quota in VPU del livello `livello` (per i pezzi che in VUPIICS leggono `surface`).
+static func _livello_vpu(tavolo: Dictionary, livello: int) -> float:
+	return _quota_livello_mm(tavolo, {"livello": livello}) * VPU_PER_MM
+
+
+## E14 (20/12/2026): I BORDI DEL TAVOLO NEL PACK VPX. Il tavolo disegnato nell'editor finisce con lo SCARICO: l'area
+## sotto `dimensioni.y` (tavolo_vpx.gd `_nello_scarico`: da +25 a +65 mm sotto il bordo del tavolo). In VPX il fondo del
+## tavolo è il mobile sotto lo scarico: si mette `FONDO_SCARICO_MM` sotto `dimensioni.y`, così nel motore C++ la pallina
+## che scende nello scarico supera il bordo e il gioco la dà per persa; col fondo a `dimensioni.y` il muro del mobile la
+## fermerebbe prima dello scarico. Lo stesso valore va nel pack (`table.json` bottom) e nel nostro motore
+## (`dati_motore.tavolo.bordi`): stesse misure del tavolo, stesso albero degli urti in VUPIICS.
+const FONDO_SCARICO_MM := 100.0
+static func bordi_tavolo_vpx(tavolo: Dictionary) -> Array:
+	var dim = tavolo.get("dimensioni", null)
+	if dim is Vector2:
+		return [0.0, 0.0, float(dim.x) * VPU_PER_MM, (float(dim.y) + FONDO_SCARICO_MM) * VPU_PER_MM]
+	if tavolo.has("campo"):
+		return [0.0, 0.0, float(tavolo["campo"]) * VPU_PER_MM, (1240.0 + FONDO_SCARICO_MM) * VPU_PER_MM]
+	return [0.0, 0.0, 952.0 * 1.0, 2162.0 + FONDO_SCARICO_MM * VPU_PER_MM]
 
 
 ## I dati che il motore VPX di TPS già usa per costruire il mondo da una cottura (`CaricaVPX` legge `editor2d.json`:
 ## «urti_tutti», «fisica», «tavolo», «elementi», «pallina»), qui costruiti dai pezzi disegnati nell'editor.
 ## Stesso formato e stessi nomi della cottura di VUPIICS (Export2D.cpp 6036-6250).
 static func dati_motore(tavolo: Dictionary) -> Dictionary:
+	var tp := tavola_fisica_vpx(tavolo)
 	var urti := forme(tavolo)
 	var fis: Dictionary = {}
 	if ClassDB.class_exists("MotoreVPX"):
 		fis = MotoreVPX.fisica_tavolo(dati_fisica_tavolo(tavolo))
+	# E12 (20/12/2026, difetti 3, 8, 10): i campi del tavolo che CaricaVPX legge (editor2d.json -> fisica), come li
+	# scrive Export2D.cpp 6137-6147: difficoltà, profilo fisico, dispersione predefinita, vetro, nudge, max loops.
+	fis["difficolta"] = float(tp["difficulty"])
+	fis["profilo_fisico"] = "10.9" if int(tp["physic_profile"]) == 1 else "10.8"
+	if not fis.has("dispersione_dura_gradi"):
+		fis["dispersione_dura_gradi"] = float(tp["default_scatter"])
+	fis["piano_implicito"] = true
+	fis["vetro"] = vetro_tavolo(tavolo, urti, tp)
+	fis["nudge_time"] = float(tp["nudge_time"])
+	fis["physics_max_loops"] = int(tp["physics_max_loops"])
+	fis["override_physics_flipper"] = bool(tp["override_physics_flipper"])
 	fis["palette"] = []
 	for p in palette(tavolo):
 		(fis["palette"] as Array).append(_fisica_paletta(p))
@@ -1620,21 +2025,19 @@ static func dati_motore(tavolo: Dictionary) -> Dictionary:
 	# C5-C6 (17/12/2026): come Export2D.cpp 6066 e 6069, anche i tavoli disegnati dichiarano le unità e GRAVITYCONST
 	fis["unita"] = {"lunghezza": "VPU", "tempo": "VPT=10ms", "vpu_per_mm": VPU_PER_MM}
 	fis["gravita_terra"] = GRAVITA_TERRA
-	var bordi := [0.0, 0.0, 952.0, 2162.0]
-	var dim = tavolo.get("dimensioni", null)
-	if dim is Vector2:
-		bordi = [0.0, 0.0, float(dim.x) * VPU_PER_MM, float(dim.y) * VPU_PER_MM]
-	elif tavolo.has("campo"):
-		bordi = [0.0, 0.0, float(tavolo["campo"]) * VPU_PER_MM, 1240.0 * VPU_PER_MM]
+	var bordi := bordi_tavolo_vpx(tavolo)
 	return {
 		"formato_editor": 3,
 		"pallina": {"raggio": PALLINA_RAGGIO, "massa": PALLINA_MASSA},
 		"fisica": fis,
 		"tavolo": {"bordi": bordi},
+		# E14 (20/12/2026): forme nell'ordine di costruzione di VUPIICS (pezzi in `parti_ordinate`, forme di ogni pezzo
+		# in ordine di PhysicSetup) e pezzi mobili mescolati al loro posto: stesso albero degli urti del pack.
+		"ordine_urti": "costruzione",
 		"urti_tutti": urti,
 		"elementi": elementi(tavolo),
-		# C7 (17/12/2026): il tavolo disegnato non ha materiali da cottura (il campo ci vuole, come lo scrive VUPIICS)
-		"materiali": [],
+		# E12 (Passo 6): tabella dei materiali fisici del tavolo (desc["materiali_vpx"]) nella forma di Export2D
+		"materiali": materiali_dati(tavolo),
 	}
 
 
@@ -1654,7 +2057,8 @@ static func elementi(tavolo: Dictionary) -> Array:
 		out.append({"nome": str(p["name"]), "tipo": "cancello", "proprieta": {
 			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
 			"Length": float(p["length"]), "Height": float(p["height"]), "Rotation": float(p["rotation"]),
-			"CloseAngle": float(p["angle_min"]), "OpenAngle": float(p["angle_max"]),
+			# E12 (difetto 1): nel pezzo JSON gli angoli sono RADIANTI; per lo script (Gate.CloseAngle/OpenAngle) GRADI
+			"CloseAngle": rad_to_deg(float(p["angle_min"])), "OpenAngle": rad_to_deg(float(p["angle_max"])),
 			"Damping": float(p["damping"]), "GravityFactor": float(p["gravity_factor"]),
 			"TwoWay": bool(p["two_way"]), "Collidable": bool(p["collidable"]),
 			"DrawStyle": int(p["type"]), "Elasticity": float(p["elasticity"]),
@@ -1669,7 +2073,7 @@ static func elementi(tavolo: Dictionary) -> Array:
 			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
 			"Radius": float(p["radius"]), "Orientation": float(p["orientation"]),
 			"HitHeight": float(p["hit_height"]), "HitAccuracy": float(p["hit_accuracy"]),
-			"FallThrough": bool(p["fall_through"]), "Legacy": bool(p["legacy"]),
+			"FallThrough": bool(p["fall_through"]), "Legacy": bool(p["legacy_mode"]),
 			"Enabled": bool(p["enabled"]), "Scatter": float(p["scatter"]),
 			"DrawStyle": int(p["type"]), "Surface": "", "Material": ""}})
 	for p in bersagli(tavolo):
@@ -1677,15 +2081,23 @@ static func elementi(tavolo: Dictionary) -> Array:
 			"Name": str(p["name"]), "X": float(p["position"]["x"]), "Y": float(p["position"]["y"]),
 			"Z": float(p["position"]["z"]),
 			"ScaleX": float(p["size"]["x"]), "ScaleY": float(p["size"]["y"]), "ScaleZ": float(p["size"]["z"]),
-			"Orientation": float(p["orientation"]), "DrawStyle": int(p["target_type"]),
+			"Orientation": float(p["rot_z"]), "DrawStyle": int(p["target_type"]),
 			"DropSpeed": float(p["drop_speed"]), "RaiseDelay": int(p["raise_delay"]),
 			"IsDropped": bool(p["is_dropped"]), "Visible": bool(p["visible"]),
-			"HasHitEvent": bool(p["hit_event"]), "Threshold": float(p["threshold"]),
+			"HasHitEvent": bool(p["hitEvent"]), "Threshold": float(p["threshold"]),
 			"HitThreshold": float(p["threshold"]), "Collidable": bool(p["collidable"]),
 			"LegacyMode": bool(p["legacy_mode"]), "OverwritePhysics": bool(p["overwrite_physics"]),
 			"Elasticity": float(p["elasticity"]), "ElasticityFalloff": float(p["elasticity_falloff"]),
 			"Friction": float(p["friction"]), "Scatter": float(p["scatter"]),
 			"PhysicsMaterial": "", "Material": "", "Surface": ""}})
+	for p in bumper(tavolo) + torrette(tavolo):
+		out.append({"nome": str(p["name"]), "tipo": "bumper", "proprieta": {
+			"Name": str(p["name"]), "X": float(p["center"]["x"]), "Y": float(p["center"]["y"]),
+			"Radius": float(p["radius"]), "Force": float(p["force"]), "Threshold": float(p["threshold"]),
+			"Scatter": float(p["scatter"]), "HeightScale": float(p["height_scale"]),
+			"RingSpeed": float(p["ring_speed"]), "RingDropOffset": 0.0, "Orientation": float(p["orientation"]),
+			"Collidable": bool(p["collidable"]), "HasHitEvent": bool(p["hit_event"]),
+			"EnableSkirtAnimation": true, "Surface": ""}})
 	for p in sensori(tavolo):
 		out.append(_elemento_sensore(p))
 	# E11b: territori (Trigger) e Trigger/collare della pallina prigioniera
@@ -1731,9 +2143,10 @@ static func elementi(tavolo: Dictionary) -> Array:
 				"ScatterVelocity": float(p["scatter_velocity"]),
 				"AutoPlunger": bool(p["auto_plunger"]),
 				"MechPlunger": bool(p["mech_plunger"]),
-				"ZAdjust": 0.0,
+				"ZAdjust": float(p["z_adjust"]),
+				"Type": int(p["type"]),
 				"Visible": bool(p["visible"]),
-				"Surface": "",
+				"Surface": str(p["surface"]),
 			},
 		})
 	# F4c: le rampe con i nomi delle proprietà di script di VUPIICS (`PROPS_Ramp`, renderer/Export2DProps.inc riga 17)
@@ -1834,29 +2247,29 @@ static func spinner(tavolo: Dictionary) -> Array:
 		if nome == "":
 			nome = "spinner%d" % i
 		var pos := _v2(e.get("pos", Vector2.ZERO))
+		# E12 (Passo 5): campi dello Spinner di VUPIICS (Settings_properties.inl 1279-1293), letti dal pezzo.
 		out.append({
 			"$type": "spinner",
 			"name": nome,
 			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
 			# larghezza ← Length: importa_vpx.gd 702 `"larghezza": clampf(length * MM, 20, 70)`
 			"length": float(e.get("larghezza", 38.0)) * VPU_PER_MM,
-			"height": SPINNER_ALTEZZA,
+			"height": float(e.get("height", P.SPINNER_HEIGHT)),
 			# angolo ← Rotation: importa_vpx.gd 702 `"angolo": deg_to_rad(rotation)`
 			"rotation": rad_to_deg(float(e.get("angolo", 0.0))),
-			"angle_min": 0.0,
-			"angle_max": 0.0,
-			"damping": SPINNER_SMORZAMENTO,
-			"elasticity": SPINNER_ELASTICITA,
-			"show_bracket": SPINNER_MOSTRA_STAFFE,
-			"visible": true,
-			"surface": "",
+			# AngleMin/AngleMax in GRADI nel pezzo di VUPIICS (HitSpinner fa ANGTORAD): 0 = 0 = spinner libero
+			"angle_min": float(e.get("angle_min", P.SPINNER_ANGLE_MIN)),
+			"angle_max": float(e.get("angle_max", P.SPINNER_ANGLE_MAX)),
+			"damping": float(e.get("damping", P.SPINNER_ANTI_FRICTION)),
+			"elasticity": float(e.get("elasticity", P.SPINNER_ELASTICITY)),
+			"show_bracket": bool(e.get("show_bracket", P.SPINNER_SHOW_BRACKET)),
+			"visible": bool(e.get("visible", P.SPINNER_VISIBLE)),
+			"surface": _superficie_z(_quota_livello_mm(tavolo, e) * VPU_PER_MM),
 			"livello": int(e.get("livello", 0)),
 		})
 	return out
 
 
-## I cancelli del tavolo (la pallina passa in un verso solo) → gate a senso unico (`two_way` falso), più un gate per
-## ogni tratto dei muri `senso_unico` di F4a e per ogni porta a barra (`porte` con `stile` = «barra»).
 static func cancelli(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	var elenco = tavolo.get("cancelli", [])
@@ -1870,7 +2283,7 @@ static func cancelli(tavolo: Dictionary) -> Array:
 				nome = "cancello%d" % i
 			out.append(_pezzo_gate(nome, _v2(e.get("pos", Vector2.ZERO)),
 				float(e.get("larghezza", 46.0)) * VPU_PER_MM, rad_to_deg(float(e.get("angolo", 0.0))),
-				false, int(e.get("livello", 0))))
+				false, int(e.get("livello", 0)), e, _livello_vpu(tavolo, int(e.get("livello", 0)))))
 	# muri `senso_unico`: un gate per ogni tratto (in VUPIICS il senso unico si fa col gate, non col muro)
 	for m in tavolo.get("muri", []):
 		if not m is Dictionary or not bool(m.get("senso_unico", false)) or bool(m.get("passa_pallina", false)):
@@ -1895,7 +2308,7 @@ static func cancelli(tavolo: Dictionary) -> Array:
 				a = b
 				b = tmp
 			out.append(_pezzo_gate("%s#%d" % [base, k], (a + b) * 0.5, a.distance_to(b) * VPU_PER_MM,
-				rad_to_deg((b - a).angle()), false, int(m.get("livello", 0))))
+				rad_to_deg((b - a).angle()), false, int(m.get("livello", 0)), m, _livello_vpu(tavolo, int(m.get("livello", 0)))))
 	# F14 (19/12/2026): le porte a BARRA non sono Gate. Nell'editor la barra è un muro a segmenti (`_crea_porta`,
 	# tavolo_fisico.gd 1286-1302) che, aperto, si spegne del tutto (`apri_porta`, disabled = aperta): la rotazione sulla
 	# cerniera è solo disegno (grafica/vista_2d.gd `_barra_mobile`). Un Gate di VUPIICS invece è un filo che oscilla e
@@ -1939,7 +2352,7 @@ static func porte_surface(tavolo: Dictionary) -> Array:
 		if nome == "":
 			nome = "porta%d" % i
 		var hb := _quota_livello_mm(tavolo, e) * VPU_PER_MM
-		var ht := hb + MURO_ALTEZZA
+		var ht := hb + P.MURO_HEIGHT_TOP
 		var lamina := clampf(float(e.get("lamina", LAMINA_PREDEFINITA)), LAMINA_MIN, LAMINA_MAX)
 		var seg: Array = []
 		seg.resize(punti.size())
@@ -1947,7 +2360,7 @@ static func porte_surface(tavolo: Dictionary) -> Array:
 		var pol := _banda_metallo(punti, seg, lamina)
 		if (pol["punti"] as Array).size() < 3:
 			continue
-		var pez := _pezzo_surface(nome, pol, hb, ht, MURO_FORZA_FIONDA, not bool(e.get("aperta", false)))
+		var pez := _pezzo_surface(nome, pol, hb, ht, P.MURO_SLINGSHOT_FORCE, not bool(e.get("aperta", false)))
 		pez["livello"] = int(e.get("livello", 0))
 		out.append(pez)
 	return out
@@ -1985,7 +2398,7 @@ static func bersagli_mobili(tavolo: Dictionary) -> Array:
 				e["rimbalzo"] = info["rimbalzo"]
 			var pz := _pezzo_bersaglio(tavolo, e, k)
 			pz["is_dropped"] = k != 0
-			pz["hit_event"] = true
+			pz["hitEvent"] = true
 			pz["bersaglio_mobile"] = str(voce["id"])
 			out.append(pz)
 	return out
@@ -2045,7 +2458,11 @@ static func sensori(tavolo: Dictionary) -> Array:
 		var dim := _v2(e.get("dim", Vector2(36, 8)))
 		var hx := absf(dim.x) * 0.5
 		var hy := absf(dim.y) * 0.5
-		# 4 punti del rettangolo nel giro canonico di VUPIICS (NormalizeWindingOrder: antiorario)
+		# E12 (Passo 5): campi del Trigger di VUPIICS (Settings_properties.inl 1375-1390). La forma predefinita è
+		# TriggerWireA (1): un poligono coi 4 punti del rettangolo; con TriggerStar (2) o TriggerButton (4) il trigger
+		# e' un cerchio di raggio `radius` (VPU), come Trigger::PhysicSetup (parts/trigger.cpp 149-166).
+		var forma := int(e.get("shape", P.SENSORE_TIPO))
+		var raggio := float(e.get("radius", P.SENSORE_RADIUS))
 		var punti: Array = [Vector2(pos.x - hx, pos.y - hy), Vector2(pos.x + hx, pos.y - hy),
 			Vector2(pos.x + hx, pos.y + hy), Vector2(pos.x - hx, pos.y + hy)]
 		var canon := _canonico(punti, [false, false, false, false])
@@ -2057,17 +2474,18 @@ static func sensori(tavolo: Dictionary) -> Array:
 			"$type": "trigger",
 			"name": nome,
 			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
-			"radius": 0.0,
-			"hit_height": SENSORE_ALTEZZA,
-			"rotation": 0.0,
-			"shape": SENSORE_FORMA,
+			"radius": raggio if (forma == P.SENSORE_TIPO_TRIGGER_STAR or forma == P.SENSORE_TIPO_TRIGGER_BUTTON) else 0.0,
+			"hit_height": float(e.get("hit_height", P.SENSORE_HIT_HEIGHT)),
+			"rotation": float(e.get("rotation", P.SENSORE_ROTATION)),
+			"shape": forma,
 			"dragpoints": drag,
-			"enabled": true,
+			"enabled": bool(e.get("enabled", P.SENSORE_ENABLED)),
 			"visible": not bool(e.get("invisibile", false)),
-			"wire_thickness": 0.0,
-			"surface": "",
+			"wire_thickness": float(e.get("wire_thickness", P.SENSORE_WIRE_THICKNESS)),
+			"surface": _superficie_z(_quota_livello_mm(tavolo, e) * VPU_PER_MM + float(e.get("quota", 0.0)) * VPU_PER_MM),
 			"livello": int(e.get("livello", 0)),
 			"quota": float(e.get("quota", 0.0)),
+			"anim_speed": float(e.get("anim_speed", P.SENSORE_ANIM_SPEED)),
 		})
 	return out
 
@@ -2100,14 +2518,14 @@ static func campi(tavolo: Dictionary) -> Array:
 			"name": nome,
 			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
 			"radius": raggio_mm * VPU_PER_MM,
-			"hit_height": CAMPO_TRIGGER_ALTEZZA,
+			"hit_height": float(e.get("hit_height", CAMPO_TRIGGER_ALTEZZA)),
 			"rotation": 0.0,
 			"shape": CAMPO_TRIGGER_FORMA,
 			"dragpoints": [],
 			"enabled": true,
 			"visible": false,
 			"wire_thickness": 0.0,
-			"surface": "",
+			"surface": _superficie_z(_quota_livello_mm(tavolo, e) * VPU_PER_MM + float(e.get("quota", 0.0)) * VPU_PER_MM),
 			"timer_enabled": false,
 			"timer_interval": CAMPO_TRIGGER_INTERVALLO,
 			"livello": int(e.get("livello", 0)),
@@ -2156,8 +2574,9 @@ static func territori(tavolo: Dictionary) -> Array:
 		out.append({
 			"$type": "trigger", "name": nome,
 			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
-			"radius": 0.0, "hit_height": SENSORE_ALTEZZA, "rotation": 0.0, "shape": SENSORE_FORMA,
-			"dragpoints": drag, "enabled": true, "visible": false, "wire_thickness": 0.0, "surface": "",
+			"radius": 0.0, "hit_height": P.SENSORE_HIT_HEIGHT, "rotation": P.SENSORE_ROTATION, "shape": P.SENSORE_TIPO,
+			"dragpoints": drag, "enabled": true, "visible": false, "wire_thickness": 0.0,
+			"surface": _superficie_z(_quota_livello_mm(tavolo, e) * VPU_PER_MM + float(e.get("quota", 0.0)) * VPU_PER_MM),
 			"livello": int(e.get("livello", 0)), "quota": float(e.get("quota", 0.0)),
 		})
 	return out
@@ -2187,11 +2606,11 @@ static func torrette(tavolo: Dictionary) -> Array:
 			"$type": "bumper", "name": nome,
 			"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
 			"radius": r, "force": _forza_bumper(tavolo, e2),
-			"threshold": BUMPER_SOGLIA, "scatter": BUMPER_DISPERSIONE_GRADI,
-			"height_scale": BUMPER_ALTEZZA, "ring_speed": 0.5, "orientation": 0.0,
-			"collidable": true, "hit_event": true,
+			"threshold": P.BUMPER_THRESHOLD, "scatter": P.BUMPER_SCATTER,
+			"height_scale": P.BUMPER_HEIGHT_SCALE, "ring_speed": P.BUMPER_RING_SPEED, "orientation": P.BUMPER_ORIENTATION,
+			"collidable": P.BUMPER_COLLIDABLE, "hit_event": P.BUMPER_HIT_EVENT,
 			"cap_visible": false, "base_visible": false, "ring_visible": false, "skirt_visible": false,
-			"surface": "", "livello": int(e.get("livello", 0)),
+			"surface": _superficie_z(_quota_livello_mm(tavolo, e) * VPU_PER_MM), "livello": int(e.get("livello", 0)),
 		})
 	return out
 
@@ -2214,7 +2633,7 @@ static func lame(tavolo: Dictionary) -> Array:
 		var perno := _v2(e.get("perno", Vector2.ZERO))
 		var lung := maxf(float(e.get("lunghezza", 55.0)), 1.0)
 		var hb := _quota_livello_mm(tavolo, e) * VPU_PER_MM
-		var ht := hb + MURO_ALTEZZA
+		var ht := hb + P.MURO_HEIGHT_TOP
 		var in_b := str(e.get("posizione", "a")) == "b"
 		for lato in ["a", "b"]:
 			var ang := float(e.get("angolo_b" if lato == "b" else "angolo_a", 0.0))
@@ -2223,7 +2642,7 @@ static func lame(tavolo: Dictionary) -> Array:
 			seg.resize(linea.size() - 1)
 			seg.fill(false)
 			var pol := _banda_metallo(linea, seg, LAMINA_LAME)
-			var pez := _pezzo_surface("%s@%s" % [nome, lato], pol, hb, ht, MURO_FORZA_FIONDA, (lato == "b") == in_b)
+			var pez := _pezzo_surface("%s@%s" % [nome, lato], pol, hb, ht, P.MURO_SLINGSHOT_FORCE, (lato == "b") == in_b)
 			pez["hitEvent"] = true
 			pez["livello"] = int(e.get("livello", 0))
 			pez["lama"] = nome
@@ -2301,7 +2720,7 @@ static func _innesti_costruiti(tavolo: Dictionary) -> Array:
 		var zb := bb.altezza(sb)
 		var x := (pa + pb) * 0.5
 		var zlow := minf(za, zb) * VPU_PER_MM
-		var zhigh := maxf(za, zb) * VPU_PER_MM + maxf(RAMPA_PARETE_SX, RAMPA_PARETE_DX)
+		var zhigh := maxf(za, zb) * VPU_PER_MM + maxf(P.RAMPA_LEFT_WALL_HEIGHT, P.RAMPA_RIGHT_WALL_HEIGHT)
 		var devia := str(inn.get("devia", "alterna"))
 		if not devia in ["alterna", "sempre", "mai", "comandato"]:
 			devia = "alterna"
@@ -2378,22 +2797,23 @@ static func _pezzo_trigger_innesto(nome: String, x: Vector2, raggio_mm: float, q
 	return {
 		"$type": "trigger", "name": nome,
 		"center": {"x": x.x * VPU_PER_MM, "y": x.y * VPU_PER_MM},
-		"radius": raggio_mm * VPU_PER_MM, "hit_height": SENSORE_ALTEZZA, "rotation": 0.0,
+		"radius": raggio_mm * VPU_PER_MM, "hit_height": P.SENSORE_HIT_HEIGHT, "rotation": 0.0,
 		"shape": CAMPO_TRIGGER_FORMA, "dragpoints": [], "enabled": true, "visible": false,
-		"wire_thickness": 0.0, "surface": "", "timer_enabled": false, "timer_interval": CAMPO_TRIGGER_INTERVALLO,
-		"livello": 0, "quota": quota_mm, "innesto": id,
+		"wire_thickness": 0.0, "surface": _superficie_z(quota_mm * VPU_PER_MM), "timer_enabled": false,
+		"timer_interval": CAMPO_TRIGGER_INTERVALLO, "livello": 0, "quota": quota_mm, "innesto": id,
 	}
 
 
 ## Un Trigger cerchio (TriggerShape 4 = TriggerButton) di un pezzo esclusivo: centro in mm, raggio in mm.
-static func _trigger_cerchio(nome: String, centro: Vector2, raggio_mm: float, liv: int,
+static func _trigger_cerchio(nome: String, centro: Vector2, raggio_mm: float, liv: int, zl_vpu: float,
 		pezzo_id: String, parte: String) -> Dictionary:
 	return {
 		"$type": "trigger", "name": nome,
 		"center": {"x": centro.x * VPU_PER_MM, "y": centro.y * VPU_PER_MM},
-		"radius": raggio_mm * VPU_PER_MM, "hit_height": SENSORE_ALTEZZA, "rotation": 0.0,
+		"radius": raggio_mm * VPU_PER_MM, "hit_height": P.SENSORE_HIT_HEIGHT, "rotation": 0.0,
 		"shape": CAMPO_TRIGGER_FORMA, "dragpoints": [], "enabled": true, "visible": false,
-		"wire_thickness": 0.0, "surface": "", "timer_enabled": false, "timer_interval": CAMPO_TRIGGER_INTERVALLO,
+		"wire_thickness": 0.0, "surface": _superficie_z(zl_vpu), "timer_enabled": false,
+		"timer_interval": CAMPO_TRIGGER_INTERVALLO,
 		"livello": liv, "quota": 0.0, "captive": pezzo_id, "parte_captive": parte,
 	}
 
@@ -2435,9 +2855,9 @@ static func captive(tavolo: Dictionary) -> Array:
 			"center": {"x": casa.x * VPU_PER_MM, "y": casa.y * VPU_PER_MM},
 			"radius": rb, "radius_urto": rb * BUCA_RIDUZIONE_LEGACY,
 			"orientation": rad_to_deg(atan2(dir.x, -dir.y)) if dir != Vector2.ZERO else 0.0,
-			"hit_height": BUCA_ALTEZZA, "hit_accuracy": BUCA_ACCURATEZZA,
-			"fall_through": false, "legacy": BUCA_LEGACY, "enabled": true,
-			"scatter": BUCA_DISPERSIONE, "type": 0, "surface": "", "livello": liv, "uscita_vel": 0.0,
+			"hit_height": P.BUCA_HIT_HEIGHT, "hit_accuracy": P.BUCA_HIT_ACCURACY,
+			"fall_through": false, "legacy_mode": P.BUCA_LEGACY, "enabled": true,
+			"scatter": P.BUCA_SCATTER, "type": 0, "surface": _superficie_z(zl), "livello": liv, "uscita_vel": 0.0,
 			"captive": id, "parte_captive": "casa",
 		})
 		var r_collare := maxf(r_pallina + CAPTIVE_GIOCO_COLLARE - LAMINA_PREDEFINITA, 1.0)
@@ -2449,7 +2869,7 @@ static func captive(tavolo: Dictionary) -> Array:
 		seg.resize(linea.size() - 1)
 		seg.fill(false)
 		var pol := _banda_metallo(linea, seg, LAMINA_PREDEFINITA)
-		var pez_muro := _pezzo_surface(nome_captive(i, "muro"), pol, zl, zl + MURO_ALTEZZA, MURO_FORZA_FIONDA, true)
+		var pez_muro := _pezzo_surface(nome_captive(i, "muro"), pol, zl, zl + P.MURO_HEIGHT_TOP, P.MURO_SLINGSHOT_FORCE, true)
 		pez_muro["elasticity"] = 0.3       # tavolo_fisico.gd:1669 `_materiale(0.3, 0.1)`
 		pez_muro["friction"] = 0.1
 		pez_muro["scatter"] = 0.0
@@ -2458,8 +2878,8 @@ static func captive(tavolo: Dictionary) -> Array:
 		pez_muro["captive"] = id
 		pez_muro["parte_captive"] = "muro"
 		out.append(pez_muro)
-		out.append(_trigger_cerchio(nome_captive(i, "trig"), casa, CAPTIVE_TRIGGER_RAGGIO, liv, id, "trig"))
-		out.append(_trigger_cerchio(nome_captive(i, "bers"), bersaglio, r_pallina + CAPTIVE_BERSAGLIO_EXTRA, liv, id, "bers"))
+		out.append(_trigger_cerchio(nome_captive(i, "trig"), casa, CAPTIVE_TRIGGER_RAGGIO, liv, zl, id, "trig"))
+		out.append(_trigger_cerchio(nome_captive(i, "bers"), bersaglio, r_pallina + CAPTIVE_BERSAGLIO_EXTRA, liv, zl, id, "bers"))
 	return out
 
 
@@ -2505,7 +2925,8 @@ static func _elemento_sensore(p: Dictionary) -> Dictionary:
 		"Radius": float(p["radius"]), "HitHeight": float(p["hit_height"]),
 		"TriggerShape": int(p["shape"]), "Rotation": float(p["rotation"]),
 		"Enabled": bool(p["enabled"]), "Visible": bool(p["visible"]),
-		"WireThickness": float(p["wire_thickness"]), "Surface": ""}}
+		"WireThickness": float(p["wire_thickness"]), "AnimSpeed": float(p.get("anim_speed", P.SENSORE_ANIM_SPEED)),
+		"Surface": ""}}
 
 
 # ================================================================================================================
@@ -2527,7 +2948,14 @@ static func _pezzo_kicker(tavolo: Dictionary, e: Dictionary, indice: int, prefis
 	var r := raggio_mm * VPU_PER_MM
 	# orientamento del calcio: inverso di importa_vpx.gd 669 (`uscita_dir = (sin a, −cos a)`)
 	var orient := rad_to_deg(atan2(dir.x, -dir.y)) if dir != Vector2.ZERO else 0.0
-	var riduzione := BUCA_RIDUZIONE_SCARICO if scarico else BUCA_RIDUZIONE_LEGACY
+	# E12 (Passo 5): campi del Kicker di VUPIICS (Settings_properties.inl 1099-1112). FallThrough lo decide il tipo
+	# «scarico» dell'editor (o il campo del pezzo); il raggio d'urto si riduce come parts/kicker.cpp 100-101 solo col
+	# modo legacy (0,6; 0,75 se fall_through), altrimenti resta il raggio pieno.
+	var cade := bool(e.get("fall_through", scarico))
+	var legacy := bool(e.get("legacy", P.BUCA_LEGACY))
+	var riduzione := 1.0
+	if legacy:
+		riduzione = BUCA_RIDUZIONE_SCARICO if cade else BUCA_RIDUZIONE_LEGACY
 	return {
 		"$type": "kicker",
 		"name": nome,
@@ -2535,14 +2963,14 @@ static func _pezzo_kicker(tavolo: Dictionary, e: Dictionary, indice: int, prefis
 		"radius": r,
 		"radius_urto": r * riduzione,
 		"orientation": orient,
-		"hit_height": BUCA_ALTEZZA,
-		"hit_accuracy": BUCA_ACCURATEZZA,
-		"fall_through": scarico,
-		"legacy": BUCA_LEGACY,
-		"enabled": true,
-		"scatter": BUCA_DISPERSIONE,
-		"type": 0,
-		"surface": "",
+		"hit_height": float(e.get("hit_height", P.BUCA_HIT_HEIGHT)),
+		"hit_accuracy": float(e.get("hit_accuracy", P.BUCA_HIT_ACCURACY)),
+		"fall_through": cade,
+		"legacy_mode": legacy,
+		"enabled": bool(e.get("enabled", P.BUCA_ENABLED)),
+		"scatter": float(e.get("scatter", P.BUCA_SCATTER)),
+		"type": int(e.get("kicker_type", P.BUCA_TIPO)),
+		"surface": _superficie_z(_quota_livello_mm(tavolo, e) * VPU_PER_MM),
 		"livello": int(e.get("livello", 0)),
 		"uscita_vel": float(e.get("uscita_vel", 0.0)),
 	}
@@ -2550,27 +2978,32 @@ static func _pezzo_kicker(tavolo: Dictionary, e: Dictionary, indice: int, prefis
 
 ## Un gate di VUPIICS (cancello a senso unico, muro `senso_unico`, porta a barra). `lung` in VPU, `rot_gradi` in
 ## gradi (0° = asse lungo +x, come `tangent = (cos rotation, sin rotation)` di parts/gate.cpp 232).
-static func _pezzo_gate(nome: String, centro: Vector2, lung: float, rot_gradi: float, due_sensi: bool, livello: int) -> Dictionary:
+## E12 (20/12/2026, Passo 3): `e` è il pezzo dell'editor (cancelletti, muri `senso_unico`), da cui si leggono i campi
+## di VUPIICS height, type (GateType 1..4), angle_min/angle_max, two_way, damping, gravity_factor, elasticity,
+## friction, scatter, show_bracket, collidable. `angle_min`/`angle_max` stanno in RADIANTI come nel pezzo JSON di
+## VUPIICS (difetto 1: prima ci si scrivevano 0 e 90 gradi); in `elementi` (script) vanno in GRADI.
+static func _pezzo_gate(nome: String, centro: Vector2, lung: float, rot_gradi: float, due_sensi: bool, livello: int,
+		e: Dictionary = {}, zbase_vpu: float = 0.0) -> Dictionary:
 	return {
 		"$type": "gate",
 		"name": nome,
 		"center": {"x": centro.x * VPU_PER_MM, "y": centro.y * VPU_PER_MM},
 		"length": lung,
-		"height": CANCELLO_ALTEZZA,
+		"height": float(e.get("height", P.CANCELLO_HEIGHT_PIVOT)),
 		"rotation": rot_gradi,
-		"angle_min": CANCELLO_ANGOLO_MIN,
-		"angle_max": CANCELLO_ANGOLO_MAX,
-		"two_way": due_sensi,
-		"damping": CANCELLO_SMORZAMENTO,
-		"gravity_factor": CANCELLO_GRAVITA,
-		"elasticity": CANCELLO_ELASTICITA,
-		"friction": CANCELLO_ATTRITO,
-		"scatter": 0.0,
-		"collidable": true,
-		"show_bracket": CANCELLO_STAFFE,
-		"type": CANCELLO_TIPO,
+		"angle_min": float(e.get("angle_min", P.CANCELLO_ANGOLO_MIN_RAD)),
+		"angle_max": float(e.get("angle_max", P.CANCELLO_ANGOLO_MAX_RAD)),
+		"two_way": bool(e.get("two_way", due_sensi)),
+		"damping": float(e.get("damping", P.CANCELLO_ANTI_FRICTION)),
+		"gravity_factor": float(e.get("gravity_factor", P.CANCELLO_GRAVITY_FACTOR)),
+		"elasticity": float(e.get("elasticity", P.CANCELLO_ELASTICITY)),
+		"friction": float(e.get("friction", P.CANCELLO_FRICTION)),
+		"scatter": float(e.get("scatter", P.CANCELLO_SCATTER)),
+		"collidable": bool(e.get("collidable", P.CANCELLO_COLLIDABLE)),
+		"show_bracket": bool(e.get("show_bracket", P.CANCELLO_SHOW_BRACKET)),
+		"type": int(e.get("type", P.CANCELLO_TIPO)),
 		"visible": true,
-		"surface": "",
+		"surface": _superficie_z(zbase_vpu),
 		"livello": livello,
 	}
 
@@ -2592,27 +3025,49 @@ static func _pezzo_bersaglio(tavolo: Dictionary, e: Dictionary, indice: int) -> 
 	var abbattibile := bool(e.get("abbattibile", false))
 	var sx := maxf(absf(dim.x), 1.0) * VPU_PER_MM
 	var ang := rad_to_deg(float(e.get("angolo", 0.0)))
+	# E12 (Passo 5): campi dell'HitTarget di VUPIICS (Settings_properties.inl 1072-1097), letti dal pezzo. TargetType:
+	# il campo `target_type` (1..9) vince su `abbattibile` (falso = HitTargetRectangle 4, vero = DropTargetSimple 2).
+	var tt := int(e.get("target_type", -1))
+	if tt < 1 or tt > 9:
+		tt = P.BERSAGLIO_TIPO_DROP_TARGET_SIMPLE if abbattibile else P.BERSAGLIO_TIPO_HIT_TARGET_RECTANGLE
+	# valori fisici: un pezzo importato li ha già risolti in `fisica_vpx` (come i muri); uno disegnato li prende dai
+	# propri campi (VUPIICS li tiene nel pezzo; il materiale si applica nella forma d'urto, vedi _urti_bersaglio)
+	var el := float(e.get("elasticity", e.get("rimbalzo", P.BERSAGLIO_ELASTICITY)))
+	var calo := float(e.get("elasticity_falloff", P.BERSAGLIO_ELASTICITY_FALLOFF))
+	var attr := float(e.get("friction", P.BERSAGLIO_FRICTION))
+	var disp := float(e.get("scatter", P.BERSAGLIO_SCATTER))
+	var soglia := float(e.get("threshold", P.BERSAGLIO_THRESHOLD))
+	var fv = e.get("fisica_vpx", null)
+	if fv is Dictionary:
+		el = float(fv.get("elasticita", el))
+		calo = float(fv.get("calo", calo))
+		attr = float(fv.get("attrito", attr))
+		disp = float(fv.get("dispersione_gradi", disp))
+		soglia = float(fv.get("soglia", soglia))
 	return {
 		"$type": "hittarget",
 		"name": nome,
-		"position": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM, "z": 0.0},
-		"size": {"x": sx, "y": BERSAGLIO_SCALA, "z": BERSAGLIO_SCALA},
-		"orientation": ang,
-		"target_type": BERSAGLIO_TIPO_ABBATTIBILE if abbattibile else BERSAGLIO_TIPO_FISSO,
-		# `rimbalzo` dell'editor (se c'è) è l'elasticità del bersaglio; gli altri valori sono i predefiniti di VUPIICS
-		"elasticity": float(e.get("rimbalzo", BERSAGLIO_ELASTICITA)),
-		"elasticity_falloff": BERSAGLIO_CALO,
-		"friction": BERSAGLIO_ATTRITO,
-		"scatter": BERSAGLIO_DISPERSIONE,
-		"threshold": BERSAGLIO_SOGLIA,
-		"hit_event": true,
-		"legacy_mode": false,
-		"is_dropped": false,
-		"drop_speed": BERSAGLIO_VELOCITA_GIU,
-		"raise_delay": BERSAGLIO_RITARDO_ALZATA,
-		"collidable": true,
-		"visible": not bool(e.get("invisibile", false)),
-		"overwrite_physics": true,
+		"position": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM,
+			"z": float(e.get("position_z", P.BERSAGLIO_POSITION_Z)) + _quota_livello_mm(tavolo, e) * VPU_PER_MM},
+		"size": {"x": sx, "y": float(e.get("size_y", P.BERSAGLIO_SCALE_Y)), "z": float(e.get("size_z", P.BERSAGLIO_SCALE_Z))},
+		# E14 (20/12/2026): nel JSON di VUPIICS i nomi sono `rot_z` (orientation) e `hitEvent` (hittarget.cpp 728, 734)
+		"rot_z": ang,
+		"target_type": tt,
+		# `rimbalzo` dell'editor e' l'elasticita' del bersaglio; gli altri predefiniti sono quelli di VUPIICS
+		"elasticity": el,
+		"elasticity_falloff": calo,
+		"friction": attr,
+		"scatter": disp,
+		"threshold": soglia,
+		"hitEvent": bool(e.get("hitEvent", e.get("hit_event", P.BERSAGLIO_HIT_EVENT))),
+		"legacy_mode": bool(e.get("legacy_mode", P.BERSAGLIO_LEGACY_MODE)),
+		"is_dropped": bool(e.get("is_dropped", P.BERSAGLIO_IS_DROPPED)),
+		"drop_speed": float(e.get("drop_speed", P.BERSAGLIO_DROP_SPEED)),
+		"raise_delay": int(e.get("raise_delay", P.BERSAGLIO_RAISE_DELAY)),
+		"collidable": bool(e.get("collidable", P.BERSAGLIO_COLLIDABLE)),
+		"visible": bool(e.get("visible", not bool(e.get("invisibile", false)))),
+		"physics_material": str(e.get("physics_material", "")),
+		"overwrite_physics": bool(e.get("overwrite_physics", true)),
 		"surface": "",
 		"livello": int(e.get("livello", 0)),
 	}
@@ -2665,7 +3120,7 @@ static func _urti_spinner(tavolo: Dictionary, p: Dictionary) -> Array:
 		# le due staffe (parts/spinner.cpp 185-199): cerchi di raggio length·0,075 ai capi dell'asse
 		var hs := lung * 0.5 + lung * 0.1875
 		var rz := lung * 0.075
-		for sgn: float in [-1.0, 1.0]:
+		for sgn: float in [1.0, -1.0]:
 			var q := Vector2(cx, cy) + t * (hs * sgn)
 			out.append({
 				"parte": str(p["name"]), "tipo": "cerchio", "ruolo": "nulla", "attivo": true,
@@ -2698,19 +3153,39 @@ static func _urti_gate(tavolo: Dictionary, p: Dictionary) -> Array:
 		"elasticita": float(p["elasticity"]), "caduta_elasticita": 0.0, "attrito": float(p["friction"]),
 		"dispersione_gradi": float(p["scatter"]), "soglia": 0.0, "eventi": true,
 	})
+	var prof := profilo_109(tavolo)
 	if not bool(p["two_way"]):
-		# il segmento rigido del senso unico: da centro + (half+25)·tangente a centro − (half+25)·tangente
-		# (parts/gate.cpp 268-278); il motore lo attacca al cancello come «blockseg» (carica_vpx.gd 229-231)
-		out.append({
-			"parte": str(p["name"]), "tipo": "linea", "ruolo": "nulla", "attivo": bool(p["collidable"]),
-			"p": [b.x, b.y, a.x, a.y],
-			"box": [minf(a.x, b.x), minf(a.y, b.y), zl, maxf(a.x, b.x), maxf(a.y, b.y), zh],
-			"elasticita": float(p["elasticity"]), "caduta_elasticita": 0.0, "attrito": float(p["friction"]),
-			"dispersione_gradi": float(p["scatter"]), "soglia": 0.0, "eventi": false,
-		})
-	if bool(p["show_bracket"]):
-		# staffe (parts/gate.cpp 280-288): due cerchi di raggio 0,01 ai capi, in quota 0..Height
-		for sgn: float in [-1.0, 1.0]:
+		# il segmento rigido del senso unico; il motore lo attacca al cancello come «blockseg» (carica_vpx.gd 229-231)
+		var pp: Array = []
+		if prof and ClassDB.class_exists("MotoreVPX"):
+			# E12 (Passo 3, profilo 10.9): VUPIICS lo costruisce con la lamina del cancello (parts/gate.cpp 266-277):
+			# centro spostato di alongMax·sin(angleMin) e mezza campata m_halfSpan; le costanti stanno in HitGate
+			# (fisica/collideex.cpp 148-160), il ponte le chiede al codice originale (MotoreVPX.cancello_muro_10_9)
+			var amin := minf(float(p["angle_min"]), float(p["angle_max"]))
+			pp = MotoreVPX.cancello_muro_10_9(lung, float(p["rotation"]), amin, int(p["type"]))
+		if pp.size() == 4:
+			var p1 := Vector2(float(pp[0]), float(pp[1]))
+			var p2 := Vector2(float(pp[2]), float(pp[3]))
+			out.append({
+				"parte": str(p["name"]), "tipo": "linea", "ruolo": "nulla", "attivo": bool(p["collidable"]),
+				"p": [p1.x, p1.y, p2.x, p2.y],
+				"box": [minf(p1.x, p2.x), minf(p1.y, p2.y), zl, maxf(p1.x, p2.x), maxf(p1.y, p2.y), zh],
+				"elasticita": float(p["elasticity"]), "caduta_elasticita": 0.0, "attrito": float(p["friction"]),
+				"dispersione_gradi": float(p["scatter"]), "soglia": 0.0, "eventi": false,
+			})
+		else:
+			# profilo 10.8: da centro + (half+25)·tangente a centro − (half+25)·tangente (parts/gate.cpp 280-287)
+			out.append({
+				"parte": str(p["name"]), "tipo": "linea", "ruolo": "nulla", "attivo": bool(p["collidable"]),
+				"p": [b.x, b.y, a.x, a.y],
+				"box": [minf(a.x, b.x), minf(a.y, b.y), zl, maxf(a.x, b.x), maxf(a.y, b.y), zh],
+				"elasticita": float(p["elasticity"]), "caduta_elasticita": 0.0, "attrito": float(p["friction"]),
+				"dispersione_gradi": float(p["scatter"]), "soglia": 0.0, "eventi": false,
+			})
+	# E12 (Passo 3, difetto 12): le staffe esistono solo nel profilo 10.8 (parts/gate.cpp: showBracket && !profile109)
+	if bool(p["show_bracket"]) and not prof:
+		# staffe (parts/gate.cpp 287-297): due cerchi di raggio 0,01 ai capi, in quota 0..Height
+		for sgn: float in [1.0, -1.0]:
 			var q := Vector2(cx, cy) + t * (half * sgn)
 			out.append({
 				"parte": str(p["name"]), "tipo": "cerchio", "ruolo": "nulla", "attivo": true,
@@ -2731,29 +3206,32 @@ static func _urti_bersaglio(tavolo: Dictionary, p: Dictionary) -> Array:
 	var sz: Dictionary = p["size"]
 	var px := float(pos["x"])
 	var py := float(pos["y"])
-	var pz := float(pos["z"]) + _quota_livello_mm(tavolo, p) * VPU_PER_MM
+	var pz := float(pos["z"])          # E14: nel pezzo la quota del livello e' gia' dentro position.z (come in VUPIICS)
 	var sx := float(sz["x"])
 	var sy := float(sz["y"])
 	var szz := float(sz["z"])
-	var ra := U.angtorad(float(p["orientation"]))     # hittarget.cpp 239: ANGTORAD(m_d.m_rotZ)
+	var ra := U.angtorad(float(p["rot_z"]))     # hittarget.cpp 239: ANGTORAD(m_d.m_rotZ)
 	var cs := cos(ra)
 	var sn := sin(ra)
 	var tt := int(p["target_type"])
 	var abbattibile := tt == 1 or tt == 2 or tt == 7
-	var elast := float(p["elasticity"])
-	var calo := float(p["elasticity_falloff"])
-	var attr := float(p["friction"])
-	var disp := float(p["scatter"])
+	# E12 (Passo 6): regola unica di VUPIICS (overwrite_physics / physics_material / dummy 0)
+	var vf := fisica_pezzo(tavolo, p, {"elasticity": P.BERSAGLIO_ELASTICITY,
+		"elasticity_falloff": P.BERSAGLIO_ELASTICITY_FALLOFF, "friction": P.BERSAGLIO_FRICTION, "scatter": P.BERSAGLIO_SCATTER})
+	var elast := float(vf["elasticity"])
+	var calo := float(vf["elasticity_falloff"])
+	var attr := float(vf["friction"])
+	var disp := float(vf["scatter"])
 	var soglia := float(p["threshold"])
-	var con_eventi := bool(p["hit_event"]) and bool(p["collidable"])
-	var v: Array = _vertici_mesh(_vertici_bersaglio(abbattibile), sx, sy, szz, cs, sn, px, py, pz)
-	var ind: Array = _indici_bersaglio(abbattibile)
+	var con_eventi := bool(p["hitEvent"]) and bool(p["collidable"])
+	var v: Array = _vertici_mesh(BersagliMeshVPX.vertici(tt), sx, sy, szz, cs, sn, px, py, pz)
+	var ind: Array = BersagliMeshVPX.indici(tt)
 	var spigoli := {}
 	# i triangoli del corpo: eventi se il bersaglio è in modo «legacy» (hittarget.cpp 250-260, 325-343); F4d: anche un
 	# bersaglio FISSO (non abbattibile) manda l'evento «colpito» coi suoi pezzi del corpo (prima restava muto: nessuna
 	# forma con eventi, e nell'editor il bersaglio fisso dà punti e fa scattare le regole come gli altri)
 	var eventi_corpo := con_eventi and (bool(p["legacy_mode"]) or not abbattibile)
-	_aggiungi_triangoli(out, p["name"], v, ind, eventi_corpo, elast, calo, attr, disp, soglia, spigoli)
+	_aggiungi_triangoli(out, p["name"], v, ind, eventi_corpo, elast, calo, attr, disp, soglia, spigoli, bool(p["collidable"]))
 	# i vertici (HitPoint di ogni vertice della mesh)
 	for q in v:
 		out.append({"parte": str(p["name"]), "tipo": "punto3d", "ruolo": "bersaglio",
@@ -2767,10 +3245,10 @@ static func _urti_bersaglio(tavolo: Dictionary, p: Dictionary) -> Array:
 		var n: int = piano.size() / 3
 		for i in n:
 			var x: float = float(piano[i * 3]) * sx
-			var y: float = (float(piano[i * 3 + 1]) + float(BersagliMeshVPX.PIANO_OFFSET)) * sy
+			var y: float = (float(piano[i * 3 + 1]) + BersagliMeshVPX.piano_offset(tt)) * sy
 			var z: float = float(piano[i * 3 + 2]) * szz
 			pv.append(Vector3(x * cs - y * sn + px, x * sn + y * cs + py, z + pz))
-		_aggiungi_triangoli(out, p["name"], pv, BersagliMeshVPX.PIANO_IND, con_eventi, elast, calo, attr, disp, soglia, spigoli)
+		_aggiungi_triangoli(out, p["name"], pv, BersagliMeshVPX.PIANO_IND, con_eventi, elast, calo, attr, disp, soglia, spigoli, bool(p["collidable"]))
 		for q in pv:
 			out.append({"parte": str(p["name"]), "tipo": "punto3d", "ruolo": "bersaglio",
 				"attivo": bool(p["collidable"]), "box": [q.x, q.y, q.z, q.x, q.y, q.z],
@@ -2802,7 +3280,7 @@ static func _vertici_mesh(vert: Array, sx: float, sy: float, sz: float, cs: floa
 ## I triangoli (tipo «triangolo», nel verso di VPX: i0, i2, i1) e i loro spigoli (tipo «filo», una volta sola per
 ## coppia di vertici, come `addedEdges` di hittarget.cpp 354-360).
 static func _aggiungi_triangoli(out: Array, nome: String, v: Array, ind: Array, eventi: bool,
-		elast: float, calo: float, attr: float, disp: float, soglia: float, spigoli: Dictionary) -> void:
+		elast: float, calo: float, attr: float, disp: float, soglia: float, spigoli: Dictionary, attivo: bool = true) -> void:
 	var i := 0
 	while i + 2 < ind.size():
 		var i0: int = int(ind[i])
@@ -2818,7 +3296,7 @@ static func _aggiungi_triangoli(out: Array, nome: String, v: Array, ind: Array, 
 		if nrm.length_squared() < 1e-12:
 			continue                      # triangolo degenere (HitTriangle::IsDegenerate)
 		nrm = nrm.normalized()
-		out.append({"parte": nome, "tipo": "triangolo", "ruolo": "bersaglio", "attivo": true,
+		out.append({"parte": nome, "tipo": "triangolo", "ruolo": "bersaglio", "attivo": attivo,
 			"p": [A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z],
 			"normale": [nrm.x, nrm.y, nrm.z],
 			"box": [minf(A.x, minf(B.x, C.x)), minf(A.y, minf(B.y, C.y)), minf(A.z, minf(B.z, C.z)),
@@ -2834,7 +3312,7 @@ static func _aggiungi_triangoli(out: Array, nome: String, v: Array, ind: Array, 
 			spigoli[k] = true
 			var P: Vector3 = coppia[2]
 			var Q: Vector3 = coppia[3]
-			out.append({"parte": nome, "tipo": "filo", "ruolo": "bersaglio", "attivo": true,
+			out.append({"parte": nome, "tipo": "filo", "ruolo": "bersaglio", "attivo": attivo,
 				"p": [P.x, P.y, P.z, Q.x, Q.y, Q.z],
 				"box": [minf(P.x, Q.x), minf(P.y, Q.y), minf(P.z, Q.z), maxf(P.x, Q.x), maxf(P.y, Q.y), maxf(P.z, Q.z)],
 				"elasticita": elast, "caduta_elasticita": calo, "attrito": attr, "dispersione_gradi": disp,
@@ -2844,16 +3322,18 @@ static func _aggiungi_triangoli(out: Array, nome: String, v: Array, ind: Array, 
 ## Le forme d'urto di un sensore: un segmento per lato del rettangolo (in quota 0…HitHeight−8) e il poligono in cima
 ## (a 2·PHYS_SKIN), come `Trigger::PhysicSetup` (parts/trigger.cpp 167-205).
 static func _urti_sensore(tavolo: Dictionary, p: Dictionary) -> Array:
-	# E11a: Trigger CERCHIO (TriggerShape 4 = TriggerButton): un solo TriggerHitCircle. Nella cottura è la voce
-	# In VUPIICS Trigger::PhysicSetup 152-166 lo vuole in z dal piano fino a piano + hit_height (senza il -8 dei lati).
-	if int(p.get("shape", SENSORE_FORMA)) == CAMPO_TRIGGER_FORMA and float(p.get("radius", 0.0)) > 0.0:
+	# E11a: Trigger CERCHIO (TriggerShape 4 = TriggerButton, o 2 = TriggerStar): un solo TriggerHitCircle (in VUPIICS
+	# Trigger::PhysicSetup 149-166 e' un cerchio per Star e Button). In quota dal piano fino a piano + hit_height.
+	var forma := int(p.get("shape", P.SENSORE_TIPO))
+	var attivo := bool(p.get("enabled", P.SENSORE_ENABLED))
+	if (forma == P.SENSORE_TIPO_TRIGGER_STAR or forma == P.SENSORE_TIPO_TRIGGER_BUTTON) and float(p.get("radius", 0.0)) > 0.0:
 		var cc: Dictionary = p.get("center", {})
 		var cx := float(cc.get("x", 0.0))
 		var cy := float(cc.get("y", 0.0))
 		var ra := float(p.get("radius", 0.0))
 		var zc := _quota_livello_mm(tavolo, p) * VPU_PER_MM + float(p.get("quota", 0.0)) * VPU_PER_MM
-		var zt := zc + maxf(float(p.get("hit_height", SENSORE_ALTEZZA)), 0.0)
-		return [{"parte": str(p["name"]), "tipo": "sensore", "ruolo": "sensore", "attivo": true,
+		var zt := zc + maxf(float(p.get("hit_height", P.SENSORE_HIT_HEIGHT)), 0.0)
+		return [{"parte": str(p["name"]), "tipo": "sensore", "ruolo": "sensore", "attivo": attivo,
 			"p": [cx, cy, ra],
 			"box": [cx - ra, cy - ra, zc, cx + ra, cy + ra, zt],
 			"elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.3, "dispersione_gradi": 0.0,
@@ -2868,13 +3348,14 @@ static func _urti_sensore(tavolo: Dictionary, p: Dictionary) -> Array:
 	if pts.size() < 3:
 		return out
 	var zl := _quota_livello_mm(tavolo, p) * VPU_PER_MM + float(p.get("quota", 0.0)) * VPU_PER_MM
-	var zh := zl + maxf(float(p["hit_height"]) - 8.0, 0.0)
+	var zh := zl + maxf(float(p.get("hit_height", P.SENSORE_HIT_HEIGHT)) - 8.0, 0.0)
 	var zp := zl + 2.0 * PELLE
 	var n := pts.size()
 	for i in n:
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % n]
-		out.append({"parte": str(p["name"]), "tipo": "sensore", "ruolo": "sensore", "attivo": true,
+		# Trigger::PhysicSetup (parts/trigger.cpp 177-190): il lato i va dal vertice i+1 al vertice i+2, non da i a i+1
+		var a: Vector2 = pts[(i + 1) % n]
+		var b: Vector2 = pts[(i + 2) % n]
+		out.append({"parte": str(p["name"]), "tipo": "sensore", "ruolo": "sensore", "attivo": attivo,
 			"p": [a.x, a.y, b.x, b.y],
 			"box": [minf(a.x, b.x), minf(a.y, b.y), zl, maxf(a.x, b.x), maxf(a.y, b.y), zh],
 			"elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.3, "dispersione_gradi": 0.0,
@@ -2886,7 +3367,7 @@ static func _urti_sensore(tavolo: Dictionary, p: Dictionary) -> Array:
 		pol.append([q.x, q.y, zp])
 		bmin = Vector3(minf(bmin.x, q.x), minf(bmin.y, q.y), zp)
 		bmax = Vector3(maxf(bmax.x, q.x), maxf(bmax.y, q.y), zp)
-	out.append({"parte": str(p["name"]), "tipo": "poligono", "ruolo": "sensore", "attivo": true, "p": pol,
+	out.append({"parte": str(p["name"]), "tipo": "poligono", "ruolo": "sensore", "attivo": attivo, "p": pol,
 		"box": [bmin.x, bmin.y, bmin.z, bmax.x, bmax.y, bmax.z],
 		"elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.3, "dispersione_gradi": 0.0,
 		"soglia": 0.0, "eventi": false})
@@ -2902,11 +3383,28 @@ static func _pezzo_paletta(tavolo: Dictionary, e: Dictionary, indice: int) -> Di
 		nome = "paletta%d" % indice
 	var perno := _v2(e.get("perno", Vector2.ZERO))
 	var verso := float(e.get("verso", 1.0))
-	# lunghezza = flipper_radius_max: importa_vpx.gd 638 `"lunghezza": clampf(flipper_radius_max * MM, 30, 110)`
-	var lung := float(e.get("lunghezza", 60.0)) * VPU_PER_MM
-	# spessore del perno = base_radius: importa_vpx.gd 639 `"spessore": clampf(base_radius * MM, 6, 16)`
-	var rb := float(e.get("spessore", PALETTA_RAGGIO_BASE * MM)) * VPU_PER_MM
+	# lunghezza = flipper_radius_max: campo VUPIICS in VPU, oppure `lunghezza` dell'editor in mm (importa_vpx.gd 638)
+	var lung := float(e.get("flipper_radius_max", float(e.get("lunghezza", 60.0)) * VPU_PER_MM))
+	# spessore del perno = base_radius: campo VUPIICS in VPU, oppure `spessore` in mm (importa_vpx.gd 639)
+	var rb := float(e.get("base_radius", float(e.get("spessore", P.FLIPPER_BASE_RADIUS * MM)) * VPU_PER_MM))
 	var ang := _angoli_paletta(tavolo, e, verso)
+	# E12 (Passo 4): campi fisici del Flipper di VUPIICS (Settings_properties.inl 1022-1046), letti dal pezzo. Se mancano
+	# restano i predefiniti di VUPIICS. Con OverridePhysics (del pezzo, oppure del tavolo con OverridePhysicsFlipper)
+	# valgono i valori dell'insieme globale di VUPIICS (Settings_properties.inl 296-454: per N=1..8 uguali ai predefiniti).
+	var tp := tavola_fisica_vpx(tavolo)
+	var ov_p := int(e.get("override_physics", 0))
+	var ov := ov_p != 0 or (bool(tp.get("override_physics_flipper", false)) and int(tp.get("override_physics", 0)) != 0)
+	var fis := {
+		"mass": P.FLIPPER_MASS, "strength": P.FLIPPER_STRENGTH, "return": P.FLIPPER_RETURN_STRENGTH,
+		"ramp_up": P.FLIPPER_RAMP_UP, "torque_damping": P.FLIPPER_EOS_TORQUE,
+		"torque_damping_angle": P.FLIPPER_EOS_TORQUE_ANGLE, "elasticity": P.FLIPPER_ELASTICITY,
+		"elasticity_falloff": P.FLIPPER_ELASTICITY_FALLOFF, "friction": P.FLIPPER_FRICTION,
+		"scatter": P.FLIPPER_SCATTER,
+	}
+	if not ov:
+		for k in fis.keys():
+			if e.has(k):
+				fis[k] = float(e[k])
 	return {
 		"$type": "flipper",
 		"name": nome,
@@ -2914,24 +3412,24 @@ static func _pezzo_paletta(tavolo: Dictionary, e: Dictionary, indice: int) -> Di
 		"start_angle": ang[0],
 		"end_angle": ang[1],
 		"base_radius": rb,
-		"end_radius": PALETTA_RAGGIO_PUNTA,
+		"end_radius": float(e.get("end_radius", P.FLIPPER_END_RADIUS)),
 		"flipper_radius_max": lung,
-		"flipper_radius_min": 0.0,
-		"mass": PALETTA_MASSA,
-		"strength": PALETTA_FORZA,
-		"return": PALETTA_RITORNO,
-		"ramp_up": PALETTA_SALITA,
-		"torque_damping": PALETTA_SMORZAMENTO_FINE,
-		"torque_damping_angle": PALETTA_ANGOLO_SMORZAMENTO,
-		"elasticity": PALETTA_ELASTICITA,
-		"elasticity_falloff": PALETTA_CALO,
-		"friction": PALETTA_ATTRITO,
-		"scatter": PALETTA_DISPERSIONE_GRADI,
-		"height": PALETTA_ALTEZZA,
+		"flipper_radius_min": float(e.get("flipper_radius_min", P.FLIPPER_MAX_DIF_LENGTH)),
+		"mass": float(fis["mass"]),
+		"strength": float(fis["strength"]),
+		"return": float(fis["return"]),
+		"ramp_up": float(fis["ramp_up"]),
+		"torque_damping": float(fis["torque_damping"]),
+		"torque_damping_angle": float(fis["torque_damping_angle"]),
+		"elasticity": float(fis["elasticity"]),
+		"elasticity_falloff": float(fis["elasticity_falloff"]),
+		"friction": float(fis["friction"]),
+		"scatter": float(fis["scatter"]),
+		"height": float(e.get("height", P.FLIPPER_HEIGHT)),
 		"visible": true,
-		"enabled": bool(e.get("solido_iniziale", true)),
-		"override_physics": 0,
-		"surface": "",
+		"enabled": bool(e.get("enabled", e.get("solido_iniziale", P.FLIPPER_ENABLED))),
+		"override_physics": ov_p,
+		"surface": _superficie_z(_quota_livello_mm(tavolo, e) * VPU_PER_MM),
 		"livello": int(e.get("livello", 0)),
 		"comando": str(e.get("comando", "")),
 	}
@@ -2940,19 +3438,23 @@ static func _pezzo_paletta(tavolo: Dictionary, e: Dictionary, indice: int) -> Di
 ## Angoli della paletta in GRADI come li vuole VUPIICS. Inverso di MisuraFisicaVPX.rot_da_vpx (editor/fisica_vpx.gd
 ## righe 314-318), che fa: `rot = deg(gradi - 90)`, e per `verso < 0` (paletta di destra, lunghezza verso sinistra)
 ## toglie un mezzo giro. Quindi: `gradi = deg(rot) + 90 + (180 se verso < 0)`.
-## La rotazione di riposo/alzata dell'editor è quella di `tavolo_fisico.rot_paletta` (righe 2131-2135):
-## `rot_riposo`/`rot_alto` del pezzo se ci sono, altrimenti `paletta_angoli` del tavolo × verso.
+## La rotazione di riposo/alzata dell'editor è quella di `tavolo_fisico.rot_paletta` (righe 2131-2135): `rot_riposo`/
+## `rot_alto` del pezzo se ci sono. `paletta_angoli` del tavolo NON si legge più nel percorso VPX (E12b, difetto 4).
 ## Se il pezzo porta già gli angoli di VUPIICS (`vpx_angoli`, scritti da importa_vpx.gd riga 642) si usano quelli.
 static func _angoli_paletta(tavolo: Dictionary, e: Dictionary, verso: float) -> Array:
 	if e.get("vpx_angoli") is Vector2:
 		var va: Vector2 = e["vpx_angoli"]
 		return [float(va.x), float(va.y)]
-	var ang = tavolo.get("paletta_angoli", Vector2(0.5, -0.5))
-	var a0 := 0.5
-	var a1 := -0.5
-	if ang is Vector2:
-		a0 = float((ang as Vector2).x)
-		a1 = float((ang as Vector2).y)
+	# E12 (Passo 4, difetto 4): i predefiniti di VUPIICS sono 121° (riposo) e 70° (alzata) per la paletta di sinistra;
+	# per quella di destra (verso < 0) gli angoli sono negativi, come in VUPIICS (RightFlipper.json: -120.5 / -70).
+	# I campi start_angle/end_angle del pezzo (GRADI, come il JSON di VUPIICS) vincono su tutto.
+	if e.has("start_angle") or e.has("end_angle"):
+		var s0 := float(e.get("start_angle", P.FLIPPER_START_ANGLE * (1.0 if verso >= 0.0 else -1.0)))
+		var s1 := float(e.get("end_angle", P.FLIPPER_END_ANGLE * (1.0 if verso >= 0.0 else -1.0)))
+		return [s0, s1]
+	# rot_riposo/rot_alto (radianti, nostro verso: 0 = punta in su) dei pezzi importati da una cottura VPX
+	var a0 := deg_to_rad(P.FLIPPER_START_ANGLE - 90.0)
+	var a1 := deg_to_rad(P.FLIPPER_END_ANGLE - 90.0)
 	var riposo := float(e.get("rot_riposo", a0 * verso))
 	var alto := float(e.get("rot_alto", a1 * verso))
 	return [_gradi_da_rotazione(riposo, verso), _gradi_da_rotazione(alto, verso)]
@@ -2986,6 +3488,9 @@ static func _fisica_paletta(p: Dictionary) -> Dictionary:
 		"salita_bobina": float(p["ramp_up"]),
 		"smorzamento_fine": float(p["torque_damping"]),
 		"angolo_smorzamento": float(p["torque_damping_angle"]),
+		"raggio_min": float(p.get("flipper_radius_min", P.FLIPPER_MAX_DIF_LENGTH)),
+		"altezza": float(p.get("height", P.FLIPPER_HEIGHT)),
+		"override_physics": int(p.get("override_physics", 0)),
 	}
 
 
@@ -3024,8 +3529,10 @@ static func _pezzo_bumper(tavolo: Dictionary, e: Dictionary, indice: int) -> Dic
 	#  - bumper OVALE dell'editor (`raggio_y`, `angolo_coll`): il Bumper di VUPIICS è solo un cerchio
 	#    (Bumper::PhysicSetup, parts/bumper.cpp 124-128: HitCircle col solo Radius) → resta il cerchio col `raggio`
 	#    (asse x); `raggio_y` e `angolo_coll` non hanno equivalente e si perdono;
-	#  - `rimbalzo` dell'editor: il Bumper di VUPIICS non ha un campo elasticità (Bumper::PhysicSetup lascia i
-	#    predefiniti di HitObject: 0.3, collide.h 141-144) e spinge con Force → qui resta 0.3 (BUMPER_ELASTICITA).
+	#  - E12 (Passo 5, difetto 6): `rimbalzo` dell'editor NON è un campo di VUPIICS: il Bumper non ha elasticità propria
+	#    (HitObject 0,3 di collide.h 141-144) e spinge con Force. Resta per il motore vecchio, qui non entra.
+	#  - i campi del Bumper di VUPIICS (Settings_properties.inl 945-962): threshold, scatter (gradi), height_scale,
+	#    collidable, hitEvent; il pezzo puo' avere la stessa chiave del JSON di VUPIICS piu' `hit_event` di TPS.
 	var r := float(e.get("raggio", 26.0)) * VPU_PER_MM
 	return {
 		"$type": "bumper",
@@ -3033,18 +3540,18 @@ static func _pezzo_bumper(tavolo: Dictionary, e: Dictionary, indice: int) -> Dic
 		"center": {"x": pos.x * VPU_PER_MM, "y": pos.y * VPU_PER_MM},
 		"radius": r,
 		"force": _forza_bumper(tavolo, e),
-		"threshold": BUMPER_SOGLIA,
-		"scatter": BUMPER_DISPERSIONE_GRADI,
-		"height_scale": BUMPER_ALTEZZA,
-		"ring_speed": 0.5,
-		"orientation": 0.0,
-		"collidable": true,
-		"hit_event": true,
+		"threshold": float(e.get("threshold", P.BUMPER_THRESHOLD)),
+		"scatter": float(e.get("scatter", P.BUMPER_SCATTER)),
+		"height_scale": float(e.get("height_scale", P.BUMPER_HEIGHT_SCALE)),
+		"ring_speed": float(e.get("ring_speed", P.BUMPER_RING_SPEED)),
+		"orientation": float(e.get("orientation", P.BUMPER_ORIENTATION)),
+		"collidable": bool(e.get("collidable", P.BUMPER_COLLIDABLE)),
+		"hit_event": bool(e.get("hit_event", e.get("hitEvent", P.BUMPER_HIT_EVENT))),
 		"cap_visible": true,
 		"base_visible": true,
 		"ring_visible": true,
 		"skirt_visible": true,
-		"surface": "",
+		"surface": _superficie_z(_quota_livello_mm(tavolo, e) * VPU_PER_MM),
 		"livello": int(e.get("livello", 0)),
 	}
 
@@ -3054,21 +3561,22 @@ static func _pezzo_bumper(tavolo: Dictionary, e: Dictionary, indice: int) -> Dic
 ## (`spinta_bumper` 760 mm/s, tavolo_fisico.gd riga 549). 1 VPU/VPT = MM mm per 10 ms = 53,975 mm/s: × VPT / MM
 ## (è l'unità di `importa_cottura.gd` 582, `forza = k[1] * 0.53975 * 100`, al contrario).
 static func _forza_bumper(tavolo: Dictionary, e: Dictionary) -> float:
-	var mm_s := BUMPER_FORZA_EDITOR
+	# E12 (Passo 5): se il pezzo non ha `forza` e il tavolo non ha la spinta del motore dell'editor (`spinta_bumper`),
+	# vale il predefinito di VUPIICS Force = 15 VPU/VPT (Settings_properties.inl 958).
 	var f = tavolo.get("fisica", {})
-	if f is Dictionary and f.has("spinta_bumper"):
-		mm_s = float(f["spinta_bumper"])
 	if e.has("forza"):
-		mm_s = float(e["forza"])
-	return maxf(mm_s, 0.0) * VPT / MM
+		return maxf(float(e["forza"]), 0.0) * VPT / MM
+	if f is Dictionary and f.has("spinta_bumper"):
+		return maxf(float(f["spinta_bumper"]), 0.0) * VPT / MM
+	return P.BUMPER_FORCE
 
 
 ## La riga di `fisica.bumper` (Export2D.cpp 6158: parte, forza, soglia, dispersione_gradi). F13 (19/12/2026): la
 ## soglia è Bumper::m_d.m_threshold (predefinito 1.0, Settings_properties.inl 950), la stessa del pezzo; prima qui
 ## c'era 0.0 (il vecchio Export2D esportava per sbaglio ho->m_threshold, sempre 0: Export2D.cpp 6155-6157).
 static func _fisica_bumper(p: Dictionary) -> Dictionary:
-	return {"parte": str(p["name"]), "forza": float(p["force"]), "soglia": float(p.get("threshold", BUMPER_SOGLIA)),
-		"dispersione_gradi": float(p["scatter"])}
+	return {"parte": str(p["name"]), "forza": float(p["force"]), "soglia": float(p.get("threshold", P.BUMPER_THRESHOLD)),
+		"dispersione_gradi": float(p["scatter"]), "hit_event": bool(p.get("hit_event", P.BUMPER_HIT_EVENT))}
 
 
 ## La forma d'urto «cerchio» del bumper, come `Bumper::PhysicSetup` (parts/bumper.cpp 124-128): cerchio del raggio del
@@ -3094,6 +3602,7 @@ static func _urto_bumper(tavolo: Dictionary, p: Dictionary) -> Dictionary:
 		"dispersione_gradi": float(p["scatter"]),
 		"soglia": 0.0,
 		"eventi": false,
+		"hit_event": bool(p.get("hit_event", P.BUMPER_HIT_EVENT)),
 	}
 
 
@@ -3112,7 +3621,7 @@ static func _urto_molla(tavolo: Dictionary, p: Dictionary) -> Dictionary:
 		"tipo": "molla",
 		"ruolo": "nulla",
 		"attivo": true,
-		"box": [x - w - 0.1, y - float(p["stroke"]) - 0.1, zl, x + w + 0.1, y + float(p["height"]) + 0.1, zl + MOLLA_ALTEZZA_URTO],
+		"box": [x - w - 0.1, y - float(p["stroke"]) - 0.1, zl, x + w + 0.1, y + float(p["height"]) + 0.1, zl + P.MOLLA_ALTEZZA_URTO],
 		"elasticita": BUMPER_ELASTICITA,
 		"caduta_elasticita": 0.0,
 		"attrito": BUMPER_ATTRITO,
@@ -3143,19 +3652,23 @@ static func _fisica_fionde(tavolo: Dictionary, urti: Array) -> Array:
 	var per_nome := {}
 	for p in muri(tavolo):
 		if p is Dictionary and str(p.get("$type", "")) == "surface":
-			per_nome[str(p.get("name", ""))] = [float(p.get("slingshot_force", MURO_FORZA_FIONDA)),
-				float(p.get("slingshot_threshold", MURO_SOGLIA_FIONDA))]
+			per_nome[str(p.get("name", ""))] = [float(p.get("slingshot_force", P.MURO_SLINGSHOT_FORCE)),
+				float(p.get("slingshot_threshold", P.MURO_SLINGSHOT_THRESHOLD))]
 	for p in fionde(tavolo):
 		if p is Dictionary:
-			per_nome[str(p.get("name", ""))] = [float(p.get("slingshot_force", FIONDA_FORZA)),
-				float(p.get("slingshot_threshold", MURO_SOGLIA_FIONDA))]
+			per_nome[str(p.get("name", ""))] = [float(p.get("slingshot_force", P.MURO_SLINGSHOT_FORCE)),
+				float(p.get("slingshot_threshold", P.MURO_SLINGSHOT_THRESHOLD))]
 	var out: Array = []
 	for u in urti:
 		if not u is Dictionary or str(u.get("tipo", "")) != "fionda":
 			continue
 		var nome := str(u.get("parte", ""))
-		var v = per_nome.get(nome, [MURO_FORZA_FIONDA, MURO_SOGLIA_FIONDA])
-		out.append({"parte": nome, "p": u.get("p", []), "forza": float(v[0]), "soglia": float(v[1])})
+		var v = per_nome.get(nome, [P.MURO_SLINGSHOT_FORCE, P.MURO_SLINGSHOT_THRESHOLD])
+		# Export2D.cpp 6105-6106: «soglia» = soglia dell'evento d'urto del segmento; «soglia_fionda» = quella sotto
+		# la quale LineSegSlingshot::Collide non spinge (m_slingshot_threshold). E12 (Passo 2): prima mancava
+		# «soglia_fionda» e CaricaVPX ripiegava su «soglia» con un avviso.
+		out.append({"parte": nome, "p": u.get("p", []), "forza": float(v[0]), "soglia": float(u.get("soglia", P.MURO_THRESHOLD)),
+			"soglia_fionda": float(v[1])})
 	return out
 
 
@@ -3193,13 +3706,13 @@ static func _pezzo(tavolo: Dictionary, m: Dictionary, indice: int) -> Dictionary
 		flag_vuoti.resize(giri.size())
 		flag_vuoti.fill(false)
 		# altezza di disegno: quella dell'editor se c'è, altrimenti il predefinito della gomma di VUPIICS (25 VPU)
-		var h_display := hb + (float(m["altezza"]) * VPU_PER_MM if m.has("altezza") else GOMMA_ALTEZZA)
-		return _pezzo_gomma(nome, giri, flag_vuoti, hb, h_display, collidable)
+		var h_display := hb + (float(m["altezza"]) * VPU_PER_MM if m.has("altezza") else P.GOMMA_HEIGHT_TOP)
+		return _pezzo_gomma(nome, giri, flag_vuoti, hb, h_display, collidable, m)
 
 	# muro chiuso o pieno (metallo/legno, o gomma con tratti-fionda): Surface col poligono dei suoi punti
 	if chiuso:
 		var pol := {"punti": punti, "fionda": seg_fionda}
-		return _pezzo_surface(nome, pol, hb, ht, _forza_fionda(m), collidable)
+		return _pezzo_surface(nome, pol, hb, ht, _forza_fionda(m), collidable, m)
 
 	# muro aperto: legno = blocco verso l'esterno (la faccia toccata è la linea); metallo = lamina sottile
 	var pol_aperto: Dictionary
@@ -3210,7 +3723,7 @@ static func _pezzo(tavolo: Dictionary, m: Dictionary, indice: int) -> Dictionary
 		pol_aperto = _banda_metallo(punti, seg_fionda, lamina)
 	if (pol_aperto["punti"] as Array).size() < 3:
 		return {}
-	return _pezzo_surface(nome, pol_aperto, hb, ht, _forza_fionda(m), collidable)
+	return _pezzo_surface(nome, pol_aperto, hb, ht, _forza_fionda(m), collidable, m)
 
 
 ## Quote del pezzo in VPU: [height_bottom, height_top]. Il muro sta sul suo livello (`livello` → quota del piano);
@@ -3218,7 +3731,7 @@ static func _pezzo(tavolo: Dictionary, m: Dictionary, indice: int) -> Dictionary
 ## (`da_piano`), oppure il predefinito di VUPIICS (50 VPU).
 static func _quote(tavolo: Dictionary, m: Dictionary) -> Array:
 	var hb := _quota_livello_mm(tavolo, m) * VPU_PER_MM
-	var ht := hb + MURO_ALTEZZA
+	var ht := hb + P.MURO_HEIGHT_TOP
 	if m.has("altezza"):
 		ht = hb + float(m["altezza"]) * VPU_PER_MM
 	elif m.has("da_piano"):
@@ -3226,7 +3739,7 @@ static func _quote(tavolo: Dictionary, m: Dictionary) -> Array:
 		if ap > 0.0:
 			ht = ap * VPU_PER_MM
 	if ht <= hb:
-		ht = hb + MURO_ALTEZZA
+		ht = hb + P.MURO_HEIGHT_TOP
 	return [hb, ht]
 
 
@@ -3258,7 +3771,7 @@ static func _forza_fionda(m: Dictionary) -> float:
 		return maxf(float(m["forza_fionda"]) * VPU_PER_MM / 15.0, 0.0)
 	if m.has("forza"):
 		return maxf(float(m["forza"]) * VPU_PER_MM / 15.0, 0.0)
-	return MURO_FORZA_FIONDA
+	return P.MURO_SLINGSHOT_FORCE
 
 
 # ================================================================================================================
@@ -3485,7 +3998,27 @@ static func _mitra(n1: Vector2, n2: Vector2) -> Vector2:
 
 # ================================================================================================================
 ## Pezzo «surface» di VUPIICS (stessi campi del JSON dei pezzi: `$type`, `name`, `dragpoints`, altezze, fisica…).
-static func _pezzo_surface(nome: String, poligono: Dictionary, hb: float, ht: float, forza: float, collidable: bool) -> Dictionary:
+## E12 (20/12/2026, Passo 2): i campi fisici del muro (Surface) si leggono dal pezzo dell'editor (`fonte`) coi nomi di
+## VUPIICS (elasticity, elasticity_falloff, friction, scatter, threshold, slingshot_threshold, droppable, is_bottom_solid,
+## hitEvent, physics_material, overwrite_physics); se mancano restano i predefiniti di VUPIICS (predefiniti_vpx.gd).
+## Un eventuale `fisica_vpx` del pezzo (muri importati da VPX: importa_vpx.gd 388-403) vince, come prima.
+static func _valori_superficie(fonte: Dictionary, el: float, ca: float, fr: float, sc: float, so: float) -> Dictionary:
+	el = float(fonte.get("elasticity", el))
+	ca = float(fonte.get("elasticity_falloff", ca))
+	fr = float(fonte.get("friction", fr))
+	sc = float(fonte.get("scatter", sc))
+	so = float(fonte.get("threshold", so))
+	var fv = fonte.get("fisica_vpx", null)
+	if fv is Dictionary:
+		el = float(fv.get("elasticita", el))
+		ca = float(fv.get("calo", ca))
+		fr = float(fv.get("attrito", fr))
+		sc = float(fv.get("dispersione_gradi", sc))
+		so = float(fv.get("soglia", so))
+	return {"elasticity": el, "elasticity_falloff": ca, "friction": fr, "scatter": sc, "threshold": so}
+
+static func _pezzo_surface(nome: String, poligono: Dictionary, hb: float, ht: float, forza: float, collidable: bool,
+		fonte: Dictionary = {}) -> Dictionary:
 	var drag: Array = []
 	# giro antiorario come lo vuole VUPIICS (NormalizeWindingOrder): così non raddoppia i lati delle forme
 	var canon := _canonico(poligono["punti"], poligono["fionda"])
@@ -3499,25 +4032,26 @@ static func _pezzo_surface(nome: String, poligono: Dictionary, hb: float, ht: fl
 			"smooth": false,
 			"slingshot": bool(fio[i]) if i < fio.size() else false,
 		})
+	var vf := _valori_superficie(fonte, P.MURO_ELASTICITY, P.MURO_ELASTICITY_FALLOFF, P.MURO_FRICTION, P.MURO_SCATTER, P.MURO_THRESHOLD)
 	return {
 		"$type": "surface",
 		"name": nome,
 		"dragpoints": drag,
-		"collidable": collidable,
-		"droppable": false,
-		"elasticity": MURO_ELASTICITA,
-		"elasticity_falloff": MURO_CALO,
-		"friction": MURO_ATTRITO,
-		"scatter": MURO_DISPERSIONE_GRADI,
-		"threshold": MURO_SOGLIA,
+		"collidable": bool(fonte.get("collidable", collidable)),
+		"droppable": bool(fonte.get("droppable", false)),
+		"elasticity": float(vf["elasticity"]),
+		"elasticity_falloff": float(vf["elasticity_falloff"]),
+		"friction": float(vf["friction"]),
+		"scatter": float(vf["scatter"]),
+		"threshold": float(vf["threshold"]),
 		"slingshot_force": forza,
-		"slingshot_threshold": MURO_SOGLIA_FIONDA,
+		"slingshot_threshold": float(fonte.get("slingshot_threshold", P.MURO_SLINGSHOT_THRESHOLD)),
 		"height_bottom": hb,
 		"height_top": ht,
-		"hitEvent": false,
-		"is_bottom_solid": false,
-		"physics_material": "",
-		"overwrite_physics": true,
+		"hitEvent": bool(fonte.get("hitEvent", false)),
+		"is_bottom_solid": bool(fonte.get("is_bottom_solid", false)),
+		"physics_material": str(fonte.get("physics_material", "")),
+		"overwrite_physics": bool(fonte.get("overwrite_physics", true)),
 		"visible": true,
 	}
 
@@ -3553,7 +4087,11 @@ static func _canonico(punti: Array, fionda: Array) -> Dictionary:
 ## Pezzo «rubber» di VUPIICS (predefiniti della gomma nuova di VPX). `hb` = quota del livello (VPU), `h_display` =
 ## altezza di disegno (VPU): il tubo che colpisce sta all'altezza del centro della pallina (25 VPU sopra il piano,
 ## predefinito di VUPIICS), non all'altezza di disegno.
-static func _pezzo_gomma(nome: String, punti: Array, fionde: Array, hb: float, h_display: float, collidable: bool) -> Dictionary:
+## E12 (20/12/2026, Passo 2): la gomma legge dal pezzo dell'editor (`fonte`) tutti i campi di VUPIICS: elasticity,
+## elasticity_falloff, friction, scatter, hit_height (VPU sopra il livello), thickness (VPU), rot_x/y/z (gradi),
+## hitEvent, collidable, physics_material, overwrite_physics. `hb` = quota del livello, `h_display` = height_top (VPU).
+static func _pezzo_gomma(nome: String, punti: Array, fionde: Array, hb: float, h_display: float, collidable: bool,
+		fonte: Dictionary = {}) -> Dictionary:
 	var drag: Array = []
 	for i in punti.size():
 		var p: Vector2 = punti[i]
@@ -3564,35 +4102,118 @@ static func _pezzo_gomma(nome: String, punti: Array, fionde: Array, hb: float, h
 			"slingshot": bool(fionde[i]) if i < fionde.size() else false,
 		})
 	if h_display <= hb:
-		h_display = hb + GOMMA_ALTEZZA
+		h_display = hb + P.GOMMA_HEIGHT_TOP
+	var vf := _valori_superficie(fonte, P.GOMMA_ELASTICITY, P.GOMMA_ELASTICITY_FALLOFF, P.GOMMA_FRICTION, P.GOMMA_SCATTER, 2.0)
 	return {
 		"$type": "rubber",
 		"name": nome,
 		"dragpoints": drag,
-		"collidable": collidable,
-		"elasticity": GOMMA_ELASTICITA,
-		"elasticity_falloff": GOMMA_CALO,
-		"friction": GOMMA_ATTRITO,
-		"scatter": GOMMA_DISPERSIONE_GRADI,
-		"thickness": GOMMA_SPESSORE,
+		"collidable": bool(fonte.get("collidable", collidable)),
+		"elasticity": float(vf["elasticity"]),
+		"elasticity_falloff": float(vf["elasticity_falloff"]),
+		"friction": float(vf["friction"]),
+		"scatter": float(vf["scatter"]),
+		"thickness": int(fonte.get("thickness", P.GOMMA_THICKNESS)),
 		"height_top": h_display,
-		"hit_height": hb + GOMMA_ALTEZZA_COLPITA,
-		"rot_x": 0.0,
-		"rot_y": 0.0,
-		"rot_z": 0.0,
-		"static_rendering": true,
-		"hitEvent": false,
+		"hit_height": hb + float(fonte.get("hit_height", P.GOMMA_HIT_HEIGHT)),
+		"rot_x": float(fonte.get("rot_x", 0.0)),
+		"rot_y": float(fonte.get("rot_y", 0.0)),
+		"rot_z": float(fonte.get("rot_z", 0.0)),
+		"static_rendering": bool(fonte.get("static_rendering", true)),
+		"hitEvent": bool(fonte.get("hitEvent", false)),
 		"visible": true,
 		"material": "",
-		"physics_material": "",
-		"overwrite_physics": true,
+		"physics_material": str(fonte.get("physics_material", "")),
+		"overwrite_physics": bool(fonte.get("overwrite_physics", true)),
 	}
+
+
+# ================================================================================================================
+# E12 (20/12/2026, Passo 6): MATERIALI FISICI DI VUPIICS. Tabella del tavolo in desc["materiali_vpx"]: elenco di
+# {nome, elasticity, elasticity_falloff, friction, scatter_angle} (nomi e unita' del materiale di VUPIICS,
+# src/parts/Material.h; gradi per la dispersione). I predefiniti di un materiale nuovo sono 0 (Material.h).
+## Tabella dei materiali fisici del tavolo: nome -> {elasticity, elasticity_falloff, friction, scatter_angle}.
+static func materiali_vpx(tavolo: Dictionary) -> Dictionary:
+	var out := {}
+	var elenco = tavolo.get("materiali_vpx", [])
+	if not elenco is Array:
+		return out
+	for m in elenco:
+		if not m is Dictionary:
+			continue
+		var nome := str(m.get("nome", ""))
+		if nome == "":
+			continue
+		out[nome] = {
+			"elasticity": float(m.get("elasticity", P.MATERIALE_ELASTICITY)),
+			"elasticity_falloff": float(m.get("elasticity_falloff", P.MATERIALE_ELASTICITY_FALLOFF)),
+			"friction": float(m.get("friction", P.MATERIALE_FRICTION)),
+			"scatter_angle": float(m.get("scatter_angle", P.MATERIALE_SCATTER)),
+		}
+	return out
+
+## Materiale per nome come PinTable::GetMaterial di VUPIICS (parts/pintable.cpp 5173-5193): nome vuoto o mancante =
+## materiale dummy (tutti 0, Material.h). Il confronto del nome non guarda le maiuscole.
+static func _materiale(materiali: Dictionary, nome: String) -> Dictionary:
+	if nome == "":
+		return {}
+	if materiali.has(nome):
+		return materiali[nome]
+	var n := nome.to_lower()
+	for k in materiali:
+		if str(k).to_lower() == n:
+			return materiali[k]
+	return {}
+
+## Tabella materiali nella forma che il ponte C++ legge in MotoreVPX.forme_muro/forme_gomma/forme_rampa
+## (motore_vpx.cpp: materiali = {nome: {elasticita, caduta_elasticita, attrito, dispersione_gradi}}).
+static func materiali_motore(tavolo: Dictionary) -> Dictionary:
+	var out := {}
+	var mm := materiali_vpx(tavolo)
+	for nome in mm:
+		var m: Dictionary = mm[nome]
+		out[nome] = {"elasticita": float(m["elasticity"]), "caduta_elasticita": float(m["elasticity_falloff"]),
+			"attrito": float(m["friction"]), "dispersione_gradi": float(m["scatter_angle"])}
+	return out
+
+## Tabella materiali per «materiali» di dati_motore, nella forma di Export2D.cpp 6165-6173 (DumpMaterials) che
+## CaricaVPX._legge_materiali conosce: {nome, elasticita, caduta_elasticita, attrito, dispersione_gradi, colore,
+## opacity, opacity_attiva}. Colore e opacita' non sono fisici: restano i predefiniti di Material.h.
+static func materiali_dati(tavolo: Dictionary) -> Array:
+	var out: Array = []
+	var mm := materiali_vpx(tavolo)
+	for nome in mm:
+		var m: Dictionary = mm[nome]
+		out.append({"nome": str(nome), "elasticita": float(m["elasticity"]),
+			"caduta_elasticita": float(m["elasticity_falloff"]), "attrito": float(m["friction"]),
+			"dispersione_gradi": float(m["scatter_angle"]), "colore": [255, 255, 255],
+			"opacity": 1.0, "opacity_attiva": false})
+	return out
+
+## REGOLA UNICA di VUPIICS per i valori fisici di un pezzo (surface.cpp 227-243, rubber.cpp 475-492, ramp.cpp
+## 739-750, hittarget.cpp 366-380, primitive.cpp 331-346): con overwrite_physics vero valgono i valori del pezzo,
+## altrimenti quelli del suo physics_material (nome vuoto o mancante = dummy: tutti 0; l'attrito non e' mai
+## negativo, Material.h 89). Restituisce i quattro valori risolti con i nomi VUPIICS del pezzo.
+static func fisica_pezzo(tavolo: Dictionary, pezzo: Dictionary, predefiniti: Dictionary = {}) -> Dictionary:
+	var out := {
+		"elasticity": float(pezzo.get("elasticity", predefiniti.get("elasticity", P.MURO_ELASTICITY))),
+		"elasticity_falloff": float(pezzo.get("elasticity_falloff", predefiniti.get("elasticity_falloff", 0.0))),
+		"friction": float(pezzo.get("friction", predefiniti.get("friction", P.MURO_FRICTION))),
+		"scatter": float(pezzo.get("scatter", predefiniti.get("scatter", 0.0))),
+	}
+	if not bool(pezzo.get("overwrite_physics", true)):
+		var mat := _materiale(materiali_vpx(tavolo), str(pezzo.get("physics_material", "")))
+		out["elasticity"] = float(mat.get("elasticity", 0.0))
+		out["elasticity_falloff"] = float(mat.get("elasticity_falloff", 0.0))
+		out["friction"] = maxf(float(mat.get("friction", 0.0)), 0.0)
+		out["scatter"] = float(mat.get("scatter_angle", 0.0))
+	return out
 
 
 # ================================================================================================================
 ## Pezzo «surface» (formato JSON dei pezzi) → dati per MotoreVPX.forme_muro (stessi campi di
 ## tools/confronta_forme_vupiics.gd: dragpoints x/y/z/liscio/fionda, valori fisici, altezze, playfield).
-static func _dati_muro(pezzo: Dictionary) -> Dictionary:
+static func _dati_muro(pezzo: Dictionary, profilo := false, materiali: Dictionary = {}) -> Dictionary:
 	var punti: Array = []
 	for p in pezzo.get("dragpoints", []):
 		if not p is Dictionary:
@@ -3608,18 +4229,18 @@ static func _dati_muro(pezzo: Dictionary) -> Dictionary:
 	return {
 		"nome": str(pezzo.get("name", "")),
 		"dragpoints": punti,
-		"materiali": {},
+		"materiali": materiali,
 		"physics_material": str(pezzo.get("physics_material", "")),
 		"overwrite_physics": bool(pezzo.get("overwrite_physics", true)),
-		"elasticita": float(pezzo.get("elasticity", MURO_ELASTICITA)),
-		"caduta_elasticita": float(pezzo.get("elasticity_falloff", MURO_CALO)),
-		"attrito": float(pezzo.get("friction", MURO_ATTRITO)),
-		"dispersione_gradi": float(pezzo.get("scatter", MURO_DISPERSIONE_GRADI)),
-		"threshold": float(pezzo.get("threshold", MURO_SOGLIA)),
-		"slingshot_force": float(pezzo.get("slingshot_force", MURO_FORZA_FIONDA)),
-		"slingshot_threshold": float(pezzo.get("slingshot_threshold", MURO_SOGLIA_FIONDA)),
+		"elasticita": float(pezzo.get("elasticity", P.MURO_ELASTICITY)),
+		"caduta_elasticita": float(pezzo.get("elasticity_falloff", P.MURO_ELASTICITY_FALLOFF)),
+		"attrito": float(pezzo.get("friction", P.MURO_FRICTION)),
+		"dispersione_gradi": float(pezzo.get("scatter", P.MURO_SCATTER)),
+		"threshold": float(pezzo.get("threshold", P.MURO_THRESHOLD)),
+		"slingshot_force": float(pezzo.get("slingshot_force", P.MURO_SLINGSHOT_FORCE)),
+		"slingshot_threshold": float(pezzo.get("slingshot_threshold", P.MURO_SLINGSHOT_THRESHOLD)),
 		"height_bottom": float(pezzo.get("height_bottom", 0.0)),
-		"height_top": float(pezzo.get("height_top", MURO_ALTEZZA)),
+		"height_top": float(pezzo.get("height_top", P.MURO_HEIGHT_TOP)),
 		"is_bottom_solid": bool(pezzo.get("is_bottom_solid", false)),
 		"collidable": bool(pezzo.get("collidable", true)),
 		"hit_event": bool(pezzo.get("hitEvent", false)),
@@ -3629,7 +4250,7 @@ static func _dati_muro(pezzo: Dictionary) -> Dictionary:
 
 
 ## Pezzo «rubber» (formato JSON dei pezzi) → dati per MotoreVPX.forme_gomma.
-static func _dati_gomma(pezzo: Dictionary) -> Dictionary:
+static func _dati_gomma(pezzo: Dictionary, profilo := false, materiali: Dictionary = {}) -> Dictionary:
 	var punti: Array = []
 	for p in pezzo.get("dragpoints", []):
 		if not p is Dictionary:
@@ -3644,17 +4265,17 @@ static func _dati_gomma(pezzo: Dictionary) -> Dictionary:
 	return {
 		"nome": str(pezzo.get("name", "")),
 		"dragpoints": punti,
-		"materiali": {},
+		"materiali": materiali,
 		"material": str(pezzo.get("material", "")),
 		"physics_material": str(pezzo.get("physics_material", "")),
 		"overwrite_physics": bool(pezzo.get("overwrite_physics", true)),
-		"elasticita": float(pezzo.get("elasticity", GOMMA_ELASTICITA)),
-		"caduta_elasticita": float(pezzo.get("elasticity_falloff", GOMMA_CALO)),
-		"attrito": float(pezzo.get("friction", GOMMA_ATTRITO)),
-		"dispersione_gradi": float(pezzo.get("scatter", GOMMA_DISPERSIONE_GRADI)),
-		"height": float(pezzo.get("height_top", GOMMA_ALTEZZA)),
-		"hit_height": float(pezzo.get("hit_height", GOMMA_ALTEZZA_COLPITA)),
-		"thickness": int(pezzo.get("thickness", GOMMA_SPESSORE)),
+		"elasticita": float(pezzo.get("elasticity", P.GOMMA_ELASTICITY)),
+		"caduta_elasticita": float(pezzo.get("elasticity_falloff", P.GOMMA_ELASTICITY_FALLOFF)),
+		"attrito": float(pezzo.get("friction", P.GOMMA_FRICTION)),
+		"dispersione_gradi": float(pezzo.get("scatter", P.GOMMA_SCATTER)),
+		"height": float(pezzo.get("height_top", P.GOMMA_HEIGHT_TOP)),
+		"hit_height": float(pezzo.get("hit_height", P.GOMMA_HIT_HEIGHT)),
+		"thickness": int(pezzo.get("thickness", P.GOMMA_THICKNESS)),
 		"rot_x": float(pezzo.get("rot_x", 0.0)),
 		"rot_y": float(pezzo.get("rot_y", 0.0)),
 		"rot_z": float(pezzo.get("rot_z", 0.0)),
@@ -3662,7 +4283,7 @@ static func _dati_gomma(pezzo: Dictionary) -> Dictionary:
 		"collidable": bool(pezzo.get("collidable", true)),
 		"hit_event": bool(pezzo.get("hitEvent", false)),
 		"playfield": true,
-		"profilo_109": false,
+		"profilo_109": profilo,
 	}
 
 
@@ -3670,7 +4291,7 @@ static func _dati_gomma(pezzo: Dictionary) -> Dictionary:
 ## tools/confronta_forme_vupiics.gd `_dati_rampa`: dragpoints x/y/z/liscio, materiali, valori fisici, altezze e
 ## larghezze, tipo, pareti, filo, playfield). Nel JSON del pezzo il diametro del filo si chiama `radius`
 ## (VUPIICS scrive FID(RADX)/`radius` nei dati; il nostro ponte lo chiama wire_diameter).
-static func _dati_rampa(pezzo: Dictionary) -> Dictionary:
+static func _dati_rampa(pezzo: Dictionary, profilo := false, materiali: Dictionary = {}) -> Dictionary:
 	var punti: Array = []
 	for p in pezzo.get("dragpoints", []):
 		if not p is Dictionary:
@@ -3685,28 +4306,28 @@ static func _dati_rampa(pezzo: Dictionary) -> Dictionary:
 	return {
 		"nome": str(pezzo.get("name", "")),
 		"dragpoints": punti,
-		"materiali": {},
+		"materiali": materiali,
 		"material": str(pezzo.get("material", "")),
 		"physics_material": str(pezzo.get("physics_material", "")),
 		"overwrite_physics": bool(pezzo.get("overwrite_physics", true)),
-		"elasticita": float(pezzo.get("elasticity", RAMPA_ELASTICITA)),
-		"attrito": float(pezzo.get("friction", RAMPA_ATTRITO)),
-		"dispersione_gradi": float(pezzo.get("scatter", RAMPA_DISPERSIONE_GRADI)),
-		"threshold": float(pezzo.get("threshold", RAMPA_SOGLIA)),
-		"height_bottom": float(pezzo.get("height_bottom", RAMPA_ALTEZZA_BOTTOM)),
-		"height_top": float(pezzo.get("height_top", RAMPA_ALTEZZA_TOP)),
-		"width_bottom": float(pezzo.get("width_bottom", RAMPA_LARGHEZZA_BOTTOM)),
-		"width_top": float(pezzo.get("width_top", RAMPA_LARGHEZZA_TOP)),
-		"type": int(pezzo.get("type", RAMPA_TIPO_PIATTA)),
-		"left_wall_height": float(pezzo.get("left_wall_height", RAMPA_PARETE_SX)),
-		"right_wall_height": float(pezzo.get("right_wall_height", RAMPA_PARETE_DX)),
-		"wire_diameter": float(pezzo.get("radius", RAMPA_DIAMETRO_FILO)),
-		"wire_distance_x": float(pezzo.get("wire_distance_x", RAMPA_DISTANZA_FILI_X)),
-		"wire_distance_y": float(pezzo.get("wire_distance_y", RAMPA_DISTANZA_FILI_Y)),
+		"elasticita": float(pezzo.get("elasticity", P.RAMPA_ELASTICITY)),
+		"attrito": float(pezzo.get("friction", P.RAMPA_FRICTION)),
+		"dispersione_gradi": float(pezzo.get("scatter", P.RAMPA_SCATTER)),
+		"threshold": float(pezzo.get("threshold", P.RAMPA_THRESHOLD)),
+		"height_bottom": float(pezzo.get("height_bottom", P.RAMPA_HEIGHT_BOTTOM)),
+		"height_top": float(pezzo.get("height_top", P.RAMPA_HEIGHT_TOP)),
+		"width_bottom": float(pezzo.get("width_bottom", P.RAMPA_WIDTH_BOTTOM)),
+		"width_top": float(pezzo.get("width_top", P.RAMPA_WIDTH_TOP)),
+		"type": int(pezzo.get("type", P.RAMPA_TIPO_PIATTA)),
+		"left_wall_height": float(pezzo.get("left_wall_height", P.RAMPA_LEFT_WALL_HEIGHT)),
+		"right_wall_height": float(pezzo.get("right_wall_height", P.RAMPA_RIGHT_WALL_HEIGHT)),
+		"wire_diameter": float(pezzo.get("radius", P.RAMPA_WIRE_DIAMETER)),
+		"wire_distance_x": float(pezzo.get("wire_distance_x", P.RAMPA_WIRE_DISTANCE_X)),
+		"wire_distance_y": float(pezzo.get("wire_distance_y", P.RAMPA_WIRE_DISTANCE_Y)),
 		"collidable": bool(pezzo.get("collidable", true)),
 		"hit_event": bool(pezzo.get("hitEvent", false)),
 		"playfield": true,
-		"profilo_109": false,
+		"profilo_109": profilo,
 	}
 
 
@@ -3715,11 +4336,11 @@ static func _elemento_superficie(p: Dictionary) -> Dictionary:
 	return {"nome": str(p["name"]), "tipo": "superficie", "proprieta": {
 		"Name": str(p["name"]), "Collidable": bool(p.get("collidable", true)),
 		"IsDropped": false, "CanDrop": bool(p.get("droppable", false)),
-		"HasHitEvent": bool(p.get("hitEvent", false)), "Threshold": float(p.get("threshold", MURO_SOGLIA)),
-		"Elasticity": float(p.get("elasticity", MURO_ELASTICITA)),
-		"Friction": float(p.get("friction", MURO_ATTRITO)),
-		"Scatter": float(p.get("scatter", MURO_DISPERSIONE_GRADI)),
-		"HeightBottom": float(p.get("height_bottom", 0.0)), "HeightTop": float(p.get("height_top", MURO_ALTEZZA))}}
+		"HasHitEvent": bool(p.get("hitEvent", false)), "Threshold": float(p.get("threshold", P.MURO_THRESHOLD)),
+		"Elasticity": float(p.get("elasticity", P.MURO_ELASTICITY)),
+		"Friction": float(p.get("friction", P.MURO_FRICTION)),
+		"Scatter": float(p.get("scatter", P.MURO_SCATTER)),
+		"HeightBottom": float(p.get("height_bottom", 0.0)), "HeightTop": float(p.get("height_top", P.MURO_HEIGHT_TOP))}}
 
 
 static func _v2(v) -> Vector2:

@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://br04jicbmke7b"
+path="res://.godot/imported/zx_spectrum-7.fnt-5cd3013371cedcc50bea049e299f0dae.fontdata"
+
+[deps]
+
+source_file="res://addons/themelooh_pinball_studio/motore_vpx/bin/plugins/flexdmd/assets/zx_spectrum-7.fnt"
+dest_files=["res://.godot/imported/zx_spectrum-7.fnt-5cd3013371cedcc50bea049e299f0dae.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

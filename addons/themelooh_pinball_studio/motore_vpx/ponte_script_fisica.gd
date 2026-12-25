@@ -39,6 +39,13 @@ func collega(script, fisica) -> void:
 		fisica.ascolta_eventi = Callable(self, "_evento")
 
 
+## F22: scollega il ponte (alla chiusura del tavolo) per non lasciare riferimenti circolari ponte ↔ script ↔ fisica.
+func scollega() -> void:
+	if _fisica != null:
+		_fisica.ascolta_eventi = Callable()
+	_script = null
+	_fisica = null
+
 func _evento(tipo: String, parte: String, palla) -> void:
 	if _script == null or parte == "":
 		return

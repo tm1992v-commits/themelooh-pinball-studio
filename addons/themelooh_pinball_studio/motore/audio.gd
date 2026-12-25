@@ -100,6 +100,52 @@ func _ready() -> void:
 ## wait_for_task_completion(id) va chiamato SEMPRE una volta, anche se il compito è già finito (libera le
 ## risorse del compito); il -1 subito prima garantisce di non chiamarlo due volte sullo stesso id.
 func _exit_tree() -> void:
+	# F22 (20/12/2026): ferma i lettori prima di uscire: un AudioStreamPlayer ancora acceso tiene il flusso e il
+	# playback fino alla distruzione dell'albero e alla chiusura Godot segnalava «ObjectDB instances were leaked at
+	# exit» / «resources still in use at exit» (OggPacketSequence, AudioStreamOggVorbis, AudioStreamPlayback).
+	var qualcuno := false
+	for g in _voci:
+		if g != null:
+			if g.playing or g.stream != null:
+				qualcuno = true
+			g.stop()
+			g.stream = null
+	for v in _script_voci:
+		var p = v.get("player")
+		if p != null:
+			if (p as AudioStreamPlayer).playing or (p as AudioStreamPlayer).stream != null:
+				qualcuno = true
+			(p as AudioStreamPlayer).stop()
+			(p as AudioStreamPlayer).stream = null
+	if _voce != null:
+		if _voce.playing or _voce.stream != null:
+			qualcuno = true
+		_voce.stop()
+		_voce.stream = null
+	for m in [_musica, _musica_b, _ambiente]:
+		if m != null:
+			if (m as AudioStreamPlayer).playing or (m as AudioStreamPlayer).stream != null:
+				qualcuno = true
+			(m as AudioStreamPlayer).stop()
+			(m as AudioStreamPlayer).stream = null
+	_suoni.clear()
+	_script_suoni.clear()
+	_file_cache.clear()
+	# Il mixer lavora su un thread suo: `stop()` toglie il playback al giro dopo. Se il processo esce prima di quel giro,
+	# Godot segnala gli oggetti audio come «leaked» (misurato con --fixed-fps: nessun tempo vero fra stop e uscita).
+	# Si aspettano due giri del mixer (al più 300 ms) solo se qualcosa stava suonando.
+	if qualcuno:
+		var inizio := Time.get_ticks_msec()
+		var ultimo := AudioServer.get_time_since_last_mix()
+		var giri := 0
+		while Time.get_ticks_msec() - inizio < 300:
+			OS.delay_msec(2)
+			var ora := AudioServer.get_time_since_last_mix()
+			if ora < ultimo:
+				giri += 1
+				if giri >= 2:
+					break
+			ultimo = ora
 	if _compito_segnaposto == -1:
 		return
 	var id := _compito_segnaposto
@@ -335,6 +381,24 @@ func _carica_suono_script(percorso: String, ciclo: bool) -> AudioStream:
 		(s as AudioStreamOggVorbis).loop = ciclo
 	_script_suoni[chiave] = s
 	return s
+
+## Prepara all'avvio i suoni dello script (file_dei_suoni di ScriptGioco): così il primo uso in partita non legge dal
+## disco. Si ferma dopo tetto_ms: gli altri suoni si caricano al primo uso come prima. Restituisce quanti ne ha preparati.
+func prepara_script(percorsi: Array, tetto_ms := 1500) -> int:
+	if Engine.is_editor_hint() or Parametri.senza("audio"):
+		return 0
+	var inizio := Time.get_ticks_msec()
+	var fatti := 0
+	for p in percorsi:
+		if Time.get_ticks_msec() - inizio >= tetto_ms:
+			break
+		var percorso := str(p)
+		_carica_suono_script(percorso, false)
+		var ext := percorso.get_extension().to_lower()
+		if ext == "ogg" or ext == "mp3":
+			_carica_suono_script(percorso, true)
+		fatti += 1
+	return fatti
 
 ## Un bus nuovo per una voce dello script, con il suo AudioEffectPanner, che manda al canale «Effetti».
 func _crea_bus_script() -> int:

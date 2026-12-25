@@ -64,6 +64,9 @@ func _ready() -> void:
 	#    parete di B. Non e' uno dei 4 casi chiesti: serve a dare il numero della soglia.
 	_misura("5_dislivello_20_controllo", 120.0, 100.0, false)
 	_verifica()
+	_prove_g_rampe_basse()
+	await _prove_g_sbieco_curve_nastro()
+	await _prove_g_due_palline()
 	await _prove_innesti()
 	print("RISULTATI_INCROCI %s" % JSON.stringify(numeri))
 	print("==== INCROCI VPX: %d OK, %d FALLITI ====" % [ok, falliti])
@@ -399,6 +402,340 @@ func _segui_innesto(b: Pallina, da: String, quota_mm := 60.0, max_frame := 300) 
 func _pulisci(t: TavoloVPX) -> void:
 	t.togli_tutte()
 	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## G (20/12/2026): RAMPE BASSE E8 CHE SI INCROCIANO. E8 (regola dell'editor) mette pareti solide `surface` lungo i lati
+## di una rampa dove è bassa (< `libero_sotto_rampa` = 32 mm): se due rampe basse si incrociano, quelle pareti
+## tagliavano il corridoio dell'altra e fermavano la pallina (anche dopo E11c). Ora si tagliano nella stessa zona
+## d'incrocio di E11c (`_zone_pareti_rampe`); qui si verifica sulle forme tradotte e nel mondo C++ che la pallina passi.
+## Tavolo: A da (300,980,0) a (300,60,70) con punto in mezzo (300,460,35); B da (230,760,0) a (480,760,60) con punto in
+## mezzo (390,760,30): incrocio a (300,760) a 14,3 mm (A) e 12,3 mm (B), tutte e due basse.
+func _tavolo_e8_basse() -> Dictionary:
+	return {"raggio_pallina": 13.5, "dimensioni": Vector2(600, 1000), "centro_x": 300.0,
+		"lancio": {"pos": Vector2(550, 950), "corsia_x": 520.0}, "paletta_angoli": Vector2(0.5, -0.5),
+		"muri": [], "cancello": [Vector2(590.0, 0.0), Vector2(590.0, 1.0)], "bumper": [], "fionde": [], "bersagli": [],
+		"buche": [], "rampe": [
+			{"id": "A", "solida": true, "punti": [Vector3(300, 980, 0), Vector3(300, 460, 35), Vector3(300, 60, 70)]},
+			{"id": "B", "solida": true, "punti": [Vector3(230, 760, 0), Vector3(390, 760, 30), Vector3(480, 760, 60)]},
+		], "sensori": [], "palette": [], "passaggi": [], "livelli": {}, "bocca_rampa": 40.0, "fisica": {"gravita": 950.0}}
+
+
+func _prove_g_rampe_basse() -> void:
+	print("\n== G1: rampe basse E8 che si incrociano ==")
+	var tav := _tavolo_e8_basse()
+	var solidi: Array = TraduciEditor.muri_rampe_solide(tav)
+	var nomi: Array = solidi.map(func(x): return str(x.get("name", "")))
+	var lati_a: Array = nomi.filter(func(n): return str(n).begins_with("A@solido0_sx"))
+	var lati_b: Array = nomi.filter(func(n): return str(n).begins_with("B@solido0_dx"))
+	print("  solidi E8: %d pezzi (%s); lati di A tagliati %s, lati di B tagliati %s" % [solidi.size(), ", ".join(nomi), str(lati_a), str(lati_b)])
+	_prova("G1 muri solidi E8: le pareti laterali delle due rampe basse sono SPEZZATE dalla zona d'incrocio (A@solido0_sx 2 pezzi, B@solido0_dx 2 pezzi; 12 pezzi in tutto con le chiusure)",
+		solidi.size() == 12 and lati_a.size() == 2 and lati_b.size() == 2
+		and nomi.has("A@solido0_sx_0") and nomi.has("A@solido0_sx_1") and nomi.has("B@solido0_dx_0") and nomi.has("B@solido0_dx_1"))
+	# nessun punto delle pareti solide dentro il corridoio dell'altra rampa: A attorno a y=760 (|y-760| < 32,49 mm),
+	# B attorno a x=300 (|x-300| < 32,49 mm)
+	var dentro := 0
+	for x in solidi:
+		var nm := str(x.get("name", ""))
+		for dp in x.get("dragpoints", []):
+			var c: Dictionary = dp.get("center", {})
+			var px := float(c.get("x", 0.0)) * MM
+			var py := float(c.get("y", 0.0)) * MM
+			if nm.begins_with("A@") and absf(py - 760.0) < 31.0:
+				dentro += 1
+			if nm.begins_with("B@") and absf(px - 300.0) < 31.0:
+				dentro += 1
+	_prova("G1 muri solidi E8: nessun vertice di una parete dentro il corridoio dell'altra rampa (|y-760| e |x-300| >= 31 mm)", dentro == 0, "dentro %d" % dentro)
+	# nel mondo C++ (forme tradotte come in gioco): pallina lanciata lunga A e lungo B, tutte e due passano l'incrocio
+	var js := TraduciEditor.dati_motore(tav)
+	var r := CaricaVPX.da_info(js, 0, true)
+	var f: FisicaVPX = r.get("fisica")
+	if f == null or f.mondo == null:
+		_prova("G1: mondo C++ costruito", false, str(r.get("errore", "")))
+		return
+	# A: da (300, 1030) verso l'alto a -1800 mm/s
+	var b: PallaVPX = f.nuova_pallina(Vector3(300.0 * S, 1030.0 * S, RAGGIO), Vector3(0.0, -1800.0 * S / 100.0, 0.0))
+	var ymin := 1e9
+	var xdev := 0.0
+	var zmax := -1e9
+	var passato_a := false
+	for t in 1300:
+		f.avanza_ms(1)
+		var px := b.pos.x / S
+		var py := b.pos.y / S
+		ymin = minf(ymin, py)
+		xdev = maxf(xdev, absf(px - 300.0))
+		zmax = maxf(zmax, b.pos.z)
+		if absf(py - 760.0) < 2.0 and absf(px - 300.0) < 1.0:
+			passato_a = true
+	print("  G1 A: passa y=760 a x=300: %s; x scarto max %.2f mm, y min %.1f mm, z max %.1f VPU (%.1f mm)" % [
+		str(passato_a), xdev, ymin, zmax, zmax * MM])
+	_prova("G1 mondo C++ (A): la pallina sulla rampa bassa A passa l'incrocio (y=760) dritta a x=300 (scarto %.2f mm) e sale fino a y < 450 mm (y min %.1f mm, z max %.1f mm)" % [
+		xdev, ymin, zmax * MM],
+		passato_a and xdev < 0.5 and ymin < 450.0 and zmax * MM > 40.0)
+	# B: da (170, 760) verso destra a +1800 mm/s
+	var b2: PallaVPX = f.nuova_pallina(Vector3(170.0 * S, 760.0 * S, RAGGIO), Vector3(1800.0 * S / 100.0, 0.0, 0.0))
+	var xmax := -1e9
+	var passato_b := false
+	var zmax_b := -1e9
+	for t in 1300:
+		f.avanza_ms(1)
+		var px2 := b2.pos.x / S
+		xmax = maxf(xmax, px2)
+		zmax_b = maxf(zmax_b, b2.pos.z)
+		if absf(px2 - 300.0) < 2.0 and absf(b2.pos.y / S - 760.0) < 12.0:
+			passato_b = true
+	print("  G1 B: passa x=300 dentro il corridoio (y %.1f mm): %s; x max %.1f mm, z max %.1f VPU (%.1f mm)" % [
+		b2.pos.y / S, str(passato_b), xmax, zmax_b, zmax_b * MM])
+	_prova("G1 mondo C++ (B): la pallina sulla rampa bassa B passa l'incrocio (x=300) e sale fino a x > 420 mm (x max %.1f mm, z max %.1f mm)" % [
+		xmax, zmax_b * MM],
+		passato_b and xmax > 420.0 and zmax_b * MM > 40.0)
+
+
+## G2 (20/12/2026): INCROCI DI SBIECO E FRA RAMPE CURVE. E11c/E11d erano provati solo a 90° dritto: qui due tavoli
+## piccoli (una rampa diritta attraversata da una di sbieco a ~29°, e una rampa curva a 4 punti attraversata da una
+## diritta orizzontale), tutti e due con quote d'incrocio vicine (dislivello < 26,71 mm). Si verifica che le zone
+## d'incrocio siano trovate (stessa regola di E11c), che nel mondo C++ la pallina passi dritta, e che un INNESTO
+## «sempre» la porti davvero sull'altra rampa (la faccia a specchio sulla bisettrice locale, `_pezzo_muro_innesto`).
+func _tavolo_sbieco() -> Dictionary:
+	var tav := _tavolo_e8_basse()
+	tav["rampe"] = [
+		{"id": "A", "solida": false, "punti": [Vector3(300, 800, 0), Vector3(300, 200, 60)]},
+		{"id": "B", "solida": false, "punti": [Vector3(120, 620, 0), Vector3(480, 420, 60)]},
+	]
+	return tav
+
+
+func _tavolo_curva() -> Dictionary:
+	var tav := _tavolo_e8_basse()
+	tav["rampe"] = [
+		{"id": "A", "solida": false, "punti": [Vector3(240, 820, 0), Vector3(330, 640, 20), Vector3(330, 460, 40), Vector3(240, 280, 60)]},
+		{"id": "B", "solida": false, "punti": [Vector3(120, 540, 0), Vector3(480, 540, 60)]},
+	]
+	return tav
+
+
+func _tavolo_nastro(incroci_modo: String) -> Dictionary:
+	var tav := _tavolo_e8_basse()
+	# il punto di mezzo a 30 mm è quello che l'editor mette (PianiRialzati: mai sotto la linea tra inizio e fine)
+	tav["rampe"] = [{"id": "filo", "stile": "filo", "punti": [Vector3(320, 900, 0), Vector3(320, 560, 30), Vector3(320, 300, 60)]}]
+	if incroci_modo != "":
+		tav["rampe"][0]["incroci_modo"] = incroci_modo
+	tav["nastri"] = [{"id": "corsia", "nome": "Corsia", "controllo": PackedVector2Array([Vector2(110, 560), Vector2(470, 560)]),
+		"curvi": [false, false], "larghezze": [46.0, 46.0], "altezze": [0.0, 0.0]}]
+	Incroci.applica(tav)
+	return tav
+
+
+## Un tiro nel mondo C++ (gravità 0) lungo una direzione: ritorna {x_min, x_max, y_min, y_max, z_max, passa_croce} e
+## (se `innesto`) l'eventuale cambio strada.
+func _tiro_g(js: Dictionary, partenza: Vector2, vel: Vector2, quota: float, passi: int, misura: Callable) -> Dictionary:
+	var r := CaricaVPX.da_info(js, 0, true)
+	var f: FisicaVPX = r.get("fisica")
+	if f == null or f.mondo == null:
+		return {"errore": str(r.get("errore", ""))}
+	f.eventi.clear()
+	var b: PallaVPX = f.nuova_pallina(Vector3(partenza.x * S, partenza.y * S, quota * S + RAGGIO),
+		Vector3(vel.x * S / 100.0, vel.y * S / 100.0, 0.0))
+	var out := {"x_min": 1e9, "x_max": -1e9, "y_min": 1e9, "y_max": -1e9, "z_max": -1e9}
+	for t in passi:
+		f.avanza_ms(1)
+		var px := b.pos.x / S
+		var py := b.pos.y / S
+		out["x_min"] = minf(float(out["x_min"]), px)
+		out["x_max"] = maxf(float(out["x_max"]), px)
+		out["y_min"] = minf(float(out["y_min"]), py)
+		out["y_max"] = maxf(float(out["y_max"]), py)
+		out["z_max"] = maxf(float(out["z_max"]), b.pos.z * MM)
+		if misura.is_valid():
+			misura.call(px, py, b.pos.z * MM)
+	return out
+
+
+func _prove_g_sbieco_curve_nastro() -> void:
+	print("\n== G2/G3: incroci di sbieco, curve, rampa-nastro ==")
+	# --- sbieco: zone d'incrocio trovate (una per rampa) e passaggio dritto nel mondo C++
+	var ts := _tavolo_sbieco()
+	var zs: Dictionary = TraduciEditor._zone_pareti_rampe(ts)
+	var zs_a: Array = zs.get("A", [])
+	_prova("G2 sbieco: zona d'incrocio trovata per tutte e due le rampe (A e B, raggio 32,49 mm = mezza 19 + pallina 13,49)",
+		zs_a.size() == 1 and (zs.get("B", []) as Array).size() == 1 and absf(float(zs_a[0]["raggio"]) - 32.49375) < 0.01
+		and (zs_a[0]["pos"] as Vector2).distance_to(Vector2(300.0, 520.0)) < 0.1)
+	var rs := _tiro_g(TraduciEditor.dati_motore(ts), Vector2(300, 860), Vector2(0, -1800), 0.0, 1000, Callable())
+	print("  G2 sbieco A: x %.1f..%.1f, y min %.1f, z max %.1f mm" % [float(rs.get("x_min", 0.0)), float(rs.get("x_max", 0.0)), float(rs.get("y_min", 0.0)), float(rs.get("z_max", 0.0))])
+	_prova("G2 sbieco (mondo C++): la pallina su A passa l'incrocio a (300,520) dritta (y min %.1f < 450, scarto x %.2f mm, z max %.1f mm)" % [
+		float(rs.get("y_min", 0.0)), maxf(absf(float(rs.get("x_min", 0.0)) - 300.0), absf(float(rs.get("x_max", 0.0)) - 300.0)), float(rs.get("z_max", 0.0))],
+		not rs.has("errore") and float(rs.get("y_min", 999.0)) < 450.0
+		and absf(float(rs.get("x_min", 0.0)) - 300.0) < 0.5 and absf(float(rs.get("x_max", 0.0)) - 300.0) < 0.5)
+	# --- curva: zona trovata e passaggio dritto (la rampa A curva a 4 punti, B orizzontale a y=540)
+	var tc := _tavolo_curva()
+	var zc: Dictionary = TraduciEditor._zone_pareti_rampe(tc)
+	_prova("G2 curva: zona d'incrocio trovata per tutte e due le rampe (A curva e B, raggio 32,49 mm)",
+		(zc.get("A", []) as Array).size() == 1 and (zc.get("B", []) as Array).size() == 1
+		and absf(float((zc.get("A", []) as Array)[0]["raggio"]) - 32.49375) < 0.01)
+	# pallina lungo B (orizzontale a y=540): passa oltre x=380 e sale sopra 40 mm
+	var rc := _tiro_g(TraduciEditor.dati_motore(tc), Vector2(60, 540), Vector2(1800, 0), 0.0, 1000, Callable())
+	print("  G2 curva B: x max %.1f, y %.1f..%.1f, z max %.1f mm" % [float(rc.get("x_max", 0.0)), float(rc.get("y_min", 0.0)), float(rc.get("y_max", 0.0)), float(rc.get("z_max", 0.0))])
+	_prova("G2 curva (mondo C++): la pallina su B passa l'incrocio (x max %.1f > 380 mm, z max %.1f mm > 40)" % [float(rc.get("x_max", 0.0)), float(rc.get("z_max", 0.0))],
+		not rc.has("errore") and float(rc.get("x_max", 0.0)) > 380.0 and float(rc.get("z_max", 0.0)) > 40.0)
+	# --- innesti su incroci di sbieco e curvi, in gioco (TavoloVPX, mondo C++): «sempre» porta la pallina sull'altra rampa
+	for nome in ["sbieco", "curva"]:
+		var tav: Dictionary = _tavolo_sbieco() if nome == "sbieco" else _tavolo_curva()
+		tav["fisica"] = {"gravita": 0.0}
+		tav["incroci"] = {"A|B#0": {"modo": "unito", "devia": "sempre"}}
+		Incroci.applica(tav)
+		var info: Array = TraduciEditor.innesti_info(tav)
+		var t: TavoloVPX = TavoloVPX.new(tav)
+		add_child(t)
+		for i in 4:
+			await get_tree().physics_frame
+		var part := Vector2(300, 780) if nome == "sbieco" else Vector2(250, 800)
+		var vel := Vector2(0, -1600) if nome == "sbieco" else Vector2(700, -1400)
+		var b: Pallina = t.genera_pallina(part, vel)
+		t.imposta_quota_pallina(b, 3.0)
+		var ev2: Array = []
+		t.evento.connect(func(tipo: String, pid: String, _p: Vector2) -> void: ev2.append(tipo + ":" + pid))
+		var xmax := 0.0
+		var zmax := 0.0
+		for i in 300:
+			await get_tree().physics_frame
+			if not is_instance_valid(b):
+				break
+			xmax = maxf(xmax, b.global_position.x)
+			zmax = maxf(zmax, b.quota_vpx * MM)
+		print("  G2 innesto «sempre» su incrocio %s: info sa/sb %s, ta %s, tb %s, meta %.1f mm; pallina x max %.1f mm, z max %.1f mm, eventi %s" % [
+			nome, str([float(info[0]["sa"]), float(info[0]["sb"])]) if info.size() > 0 else "?",
+			str(info[0]["ta"]) if info.size() > 0 else "?", str(info[0]["tb"]) if info.size() > 0 else "?",
+			float(info[0]["meta_a2b"]) if info.size() > 0 else 0.0, xmax, zmax, str(ev2)])
+		_prova("G2 innesto «sempre» su incrocio %s: la pallina arriva da A, viene deviata su B (x max %.1f > 420 mm sulla rampa B) ed evento incrocio" % [nome, xmax],
+			info.size() == 1 and xmax > 420.0 and zmax > 30.0 and ev2.count("incrocio:A|B#0") >= 1)
+		t.queue_free()
+		await get_tree().physics_frame
+	# --- G3 rampa-nastro (filo): nastro piatto (pareti 25 mm) attraversato da un binario a fili
+	#  (a) binario basso (30 mm all'incrocio: rampa bassa solida): il nastro è CHIUSO (regola dell'editor, test_collaudo)
+	var tb := _tavolo_nastro("")
+	var rb := _tiro_g(TraduciEditor.dati_motore(tb), Vector2(60, 560), Vector2(1800, 0), 0.0, 700, Callable())
+	print("  G3 nastro+filo basso (nastro): x max %.1f mm (deve fermarsi prima dell'incrocio a x=320), y %.1f" % [float(rb.get("x_max", 0.0)), float(rb.get("y_max", 0.0))])
+	_prova("G3 nastro+filo basso: la pallina sul nastro è FERMATA prima dell'incrocio (x max %.1f < 292 mm: parete solida E8 del binario basso)" % float(rb.get("x_max", 0.0)),
+		float(rb.get("x_max", 999.0)) < 292.0)
+	var rf := _tiro_g(TraduciEditor.dati_motore(tb), Vector2(320, 985), Vector2(0, -1800), 0.0, 900, Callable())
+	print("  G3 nastro+filo basso (filo): y min %.1f mm, z max %.1f mm" % [float(rf.get("y_min", 0.0)), float(rf.get("z_max", 0.0))])
+	_prova("G3 nastro+filo basso: la pallina sul binario passa l'incrocio (y min %.1f < 500 mm, z max %.1f mm > 40)" % [float(rf.get("y_min", 0.0)), float(rf.get("z_max", 0.0))],
+		float(rf.get("y_min", 999.0)) < 500.0 and float(rf.get("z_max", 0.0)) > 40.0)
+	#  (b) binario «sopra» (incroci_modo = sopra: punti_gioco lo alzano a 32 mm all'incrocio): il nastro è APERTO
+	var ta2 := _tavolo_nastro("sopra")
+	var ra2 := _tiro_g(TraduciEditor.dati_motore(ta2), Vector2(60, 560), Vector2(1800, 0), 0.0, 700, Callable())
+	print("  G3 nastro+filo sopra (nastro): x max %.1f mm (deve superare l'incrocio x=320)" % float(ra2.get("x_max", 0.0)))
+	_prova("G3 nastro+filo «sopra»: la pallina sul nastro passa sotto il binario rialzato (x max %.1f > 400 mm)" % float(ra2.get("x_max", 0.0)),
+		float(ra2.get("x_max", 0.0)) > 400.0)
+	var rf2 := _tiro_g(TraduciEditor.dati_motore(ta2), Vector2(320, 985), Vector2(0, -1800), 0.0, 900, Callable())
+	print("  G3 nastro+filo sopra (filo): y min %.1f mm, z max %.1f mm" % [float(rf2.get("y_min", 0.0)), float(rf2.get("z_max", 0.0))])
+	_prova("G3 nastro+filo «sopra»: la pallina sul binario rialzato passa l'incrocio (y min %.1f < 500 mm, z max %.1f mm > 40)" % [float(rf2.get("y_min", 0.0)), float(rf2.get("z_max", 0.0))],
+		float(rf2.get("y_min", 999.0)) < 500.0 and float(rf2.get("z_max", 0.0)) > 40.0)
+
+
+## G5 (20/12/2026): DUE PALLINE INSIEME IN UN INCROCIO (a 90° a 60 mm, tavolo piatto).
+## Misurato prima della correzione: con l'innesto «sempre» e due palline in arrivo, il muro a specchio acceso per la
+## più vicina stava in mezzo all'incrocio e faceva rimbalzare indietro l'altra pallina (non «passava dritta» come
+## dichiarato in E11d). Ora il muro si accende solo se l'altra pallina non sarà nella portata dello specchio mentre la
+## scelta lo attraversa (`_conflitto_innesto`): se arrivano insieme nessuna delle due devia e fanno quello che fanno
+## senza innesto (si urtano fra loro, fisica delle palline di VUPIICS).
+func _gioco_due(innesti: Array) -> TavoloVPX:
+	var tav := _tavolo_incrocio(60.0, 60.0, false)
+	tav["fisica"] = {"gravita": 0.0}
+	if not innesti.is_empty():
+		tav["innesti"] = innesti
+	var t: TavoloVPX = TavoloVPX.new(tav)
+	add_child(t)
+	for i in 4:
+		await get_tree().physics_frame
+	return t
+
+
+func _due_palline(t: TavoloVPX, pa: Vector2, va: Vector2, pb: Vector2, vb: Vector2) -> Dictionary:
+	var ba: Pallina = t.genera_pallina(pa, va)
+	t.imposta_quota_pallina(ba, 60.0)
+	var bb: Pallina = t.genera_pallina(pb, vb)
+	t.imposta_quota_pallina(bb, 60.0)
+	var out := {"a_x_min": 1e9, "a_x_max": -1e9, "a_y_min": 1e9, "a_y_max": -1e9,
+		"b_x_min": 1e9, "b_x_max": -1e9, "b_y_min": 1e9, "b_y_max": -1e9}
+	for i in 160:
+		await get_tree().physics_frame
+		if is_instance_valid(ba):
+			out["a_x_min"] = minf(float(out["a_x_min"]), ba.global_position.x)
+			out["a_x_max"] = maxf(float(out["a_x_max"]), ba.global_position.x)
+			out["a_y_min"] = minf(float(out["a_y_min"]), ba.global_position.y)
+			out["a_y_max"] = maxf(float(out["a_y_max"]), ba.global_position.y)
+		if is_instance_valid(bb):
+			out["b_x_min"] = minf(float(out["b_x_min"]), bb.global_position.x)
+			out["b_x_max"] = maxf(float(out["b_x_max"]), bb.global_position.x)
+			out["b_y_min"] = minf(float(out["b_y_min"]), bb.global_position.y)
+			out["b_y_max"] = maxf(float(out["b_y_max"]), bb.global_position.y)
+	return out
+
+
+func _prove_g_due_palline() -> void:
+	print("\n== G5: due palline insieme in un incrocio ==")
+	# 1) senza innesto, sfalsate: B passa 67 ms prima di A; tutte e due dritte sulla propria rampa
+	var t0 := await _gioco_due([])
+	var r0 := await _due_palline(t0, Vector2(300, 740), Vector2(0, -1200), Vector2(180, 500), Vector2(1800, 0))
+	print("  G5 senza innesto, sfalsate: A x %.0f..%.0f y min %.0f | B x max %.0f y %.0f..%.0f" % [
+		float(r0["a_x_min"]), float(r0["a_x_max"]), float(r0["a_y_min"]), float(r0["b_x_max"]), float(r0["b_y_min"]), float(r0["b_y_max"])])
+	_prova("G5 senza innesto, due palline sfalsate: ognuna prosegue dritta sulla sua rampa (A x 300 e y min %.0f < 214; B x max %.0f > 414 e y 500)" % [float(r0["a_y_min"]), float(r0["b_x_max"])],
+		absf(float(r0["a_x_min"]) - 300.0) < 0.5 and absf(float(r0["a_x_max"]) - 300.0) < 0.5 and float(r0["a_y_min"]) < 214.0
+		and float(r0["b_x_max"]) > 414.0 and absf(float(r0["b_y_min"]) - 500.0) < 0.5 and absf(float(r0["b_y_max"]) - 500.0) < 0.5)
+	t0.queue_free()
+	await get_tree().physics_frame
+	# 2) senza innesto, insieme: si urtano nell'incrocio (fisica delle palline di VUPIICS): A finisce sulla corsia di B e
+	#    B su quella di A
+	var t1 := await _gioco_due([])
+	var r1 := await _due_palline(t1, Vector2(300, 740), Vector2(0, -1800), Vector2(190, 500), Vector2(900, 0))
+	print("  G5 senza innesto, insieme: A x %.0f..%.0f y min %.0f | B x max %.0f y %.0f..%.0f" % [
+		float(r1["a_x_min"]), float(r1["a_x_max"]), float(r1["a_y_min"]), float(r1["b_x_max"]), float(r1["b_y_min"]), float(r1["b_y_max"])])
+	_prova("G5 senza innesto, due palline insieme: si urtano e si scambiano le corsie (A x max %.0f > 400, B y min %.0f < 300); nessuna resta ferma nell'incrocio" % [
+		float(r1["a_x_max"]), float(r1["b_y_min"])],
+		float(r1["a_x_max"]) > 400.0 and float(r1["b_y_min"]) < 300.0)
+	t1.queue_free()
+	await get_tree().physics_frame
+	# 3) innesto «alterna» (spento all'inizio), due palline sfalsate (B 1800 arriva 133 ms prima di A 1200):
+	#    B passa dritta su B (stato spento → acceso), poi A arriva a zona libera e devia su B (stato acceso → spento)
+	var id := "A|B#0"
+	var t2 := await _gioco_due([{"id": id, "a": "A", "sa": 300.0, "b": "B", "sb": 120.0, "devia": "alterna"}])
+	var ev2: Array = []
+	t2.evento.connect(func(tipo: String, pid: String, _p: Vector2) -> void: ev2.append(tipo + ":" + pid))
+	var r2 := await _due_palline(t2, Vector2(300, 740), Vector2(0, -1200), Vector2(180, 500), Vector2(1800, 0))
+	print("  G5 innesto alterna, sfalsate: A x %.0f..%.0f y min %.0f | B x max %.0f y %.0f..%.0f | eventi %s" % [
+		float(r2["a_x_min"]), float(r2["a_x_max"]), float(r2["a_y_min"]), float(r2["b_x_max"]), float(r2["b_y_min"]), float(r2["b_y_max"]), str(ev2)])
+	_prova("G5 innesto alterna, due palline sfalsate: la 1a (B) passa dritta su B (x max %.0f > 414) e commuta lo stato; la 2a (A) devia su B (x max %.0f > 420)" % [
+		float(r2["b_x_max"]), float(r2["a_x_max"])],
+		float(r2["b_x_max"]) > 414.0 and absf(float(r2["b_y_min"]) - 500.0) < 0.5 and float(r2["a_x_max"]) > 420.0
+		and ev2.count("deviatore:" + id) == 2 and ev2.count("incrocio:" + id) == 1)
+	t2.queue_free()
+	await get_tree().physics_frame
+	# 4) innesto «sempre», due palline INSIEME: nessuna delle due devia (il muro non si accende: l'altra pallina sarebbe
+	#    nella portata dello specchio) → stesso risultato del caso 2 senza innesto (si urtano fra loro)
+	var t3 := await _gioco_due([{"id": id, "a": "A", "sa": 300.0, "b": "B", "sb": 120.0, "devia": "sempre"}])
+	var r3 := await _due_palline(t3, Vector2(300, 740), Vector2(0, -1800), Vector2(190, 500), Vector2(900, 0))
+	print("  G5 innesto sempre, insieme: A x %.0f..%.0f y min %.0f | B x max %.0f y %.0f..%.0f" % [
+		float(r3["a_x_min"]), float(r3["a_x_max"]), float(r3["a_y_min"]), float(r3["b_x_max"]), float(r3["b_y_min"]), float(r3["b_y_max"])])
+	var uguale := absf(float(r3["a_x_max"]) - float(r1["a_x_max"])) < 1.5 and absf(float(r3["b_y_min"]) - float(r1["b_y_min"])) < 1.5
+	_prova("G5 innesto sempre, due palline insieme: nessun muro si accende (stesse traiettorie del tavolo senza innesto: A x max %.0f, B y min %.0f): niente rimbalzi all'indietro" % [
+		float(r3["a_x_max"]), float(r3["b_y_min"])],
+		uguale and float(r3["a_x_max"]) > 400.0 and float(r3["b_y_min"]) < 300.0)
+	t3.queue_free()
+	await get_tree().physics_frame
+	# 5) una pallina sola con l'innesto «sempre» devia ancora (comportamento E11d invariato)
+	var t4 := await _gioco_due([{"id": id, "a": "A", "sa": 300.0, "b": "B", "sb": 120.0, "devia": "sempre"}])
+	var b4: Pallina = t4.genera_pallina(Vector2(300, 740), Vector2(0, -1800))
+	t4.imposta_quota_pallina(b4, 60.0)
+	var xmax4 := 0.0
+	for i in 160:
+		await get_tree().physics_frame
+		if is_instance_valid(b4):
+			xmax4 = maxf(xmax4, b4.global_position.x)
+	print("  G5 innesto sempre, una pallina sola: x max %.1f mm (deviata su B se > 420)" % xmax4)
+	_prova("G5 innesto sempre, una pallina sola: devia ancora su B (x max %.1f > 420 mm) — comportamento E11d invariato" % xmax4, xmax4 > 420.0)
+	t4.queue_free()
 	await get_tree().physics_frame
 
 

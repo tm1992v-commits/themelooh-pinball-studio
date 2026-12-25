@@ -16,6 +16,7 @@ public:
       // reads or stores (a script write at runtime behaves as in VPX: geometry stays in m_d, the collider is not
       // rebuilt; angles are in degrees, as in VPX)
       float m_BaseRadius = 21.5f, m_EndRadius = 13.f, m_FlipperRadiusMax = 130.f, m_FlipperRadiusMin = 0.f;
+      float m_FlipperRadius = 130.f, m_height = 50.f; // E12 Passo 4: raggio in uso e altezza del pezzo
       float m_StartAngle = 0.f, m_EndAngle = 0.f;
       float m_CenterX = 0.f, m_CenterY = 0.f;
       bool m_enabled = true;

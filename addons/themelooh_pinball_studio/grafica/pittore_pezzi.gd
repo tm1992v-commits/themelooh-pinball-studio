@@ -3,7 +3,9 @@
 ## PITTORE DEI PEZZI (Pinball Editor 2D v0.5, 24/11/2026). Un solo disegno per ogni pezzo, usato SIA dall'editor SIA
 ##
 ##        Pinball): il tavolo si guarda un po' inclinato dal basso, quindi ogni pezzo ha la BASE dove sta per la fisica
-##        e la CIMA spostata in alto di (altezza × K); in mezzo si vedono i FIANCHI, sfumati come un cilindro o un
+##        e la CIMA spostata come la vede la camera di VUPIICS (`su(h)`: mm del piano per mm di altezza, da
+##        VistaCamera: la camera della cottura del tavolo, o la visuale dall'alto dei kit se il tavolo non ha una
+##        cottura); in mezzo si vedono i FIANCHI, sfumati come un cilindro o un
 ##        prisma (luce da sinistra-davanti). Bumper alti con la gonna a strisce e la cupola lucida, paletti di gomma,
 ##        bersagli in piedi, buche con la parete interna, muri come blocchi o tubi cromati, fionde a prisma con la
 ##        gomma a tubo, palette spesse. Ombre morbide sul piano in basso a destra.
@@ -12,8 +14,10 @@
 ## Unità: mm. `base` = trasformazione mm -> schermo (editor: zoom; gioco: nessuna).
 ## Nel gioco gli strati fissi si disegnano UNA volta (costo zero a ogni fotogramma): regola della grafica prerenderizzata.
 class_name PittorePezzi
+const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
 
-const K := 0.45                            # quanto sale la cima per ogni mm di altezza (inclinazione della vista)
+## I (21/12/2026): l'inclinazione della vista non è più un numero fisso (era K = 0.45): viene dalla camera di
+## VUPIICS, vedi VistaCamera (la cottura del tavolo, o la visuale dei kit se non c'è). `su(h)` = inclinazione × h.
 const OMBRA := Vector2(0.42, 0.55)         # dove cade l'ombra per ogni mm di altezza
 const LUCE := Vector2(-0.8, 0.45)          # da dove arriva la luce sui fianchi (sinistra, un po' davanti)
 const METALLO := Color(0.72, 0.74, 0.78)
@@ -114,8 +118,18 @@ static func contorno_fisica(ci: CanvasItem, chiave: String, e: Dictionary, desc:
 	ci.draw_polyline(pts, Color(0, 0, 0, 0.45), 2.6, true)
 	ci.draw_polyline(pts, col, 1.2, true)
 
+## Prepara l'inclinazione della vista per il tavolo `desc` (la sua cottura o la visuale dei kit): da qui in poi `su(h)`.
+static func prepara(desc: Dictionary) -> void:
+	VistaCamera.prepara(desc)
+
+## Quanto si sposta sullo schermo (mm del piano) la cima di un pezzo alto h mm: inclinazione della camera × h.
 static func su(h: float) -> Vector2:
-	return Vector2(0.0, -h * K)
+	return VistaCamera.corrente() * h
+
+## Modulo dell'inclinazione (0 = vista proprio dall'alto, ~0.2126 = 12° dei kit): serve dove l'inclinazione è usata
+## come fattore di scorcio (es. la lamina del cancelletto che si alza).
+static func k_vista() -> float:
+	return VistaCamera.k()
 
 ## Altezza del pezzo nel disegno 3D (mm): la sua («altezza_3d», v0.6) o quella del tipo. I muri usano «altezza».
 static func altezza(chiave: String, e: Dictionary) -> float:
@@ -188,7 +202,9 @@ static func immagini_in_base64(desc: Dictionary) -> int:
 	return n
 
 ## Prepara un file d'immagine (PNG, JPG, WEBP) per il tavolo: ridotto a max `lato` px, in PNG base64. "" = errore.
-static func importa(percorso: String, lato := 1024) -> String:
+## EA1 (20/12): il limite predefinito è 2048 px sul lato lungo (era 1024). Un'immagine già entro il limite NON si
+## ridisegna (stessi byte): il limite vecchio resta per chi lo chiede apposta (es. sfondo del tabellone da VPX, 1024).
+static func importa(percorso: String, lato := 2048) -> String:
 	var img := Image.load_from_file(percorso)
 	if img == null or img.is_empty():
 		return ""
@@ -249,7 +265,7 @@ static func ancora(chiave: String, e: Dictionary, desc: Dictionary) -> Vector2:
 			c = e.get("pos", Vector2.ZERO)
 	if piatto(e, desc):
 		return c
-	return c + su(altezza(chiave, e) * (0.85 if chiave == "fionde" else 1.0))
+	return c + VistaCamera.vettore(desc) * (altezza(chiave, e) * (0.85 if chiave == "fionde" else 1.0))
 
 ## Disegna l'immagine del pezzo intorno al punto `c` (già trasformato da chi chiama).
 static func disegna_immagine(ci: CanvasItem, e: Dictionary, desc: Dictionary, c: Vector2, base := Transform2D.IDENTITY, giro := 0.0) -> void:
@@ -323,15 +339,15 @@ static func colore_interno(e: Dictionary, desc: Dictionary) -> Color:
 
 ## Dove sta la cupola del bumper (il gioco ci mette la luce della regia).
 static func cima_bumper(b: Dictionary, desc: Dictionary) -> Vector2:
-	if piatto(b, desc):
+	if piatto(b, desc) or LibreriaPezzi.usa("bumper", b, desc):
 		return b["pos"]
-	return Vector2(b["pos"]) + su(maxf(altezza("bumper", b), 22.0) + 3.0)
+	return Vector2(b["pos"]) + VistaCamera.vettore(desc) * (maxf(altezza("bumper", b), 22.0) + 3.0)
 
 ## Dove si vede la piastra dello spinner (appesa al filo in cima alle staffe).
 static func cima_spinner(sp: Dictionary, desc: Dictionary) -> Vector2:
 	if piatto(sp, desc):
 		return sp["pos"]
-	return Vector2(sp["pos"]) + su(altezza("spinner", sp) * 0.55)
+	return Vector2(sp["pos"]) + VistaCamera.vettore(desc) * (altezza("spinner", sp) * 0.55)
 
 # ================================================================ BORDI e LUCE AMBIENTALE (v0.8)
 ## Bordo di un pezzo (e["bordo"]): "" nessuno · "semplice" linea piena (nero o colore scelto) · "rilievo" bordo 3D
@@ -578,6 +594,7 @@ static func decorazione(ci: CanvasItem, e: Dictionary, desc: Dictionary, base :=
 # ================================================================ disegno di un pezzo qualsiasi
 ## stato (gioco): "giu" (bersaglio abbattuto), "flash" 0-1, "col" (colore della regia), "senza_piastra" (spinner).
 static func disegna(ci: CanvasItem, chiave: String, e: Dictionary, desc: Dictionary, base := Transform2D.IDENTITY, stato := {}) -> void:
+	prepara(desc)                       # I: inclinazione dalla camera di VUPIICS (la cottura del tavolo o i kit)
 	# R10C: un pezzo invisibile ma attivo NON si disegna in partita; nell'editor si vede come contorno tratteggiato
 	if invisibile(e):
 		if editor:
@@ -589,12 +606,16 @@ static func disegna(ci: CanvasItem, chiave: String, e: Dictionary, desc: Diction
 			ci.draw_set_transform_matrix(base)
 			contorno_fisica(ci, chiave, e, desc)
 		return
+	# K1: se il pezzo chiede la libreria di immagini pre-renderizzate, si disegna quella (editor, gioco e RENDERIZZA)
+	if LibreriaPezzi.disegna_pezzo(ci, chiave, e, desc, base, stato):
+		return
 	var p := piatto(e, desc)
 	var col: Color = stato.get("col", colore(chiave, e, desc))
 	var fl := float(stato.get("flash", 0.0))
 	if fl > 0.0:
 		col = col.lerp(Color.WHITE, fl * 0.7)
 	ci.draw_set_transform_matrix(base)
+	var fpx := _px_mm(ci, base)
 	if sostituisce(e) and chiave != "palette":
 		# al posto del disegno: resta solo l'ombra sul piano (in 3D), poi l'immagine
 		if not p:
@@ -611,21 +632,27 @@ static func disegna(ci: CanvasItem, chiave: String, e: Dictionary, desc: Diction
 		"elastici":
 			paletto(ci, e["pos"], float(e["raggio"]), col, p, hh)
 		"bersagli":
-			bersaglio(ci, e["pos"], e.get("dim", Vector2(24, 8)), float(e.get("angolo", 0.0)), col, p, bool(stato.get("giu", false)), base, hh)
+			bersaglio(ci, e["pos"], e.get("dim", Vector2(24, 8)), float(e.get("angolo", 0.0)), col, p, bool(stato.get("giu", false)), base, hh, fpx)
 		"buche":
 			buca(ci, e["pos"], float(e.get("raggio", 15.0)), col, p, str(e.get("tipo", "")))
 		"spinner":
-			spinner(ci, e, col, p, base, not bool(stato.get("senza_piastra", false)), hh)
+			if LibreriaPezzi.usa("spinner", e, desc):
+				spinner(ci, e, col, p, base, false, hh)     # staffe di sempre
+				LibreriaPezzi.disegna_spinner(ci, e, desc, base, 0.0)   # piastra cotta (vista piena)
+			else:
+				spinner(ci, e, col, p, base, not bool(stato.get("senza_piastra", false)), hh)
 		"muri":
 			var la := luce_ambiente(desc)
 			var rifl := Color.WHITE if la.is_empty() else Color.WHITE.lerp(Color(la.get("colore", Color.WHITE)), clampf(float(la.get("intensita", 0.5)), 0.0, 1.0))
-			muro(ci, e, col, p, rifl)
+			muro(ci, e, col, p, rifl, fpx)
 		"fionde":
-			fionda(ci, PackedVector2Array(e["punti"]), col, colore_interno(e, desc), p, hh)
+			fionda(ci, PackedVector2Array(e["punti"]), col, colore_interno(e, desc), p, hh, fpx)
 		"palette":
 			var verso := float(e.get("verso", 1.0))
 			var ang: Vector2 = desc.get("paletta_angoli", Vector2(0.5, -0.5))
 			var a := ang.x if verso > 0 else -ang.x
+			if LibreriaPezzi.disegna_paletta(ci, e, desc, base, Transform2D(a, e["perno"])):
+				return                      # K3: immagine della paletta a riposo (ruota col perno)
 			var sp := float(e.get("spessore", 11.6))
 			var L := float(e["lunghezza"]) * verso
 			if not p:
@@ -633,15 +660,15 @@ static func disegna(ci: CanvasItem, chiave: String, e: Dictionary, desc: Diction
 			ci.draw_set_transform_matrix(base * Transform2D(a, e["perno"]))
 			bordo_paletta(ci, e, desc, L, sp, "sotto")
 			if not sostituisce(e):
-				paletta(ci, L, sp, col, p, a, hh)
+				paletta(ci, L, sp, col, p, a, hh, fpx)
 			bordo_paletta(ci, e, desc, L, sp, "sopra")
 			immagine_paletta(ci, e, desc, base * Transform2D(a, e["perno"]), L, a, p, hh)
 		"kickback":
-			kickback(ci, e["pos"], e.get("dim", Vector2(40, 12)), col, p, hh)
+			kickback(ci, e["pos"], e.get("dim", Vector2(40, 12)), col, p, hh, fpx)
 		"cancelli":
-			cancello(ci, e, col, p, base, float(stato.get("apertura", 0.0)), hh)
+			cancello(ci, e, col, p, base, float(stato.get("apertura", 0.0)), hh, fpx)
 		"piani":
-			piano(ci, e, col, p, hh)
+			piano(ci, e, col, p, hh, fpx)
 	ci.draw_set_transform_matrix(base)
 	if chiave != "palette":
 		bordo(ci, chiave, e, desc, "sopra")
@@ -717,11 +744,79 @@ static func disco(ci: CanvasItem, c: Vector2, r: float, col: Color, lucido := 1.
 	ci.draw_arc(c, r * 0.78, PI * 1.05, PI * 1.55, 14, Color(1, 1, 1, 0.55 * lucido), maxf(0.8, r * 0.1), true)
 	ci.draw_circle(c + Vector2(-0.38, -0.42) * r, r * 0.12, Color(1, 1, 1, 0.9 * lucido))
 
+## Il fianco con normale `n` (verso l'esterno, nel piano) si vede da chi guarda? Chi guarda sta dalla parte opposta
+## all'inclinazione: la cima si sposta di `vista`, quindi l'occhio è verso -vista. Vista proprio dall'alto (vista = 0):
+## nessun fianco si vede.
+static func _fronte(n: Vector2) -> bool:
+	var v := VistaCamera.corrente()
+	var lun := v.length()
+	if lun < 1e-9:
+		return false
+	return n.dot(-v) > -0.02 * lun
+
+## Quanto e' 1 pixel dello schermo in mm locali (con la trasformazione di disegno `base`): serve all'antialias
+## dei poligoni riempiti, che altrimenti hanno i bordi a scalini di pixel (fionde, guide, palette).
+static func _px_mm(ci: CanvasItem, base := Transform2D.IDENTITY) -> float:
+	# pixel veri dello schermo: canvas (camera/zoom) * base del disegno * scala della finestra
+	var g := ci.get_viewport().get_final_transform() * ci.get_global_transform_with_canvas() * base
+	var sc := g.get_scale()
+	return 1.0 / maxf(maxf(absf(sc.x), absf(sc.y)), 1e-6)
+
+## Frangia esterna antialias di 1 pixel attorno a un poligono riempito: per ogni lato un quad dal colore del bordo
+## (alpha pieno) al trasparente fuori. Nessun colore nuovo: e' il colore del poligono che sfuma.
+static func _frangia_poligono(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray, f: float) -> void:
+	if f <= 0.0 or pts.size() < 3:
+		return
+	var area := 0.0
+	for i in pts.size():
+		var a := pts[i]
+		var b := pts[(i + 1) % pts.size()]
+		area += a.x * b.y - b.x * a.y
+	if absf(area) < 1e-9:
+		return
+	var verso := 1.0 if area > 0.0 else -1.0
+	for i in pts.size():
+		var a := pts[i]
+		var b := pts[(i + 1) % pts.size()]
+		var d := b - a
+		if d.length() < 0.0001:
+			continue
+		var nrm := Vector2(d.y, -d.x).normalized() * verso
+		var ca: Color = cols[i] if i < cols.size() else Color.WHITE
+		var cb: Color = cols[(i + 1) % pts.size()] if (i + 1) < cols.size() else ca
+		var a_out := a + nrm * f; var b_out := b + nrm * f
+		ci.draw_polygon(PackedVector2Array([a, b, b_out, a_out]),
+			PackedColorArray([ca, cb, Color(cb.r, cb.g, cb.b, 0.0), Color(ca.r, ca.g, ca.b, 0.0)]))
+
+## Poligono riempito con antialias (colore unico).
+static func poligono_aa(ci: CanvasItem, pts: PackedVector2Array, col: Color, f := -1.0) -> void:
+	if pts.size() < 3:
+		return
+	if f < 0.0:
+		f = _px_mm(ci)
+	ci.draw_colored_polygon(pts, col)
+	var cs := PackedColorArray()
+	for i in pts.size():
+		cs.append(col)
+	_frangia_poligono(ci, pts, cs, f)
+
+## Poligono riempito con antialias e colore per vertice (fianchi sfumati).
+static func poligono_grad_aa(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray, f := -1.0) -> void:
+	if pts.size() < 3:
+		return
+	if f < 0.0:
+		f = _px_mm(ci)
+	ci.draw_polygon(pts, cols)
+	_frangia_poligono(ci, pts, cols, f)
+
 ## Prisma: poligono di base sul piano, alto h. Si vedono i fianchi rivolti verso chi guarda (sfumati con la luce) e la
 ## cima. Restituisce i punti della cima.
-static func prisma(ci: CanvasItem, pts: PackedVector2Array, h: float, col_cima: Color, col_fianco: Color, ombra := true) -> PackedVector2Array:
+static func prisma(ci: CanvasItem, pts: PackedVector2Array, h: float, col_cima: Color, col_fianco: Color, ombra := true,
+		fpx := -1.0) -> PackedVector2Array:
 	if pts.size() < 3:
 		return pts
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	if ombra:
 		ombra_poligono(ci, pts, h)
 	var u := su(h)
@@ -737,15 +832,16 @@ static func prisma(ci: CanvasItem, pts: PackedVector2Array, h: float, col_cima: 
 		if a.distance_to(b) < 0.05:
 			continue
 		var nrm := Vector2(b.y - a.y, a.x - b.x).normalized() * verso   # normale verso l'esterno
-		if nrm.y < -0.02:
+		if not _fronte(nrm):
 			continue                     # fianco rivolto dall'altra parte: nascosto dalla cima
 		var k := _tinta(col_fianco, _lum(nrm))
-		ci.draw_polygon(PackedVector2Array([a, b, b + u, a + u]), PackedColorArray([k.darkened(0.2), k.darkened(0.2), k, k]))
+		poligono_grad_aa(ci, PackedVector2Array([a, b, b + u, a + u]),
+			PackedColorArray([k.darkened(0.2), k.darkened(0.2), k, k]), fpx)
 	var cima := PackedVector2Array()
 	for v in pts:
 		cima.append(v + u)
 	if not Geometry2D.triangulate_polygon(cima).is_empty():
-		ci.draw_colored_polygon(cima, col_cima)
+		poligono_aa(ci, cima, col_cima, fpx)
 	return cima
 
 ## Bordo di luce sui lati della cima rivolti verso la luce (alto a sinistra) e bordo scuro sugli altri.
@@ -765,7 +861,10 @@ static func smusso(ci: CanvasItem, cima: PackedVector2Array, col: Color, w := 1.
 		ci.draw_line(a, b, c, w, true)
 
 ## Tubo (gomma, filo cromato): sezione tonda vista dall'alto, sollevata di h (ombra, corpo, riflesso).
-static func tubo(ci: CanvasItem, linea: PackedVector2Array, w: float, h: float, col: Color, cromo := false, riflesso := Color.WHITE) -> void:
+static func tubo(ci: CanvasItem, linea: PackedVector2Array, w: float, h: float, col: Color, cromo := false, riflesso := Color.WHITE,
+		fpx := -1.0) -> void:
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	var om := PackedVector2Array()
 	var mezzo := PackedVector2Array()
 	var cima := PackedVector2Array()
@@ -781,12 +880,16 @@ static func tubo(ci: CanvasItem, linea: PackedVector2Array, w: float, h: float, 
 		var a := linea[i]
 		var b := linea[i + 1]
 		var t := (b - a).normalized()
+		var davanti := -VistaCamera.corrente()
+		if davanti.length_squared() < 1e-12:
+			davanti = Vector2.DOWN          # vista dall'alto senza inclinazione: si sceglie il lato di sempre
 		var nrm := Vector2(t.y, -t.x)
-		if nrm.y < 0.0:
+		if nrm.dot(davanti) < 0.0:
 			nrm = -nrm
 		var o := nrm * w * 0.5
 		var k := _tinta(col, _lum(nrm)).darkened(0.2)
-		ci.draw_polygon(PackedVector2Array([a + o, b + o, b + o + su(h), a + o + su(h)]), PackedColorArray([k.darkened(0.2), k.darkened(0.2), k, k]))
+		poligono_grad_aa(ci, PackedVector2Array([a + o, b + o, b + o + su(h), a + o + su(h)]),
+			PackedColorArray([k.darkened(0.2), k.darkened(0.2), k, k]), fpx)
 	ci.draw_polyline(cima, col.darkened(0.45), w + 1.2, true)
 	ci.draw_polyline(cima, col, w, true)
 	ci.draw_polyline(luce, Color(riflesso, 0.85 if cromo else 0.4), maxf(0.7, w * 0.3), true)
@@ -836,7 +939,10 @@ static func paletto(ci: CanvasItem, c: Vector2, r: float, col: Color, p: bool, a
 	cilindro(ci, c1, maxf(1.6, r * 0.38), alto * 0.4, METALLO)
 	disco(ci, c1 + su(alto * 0.4), maxf(1.6, r * 0.38), Color(0.9, 0.91, 0.95), 1.0)
 
-static func bersaglio(ci: CanvasItem, c: Vector2, dim: Vector2, ang: float, col: Color, p: bool, giu := false, base := Transform2D.IDENTITY, alto := H_BERSAGLIO) -> void:
+static func bersaglio(ci: CanvasItem, c: Vector2, dim: Vector2, ang: float, col: Color, p: bool, giu := false, base := Transform2D.IDENTITY, alto := H_BERSAGLIO,
+		fpx := -1.0) -> void:
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	var r := Rect2(-dim * 0.5, dim)
 	var tr := Transform2D(ang, c)
 	if giu or p:
@@ -855,13 +961,13 @@ static func bersaglio(ci: CanvasItem, c: Vector2, dim: Vector2, ang: float, col:
 	for v in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
 		pts.append(tr * v)
 	ci.draw_set_transform_matrix(base)
-	var cima := prisma(ci, pts, alto, col, col)
+	var cima := prisma(ci, pts, alto, col, col, true, fpx)
 	# faccia in alto: plastica lucida
 	var cc := (cima[0] + cima[2]) * 0.5
 	var lucida := PackedVector2Array()
 	for v in cima:
 		lucida.append(cc + (v - cc) * 0.7 + Vector2(-0.5, -0.6))
-	ci.draw_colored_polygon(lucida, col.lightened(0.25))
+	poligono_aa(ci, lucida, col.lightened(0.25), fpx)
 	smusso(ci, cima, col)
 	ci.draw_circle(cc, minf(dim.y * 0.3, 3.2), Color(1, 1, 1, 0.9))
 
@@ -921,7 +1027,10 @@ static func spinner(ci: CanvasItem, e: Dictionary, col: Color, p: bool, base := 
 
 ## CANCELLETTO: due staffe cromate, il filo in cima e la LAMINA appesa che si alza quando la pallina passa
 ## (`apertura` 0 = chiusa, giù; 1 = alzata del tutto: la lamina si accorcia e si schiarisce, vista dall'alto).
-static func cancello(ci: CanvasItem, e: Dictionary, col: Color, p: bool, base := Transform2D.IDENTITY, apertura := 0.0, H := 22.0) -> void:
+static func cancello(ci: CanvasItem, e: Dictionary, col: Color, p: bool, base := Transform2D.IDENTITY, apertura := 0.0, H := 22.0,
+		fpx := -1.0) -> void:
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	var lw := float(e.get("larghezza", 46.0)) * 0.5
 	var ang := float(e.get("angolo", 0.0))
 	var c: Vector2 = e["pos"]
@@ -932,7 +1041,7 @@ static func cancello(ci: CanvasItem, e: Dictionary, col: Color, p: bool, base :=
 		ci.draw_line(c - dir * (lw + 3.0), c + dir * (lw + 3.0), Color(0.85, 0.86, 0.9), 1.5, true)
 		var spess := 6.0 * (1.0 - apertura * 0.8)
 		var r := PackedVector2Array([c - dir * lw, c + dir * lw, c + dir * lw - verso * spess, c - dir * lw - verso * spess])
-		ci.draw_colored_polygon(r, col)
+		poligono_aa(ci, r, col, fpx)
 		for q in [c - dir * (lw + 3.0), c + dir * (lw + 3.0)]:
 			ci.draw_circle(q, 2.5, Color(0.3, 0.3, 0.35))
 		return
@@ -946,19 +1055,21 @@ static func cancello(ci: CanvasItem, e: Dictionary, col: Color, p: bool, base :=
 	var asse := su(H * 0.9)
 	ci.draw_line(piedi[0] + asse, piedi[1] + asse, Color(0.92, 0.93, 0.97), 1.4, true)
 	# lamina: appesa al filo, scende verso il piano; alzata = ruota verso chi passa e si vede corta e in luce
-	var giu := su(-H * 0.85) * (1.0 - apertura) + (-verso) * (H * 0.45 * apertura) * K
+	var giu := su(-H * 0.85) * (1.0 - apertura) + (-verso) * (H * 0.45 * apertura) * k_vista()
 	var a0: Vector2 = piedi[0] + asse + dir * 1.5
 	var a1: Vector2 = piedi[1] + asse - dir * 1.5
 	var lam := PackedVector2Array([a0, a1, a1 + giu, a0 + giu])
 	var tinta := col.darkened(0.25).lerp(col.lightened(0.3), apertura)
-	ci.draw_polygon(lam, PackedColorArray([tinta.lightened(0.2), tinta.lightened(0.2), tinta.darkened(0.2), tinta.darkened(0.2)]))
+	poligono_grad_aa(ci, lam, PackedColorArray([tinta.lightened(0.2), tinta.lightened(0.2), tinta.darkened(0.2), tinta.darkened(0.2)]), fpx)
 	ci.draw_polyline(PackedVector2Array([a0, a1, a1 + giu, a0 + giu, a0]), Color(0.15, 0.16, 0.2, 0.8), 0.8, true)
 	ci.draw_line(a0 + Vector2(0, 0.6), a1 + Vector2(0, 0.6), Color(1, 1, 1, 0.6), 0.8, true)
 
 ## PIANO RIALZATO (v0.9): la faccia in alto sta dove la pallina ci rotola (stessa posizione della fisica, così pezzi e
 ## pallina sul piano restano allineati); sotto si vede lo SPESSORE del piano (fianchi rivolti verso chi guarda, più
 ## lunghi quanto più è alto), l'ombra sul tavolo, la faccia con una luce morbida e il bordo cromato (se è chiuso).
-static func piano(ci: CanvasItem, e: Dictionary, col: Color, p: bool, h: float) -> void:
+static func piano(ci: CanvasItem, e: Dictionary, col: Color, p: bool, h: float, fpx := -1.0) -> void:
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	var pts := PackedVector2Array(e.get("punti", PackedVector2Array()))
 	if pts.size() > 3 and pts[0].distance_to(pts[pts.size() - 1]) < 0.5:
 		pts.remove_at(pts.size() - 1)
@@ -970,14 +1081,14 @@ static func piano(ci: CanvasItem, e: Dictionary, col: Color, p: bool, h: float) 
 	# v0.29: il bordo chiuso si interrompe nei VARCHI
 	var pezzi_bordo: Array = PianiRialzati.bordo_spezzato(e) if not (e.get("varchi", []) as Array).is_empty() else [giro]
 	if p:
-		ci.draw_colored_polygon(pts, col)
+		poligono_aa(ci, pts, col, fpx)
 		if aperto:
 			ci.draw_polyline(giro, col.lightened(0.5), 2.0, true)
 		else:
 			for pb in pezzi_bordo:
 				ci.draw_polyline(pb, Color(0.85, 0.86, 0.9), 2.0, true)
 		return
-	var giu := Vector2(0.0, h * K)
+	var giu := -su(h)                 # dalla faccia in alto (dove rotola la pallina) al piano: verso opposto alla cima
 	# ombra sul tavolo (sotto e a destra del piano)
 	for i in 3:
 		var o := giu + OMBRA * h * (0.35 + 0.25 * i)
@@ -994,19 +1105,20 @@ static func piano(ci: CanvasItem, e: Dictionary, col: Color, p: bool, h: float) 
 		var a := pts[i]
 		var b := pts[(i + 1) % pts.size()]
 		var nrm := Vector2(b.y - a.y, a.x - b.x).normalized() * verso
-		if nrm.y < -0.02:
+		if not _fronte(nrm):
 			continue
 		var k := _tinta(col, _lum(nrm))
-		ci.draw_polygon(PackedVector2Array([a, b, b + giu, a + giu]), PackedColorArray([k, k, k.darkened(0.35), k.darkened(0.35)]))
+		poligono_grad_aa(ci, PackedVector2Array([a, b, b + giu, a + giu]),
+			PackedColorArray([k, k, k.darkened(0.35), k.darkened(0.35)]), fpx)
 	ci.draw_polyline(PackedVector2Array(Array(giro).map(func(v): return v + giu)), Color(0, 0, 0, 0.35), 1.0, true)
 	# faccia: colore pieno, più chiara al centro e verso la luce
-	ci.draw_colored_polygon(pts, col)
+	poligono_aa(ci, pts, col, fpx)
 	var cc := _riquadro(pts).get_center()
 	for t in [0.75, 0.5, 0.28]:
 		var q2 := PackedVector2Array()
 		for v in pts:
 			q2.append(cc + (v - cc) * t + Vector2(-0.12, -0.16) * (1.0 - t) * _riquadro(pts).size.length() * 0.2)
-		ci.draw_colored_polygon(q2, Color(col.lightened(0.35), 0.18))
+		poligono_aa(ci, q2, Color(col.lightened(0.35), 0.18), fpx)
 	# bordo: cromato e alto se chiuso, filo chiaro se aperto
 	if aperto:
 		ci.draw_polyline(giro, col.lightened(0.45), 1.6, true)
@@ -1026,7 +1138,9 @@ static func piastra_spinner(ci: CanvasItem, r: Rect2, col: Color, p: bool) -> vo
 	ci.draw_rect(r, Color(0.05, 0.05, 0.07, 0.9), false, 1.0)
 
 ## Muro: legno = blocco alto a prisma; metallo = guida-tubo cromata; gomma = tubo nero. Chiuso = isola piena a prisma.
-static func muro(ci: CanvasItem, m: Dictionary, col: Color, p: bool, riflesso := Color.WHITE) -> void:
+static func muro(ci: CanvasItem, m: Dictionary, col: Color, p: bool, riflesso := Color.WHITE, fpx := -1.0) -> void:
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	var pts: PackedVector2Array = m["punti"]
 	if pts.size() < 2:
 		return
@@ -1039,13 +1153,13 @@ static func muro(ci: CanvasItem, m: Dictionary, col: Color, p: bool, riflesso :=
 	var si_riempie := chiuso and Geometry2D.triangulate_polygon(pts).size() > 0
 	if p:
 		if si_riempie:
-			ci.draw_colored_polygon(pts, col.darkened(0.25) if tipo != "gomma" else Color(col, 0.25))
+			poligono_aa(ci, pts, col.darkened(0.25) if tipo != "gomma" else Color(col, 0.25), fpx)
 		ci.draw_polyline(giro, col, w, true)
 		return
 	var h := altezza("muri", m)
 	if si_riempie and tipo != "gomma":
 		# isola / blocco: prisma pieno con bordo
-		var cima := prisma(ci, pts, h, col.darkened(0.1), col)
+		var cima := prisma(ci, pts, h, col.darkened(0.1), col, true, fpx)
 		smusso(ci, cima, col, 1.6, riflesso)
 		return
 	if tipo == "legno":
@@ -1054,10 +1168,10 @@ static func muro(ci: CanvasItem, m: Dictionary, col: Color, p: bool, riflesso :=
 		for pol in poli:
 			if Geometry2D.is_polygon_clockwise(pol) and poli.size() > 1:
 				continue
-			var cima := prisma(ci, pol, h, col.lightened(0.08), col)
+			var cima := prisma(ci, pol, h, col.lightened(0.08), col, true, fpx)
 			smusso(ci, cima, col, 1.0, riflesso)
 		return
-	tubo(ci, giro, w if tipo == "gomma" else w + 0.6, h * 0.5 if tipo == "metallo" else h * 0.6, col if tipo == "gomma" else col, tipo == "metallo", riflesso)
+	tubo(ci, giro, w if tipo == "gomma" else w + 0.6, h * 0.5 if tipo == "metallo" else h * 0.6, col if tipo == "gomma" else col, tipo == "metallo", riflesso, fpx)
 	if tipo == "metallo":
 		# paletti che tengono la guida (ogni ~80 mm)
 		var acc := 0.0
@@ -1092,9 +1206,11 @@ static func gomme_tratti(ci: CanvasItem, m: Dictionary, p: bool, tira: Array = [
 
 ## Fionda a triangolo: prisma di plastica (colore 1) con la gomma a tubo tutto intorno (colore della fionda), faccia che
 ## spara più chiara, 3 paletti cromati alti.
-static func fionda(ci: CanvasItem, pts: PackedVector2Array, col: Color, interno: Color, p: bool, H := H_FIONDA) -> void:
+static func fionda(ci: CanvasItem, pts: PackedVector2Array, col: Color, interno: Color, p: bool, H := H_FIONDA, fpx := -1.0) -> void:
 	if pts.size() < 3:
 		return
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	var giro := PackedVector2Array(pts)
 	giro.append(pts[0])
 	var cen := Vector2.ZERO
@@ -1106,7 +1222,7 @@ static func fionda(ci: CanvasItem, pts: PackedVector2Array, col: Color, interno:
 		for q in pts:
 			dentro.append(cen + (q - cen) * 0.72)
 		ci.draw_polyline(giro, col, 5.0, true)
-		ci.draw_colored_polygon(dentro, interno)
+		poligono_aa(ci, dentro, interno, fpx)
 		ci.draw_line(pts[0], pts[pts.size() - 1], col.lightened(0.35), 6.0, true)
 		for q in pts:
 			ci.draw_circle(q, 2.6, METALLO)
@@ -1116,7 +1232,7 @@ static func fionda(ci: CanvasItem, pts: PackedVector2Array, col: Color, interno:
 	for q in pts:
 		corpo.append(cen + (q - cen) * 0.86)
 	ombra_poligono(ci, pts, H)
-	var cima := prisma(ci, corpo, H * 0.85, interno, interno, false)
+	var cima := prisma(ci, corpo, H * 0.85, interno, interno, false, fpx)
 	# disegno sulla plastica: triangolo interno lucido e riflesso
 	var cc := Vector2.ZERO
 	for q in cima:
@@ -1125,18 +1241,18 @@ static func fionda(ci: CanvasItem, pts: PackedVector2Array, col: Color, interno:
 	var dentro := PackedVector2Array()
 	for q in cima:
 		dentro.append(cc + (q - cc) * 0.6)
-	ci.draw_colored_polygon(dentro, interno.lightened(0.2))
+	poligono_aa(ci, dentro, interno.lightened(0.2), fpx)
 	var lucida := PackedVector2Array()
 	for q in cima:
 		lucida.append(cc + (q - cc) * 0.35 + Vector2(-1.2, -1.6))
-	ci.draw_colored_polygon(lucida, Color(1, 1, 1, 0.2))
+	poligono_aa(ci, lucida, Color(1, 1, 1, 0.2), fpx)
 	smusso(ci, cima, interno, 1.2)
 	# gomma tutto intorno, a metà altezza, e faccia che spara più spessa e chiara
 	var gomma := PackedVector2Array()
 	for q in giro:
 		gomma.append(q + su(H * 0.25))
-	tubo(ci, gomma, 4.5, H * 0.3, col)
-	tubo(ci, PackedVector2Array([pts[0] + su(H * 0.25), pts[pts.size() - 1] + su(H * 0.25)]), 6.0, H * 0.32, col.lightened(0.3))
+	tubo(ci, gomma, 4.5, H * 0.3, col, false, Color.WHITE, fpx)
+	tubo(ci, PackedVector2Array([pts[0] + su(H * 0.25), pts[pts.size() - 1] + su(H * 0.25)]), 6.0, H * 0.32, col.lightened(0.3), false, Color.WHITE, fpx)
 	# paletti cromati agli angoli
 	for q in pts:
 		cilindro(ci, q, 2.8, H, METALLO)
@@ -1158,12 +1274,14 @@ static func ombra_paletta(ci: CanvasItem, t: Transform2D, L: float, sp: float, r
 
 ## Paletta (coordinate della paletta: perno in 0,0, punta verso +x o -x; `rot` = rotazione sullo schermo, serve per
 ## alzare la cima sempre verso l'alto dello schermo): fianco spesso, cima colorata con bordo di gomma bianco, perno.
-static func paletta(ci: CanvasItem, L: float, sp: float, col: Color, p: bool, rot := 0.0, h := H_PALETTA) -> void:
+static func paletta(ci: CanvasItem, L: float, sp: float, col: Color, p: bool, rot := 0.0, h := H_PALETTA, fpx := -1.0) -> void:
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	var forma := forma_paletta(L, sp)
 	var giro := PackedVector2Array(forma)
 	giro.append(forma[0])
 	if p:
-		ci.draw_colored_polygon(forma, col)
+		poligono_aa(ci, forma, col, fpx)
 		ci.draw_polyline(giro, Color(1, 1, 1, 0.95), 2.2 if sp > 9.0 else 1.6, true)
 		ci.draw_circle(Vector2.ZERO, sp * 0.4, Color(0.95, 0.95, 0.95))
 		ci.draw_circle(Vector2.ZERO, sp * 0.18, Color(0.55, 0.56, 0.6))
@@ -1184,33 +1302,36 @@ static func paletta(ci: CanvasItem, L: float, sp: float, col: Color, p: bool, ro
 		if nrm_schermo.y < -0.02:
 			continue
 		var k := _tinta(Color(0.95, 0.95, 0.93), _lum(nrm_schermo))
-		ci.draw_polygon(PackedVector2Array([a, b, b + u, a + u]), PackedColorArray([k.darkened(0.25), k.darkened(0.25), k, k]))
+		poligono_grad_aa(ci, PackedVector2Array([a, b, b + u, a + u]),
+			PackedColorArray([k.darkened(0.25), k.darkened(0.25), k, k]), fpx)
 	var cima := PackedVector2Array()
 	for v in forma:
 		cima.append(v + u)
 	var giro_c := PackedVector2Array(cima)
 	giro_c.append(cima[0])
-	ci.draw_colored_polygon(cima, Color(0.96, 0.96, 0.94))
+	poligono_aa(ci, cima, Color(0.96, 0.96, 0.94), fpx)
 	var dentro := PackedVector2Array()
 	for v in forma:
 		dentro.append(v * 0.78 + Vector2(L * 0.1, 0) + u)
-	ci.draw_colored_polygon(dentro, col)
+	poligono_aa(ci, dentro, col, fpx)
 	var lucida := PackedVector2Array()
 	for v in forma:
 		lucida.append(Vector2(v.x * 0.7 + L * 0.12, v.y * 0.3 - sp * 0.22) + u)
-	ci.draw_colored_polygon(lucida, Color(1, 1, 1, 0.3))
+	poligono_aa(ci, lucida, Color(1, 1, 1, 0.3), fpx)
 	ci.draw_polyline(giro_c, Color(0.35, 0.35, 0.38), 0.8, true)
 	ci.draw_circle(u, sp * 0.42, Color(0.75, 0.76, 0.8))
 	ci.draw_circle(u + Vector2(-0.4, -0.5), sp * 0.3, Color(0.95, 0.95, 1.0))
 	ci.draw_circle(u, sp * 0.14, Color(0.4, 0.41, 0.45))
 
 ## Kickback: piastra del pistone (bassa) con il bordo cromato.
-static func kickback(ci: CanvasItem, c: Vector2, dim: Vector2, col: Color, p: bool, alto := H_KICKBACK) -> void:
+static func kickback(ci: CanvasItem, c: Vector2, dim: Vector2, col: Color, p: bool, alto := H_KICKBACK, fpx := -1.0) -> void:
+	if fpx < 0.0:
+		fpx = _px_mm(ci)
 	var r := Rect2(c - dim * 0.5, dim)
 	if p:
 		ci.draw_rect(r, Color(col, 0.75))
 		ci.draw_rect(r, col.lightened(0.4), false, 1.2)
 		return
 	var pts := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-	var cima := prisma(ci, pts, alto, col, METALLO)
+	var cima := prisma(ci, pts, alto, col, METALLO, true, fpx)
 	smusso(ci, cima, col, 1.2)

@@ -820,6 +820,24 @@ func _test_campi_vpx() -> void:
 	FisicaVPX.solo_gdscript = false
 
 ## 0.36-dev (29/11): motore VPX, buca e bersaglio che cade, su un tavolo minimo costruito qui (niente tavoli di terzi)
+# E12c: le animazioni dei pezzi in VUPIICS sono per FOTOGRAMMA (Player::PrepareFrame, 60,02 fps): i bersagli scendono
+# a fotogrammi, non a ogni ms. Avanzamento come il gioco/banco (i mondi nuovi partono da zero).
+static var _foto_stato := {}
+static func _avanza_foto(f: FisicaVPX, ms: int) -> void:
+	var st: Array = _foto_stato.get(f, [0.0, 0])
+	var prossimo: float = float(st[0])
+	var anima_ms: int = int(st[1])
+	for i in ms:
+		f.avanza_ms(1)
+		if float(f.tempo_ms) >= prossimo:
+			while prossimo <= float(f.tempo_ms):
+				prossimo += 1000.0 / 60.02
+			var dt := int(f.tempo_ms) - anima_ms
+			anima_ms = int(f.tempo_ms)
+			if dt > 0 and f.mondo != null:
+				f.mondo.anima_fotogramma(float(dt))
+	_foto_stato[f] = [prossimo, anima_ms]
+
 static func _vpx_minimo(urti: Array, elementi: Array) -> FisicaVPX:
 	var js := {"fisica": {"gravita": [0.0, 0.3, -1.78]}, "tavolo": {"bordi": [0, 0, 1000, 2000]}, "urti_tutti": urti, "elementi": elementi}
 	return CaricaVPX.da_info(js)["fisica"]
@@ -949,18 +967,18 @@ func _test_vpx_bersaglio() -> void:
 	var f := _vpx_minimo([tri], [{"tipo": "bersaglio", "nome": "T", "proprieta": {"Name": "T", "DrawStyle": 2, "Visible": true, "DropSpeed": 0.5, "RaiseDelay": 100}}])
 	var t = f.bersaglio("T")
 	var b := f.nuova_pallina(Vector3(500, 900, 25), Vector3(0, -15, 0))
-	f.avanza_ms(60)
+	_avanza_foto(f, 60)
 	var colpito: bool = f.eventi.any(func(e): return e[0] == "colpito" and e[1] == "T")
 	controlla(colpito and b.vel.y > 0.0, "motore VPX: il bersaglio in piedi ferma la pallina e manda «colpito»")
-	f.avanza_ms(150)
+	_avanza_foto(f, 150)
 	controlla(t != null and t.is_dropped and f.eventi.any(func(e): return e[0] == "abbattuto" and e[1] == "T"), "motore VPX: il bersaglio colpito scende (52 unità a DropSpeed) e manda «abbattuto»")
 	f.palline.clear()
 	var b2 := f.nuova_pallina(Vector3(500, 900, 25), Vector3(0, -15, 0))
-	f.avanza_ms(150)
+	_avanza_foto(f, 150)
 	controlla(b2.pos.y < 760.0, "motore VPX: la pallina passa sopra il bersaglio abbattuto")
 	f.palline.clear()          # come in VPX: rialzato subito «in piedi», una pallina lì sopra lo colpirebbe di nuovo
 	t.imposta_giu(false)
-	f.avanza_ms(300)
+	_avanza_foto(f, 300)
 	controlla(not t.is_dropped and f.eventi.any(func(e): return e[0] == "rialzato"), "motore VPX: lo script rialza il bersaglio dopo l'attesa (RaiseDelay)")
 
 # ================================================================================================================================

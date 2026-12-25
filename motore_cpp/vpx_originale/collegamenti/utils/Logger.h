@@ -7,3 +7,4 @@ namespace plog { class Record { public: template <typename T> Record& operator<<
 #define PLOGW plog::Record()
 #define PLOGE plog::Record()
 #define PLOGD plog::Record()
+#define PLOGD_IF(c) if (!(c)) {} else plog::Record() // KeyboardNudge.cpp (25/12/2026)

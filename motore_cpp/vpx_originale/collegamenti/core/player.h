@@ -68,9 +68,13 @@ private:
    std::vector<std::unique_ptr<InputAction>> m_azioni;
 };
 
+class PinTable;
+
 class Player
 {
 public:
+   // 25/12/2026: read only by BoxModelKeyboardNudge (physics/cabinet/KeyboardNudge.cpp), which our NudgeHandler never creates
+   PinTable *m_ptable = nullptr;
    // VPX play modes: CaptureAttract runs the physics on the timestamps the caller gives (no wall clock)
    enum class PlayMode : int { Normal, CaptureAttract };
 

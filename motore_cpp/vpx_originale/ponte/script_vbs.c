@@ -38,6 +38,9 @@ typedef void (WINAPI *t_SysFreeString)(BSTR);
 typedef void (WINAPI *t_VariantInit)(VARIANT *);
 typedef HRESULT (WINAPI *t_VariantClear)(VARIANT *);
 typedef HRESULT (WINAPI *t_VariantChangeType)(VARIANTARG *, const VARIANTARG *, USHORT, VARTYPE);
+// TPS (E14b, 20/12/2026): game clock of the script engine (libwinevbs wine.c: VBScript's Randomize seeds Rnd with
+// GetTickCount). Optional: if the library does not export it, the script engine keeps the PC clock.
+typedef void (*t_set_clock_ms)(double);
 
 static void *g_lib = NULL;
 static int g_caricata = 0;
@@ -48,6 +51,7 @@ static t_SysFreeString p_SysFreeString = NULL;
 static t_VariantInit p_VariantInit = NULL;
 static t_VariantClear p_VariantClear = NULL;
 static t_VariantChangeType p_VariantChangeType = NULL;
+static t_set_clock_ms p_set_clock_ms = NULL;
 
 typedef struct OggettoDebug {
 	IDispatchVtbl *lpVtbl;
@@ -67,6 +71,8 @@ typedef struct Pezzo {
 	WCHAR *nome;
 	WCHAR *classe; // class name (IDL coclass) returned by TypeName(); NULL = none -> "Object"
 	int globale; // added with SCRIPTITEM_GLOBALMEMBERS: GetIDsOfNames asks the host if the member exists
+	unsigned char *esiste; // per member index: 1 = host confirmed the member exists in this call
+	int cap_esiste;
 } Pezzo;
 
 struct Motore {
@@ -81,12 +87,16 @@ struct Motore {
 	Pezzo **pezzi;
 	int n_pezzi;
 	int cap_pezzi;
+	Pezzo **per_parte; // piece index by part; the first created piece wins
+	int cap_per_parte;
 	IDispatch **estranei; // foreign objects (e.g. VBScript class instances) kept alive for the host
 	int n_estranei;
 	int cap_estranei;
 	char **membri; // lowercase member names, index = dispid - DISPID_BASE
 	int n_membri;
 	int cap_membri;
+	int *hash_membri; // open addressing: member index + 1, 0 = empty
+	int cap_hash;
 	sv_chiamata_t chiamata_fn;
 	void *chiamata_utente;
 };
@@ -194,11 +204,42 @@ static char *utf8_minuscolo(const WCHAR *w)
 	return u;
 }
 
+// Indexes a piece by part (the first created piece of a part wins).
+static void indicizza_pezzo(Motore *m, Pezzo *p)
+{
+	if (!m || !p || p->parte < 0 || p->parte >= 1000000)
+		return;
+	if (p->parte >= m->cap_per_parte) {
+		int cap = m->cap_per_parte ? m->cap_per_parte : 64;
+		while (cap <= p->parte)
+			cap *= 2;
+		Pezzo **r = (Pezzo **)realloc(m->per_parte, (size_t)cap * sizeof(Pezzo *));
+		if (!r)
+			return;
+		memset(r + m->cap_per_parte, 0, (size_t)(cap - m->cap_per_parte) * sizeof(Pezzo *));
+		m->per_parte = r;
+		m->cap_per_parte = cap;
+	}
+	if (!m->per_parte[p->parte])
+		m->per_parte[p->parte] = p;
+}
+
+// Removes a piece from the part index; the linear scan still finds any other piece of that part.
+static void deindicizza_pezzo(Motore *m, Pezzo *p)
+{
+	if (!m || !p || p->parte < 0 || p->parte >= m->cap_per_parte)
+		return;
+	if (m->per_parte[p->parte] == p)
+		m->per_parte[p->parte] = NULL;
+}
+
 // Piece of a part, or NULL if no piece was created for it yet.
 static Pezzo *pezzo_per_parte(Motore *m, int parte)
 {
 	if (!m)
 		return NULL;
+	if (parte >= 0 && parte < m->cap_per_parte && m->per_parte[parte])
+		return m->per_parte[parte];
 	for (int i = 0; i < m->n_pezzi; i++) {
 		if (m->pezzi[i]->parte == parte)
 			return m->pezzi[i];
@@ -227,6 +268,7 @@ static Pezzo *crea_pezzo_anonimo(Motore *m, int parte)
 	p->parte = parte;
 	p->nome = NULL;
 	m->pezzi[m->n_pezzi++] = p;
+	indicizza_pezzo(m, p);
 	return p;
 }
 
@@ -577,13 +619,90 @@ static HRESULT nuovo_enumeratore(Motore *m, int parte, VARIANT *risultato)
 // ---- Table piece IDispatch ----
 #define DISPID_BASE 1000
 
+static unsigned int hash_nome(const char *s)
+{
+	unsigned int h = 2166136261u; // FNV-1a 32-bit
+	while (*s) {
+		h ^= (unsigned char)*s++;
+		h *= 16777619u;
+	}
+	return h;
+}
+
+static void hash_togli(Motore *m)
+{
+	free(m->hash_membri);
+	m->hash_membri = NULL;
+	m->cap_hash = 0;
+}
+
+// Rebuilds the member hash table with capacity cap (power of two). Returns 0 on memory failure.
+static int ricostruisci_hash(Motore *m, int cap)
+{
+	while (cap < m->n_membri * 2)
+		cap *= 2; // always at least half empty
+	int *t = (int *)calloc((size_t)cap, sizeof(int));
+	if (!t)
+		return 0;
+	unsigned int maschera = (unsigned int)(cap - 1);
+	for (int i = 0; i < m->n_membri; i++) {
+		unsigned int h = hash_nome(m->membri[i]) & maschera;
+		while (t[h])
+			h = (h + 1) & maschera;
+		t[h] = i + 1;
+	}
+	free(m->hash_membri);
+	m->hash_membri = t;
+	m->cap_hash = cap;
+	return 1;
+}
+
+// Inserts a member index in the hash table, doubling it when members exceed half capacity.
+static void hash_aggiungi(Motore *m, int idx)
+{
+	if (!m->hash_membri)
+		return;
+	if (m->n_membri * 2 > m->cap_hash) {
+		if (!ricostruisci_hash(m, m->cap_hash * 2))
+			hash_togli(m); // no memory: fall back to the linear scan
+		return;
+	}
+	unsigned int maschera = (unsigned int)(m->cap_hash - 1);
+	unsigned int h = hash_nome(m->membri[idx]) & maschera;
+	while (m->hash_membri[h])
+		h = (h + 1) & maschera;
+	m->hash_membri[h] = idx + 1;
+}
+
+// Member index of a lowercase name without adding it; -1 if unknown.
+static int trova_membro(Motore *m, const char *nome)
+{
+	if (!m)
+		return -1;
+	if (m->hash_membri) {
+		unsigned int maschera = (unsigned int)(m->cap_hash - 1);
+		unsigned int h = hash_nome(nome) & maschera;
+		while (m->hash_membri[h]) {
+			int idx = m->hash_membri[h] - 1;
+			if (idx >= 0 && idx < m->n_membri && strcmp(m->membri[idx], nome) == 0)
+				return idx;
+			h = (h + 1) & maschera;
+		}
+		return -1;
+	}
+	for (int i = 0; i < m->n_membri; i++) {
+		if (strcmp(m->membri[i], nome) == 0)
+			return i;
+	}
+	return -1;
+}
+
 // Fixed DISPID for a lowercase member name, shared by all pieces of this engine.
 static DISPID dispid_membro(Motore *m, const char *nome)
 {
-	for (int i = 0; i < m->n_membri; i++) {
-		if (strcmp(m->membri[i], nome) == 0)
-			return DISPID_BASE + i;
-	}
+	int trovato = trova_membro(m, nome);
+	if (trovato >= 0)
+		return DISPID_BASE + trovato;
 	if (m->n_membri == m->cap_membri) {
 		int cap = m->cap_membri ? m->cap_membri * 2 : 16;
 		char **r = (char **)realloc(m->membri, (size_t)cap * sizeof(char *));
@@ -598,7 +717,38 @@ static DISPID dispid_membro(Motore *m, const char *nome)
 		return DISPID_UNKNOWN;
 	memcpy(copia, nome, len + 1);
 	m->membri[m->n_membri] = copia;
-	return DISPID_BASE + m->n_membri++;
+	int nuovo = m->n_membri++;
+	if (!m->hash_membri) {
+		// First member: build the initial table of 512 (no memory = linear search stays).
+		ricostruisci_hash(m, 512);
+	} else {
+		hash_aggiungi(m, nuovo);
+	}
+	return DISPID_BASE + nuovo;
+}
+
+// Records that the host confirmed member idx exists for this piece.
+static void segna_esiste(Pezzo *p, int idx)
+{
+	if (!p || idx < 0)
+		return;
+	if (idx >= p->cap_esiste) {
+		int cap = p->cap_esiste ? p->cap_esiste : 32;
+		while (cap <= idx)
+			cap *= 2;
+		unsigned char *r = (unsigned char *)realloc(p->esiste, (size_t)cap);
+		if (!r)
+			return;
+		memset(r + p->cap_esiste, 0, (size_t)(cap - p->cap_esiste));
+		p->esiste = r;
+		p->cap_esiste = cap;
+	}
+	p->esiste[idx] = 1;
+}
+
+static int esiste_confermato(const Pezzo *p, int idx)
+{
+	return p && idx >= 0 && idx < p->cap_esiste && p->esiste[idx] == 1;
 }
 
 static HRESULT WINAPI pezzo_qi(IDispatch *iface, REFIID riid, void **ppv)
@@ -886,15 +1036,21 @@ static HRESULT WINAPI pezzo_ids(IDispatch *iface, REFIID riid, LPOLESTR *names, 
 			return E_OUTOFMEMORY;
 		if (p->globale && strcmp(n, "_newenum") != 0) {
 			// Global object: unknown identifiers (e.g. undeclared variables) must not be captured.
-			// Ask the host with modo 3 (existence check, no call).
-			sv_valore ris;
-			ris.tipo = 0;
-			ris.numero = 0.0;
-			ris.testo = NULL;
-			if (!p->motore || !p->motore->chiamata_fn ||
-				!p->motore->chiamata_fn(p->motore->chiamata_utente, p->parte, n, 3, 0, NULL, &ris)) {
-				free(n);
-				return DISP_E_UNKNOWNNAME;
+			// Known members already confirmed by the host skip the existence check.
+			int idx = trova_membro(p->motore, n);
+			if (!esiste_confermato(p, idx)) {
+				// Ask the host with modo 3 (existence check, no call).
+				sv_valore ris;
+				ris.tipo = 0;
+				ris.numero = 0.0;
+				ris.testo = NULL;
+				if (!p->motore || !p->motore->chiamata_fn ||
+					!p->motore->chiamata_fn(p->motore->chiamata_utente, p->parte, n, 3, 0, NULL, &ris)) {
+					free(n);
+					return DISP_E_UNKNOWNNAME;
+				}
+				if (idx >= 0)
+					segna_esiste(p, idx);
 			}
 		}
 		DISPID id;
@@ -905,6 +1061,8 @@ static HRESULT WINAPI pezzo_ids(IDispatch *iface, REFIID riid, LPOLESTR *names, 
 		free(n);
 		if (id == DISPID_UNKNOWN)
 			return DISP_E_UNKNOWNNAME;
+		if (p->globale && id >= DISPID_BASE)
+			segna_esiste(p, (int)id - DISPID_BASE);
 		ids[i] = id;
 	}
 	return S_OK;
@@ -1234,6 +1392,16 @@ static IActiveScriptSiteVtbl g_sito_vtbl = {
 };
 
 // ---- API ----
+// TPS (E14b): sets the clock the script engine reads for VBScript's Randomize (ms of GAME time; <0 = PC clock).
+// 1 if the library has it, 0 if not loaded or not exported.
+int sv_orologio_gioco(double ms)
+{
+	if (!g_caricata || !p_set_clock_ms)
+		return 0;
+	p_set_clock_ms(ms);
+	return 1;
+}
+
 int sv_carica(const char *percorso_so)
 {
 	if (g_caricata)
@@ -1250,6 +1418,7 @@ int sv_carica(const char *percorso_so)
 	p_VariantInit = (t_VariantInit)dlsym(h, "VariantInit");
 	p_VariantClear = (t_VariantClear)dlsym(h, "VariantClear");
 	p_VariantChangeType = (t_VariantChangeType)dlsym(h, "VariantChangeType");
+	p_set_clock_ms = (t_set_clock_ms)dlsym(h, "winevbs_set_clock_ms");
 	if (!p_init || !p_CoCreateInstance || !p_SysAllocString || !p_SysFreeString || !p_VariantInit ||
 		!p_VariantClear || !p_VariantChangeType) {
 		dlclose(h);
@@ -1292,12 +1461,15 @@ static void libera_motore(Motore *m)
 	for (int i = 0; i < m->n_pezzi; i++) {
 		free(m->pezzi[i]->nome);
 		free(m->pezzi[i]->classe);
+		free(m->pezzi[i]->esiste);
 		free(m->pezzi[i]);
 	}
 	free(m->pezzi);
+	free(m->per_parte);
 	for (int i = 0; i < m->n_membri; i++)
 		free(m->membri[i]);
 	free(m->membri);
+	free(m->hash_membri);
 	free(m);
 }
 
@@ -1548,8 +1720,10 @@ static int aggiungi_pezzo_comune(Motore *m, const char *nome, int parte, DWORD f
 	// AddNamedItem(GLOBALMEMBERS) asks GetItemInfo right away: the piece must already be listed.
 	HRESULT hr = IActiveScript_AddNamedItem(m->engine, wn, flags);
 	if (FAILED(hr)) {
+		deindicizza_pezzo(m, p);
 		m->n_pezzi--;
 		free(wn);
+		free(p->esiste);
 		free(p);
 		return 0;
 	}
@@ -1591,6 +1765,11 @@ void sv_imposta_chiamata(void *handle, sv_chiamata_t f, void *utente)
 		return;
 	m->chiamata_fn = f;
 	m->chiamata_utente = utente;
+	// Forget the member existence answers confirmed by the previous host callback.
+	for (int i = 0; i < m->n_pezzi; i++) {
+		if (m->pezzi[i]->esiste && m->pezzi[i]->cap_esiste > 0)
+			memset(m->pezzi[i]->esiste, 0, (size_t)m->pezzi[i]->cap_esiste);
+	}
 }
 
 int sv_uscita_conta(void *handle)

@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://b62m6h7cj080s"
+path="res://.godot/imported/bm_army-12.fnt-bdc6a012d41800efec3b90384590baac.fontdata"
+
+[deps]
+
+source_file="res://addons/themelooh_pinball_studio/motore_vpx/bin/plugins/flexdmd/assets/bm_army-12.fnt"
+dest_files=["res://.godot/imported/bm_army-12.fnt-bdc6a012d41800efec3b90384590baac.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

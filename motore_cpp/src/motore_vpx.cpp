@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pinball Editor 2D - MotoreVPX (see motore_vpx.h). Our own code, GPL-3.0-or-later.
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -16,13 +16,54 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
+#ifdef _WIN32
+#include <string.h>
+#else
+#include <strings.h>
+#endif
 
 using namespace godot;
 
 namespace {
 
-#if defined(__linux__) && !defined(__ANDROID__)
+// V1: case-insensitive ASCII compare (member names of the script).
+int confronta_ascii(const char *a, const char *b)
+{
+#ifdef _WIN32
+	return _stricmp(a, b);
+#else
+	return strcasecmp(a, b);
+#endif
+}
+
+// V1: ASCII lowercase copy of a member name.
+std::string membro_minuscolo(const char *s)
+{
+	std::string r;
+	if (!s)
+		return r;
+	for (const unsigned char *p = (const unsigned char *)s; *p; ++p)
+		r.push_back((char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p));
+	return r;
+}
+
+// V1: members whose same-value write can be answered without calling GDScript.
+bool membro_memorizzabile(const char *membro)
+{
+	std::string m = membro_minuscolo(membro);
+	if (m == "name" || m == "state" || m == "blinkpattern" || m == "blinkinterval")
+		return false;
+	if (m.rfind("timer", 0) == 0)
+		return false;
+	return true;
+}
+
+#if defined(__linux__)
 // Address inside this library, used with dladdr to find the folder of libpinball_vpx...so.
 void ancora_dladdr() {}
 #endif
@@ -50,7 +91,7 @@ MotoreVPX::~MotoreVPX()
 {
 	if (mondo)
 		mondo_vpx::distruggi(mondo);
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	if (script)
 		sv_distruggi(script); // prima lo script (rilascia gli oggetti dei plugin), poi l'ospite
 	if (plugin_avviato) {
@@ -78,6 +119,8 @@ int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int m
 	}
 	if (!self->risposta.is_valid())
 		return 0;
+	if (self->risposta_veloce(parte, membro, modo, nargs, args, risultato) == 1)
+		return 1;
 	Array a;
 	for (int i = 0; i < nargs; i++) {
 		const sv_valore &v = args[i];
@@ -149,6 +192,23 @@ int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int m
 			break;
 		}
 	}
+	// V1: remember a written value for the fast same-value check (and drop it on object writes).
+	if (modo == 1 && self->veloci_consentite && membro != nullptr && nargs >= 1 && args != nullptr) {
+		auto it = self->solo_memoria.find(parte);
+		if (it != self->solo_memoria.end() && membro_memorizzabile(membro)) {
+			std::string chiave = membro_minuscolo(membro);
+			int t = args[0].tipo;
+			if (t == 4 || t == 5)
+				it->second.ultimi.erase(chiave);
+			else if (t == 0 || t == 1 || t == 2 || t == 3) {
+				MotoreVPX::UltimoValore u;
+				u.tipo = t;
+				u.numero = args[0].numero;
+				u.testo = (t == 3 && args[0].testo) ? std::string(args[0].testo) : std::string();
+				it->second.ultimi[chiave] = u;
+			}
+		}
+	}
 	return 1;
 }
 
@@ -164,11 +224,72 @@ void MotoreVPX::inizia(bool p109)
 void MotoreVPX::imposta_eventi(const Callable &c) { chiamata = c; }
 
 void MotoreVPX::imposta_tavolo(Vector3 g, double pendenza_gradi, double gravita_forza, bool ha_pendenza_forza, double difficolta,
-	double dura, bool piano_implicito)
+	double dura, bool piano_implicito, double nudge_time, int physics_max_loops, bool override_physics_flipper)
 {
 	const float gv[3] = {(float)g.x, (float)g.y, (float)g.z};
 	mondo_vpx::imposta_tavolo(mondo, gv, (float)pendenza_gradi, (float)gravita_forza, ha_pendenza_forza, (float)difficolta, (float)dura,
-		piano_implicito);
+		piano_implicito, (float)nudge_time, physics_max_loops, override_physics_flipper);
+}
+
+PackedFloat32Array MotoreVPX::stato_tavolo() const
+{
+	PackedFloat32Array r;
+	float v[16];
+	const int n = mondo_vpx::stato_tavolo(mondo, v, 16);
+	for (int i = 0; i < n; i++)
+		r.push_back(v[i]);
+	return r;
+}
+
+PackedFloat32Array MotoreVPX::leggi_collider(int id) const
+{
+	PackedFloat32Array r;
+	float v[14];
+	const int n = mondo_vpx::leggi_collider(mondo, id, v, 14);
+	for (int i = 0; i < n; i++)
+		r.push_back(v[i]);
+	return r;
+}
+
+PackedFloat32Array MotoreVPX::leggi_buca_proprieta(int i) const
+{
+	PackedFloat32Array r;
+	float v[8];
+	const int n = mondo_vpx::leggi_buca_proprieta(mondo, i, v, 8);
+	for (int k = 0; k < n; k++)
+		r.push_back(v[k]);
+	return r;
+}
+
+PackedFloat32Array MotoreVPX::leggi_bersaglio_proprieta(int i) const
+{
+	PackedFloat32Array r;
+	float v[6];
+	const int n = mondo_vpx::leggi_bersaglio_proprieta(mondo, i, v, 6);
+	for (int k = 0; k < n; k++)
+		r.push_back(v[k]);
+	return r;
+}
+
+PackedFloat32Array MotoreVPX::leggi_mobile_proprieta(int i) const
+{
+	PackedFloat32Array r;
+	float v[16];
+	const int n = mondo_vpx::leggi_mobile_proprieta(mondo, i, v, 16);
+	for (int k = 0; k < n; k++)
+		r.push_back(v[k]);
+	return r;
+}
+
+PackedFloat32Array MotoreVPX::cancello_muro_10_9(double lunghezza, double rotazione_gradi, double angolo_min_rad, int tipo)
+{
+	PackedFloat32Array r;
+	float v[4];
+	if (mondo_vpx::cancello_muro_10_9((float)lunghezza, (float)rotazione_gradi, (float)angolo_min_rad, tipo, v)) {
+		for (int i = 0; i < 4; i++)
+			r.push_back(v[i]);
+	}
+	return r;
 }
 
 PackedFloat32Array MotoreVPX::gravita_mondo() const
@@ -189,14 +310,18 @@ int64_t MotoreVPX::stato_seme() const { return (int64_t)mondo_vpx::stato_seme();
 
 bool MotoreVPX::script_carica(const String &percorso)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	String p = percorso;
 	if (p.is_empty()) {
 		// Default: libwinevbs.so.0 next to our own library (bin/ folder).
 		Dl_info info;
 		if (dladdr((void *)&ancora_dladdr, &info) == 0 || info.dli_fname == nullptr)
 			return false;
+#ifdef __ANDROID__
+		p = "libwinevbs.so"; // inside the APK (lib/arm64-v8a): the system linker finds it by name
+#else
 		p = String(info.dli_fname).get_base_dir().path_join("libwinevbs.so.0");
+#endif
 	}
 	return sv_carica(p.utf8().get_data()) != 0;
 #else
@@ -207,7 +332,7 @@ bool MotoreVPX::script_carica(const String &percorso)
 
 bool MotoreVPX::script_disponibile()
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	return script_carica(String());
 #else
 	return false;
@@ -216,7 +341,7 @@ bool MotoreVPX::script_disponibile()
 
 void MotoreVPX::imposta_tavolo_plugin(const String &percorso)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	plugin_ospite_imposta_tavolo(percorso.utf8().get_data());
 #else
 	(void)percorso;
@@ -225,7 +350,7 @@ void MotoreVPX::imposta_tavolo_plugin(const String &percorso)
 
 int MotoreVPX::avvia_plugin()
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	if (plugin_avviato)
 		return plugin_classi;
 	plugin_avviato = true;
@@ -236,10 +361,12 @@ int MotoreVPX::avvia_plugin()
 #endif
 }
 
+void MotoreVPX::scossa(double angolo, double forza) { mondo_vpx::scossa((float)angolo, (float)forza); }
+
 Dictionary MotoreVPX::crea_plugin(const String &classe)
 {
 	Dictionary r;
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return r;
@@ -260,7 +387,7 @@ Dictionary MotoreVPX::crea_plugin(const String &classe)
 
 bool MotoreVPX::ha_backglass() const
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	return plugin_ospite_ha_backglass() != 0;
 #else
 	return false;
@@ -270,7 +397,7 @@ bool MotoreVPX::ha_backglass() const
 Dictionary MotoreVPX::rendi_backglass(int larghezza, int altezza)
 {
 	Dictionary r;
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	if (larghezza <= 0 || altezza <= 0 || !plugin_ospite_ha_backglass())
 		return r;
 	// H1: il buffer si riusa fra i fotogrammi; i byte tornano al gioco solo quando l'immagine è cambiata (quando non
@@ -301,7 +428,7 @@ Dictionary MotoreVPX::rendi_backglass(int larghezza, int altezza)
 Dictionary MotoreVPX::dammi_dmd()
 {
 	Dictionary r;
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	int w = 0, h = 0, formato = 0, bytes = 0;
 	unsigned int frame_id = 0;
 	const void *dati = nullptr;
@@ -322,7 +449,7 @@ Dictionary MotoreVPX::dammi_dmd()
 
 void *MotoreVPX::motore_script()
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	if (!script) {
 		if (!script_carica(String()))
 			return nullptr;
@@ -336,7 +463,7 @@ void *MotoreVPX::motore_script()
 
 bool MotoreVPX::script_esegui(const String &testo)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return false;
@@ -349,7 +476,7 @@ bool MotoreVPX::script_esegui(const String &testo)
 
 String MotoreVPX::script_valuta(const String &espressione)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return String();
@@ -364,9 +491,21 @@ String MotoreVPX::script_valuta(const String &espressione)
 #endif
 }
 
+bool MotoreVPX::script_orologio_gioco(int ms)
+{
+#if defined(__linux__)
+	if (!motore_script())
+		return false;
+	return sv_orologio_gioco((double)ms) != 0;
+#else
+	(void)ms;
+	return false;
+#endif
+}
+
 bool MotoreVPX::script_aggiungi_pezzo(const String &nome, int parte, const String &classe)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return false;
@@ -385,7 +524,7 @@ bool MotoreVPX::script_aggiungi_pezzo(const String &nome, int parte, const Strin
 
 bool MotoreVPX::script_aggiungi_globale(const String &nome, int parte, const String &classe)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return false;
@@ -404,7 +543,7 @@ bool MotoreVPX::script_aggiungi_globale(const String &nome, int parte, const Str
 
 bool MotoreVPX::script_imposta_classe(int parte, const String &classe)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return false;
@@ -419,7 +558,7 @@ bool MotoreVPX::script_imposta_classe(int parte, const String &classe)
 void MotoreVPX::script_imposta_chiamata(const Callable &c)
 {
 	risposta = c;
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return;
@@ -429,9 +568,240 @@ void MotoreVPX::script_imposta_chiamata(const Callable &c)
 #endif
 }
 
+// V1: fast script answers in C++ (same values as the GDScript path; nobody calls these -> nothing changes).
+void MotoreVPX::script_consenti_veloci(bool si)
+{
+	veloci_consentite = si;
+	letture_attive = false;
+	for (auto &kv : solo_memoria)
+		kv.second.ultimi.clear();
+}
+
+void MotoreVPX::script_azzera_veloci()
+{
+	raccolte.clear();
+	solo_memoria.clear();
+	palette_parti.clear();
+	suoni_mancanti.clear();
+	palle_veloci.clear();
+	uso_veloce.clear();
+	letture_attive = false;
+	specchi_sporchi = false;
+	motore_fisica.unref();
+}
+
+void MotoreVPX::script_raccolta_veloce(int parte, const String &tipo, const PackedInt32Array &parti)
+{
+	Raccolta &r = raccolte[parte];
+	r.tipo = tipo.utf8().get_data();
+	r.parti.clear();
+	r.parti.reserve((size_t)parti.size());
+	for (int64_t i = 0; i < (int64_t)parti.size(); i++)
+		r.parti.push_back((int)parti[i]);
+}
+
+void MotoreVPX::script_solo_memoria(int parte, const String &tipo)
+{
+	SoloMemoria &s = solo_memoria[parte];
+	s.tipo = tipo.utf8().get_data();
+	s.ultimi.clear();
+}
+
+void MotoreVPX::script_paletta_veloce(int parte, const String &tipo, int indice)
+{
+	PalettaParti &p = palette_parti[parte];
+	p.tipo = tipo.utf8().get_data();
+	p.indice = indice;
+}
+
+void MotoreVPX::script_suono_mancante(const String &nome_minuscolo)
+{
+	suoni_mancanti.insert(nome_minuscolo.utf8().get_data());
+}
+
+void MotoreVPX::script_letture_veloci(bool attive, Object *fisica, const PackedInt32Array &palle)
+{
+	MotoreVPX *f = Object::cast_to<MotoreVPX>(fisica);
+	if (attive && f) {
+		motore_fisica = Ref<MotoreVPX>(f);
+		letture_attive = true;
+	} else {
+		motore_fisica.unref();
+		letture_attive = false;
+	}
+	specchi_sporchi = false;
+	palle_veloci.clear();
+	for (int64_t i = 0; i + 2 < (int64_t)palle.size(); i += 3) {
+		PallaVeloce p;
+		p.parte = (int)palle[i];
+		p.id_mondo = (int)palle[i + 1];
+		p.id_script = (int)palle[i + 2];
+		palle_veloci.push_back(p);
+	}
+}
+
+void MotoreVPX::script_specchi_sporchi() { specchi_sporchi = true; }
+
+Dictionary MotoreVPX::script_uso_veloce() const
+{
+	Dictionary d;
+	for (const auto &kv : uso_veloce)
+		d[String::utf8(kv.first.c_str())] = (int64_t)kv.second;
+	return d;
+}
+
+int MotoreVPX::risposta_veloce(int parte, const char *membro, int modo, int nargs, const sv_valore *args, sv_valore *risultato)
+{
+	if (!veloci_consentite || membro == nullptr || risultato == nullptr)
+		return 0;
+	mondo_vpx::Mondo *mf = motore_fisica.is_valid() ? motore_fisica->mondo : nullptr;
+	const bool L = letture_attive && !specchi_sporchi && mf != nullptr;
+
+	// a. global object members (part 0)
+	if (parte == 0) {
+		if (L && (modo == 0 || modo == 2) && confronta_ascii(membro, "TpsBallsCount") == 0) {
+			risultato->tipo = 1;
+			risultato->numero = (double)palle_veloci.size();
+			return 1;
+		}
+		if (L && (modo == 0 || modo == 2) && confronta_ascii(membro, "TpsBallAt") == 0 && nargs >= 1 && args != nullptr &&
+			args[0].tipo == 1) {
+			double d = args[0].numero;
+			if (d == floor(d) && d >= 0.0 && d < (double)palle_veloci.size()) {
+				risultato->tipo = 4;
+				risultato->numero = (double)palle_veloci[(size_t)d].parte;
+				return 1;
+			}
+			return 0;
+		}
+		if (modo == 2 && confronta_ascii(membro, "StopSound") == 0 && nargs >= 1 && args != nullptr && args[0].tipo == 3) {
+			const char *t = args[0].testo;
+			if (t != nullptr) {
+				std::string basso;
+				bool ascii = true;
+				for (const unsigned char *p = (const unsigned char *)t; *p; ++p) {
+					if (*p >= 128) {
+						ascii = false;
+						break;
+					}
+					basso.push_back((char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p));
+				}
+				if (ascii && suoni_mancanti.find(basso) != suoni_mancanti.end()) {
+					risultato->tipo = 0;
+					uso_veloce["globale.stopsound:2"]++;
+					return 1;
+				}
+			}
+		}
+		return 0;
+	}
+
+	// b. known collection: _valore(index)
+	auto ir = raccolte.find(parte);
+	if (ir != raccolte.end() && modo == 2 && confronta_ascii(membro, "_valore") == 0 && nargs >= 1 && args != nullptr &&
+		args[0].tipo == 1) {
+		double d = args[0].numero;
+		if (d == floor(d) && d >= 0.0 && d < (double)ir->second.parti.size()) {
+			risultato->tipo = 4;
+			risultato->numero = (double)ir->second.parti[(size_t)d];
+			uso_veloce[ir->second.tipo + "._valore:2"]++;
+			return 1;
+		}
+	}
+
+	// c. known flipper: CurrentAngle, StartAngle, EndAngle
+	auto ip = palette_parti.find(parte);
+	if (ip != palette_parti.end() && L && modo == 0) {
+		const PalettaParti &pp = ip->second;
+		if (confronta_ascii(membro, "CurrentAngle") == 0) {
+			mondo_vpx::StatoPaletta sp = mondo_vpx::leggi_paletta(mf, pp.indice);
+			float valore = (float)((double)sp.angolo * (double)(float)(180.0 / M_PI));
+			risultato->tipo = 6;
+			risultato->numero = (double)valore;
+			uso_veloce[pp.tipo + ".currentangle:0"]++;
+			return 1;
+		}
+		if (confronta_ascii(membro, "StartAngle") == 0 || confronta_ascii(membro, "EndAngle") == 0) {
+			bool inizio = confronta_ascii(membro, "StartAngle") == 0;
+			float v = 0.0f;
+			if (!mondo_vpx::leggi_paletta_proprieta(mf, pp.indice, inizio ? "startangle" : "endangle", v))
+				return 0;
+			risultato->tipo = 6;
+			risultato->numero = (double)v;
+			uso_veloce[pp.tipo + (inizio ? ".startangle:0" : ".endangle:0")]++;
+			return 1;
+		}
+	}
+
+	// d. ball: X Y Z VelX VelY VelZ ID
+	if (L && modo == 0) {
+		for (const PallaVeloce &pv : palle_veloci) {
+			if (pv.parte != parte)
+				continue;
+			if (confronta_ascii(membro, "ID") == 0) {
+				risultato->tipo = 1;
+				risultato->numero = (double)pv.id_script;
+				uso_veloce["ball.id:0"]++;
+				return 1;
+			}
+			int campo = -1;
+			bool vel = false;
+			if (confronta_ascii(membro, "X") == 0)
+				campo = 0;
+			else if (confronta_ascii(membro, "Y") == 0)
+				campo = 1;
+			else if (confronta_ascii(membro, "Z") == 0)
+				campo = 2;
+			else if (confronta_ascii(membro, "VelX") == 0) {
+				campo = 0;
+				vel = true;
+			} else if (confronta_ascii(membro, "VelY") == 0) {
+				campo = 1;
+				vel = true;
+			} else if (confronta_ascii(membro, "VelZ") == 0) {
+				campo = 2;
+				vel = true;
+			}
+			if (campo >= 0) {
+				mondo_vpx::StatoPalla s;
+				if (!mondo_vpx::leggi_palla(mf, pv.id_mondo, s))
+					return 0;
+				risultato->tipo = 6;
+				risultato->numero = (double)(vel ? s.vel[campo] : s.pos[campo]);
+				uso_veloce["ball." + membro_minuscolo(membro) + ":0"]++;
+				return 1;
+			}
+			break;
+		}
+	}
+
+	// e. memory-only part: same-value write
+	auto is = solo_memoria.find(parte);
+	if (is != solo_memoria.end() && modo == 1 && nargs >= 1 && args != nullptr) {
+		int t = args[0].tipo;
+		if ((t == 0 || t == 1 || t == 2 || t == 3) && membro_memorizzabile(membro)) {
+			std::string m = membro_minuscolo(membro);
+			auto iu = is->second.ultimi.find(m);
+			if (iu != is->second.ultimi.end() && iu->second.tipo == t) {
+				bool uguale = true;
+				if (t == 1 || t == 2)
+					uguale = (iu->second.numero == args[0].numero);
+				else if (t == 3)
+					uguale = (iu->second.testo == std::string(args[0].testo ? args[0].testo : ""));
+				if (uguale) {
+					risultato->tipo = 0;
+					uso_veloce[is->second.tipo + "." + m + ":1"]++;
+					return 1;
+				}
+			}
+		}
+	}
+	return 0;
+}
+
 bool MotoreVPX::script_chiama(const String &sub)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return false;
@@ -444,7 +814,7 @@ bool MotoreVPX::script_chiama(const String &sub)
 
 bool MotoreVPX::script_chiama_args(const String &sub, const Array &args)
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	void *m = motore_script();
 	if (!m)
 		return false;
@@ -501,7 +871,7 @@ bool MotoreVPX::script_chiama_args(const String &sub, const Array &args)
 PackedStringArray MotoreVPX::script_uscita()
 {
 	PackedStringArray r;
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	if (!script)
 		return r;
 	const int n = sv_uscita_conta(script);
@@ -514,7 +884,7 @@ PackedStringArray MotoreVPX::script_uscita()
 
 String MotoreVPX::script_errore()
 {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
 	if (!script)
 		return String();
 	return String::utf8(sv_errore(script));
@@ -690,6 +1060,10 @@ int MotoreVPX::paletta(int p, PackedFloat32Array a, bool attiva)
 	d.massa = a[7]; d.forza = a[8]; d.ritorno = a[9]; d.salita = a[10]; d.smorzamento = a[11]; d.angolo_smorzamento = a[12];
 	d.elasticita = a[13]; d.calo = a[14]; d.attrito = a[15]; d.dispersione = a[16];
 	d.zlow = a[17]; d.zhigh = a[18];
+	// E12 (Passo 4): flipper_radius_min, altezza, override_physics (facoltativi: cotture vecchie senza)
+	d.raggio_min = a.size() > 21 ? a[21] : 0.f;
+	d.altezza = a.size() > 22 ? a[22] : 50.f;
+	d.override_physics = a.size() > 23 ? (int)lroundf(a[23]) : 0;
 	return mondo_vpx::paletta(mondo, p, d, attiva);
 }
 
@@ -748,9 +1122,10 @@ void MotoreVPX::muro_cancello(int cancello, int muro) { mondo_vpx::muro_cancello
 // momentum transfer, auto plunger, mech plunger, pull speed]
 int MotoreVPX::molla(int p, PackedFloat32Array a, PackedFloat32Array mat)
 {
-	if (a.size() < 14)
+	if (a.size() < 19)
 		return -1;
-	mondo_vpx::DatiMolla d{a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11] > 0.5f, a[12] > 0.5f, a[13]};
+	mondo_vpx::DatiMolla d{a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11] > 0.5f, a[12] > 0.5f, a[13],
+		a[14], a[15], a[16], (int)lroundf(a[17]), a[18]};
 	return mondo_vpx::molla(mondo, p, d, mat_da(mat));
 }
 
@@ -868,8 +1243,15 @@ void MotoreVPX::solido(int p, bool v) { mondo_vpx::solido(mondo, p, v); }
 void MotoreVPX::avanza_ms(int n)
 {
 	if (mondo)
+	{
 		mondo_vpx::avanza_ms(mondo, n);
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__)
+		// E14b (20/12/2026): il tempo di gioco per i plugin (VPXPluginAPI::GetGameTime = g_pplayer->m_time_sec in
+		// VUPIICS, secondi di gioco) invece dell'orologio del PC: i plugin seguono il gioco, non il tempo vero.
+		plugin_ospite_imposta_tempo_gioco((double)mondo_vpx::tempo_ms(mondo) * 0.001);
+#endif
+	}
+#if defined(__linux__)
 	plugin_ospite_processa(); // D1c5: callback differiti dei plugin, una volta per passo (VUPIICS: una per frame)
 #endif
 }
@@ -1308,6 +1690,8 @@ Dictionary MotoreVPX::fisica_tavolo(const Dictionary &dati)
 		d.elasticity_falloff = (float)(double)dati["elasticity_falloff"];
 	if (dati.has("scatter"))
 		d.scatter = (float)(double)dati["scatter"];
+	if (dati.has("default_scatter"))
+		d.default_scatter = (float)(double)dati["default_scatter"];
 	if (dati.has("override_physics"))
 		d.override_physics = (int)(int64_t)dati["override_physics"];
 	// the override-physics set (VUPIICS core/player.cpp:526-538 takes it from the player settings)
@@ -1325,6 +1709,8 @@ Dictionary MotoreVPX::fisica_tavolo(const Dictionary &dati)
 		d.override_elasticity_falloff = (float)(double)dati["override_elasticity_falloff"];
 	if (dati.has("override_scatter_angle"))
 		d.override_scatter_angle = (float)(double)dati["override_scatter_angle"];
+	if (dati.has("override_contact_scatter_angle"))
+		d.override_contact_scatter_angle = (float)(double)dati["override_contact_scatter_angle"];
 
 	const mondo_vpx::FisicaTavolo f = mondo_vpx::fisica_tavolo(d);
 	// same fields and names as the bake's «fisica» section (renderer/Export2D.cpp «WriteEditorInfo»)
@@ -1342,6 +1728,8 @@ Dictionary MotoreVPX::fisica_tavolo(const Dictionary &dati)
 	piano["caduta_elasticita"] = (double)f.caduta_elasticita;
 	piano["dispersione_gradi"] = (double)f.dispersione_gradi;
 	r["piano"] = piano;
+	r["difficolta"] = (double)f.difficolta;
+	r["dispersione_dura_gradi"] = (double)f.dispersione_dura_gradi;
 	return r;
 }
 
@@ -1355,13 +1743,21 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("inizia", "p109"), &MotoreVPX::inizia);
 	ClassDB::bind_method(D_METHOD("imposta_eventi", "chiamata"), &MotoreVPX::imposta_eventi);
 	ClassDB::bind_method(D_METHOD("imposta_tavolo", "gravita", "pendenza_gradi", "gravita_forza", "ha_pendenza_forza", "difficolta",
-		"dispersione_dura", "piano_implicito"), &MotoreVPX::imposta_tavolo);
+		"dispersione_dura", "piano_implicito", "nudge_time", "physics_max_loops", "override_physics_flipper"), &MotoreVPX::imposta_tavolo);
+	ClassDB::bind_method(D_METHOD("stato_tavolo"), &MotoreVPX::stato_tavolo);
+	ClassDB::bind_method(D_METHOD("leggi_collider", "id"), &MotoreVPX::leggi_collider);
+	ClassDB::bind_method(D_METHOD("leggi_mobile_proprieta", "i"), &MotoreVPX::leggi_mobile_proprieta);
+	ClassDB::bind_method(D_METHOD("leggi_buca_proprieta", "i"), &MotoreVPX::leggi_buca_proprieta);
+	ClassDB::bind_method(D_METHOD("leggi_bersaglio_proprieta", "i"), &MotoreVPX::leggi_bersaglio_proprieta);
+	ClassDB::bind_static_method("MotoreVPX", D_METHOD("cancello_muro_10_9", "lunghezza", "rotazione_gradi", "angolo_min_rad", "tipo"),
+		&MotoreVPX::cancello_muro_10_9);
 	ClassDB::bind_method(D_METHOD("gravita_mondo"), &MotoreVPX::gravita_mondo);
 	ClassDB::bind_method(D_METHOD("imposta_seme", "seme"), &MotoreVPX::imposta_seme);
 	ClassDB::bind_method(D_METHOD("stato_seme"), &MotoreVPX::stato_seme);
 	ClassDB::bind_method(D_METHOD("script_carica", "percorso"), &MotoreVPX::script_carica);
 	ClassDB::bind_method(D_METHOD("script_esegui", "testo"), &MotoreVPX::script_esegui);
 	ClassDB::bind_method(D_METHOD("script_valuta", "espressione"), &MotoreVPX::script_valuta);
+	ClassDB::bind_method(D_METHOD("script_orologio_gioco", "ms"), &MotoreVPX::script_orologio_gioco);
 	ClassDB::bind_method(D_METHOD("script_chiama", "sub"), &MotoreVPX::script_chiama);
 	ClassDB::bind_method(D_METHOD("script_aggiungi_pezzo", "nome", "parte", "classe"), &MotoreVPX::script_aggiungi_pezzo,
 		DEFVAL(String()));
@@ -1369,12 +1765,22 @@ void MotoreVPX::_bind_methods()
 		DEFVAL(String()));
 	ClassDB::bind_method(D_METHOD("script_imposta_classe", "parte", "classe"), &MotoreVPX::script_imposta_classe);
 	ClassDB::bind_method(D_METHOD("script_imposta_chiamata", "c"), &MotoreVPX::script_imposta_chiamata);
+	ClassDB::bind_method(D_METHOD("script_consenti_veloci", "si"), &MotoreVPX::script_consenti_veloci);
+	ClassDB::bind_method(D_METHOD("script_azzera_veloci"), &MotoreVPX::script_azzera_veloci);
+	ClassDB::bind_method(D_METHOD("script_raccolta_veloce", "parte", "tipo", "parti"), &MotoreVPX::script_raccolta_veloce);
+	ClassDB::bind_method(D_METHOD("script_solo_memoria", "parte", "tipo"), &MotoreVPX::script_solo_memoria);
+	ClassDB::bind_method(D_METHOD("script_paletta_veloce", "parte", "tipo", "indice"), &MotoreVPX::script_paletta_veloce);
+	ClassDB::bind_method(D_METHOD("script_suono_mancante", "nome_minuscolo"), &MotoreVPX::script_suono_mancante);
+	ClassDB::bind_method(D_METHOD("script_letture_veloci", "attive", "fisica", "palle"), &MotoreVPX::script_letture_veloci);
+	ClassDB::bind_method(D_METHOD("script_specchi_sporchi"), &MotoreVPX::script_specchi_sporchi);
+	ClassDB::bind_method(D_METHOD("script_uso_veloce"), &MotoreVPX::script_uso_veloce);
 	ClassDB::bind_method(D_METHOD("script_chiama_args", "sub", "args"), &MotoreVPX::script_chiama_args);
 	ClassDB::bind_method(D_METHOD("script_uscita"), &MotoreVPX::script_uscita);
 	ClassDB::bind_method(D_METHOD("script_errore"), &MotoreVPX::script_errore);
 	ClassDB::bind_method(D_METHOD("script_disponibile"), &MotoreVPX::script_disponibile);
 	ClassDB::bind_method(D_METHOD("avvia_plugin"), &MotoreVPX::avvia_plugin);
 	ClassDB::bind_method(D_METHOD("imposta_tavolo_plugin", "percorso"), &MotoreVPX::imposta_tavolo_plugin);
+	ClassDB::bind_method(D_METHOD("scossa", "angolo", "forza"), &MotoreVPX::scossa);
 	ClassDB::bind_method(D_METHOD("crea_plugin", "classe"), &MotoreVPX::crea_plugin);
 	ClassDB::bind_method(D_METHOD("dammi_dmd"), &MotoreVPX::dammi_dmd);
 	ClassDB::bind_method(D_METHOD("ha_backglass"), &MotoreVPX::ha_backglass);

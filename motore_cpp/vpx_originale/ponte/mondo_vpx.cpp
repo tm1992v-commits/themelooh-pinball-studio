@@ -295,8 +295,10 @@ void distruggi(Mondo *m)
 
 void imposta_evento(Mondo *m, Evento e, void *utente) { m->evento = e; m->utente = utente; }
 
+void scossa(float angolo, float forza) { g_pplayer->m_pininput.m_nudgeHandler->ApplyKeyboardImpulse(angolo, forza); }
+
 void imposta_tavolo(Mondo *m, const float g[3], float pendenza_gradi, float gravita_forza, bool ha_pendenza_forza,
-	float difficolta, float dura, bool piano_implicito)
+	float difficolta, float dura, bool piano_implicito, float nudge_time, int physics_max_loops, bool override_physics_flipper)
 {
 	// gravity: VUPIICS sets it with PhysicsEngine::SetGravity(slopeDeg, strength) (core/player.cpp:654-657: the slope
 	// is lerp(minSlope, maxSlope, difficulty) and the strength the table gravity or the override one). Those two
@@ -316,6 +318,10 @@ void imposta_tavolo(Mondo *m, const float g[3], float pendenza_gradi, float grav
 	}
 	m->tavolo.m_playfieldSlope = m->gravita_pendenza;
 	m->tavolo.m_globalDifficulty = difficolta;
+	m->tavolo.m_nudgeTime = nudge_time;
+	g_pplayer->m_pininput.m_nudgeHandler->Azzera(); // new table: no nudge left from the previous one
+	m->tavolo.m_overridePhysicsFlipper = override_physics_flipper;
+	m->tavolo.m_PhysicsMaxLoops = physics_max_loops < 0 ? 0xFFFFFFFFu : (uint32_t)physics_max_loops;
 	c_hardScatter = dura;
 	m->piano_implicito = piano_implicito;
 }
@@ -354,10 +360,14 @@ void vetro(Mondo *m, const float n[3], float d, const Materiale &mat)
 	// two glass heights are set so that the engine computes exactly that plane. m_bottom - m_top is 1 (far away,
 	// the four cabinet segments of the engine stay out of the playfield: our tables bring their own walls), so the
 	// glass normal is (0, -n.y/n.z, -1)/len = n and the plane is n.p = d.
+	// E12 (20/12/2026, VETRO): the plane is anchored at y = m_top (VPX: z = glassTop + (glassBottom-glassTop)*(y-m_top)/
+	// (m_bottom-m_top)); with m_top far away the two heights must shift by -(n.y/n.z)*m_top, otherwise a sloped glass
+	// (glassTop != glassBottom) lands far from the playfield (the old flat 210/210 never showed it because n.y = 0).
 	const float nz = n[2] != 0.f ? n[2] : -1.f;
-	const float alto = d / nz;
+	const float dy = m->tavolo.m_bottom - m->tavolo.m_top;
+	const float alto = (d - n[1] * m->tavolo.m_top) / nz;
 	m->tavolo.m_glassTopHeight = alto;
-	m->tavolo.m_glassBottomHeight = alto - n[1] / nz;
+	m->tavolo.m_glassBottomHeight = alto - n[1] / nz * dy;
 	(void)mat; // VPX glass material: elasticity 0.2 and default friction/scatter (what the bridge passes)
 }
 
@@ -567,7 +577,9 @@ int paletta(Mondo *m, int p, const Paletta &d, bool attiva)
 	f->m_d.m_BaseRadius = d.raggio_base;
 	f->m_d.m_EndRadius = d.raggio_punta;
 	f->m_d.m_FlipperRadiusMax = d.lunghezza;
-	f->m_d.m_FlipperRadiusMin = 0.f;
+	f->m_d.m_FlipperRadiusMin = d.raggio_min;
+	f->m_d.m_height = d.altezza;
+	f->m_d.m_OverridePhysics = d.override_physics;
 	f->m_d.m_StartAngle = d.angolo_inizio_gradi;
 	f->m_d.m_EndAngle = d.angolo_fine_gradi;
 	f->m_d.m_CenterX = d.centro[0];
@@ -583,9 +595,21 @@ int paletta(Mondo *m, int p, const Paletta &d, bool attiva)
 	f->m_d.m_OverrideElasticityFalloff = f->m_d.m_elasticityFalloff;
 	f->m_d.m_OverrideFriction = f->m_d.m_friction;
 	f->m_d.m_OverrideScatterAngle = f->m_d.m_scatter;
-	// as VPX Flipper::PhysicSetup: radii at least 0.01, flipper length at least 0.01
-	HitFlipper *h = new HitFlipper(Vertex2D(d.centro[0], d.centro[1]), std::max(d.raggio_base, 0.01f), std::max(d.raggio_punta, 0.01f),
-		std::max(d.lunghezza, 0.01f), d.angolo_inizio, d.angolo_fine, d.zlow, d.zhigh, f, m->profilo);
+	// as VPX Flipper::PhysicSetup (parts/flipper.cpp 196-239): the radius can shrink with the table difficulty when
+	// FlipperRadiusMin > 0; radii at least 0.01, flipper length at least 0.01, and one circle inside the other has no
+	// tangent faces (the length is lengthened just enough)
+	float raggio = d.lunghezza;
+	if (d.raggio_min > 0.f && d.lunghezza > d.raggio_min) {
+		raggio = d.lunghezza - (d.lunghezza - d.raggio_min) * m->tavolo.m_globalDifficulty;
+		raggio = std::max(raggio, d.raggio_base - d.raggio_punta + 0.05f);
+	}
+	const float baseRadius = std::max(d.raggio_base, 0.01f);
+	const float endRadius = std::max(d.raggio_punta, 0.01f);
+	if (std::fabs(baseRadius - endRadius) >= raggio)
+		raggio = std::fabs(baseRadius - endRadius) + 0.05f;
+	f->m_d.m_FlipperRadius = raggio;
+	HitFlipper *h = new HitFlipper(Vertex2D(d.centro[0], d.centro[1]), baseRadius, endRadius,
+		std::max(raggio, 0.01f), d.angolo_inizio, d.angolo_fine, d.zlow, d.zhigh, f, m->profilo);
 	h->m_flipperMover.m_enabled = attiva;
 	h->m_enabled = attiva;
 	h->m_obj = f;
@@ -721,6 +745,9 @@ bool leggi_paletta_proprieta(const Mondo *m, int i, const char *k, float &out)
 	if (!strcmp(k, "length")) { out = f->m_d.m_FlipperRadiusMax; return true; }
 	if (!strcmp(k, "x")) { out = f->m_d.m_CenterX; return true; }
 	if (!strcmp(k, "y")) { out = f->m_d.m_CenterY; return true; }
+	if (!strcmp(k, "flipperradiusmin")) { out = f->m_d.m_FlipperRadiusMin; return true; }
+	if (!strcmp(k, "flipperradius")) { out = f->m_d.m_FlipperRadius; return true; }
+	if (!strcmp(k, "height")) { out = f->m_d.m_height; return true; }
 	return false;
 }
 
@@ -838,6 +865,11 @@ int molla(Mondo *m, int p, const DatiMolla &d, const Materiale &mat)
 	pl->m_d.m_autoPlunger = d.automatica;
 	pl->m_d.m_mechPlunger = d.meccanica;
 	pl->m_d.m_speedPull = d.tiro;
+	pl->m_d.m_width = d.larghezza;
+	pl->m_d.m_height = d.altezza;
+	pl->m_d.m_stroke = d.corsa;
+	pl->m_d.m_type = d.tipo;
+	pl->m_d.m_zAdjust = d.z_adjust;
 	// as VPX Plunger::PhysicSetup: HitPlunger(x - width, y + height, x + width, surface, y - stroke, y)
 	HitPlunger *h = new HitPlunger(d.x, d.y, d.x2, d.z, d.cima, d.fondo, pl);
 	materiale(h, mat);
@@ -1264,8 +1296,13 @@ std::vector<float> albero(const Mondo *m)
 	return out;
 }
 
+// HitTarget::UpdateAnimation of VPX (src/parts/hittarget.cpp, GPLv3+): advances the drop/raise animation of one target
+// by diff_time_msec of game time (VPX: once per frame, as Player::PrepareFrame does).
+void anima_bersaglio(Mondo *m, Bersaglio &b, float diff_time_msec);
+
 // G2c (18/12/2026): one frame of the visual animations, as VUPIICS Player::PrepareFrame (core/player.cpp 2769-2777):
-// UpdateAnimation(diff_time_msec) of every part with it (here: the bumpers and the triggers), only if ms > 0.
+// UpdateAnimation(diff_time_msec) of every part with it (here: the bumpers, the triggers and the hit targets, whose
+// drop/raise animation decides when a drop target stops colliding), only if ms > 0.
 void anima_fotogramma(Mondo *m, float ms)
 {
 	if (m == nullptr || !(ms > 0.f))
@@ -1280,6 +1317,8 @@ void anima_fotogramma(Mondo *m, float ms)
 			t->UpdateAnimation(ms);
 		}
 	}
+	for (Bersaglio &b : m->bersagli)
+		anima_bersaglio(m, b, ms);
 }
 
 // G2c (18/12/2026): live animation state of a bumper: [BumperHitCircle::m_bumperanim_ringAnimOffset, m_rotx, m_roty].
@@ -1311,10 +1350,11 @@ bool anim_trigger(const Mondo *m, int p, float &out)
 
 } // namespace mondo_vpx
 
-namespace {
+namespace mondo_vpx {
 
-// HitTarget::UpdateAnimation of VPX (src/parts/hittarget.cpp, GPLv3+), every physics millisecond (VPX: every frame)
-void anima_bersaglio(Mondo *m, Bersaglio &b)
+// HitTarget::UpdateAnimation of VPX (src/parts/hittarget.cpp, GPLv3+, lines 524-612), called once per frame with the
+// ms passed since the previous frame (Player::PrepareFrame), as VUPIICS does.
+void anima_bersaglio(Mondo *m, Bersaglio &b, float diff_time_msec)
 {
 	if (!b.d.visibile)
 		return;
@@ -1334,7 +1374,7 @@ void anima_bersaglio(Mondo *m, Bersaglio &b)
 			step = -step;
 		else if (adesso - b.tempo < b.d.attesa)
 			step = 0.f;
-		b.offset += step;
+		b.offset += step * diff_time_msec;
 		if (b.giu_mov) {
 			if (b.offset <= -DROP_TARGET_LIMIT) {
 				b.offset = -DROP_TARGET_LIMIT;
@@ -1356,7 +1396,7 @@ void anima_bersaglio(Mondo *m, Bersaglio &b)
 		float step = b.d.velocita;
 		if (!b.giu_mov)
 			step = -step;
-		b.offset += step;
+		b.offset += step * diff_time_msec;
 		if (b.giu_mov) {
 			if (b.offset >= 13.f) {
 				b.offset = 13.f;
@@ -1369,7 +1409,7 @@ void anima_bersaglio(Mondo *m, Bersaglio &b)
 	}
 }
 
-} // namespace
+} // namespace mondo_vpx
 
 namespace mondo_vpx {
 
@@ -1541,9 +1581,8 @@ void avanza_ms(Mondo *m, int n)
 					vb[i]->m_d.m_vpVolObjs ? (int)vb[i]->m_d.m_vpVolObjs->size() : -1);
 		}
 		m->passi++;
-		// timers of the table run inside the step (Player::FireTimers); the drop targets animate per millisecond
-		for (Bersaglio &b : m->bersagli)
-			anima_bersaglio(m, b);
+		// timers of the table run inside the step (Player::FireTimers). The drop targets animate per FRAME, as VUPIICS
+		// Player::PrepareFrame (core/player.cpp 2773-2778): anima_fotogramma, not here.
 	}
 	m->in_avanza--;
 	if (m->in_avanza == 0)
@@ -1806,6 +1845,157 @@ std::vector<FormaUrto> forme_primitiva(const DatiPrimitiva &d)
 // difficulty) and PhysicsEngine::SetGravity computes the gravity vector from the slope and the strength. The playfield
 // material is what PhysicsEngine::AddCabinetBoundingHitShapes puts on the playfield plane (PhysicsEngine.cpp:314-317)
 // and what VUPIICS Export2D.cpp:6077-6078 writes in the bake's «fisica.piano».
+// E12 (20/12/2026): getters for the tests of every parameter.
+int stato_tavolo(const Mondo *m, float *out, int max)
+{
+	if (m == nullptr || out == nullptr || max < 16)
+		return 0;
+	out[0] = m->tavolo.m_physicProfile == PhysicProfile::V10_9 ? 1.f : 0.f;
+	out[1] = m->tavolo.m_globalDifficulty;
+	out[2] = RADTOANG(c_hardScatter);
+	out[3] = m->tavolo.m_glassTopHeight;
+	out[4] = m->tavolo.m_glassBottomHeight;
+	out[5] = m->tavolo.m_friction;
+	out[6] = m->tavolo.m_elasticity;
+	out[7] = m->tavolo.m_elasticityFalloff;
+	out[8] = m->tavolo.m_scatter; // degrees (VPX m_scatter is stored in degrees)
+	out[9] = m->gravita_pendenza;
+	out[10] = m->gravita_forza;
+	out[11] = m->tavolo.m_nudgeTime;
+	out[12] = (float)(int)m->tavolo.m_PhysicsMaxLoops;
+	// m_top / m_bottom del tavolo (per ricavare il piano del vetro dalle due quote: z(y) = top + (bottom-top)*(y-m_top)/(m_bottom-m_top))
+	out[13] = m->tavolo.m_top;
+	out[14] = m->tavolo.m_bottom;
+	out[15] = m->tavolo.m_overridePhysicsFlipper ? 1.f : 0.f;
+	return 16;
+}
+
+int leggi_collider(const Mondo *m, int id, float *out, int max)
+{
+	if (m == nullptr || out == nullptr || max < 14 || id < 0 || id >= (int)m->statici.size())
+		return 0;
+	const HitObject *h = m->statici[id].get();
+	out[0] = h->m_elasticity;
+	out[1] = h->m_elasticityFalloff;
+	out[2] = h->m_friction;
+	out[3] = RADTOANG(h->m_scatter);
+	out[4] = h->m_threshold;
+	out[5] = h->m_fe ? 1.f : 0.f;
+	out[6] = h->m_enabled ? 1.f : 0.f;
+	out[7] = (float)(int)h->m_ObjType;
+	out[8] = h->m_hitBBox.left;
+	out[9] = h->m_hitBBox.top;
+	out[10] = h->m_hitBBox.zlow;
+	out[11] = h->m_hitBBox.right;
+	out[12] = h->m_hitBBox.bottom;
+	out[13] = h->m_hitBBox.zhigh;
+	return 14;
+}
+
+// ids of the moving parts in the order of the call to spinner/cancello/molla (same order as stato_mobile)
+int leggi_mobile_proprieta(const Mondo *m, int i, float *out, int max)
+{
+	if (m == nullptr || out == nullptr || max < 16 || i < 0 || i >= (int)m->mobili.size())
+		return 0;
+	const Mobile &mo = m->mobili[i];
+	switch (mo.genere) {
+		case SPINNER: {
+			const Spinner *s = static_cast<HitSpinner *>(mo.h.get())->m_spinnerMover.m_pspinner;
+			if (s == nullptr) return 0;
+			out[0] = s->m_d.m_vCenter.x; out[1] = s->m_d.m_vCenter.y;
+			out[2] = s->m_d.m_length; out[3] = s->m_d.m_height; out[4] = s->m_d.m_rotation;
+			out[5] = s->m_d.m_angleMin; out[6] = s->m_d.m_angleMax; // degrees (as the part stores them)
+			out[7] = s->m_d.m_damping; out[8] = s->m_d.m_elasticity; out[9] = mo.h->m_hitBBox.zlow;
+			return 10;
+		}
+		case CANCELLO: {
+			const Gate *g = mo.gate;
+			if (g == nullptr) return 0;
+			out[0] = g->m_d.m_vCenter.x; out[1] = g->m_d.m_vCenter.y;
+			out[2] = g->m_d.m_length; out[3] = g->m_d.m_height; out[4] = g->m_d.m_rotation;
+			out[5] = g->m_d.m_angleMin; out[6] = g->m_d.m_angleMax; // RADIANS (as the part stores them)
+			out[7] = g->m_d.m_damping; out[8] = g->m_d.m_gravityfactor;
+			out[9] = g->m_d.m_twoWay ? 1.f : 0.f; out[10] = g->m_d.m_collidable ? 1.f : 0.f;
+			out[11] = (float)(int)g->m_d.m_type; out[12] = mo.h->m_hitBBox.zlow;
+			return 13;
+		}
+		case MOLLA: {
+			const Plunger *pl = static_cast<HitPlunger *>(mo.h.get())->m_pplunger;
+			if (pl == nullptr) return 0;
+			out[0] = pl->m_d.m_scatterVelocity; out[1] = pl->m_d.m_parkPosition; out[2] = pl->m_d.m_speedFire;
+			out[3] = pl->m_d.m_mechStrength; out[4] = pl->m_d.m_momentumXfer;
+			out[5] = pl->m_d.m_autoPlunger ? 1.f : 0.f; out[6] = pl->m_d.m_mechPlunger ? 1.f : 0.f;
+			out[7] = pl->m_d.m_speedPull;
+			// E12 Passo 7: geometry and part fields of the Plunger (parts/plunger.h), then center and height
+			const HitPlunger *hp = static_cast<HitPlunger *>(mo.h.get());
+			out[8] = pl->m_d.m_width; out[9] = pl->m_d.m_height; out[10] = pl->m_d.m_stroke;
+			out[11] = (float)pl->m_d.m_type; out[12] = pl->m_d.m_zAdjust;
+			out[13] = (hp->m_plungerMover.m_x + hp->m_plungerMover.m_x2) * 0.5f;
+			out[14] = hp->m_plungerMover.m_y - pl->m_d.m_height; // Plunger::PhysicSetup passes y + height as HitPlunger's y
+			out[15] = hp->m_hitBBox.zlow;
+			return 16;
+		}
+	}
+	return 0;
+}
+
+int leggi_buca_proprieta(const Mondo *m, int i, float *out, int max)
+{
+	if (m == nullptr || out == nullptr || max < 8 || i < 0 || i >= (int)m->buche.size())
+		return 0;
+	const KickerHitCircle *h = m->buche[i];
+	const Kicker *k = h ? h->m_pkicker : nullptr;
+	if (k == nullptr)
+		return 0;
+	out[0] = k->m_d.m_hitAccuracy;
+	out[1] = k->m_d.m_scatter;
+	out[2] = k->m_d.m_fallThrough ? 1.f : 0.f;
+	out[3] = k->m_d.m_legacyMode ? 1.f : 0.f;
+	out[4] = k->m_d.m_enabled ? 1.f : 0.f;
+	out[5] = h->radius;
+	out[6] = h->m_hitBBox.zlow;
+	out[7] = h->m_hitBBox.zhigh;
+	return 8;
+}
+
+int leggi_bersaglio_proprieta(const Mondo *m, int i, float *out, int max)
+{
+	if (m == nullptr || out == nullptr || max < 6 || i < 0 || i >= (int)m->bersagli.size())
+		return 0;
+	const Bersaglio &b = m->bersagli[i];
+	out[0] = (float)b.d.tipo;
+	out[1] = b.d.visibile ? 1.f : 0.f;
+	out[2] = b.ht->m_d.m_isDropped ? 1.f : 0.f;
+	out[3] = b.d.velocita;
+	out[4] = (float)b.d.attesa;
+	out[5] = b.d.eventi ? 1.f : 0.f;
+	return 6;
+}
+
+// the rigid one-way segment of a gate as the ORIGINAL VUPIICS code builds it with the 10.9 profile (parts/gate.cpp
+// 266-277): the lamina geometry comes from HitGate itself (physics/collideex.cpp 148-160), no numbers copied here.
+bool cancello_muro_10_9(float lunghezza, float rotazione_gradi, float angolo_min_rad, int tipo, float out[4])
+{
+	if (out == nullptr)
+		return false;
+	Gate g;
+	g.m_d.m_vCenter = Vertex2D(0.f, 0.f);
+	g.m_d.m_length = lunghezza;
+	g.m_d.m_height = 50.f;
+	g.m_d.m_rotation = rotazione_gradi;
+	g.m_d.m_angleMin = angolo_min_rad;
+	g.m_d.m_angleMax = angolo_min_rad;
+	g.m_d.m_type = (GateType)tipo;
+	HitGate h(&g, 0.f, PhysicProfile::V10_9);
+	const SwingLamina &lm = h.m_gateMover.m_lamina;
+	const Vertex2D normal(-lm.m_tangent.y, lm.m_tangent.x); // Gate::PhysicSetup normal(-tangent.y, tangent.x)
+	const Vertex2D c = g.m_d.m_vCenter - normal * (lm.m_alongMax * sinf(g.m_d.m_angleMin));
+	const Vertex2D a = c + lm.m_halfSpan * lm.m_tangent;
+	const Vertex2D b = c - lm.m_halfSpan * lm.m_tangent;
+	out[0] = a.x; out[1] = a.y; out[2] = b.x; out[3] = b.y;
+	return true;
+}
+
 FisicaTavolo fisica_tavolo(const DatiTavolo &d)
 {
 	// the table as the VPX engine sees it: the members core/player.cpp:526-538 and 654-657 read
@@ -1828,6 +2018,8 @@ FisicaTavolo fisica_tavolo(const DatiTavolo &d)
 	tavolo.m_fOverrideElasticity = d.override_elasticity;
 	tavolo.m_fOverrideElasticityFalloff = d.override_elasticity_falloff;
 	tavolo.m_fOverrideScatterAngle = d.override_scatter_angle;
+	tavolo.m_defaultScatter = d.default_scatter;
+	tavolo.m_fOverrideContactScatterAngle = d.override_contact_scatter_angle;
 	// the ORIGINAL VUPIICS engine: its SetGravity is the one that computes the gravity vector of the table
 	PhysicsEngine motore(&tavolo);
 	// VUPIICS core/player.cpp:654-657, unchanged:
@@ -1848,6 +2040,10 @@ FisicaTavolo fisica_tavolo(const DatiTavolo &d)
 	r.elasticita = tavolo.m_overridePhysics ? tavolo.m_fOverrideElasticity : tavolo.m_elasticity;
 	r.caduta_elasticita = tavolo.m_overridePhysics ? tavolo.m_fOverrideElasticityFalloff : tavolo.m_elasticityFalloff;
 	r.dispersione_gradi = tavolo.m_overridePhysics ? tavolo.m_fOverrideScatterAngle : tavolo.m_scatter;
+	// E12: difficulty and hard scatter as core/player.cpp:526-540 leaves them (override set contact scatter angle, else
+	// the table default scatter)
+	r.difficolta = tavolo.m_globalDifficulty;
+	r.dispersione_dura_gradi = tavolo.m_overridePhysics ? tavolo.m_fOverrideContactScatterAngle : tavolo.m_defaultScatter;
 	return r;
 }
 

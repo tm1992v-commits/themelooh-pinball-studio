@@ -6,6 +6,7 @@
 ## "conferma_utente"); chiavi, keystore e ID della pubblicità MAI nel progetto; sui telefoni solo pubblicità di prova.
 class_name Esportazione
 
+const DatiAndroid := preload("res://addons/themelooh_pinball_studio/motore/dati_android.gd")
 const PIATTAFORME := {
 	"linux": {"nome": "PC (Linux)", "preset": "Linux x86_64", "est": ".x86_64"},
 	"windows": {"nome": "PC (Windows)", "preset": "Windows x86_64", "est": ".exe"},
@@ -256,6 +257,10 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 						var pf := str((jf["prof"] as Dictionary).get("file", ""))
 						if pf != "":
 							elenco[pf] = true
+		# sfondo e LED della cottura sono facoltativi: se ci sono vanno nel gioco
+		for fac in ["sfondo.png", "led.json", "tabellone.json"]:
+			if FileAccess.file_exists(src_cot.path_join(fac)):
+				elenco[fac] = true
 		for rel in elenco:
 			var r := str(rel)
 			if not _rel_sicura(r):
@@ -277,6 +282,10 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 		if vpx != "" and FileAccess.file_exists(vpx):
 			if _copia_file_conta(vpx, dst_pack.path_join(vpx.get_file()), out):
 				out["vpx"] = true
+				# riconosciuto solo dal nome della cartella d'origine: qui le cartelle si chiamano «cottura» e «pack», quindi
+				# prende il nome del pack, che la stessa ricerca conosce (senza, FlexDMD non apre il tabellone)
+				if ScriptTavoloVPX.trova_vpx_file(dst_pack, dst_cot if cot_ok else "") == "":
+					DirAccess.rename_absolute(_assoluto(dst_pack.path_join(vpx.get_file())), _assoluto(dst_pack.path_join(CARTELLA_PACK_ESPORTA + ".vpx")))
 	# vpx_fisica: file singolo (di solito editor2d.json della cottura)
 	var fis_dest := ""
 	if src_fis != "" and FileAccess.file_exists(src_fis):
@@ -371,6 +380,22 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 		return pg
 	var gioco: String = pg["cartella"]
 	var su: Dictionary = pg["su"]
+	# Android: nell'APK res:// non è una cartella vera, quindi i dati del tavolo viaggiano in un unico archivio ZIP
+	if piattaforma == "android":
+		var nomi: Array = []
+		var dg := DirAccess.open(gioco)
+		if dg == null:
+			return {"ok": false, "messaggio": "Cartella del gioco non trovata: " + gioco}
+		for f in dg.get_files():
+			nomi.append(f)
+		for sub in dg.get_directories():
+			nomi.append(sub)
+		var quanti := DatiAndroid.impacchetta(gioco, nomi, gioco.path_join(DatiAndroid.ARCHIVIO))
+		if quanti <= 0:
+			return {"ok": false, "messaggio": "Archivio dei dati del tavolo NON riuscito (%d file)" % quanti}
+		_svuota(gioco, [DatiAndroid.ARCHIVIO])
+		if not FileAccess.file_exists(gioco.path_join(DatiAndroid.ARCHIVIO)):
+			return {"ok": false, "messaggio": "L'archivio dei dati del tavolo non è rimasto nella cartella del gioco"}
 	# 2) esportazione con Godot
 	var out_dir := p.cartella.path_join("esportati").path_join(piattaforma)
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -536,4 +561,5 @@ static func _svuota(dir: String, tieni: Array = []) -> void:
 		_svuota(dir.path_join(sub))
 		DirAccess.remove_absolute(dir.path_join(sub))
 	for f in da.get_files():
-		DirAccess.remove_absolute(dir.path_join(f))
+		if not f in tieni:
+			DirAccess.remove_absolute(dir.path_join(f))

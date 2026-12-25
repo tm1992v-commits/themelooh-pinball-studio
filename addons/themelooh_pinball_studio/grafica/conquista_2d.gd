@@ -87,7 +87,7 @@ func _crea_canna(mondo: Node2D, tex: Texture2D, pos: Vector2, lung: float, spess
 	sp.texture = tex
 	sp.centered = false
 	sp.offset = Vector2(-6.0, -tex.get_height() * 0.5)
-	sp.position = pos - Vector2(0, ALTEZZA_TORRETTA * PittorePezzi.K)
+	sp.position = pos + VistaCamera.vettore(desc) * ALTEZZA_TORRETTA     # I: la camera di VUPIICS, non un K fisso
 	sp.scale = Vector2(lung / tex.get_width(), spessore * 18.0 / tex.get_height())
 	mondo.add_child(sp)
 	return sp
@@ -105,7 +105,7 @@ func _crea_navetta(mondo: Node2D, to: Dictionary) -> Sprite2D:
 	sp.texture = tex
 	var lato := float(to.get("dimensione", float(to.get("raggio", 13.0)) * 3.4))
 	sp.scale = Vector2.ONE * lato / maxf(tex.get_width(), tex.get_height())
-	sp.position = Vector2(to["pos"]) - Vector2(0, ALTEZZA_TORRETTA * PittorePezzi.K)
+	sp.position = Vector2(to["pos"]) + VistaCamera.vettore(desc) * ALTEZZA_TORRETTA
 	mondo.add_child(sp)
 	return sp
 
@@ -149,7 +149,7 @@ static func _immagine_navetta() -> Texture2D:
 ## solo se il tavolo ha navette (al massimo 1-2: costo minimo).
 func _disegna_aloni() -> void:
 	var c := _conq()
-	var h := ALTEZZA_TORRETTA * PittorePezzi.K
+	var alto := VistaCamera.vettore(desc) * ALTEZZA_TORRETTA
 	for to in desc.get("torrette", []):
 		var id := str(to["id"])
 		if not _navette.has(id):
@@ -161,11 +161,11 @@ func _disegna_aloni() -> void:
 		if in_r:
 			col = c.colore(1)
 		_aloni_n.draw_circle(p + Vector2(4, 6), lato * 0.5, Color(0, 0, 0, 0.45))
-		_aloni_n.draw_circle(p - Vector2(0, h), lato * 0.56, Color(0.03, 0.04, 0.08, 0.75))
+		_aloni_n.draw_circle(p + alto, lato * 0.56, Color(0.03, 0.04, 0.08, 0.75))
 		var pulsa := 0.5 + 0.5 * sin(_t * (14.0 if in_r else 3.0))
-		_aloni_n.draw_arc(p - Vector2(0, h), lato * 0.56, 0, TAU, 48, Color(col, 0.55 + 0.45 * pulsa), 3.0 + (3.0 * pulsa if in_r else 0.0), true)
+		_aloni_n.draw_arc(p + alto, lato * 0.56, 0, TAU, 48, Color(col, 0.55 + 0.45 * pulsa), 3.0 + (3.0 * pulsa if in_r else 0.0), true)
 		if in_r:
-			_aloni_n.draw_arc(p - Vector2(0, h), lato * (0.65 + 0.25 * pulsa), 0, TAU, 48, Color(col, 0.5 * (1.0 - pulsa)), 2.0, true)
+			_aloni_n.draw_arc(p + alto, lato * (0.65 + 0.25 * pulsa), 0, TAU, 48, Color(col, 0.5 * (1.0 - pulsa)), 2.0, true)
 
 ## Canna di metallo con fascia colorata alla bocca: immagine fatta UNA volta (64×16 px).
 static func _immagine_canna() -> Texture2D:
@@ -306,7 +306,7 @@ func _disegna_territori() -> void:
 
 func _disegna_fisso() -> void:
 	var n := _fisso_n
-	var h := ALTEZZA_TORRETTA * PittorePezzi.K
+	var alto := VistaCamera.vettore(desc) * ALTEZZA_TORRETTA
 	for to in desc.get("torrette", []):
 		if str(to.get("aspetto_torretta", "torretta")) == "navetta":
 			continue
@@ -314,11 +314,11 @@ func _disegna_fisso() -> void:
 		var r := float(to.get("raggio", 13.0))
 		# piede: ombra, fianco, cima a cupola, anello scuro (base scura sotto ogni elemento, regola di Color Domination)
 		n.draw_circle(p + Vector2(3, 5), r + 3.0, Color(0, 0, 0, 0.45))
-		n.draw_rect(Rect2(p.x - r, p.y - h, r * 2.0, h), Color(0.18, 0.19, 0.23))
+		n.draw_rect(Rect2(p.x - r, p.y + alto.y, r * 2.0, -alto.y), Color(0.18, 0.19, 0.23))
 		n.draw_circle(p, r, Color(0.14, 0.15, 0.18))
-		n.draw_circle(p - Vector2(0, h), r + 1.5, Color(0.03, 0.03, 0.05))
-		n.draw_circle(p - Vector2(0, h), r, Color(0.42, 0.44, 0.5))
-		n.draw_circle(p - Vector2(r * 0.25, h + r * 0.25), r * 0.55, Color(0.62, 0.65, 0.72))
+		n.draw_circle(p + alto, r + 1.5, Color(0.03, 0.03, 0.05))
+		n.draw_circle(p + alto, r, Color(0.42, 0.44, 0.5))
+		n.draw_circle(p + alto - Vector2(r * 0.25, r * 0.25), r * 0.55, Color(0.62, 0.65, 0.72))
 	for b in desc.get("buche", []):
 		if str(b.get("tipo", "")) != "cannone":
 			continue
@@ -326,23 +326,23 @@ func _disegna_fisso() -> void:
 		var r2 := float(b.get("raggio", 16.0)) + 8.0
 		n.draw_arc(p2, r2, 0, TAU, 40, Color(0.03, 0.03, 0.05), 5.0, true)
 		n.draw_arc(p2, r2 - 1.5, 0, TAU, 40, Color(0.9, 0.75, 0.25), 2.0, true)
-		n.draw_circle(p2 - Vector2(0, h * 0.6), 9.0, Color(0.3, 0.32, 0.38))
+		n.draw_circle(p2 + alto * 0.6, 9.0, Color(0.3, 0.32, 0.38))
 
 func _disegna_sopra() -> void:
 	var n := _sopra_n
 	for tr in _tiri:
 		var f: float = tr[2] / tr[3]
 		var p: Vector2 = Vector2(tr[0]).lerp(tr[1], f)
-		var alto := sin(f * PI) * 70.0 * PittorePezzi.K
+		var alto := VistaCamera.vettore(desc) * (sin(f * PI) * 70.0)
 		var tex := _spruzzo(int(tr[5]))
 		var s := 0.11
 		n.draw_circle(p + Vector2(2, 3), 6.0, Color(0, 0, 0, 0.35))      # ombra sul piano
 		if tex:
-			n.draw_set_transform(p - Vector2(0, alto + ALTEZZA_TORRETTA * PittorePezzi.K * (1.0 - f)), float(tr[6]) + f * 4.0, Vector2.ONE * s)
+			n.draw_set_transform(p + alto + VistaCamera.vettore(desc) * (ALTEZZA_TORRETTA * (1.0 - f)), float(tr[6]) + f * 4.0, Vector2.ONE * s)
 			n.draw_texture(tex, -tex.get_size() * 0.5, tr[4])
 			n.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
-			n.draw_circle(p - Vector2(0, alto), 6.0, tr[4])
+			n.draw_circle(p + alto, 6.0, tr[4])
 	for p in _pop:
 		var f2: float = 1.0 - p[2] / p[3]
 		var tex2 := _spruzzo(int(p[5]))

@@ -21,6 +21,10 @@ void *plugin_ospite_crea(const char *classe);
 void plugin_ospite_rilascia(void *oggetto);
 // D1c5: deferred plugin callbacks of the MsgPluginManager (ProcessAsyncCallbacks, as VUPIICS calls once per frame).
 void plugin_ospite_processa(void);
+// E14b (20/12/2026): game time in seconds for VPXPluginAPI::GetGameTime (VUPIICS Player::GetGameTime returns
+// g_pplayer->m_time_sec, the physics time, NOT the wall clock): the plugins follow the game and not the PC clock,
+// so a run is repeatable. Called by the physics at every millisecond of game time.
+void plugin_ospite_imposta_tempo_gioco(double secondi);
 // P1b: table file of the running table, for VPXPluginAPI::GetTableInfo (VUPIICS: m_ptable->m_filename). Empty clears.
 void plugin_ospite_imposta_tavolo(const char *percorso);
 // D1c6: the default DMD frame as VUPIICS reads it (ResURIResolver::GetDisplayState with DefaultDmdUri).

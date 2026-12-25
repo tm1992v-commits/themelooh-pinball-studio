@@ -76,6 +76,8 @@ var _lampi_attivi := {}               # nome luce -> [inizio, durata, passo, fin
 ## (motore/main.gd) e le fa avanzare lui; qui si legge solo lo stato acceso/spento che vogliono in questo istante.
 var sequenze_luci: SequenzeLuci = null
 var _vsq_prec := 0
+var _bloccate_seq := {}               # id della luce -> stato mandato 0/1: luci in mano a una sequenza (m_lockedByLS)
+var _vsq_script := -1
 var _eff_prec := 0                    # R13B: quanti effetti erano vivi al giro prima (fine di un effetto = si rifà il giro)
 
 func prepara(v: Vista2D, script_luci: Script) -> void:
@@ -184,9 +186,11 @@ func _su_luce_scritta(nome: String, membro: String, valore) -> void:
 		"state":
 			var s := float(valore) if valore != null else 0.0
 			v[2] = s
-			luci_vpx.imposta_stato(id, s)
-			if id < _vtutte.size():
-				_vtutte[id] = luci_vpx.intensita(id)
+			# con la luce bloccata da una sequenza lo State si ricorda soltanto (VPX light.cpp put_State)
+			if not _bloccate_seq.has(ins):
+				luci_vpx.imposta_stato(id, s)
+				if id < _vtutte.size():
+					_vtutte[id] = luci_vpx.intensita(id)
 		"blinkpattern":
 			luci_vpx.imposta_schema(id, str(valore) if valore != null else "")
 		"blinkinterval":
@@ -459,6 +463,21 @@ func _vpx(nome: String, st: int, forzato := false) -> float:
 		_vtutte[int(v[0])] = luci_vpx.intensita(int(v[0]))   # cambiata adesso: si rilegge subito (come prima)
 	return clampf(_vtutte[int(v[0])] / float(v[1]), 0.0, 1.0)
 
+## Luce in mano a una sequenza (m_lockedByLS): acceso/spento come la sequenza, e a sequenza finita torna allo State
+## ricordato (quello scritto dallo script mentre era bloccata).
+func _applica_sequenze_script() -> void:
+	if _script_vero == null or sequenze_luci == null or luci_vpx == null or sequenze_luci.versione == _vsq_script:
+		return
+	_vsq_script = sequenze_luci.versione
+	for id in _id_vpx:
+		var sq := sequenze_luci.stato(str(id))
+		if sq >= 0 and int(_bloccate_seq.get(id, -1)) != sq:
+			_bloccate_seq[id] = sq
+			luci_vpx.imposta_stato(int(_id_vpx[id][0]), float(sq))
+		elif sq < 0 and _bloccate_seq.has(id):
+			_bloccate_seq.erase(id)
+			luci_vpx.imposta_stato(int(_id_vpx[id][0]), float(_id_vpx[id][2]))
+
 ## R8H: stato voluto adesso da una sequenza di luci (1 accesa, 0 spenta, -1 = nessuna sequenza la tocca).
 func _seq_stato(nome: String) -> int:
 	if sequenze_luci == null:
@@ -504,6 +523,7 @@ func _process(delta: float) -> void:
 func _processo(delta: float) -> void:
 	t += delta
 	if luci_vpx and not _id_vpx.is_empty():
+		_applica_sequenze_script()
 		# il tempo delle luci di VPX va avanti a millisecondi interi (VPX: UpdateAnimation una volta per fotogramma)
 		_ms_vpx += delta * 1000.0
 		var ms := int(_ms_vpx)

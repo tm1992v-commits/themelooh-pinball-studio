@@ -28,6 +28,10 @@ typedef int (*sv_chiamata_t)(void *utente, int parte, const char *membro, int mo
 
 // Loads the shared library once (dlopen + dlsym + libwinevbs_init). Returns 1 on success; 0 if missing/invalid.
 int sv_carica(const char *percorso_so);
+// TPS (E14b, 20/12/2026): clock of the script engine for VBScript's Randomize (VBScript seeds Rnd with GetTickCount):
+// the GAME time in ms, so the random sequence is the same at every run; <0 gives the engine back its PC clock.
+// 1 = done, 0 = library not loaded or without the function (then the script engine keeps the PC clock).
+int sv_orologio_gioco(double ms);
 // dlopen handle of libwinevbs (NULL if not loaded): used by src/plugin_oleauto.cpp to resolve the OLEAUT32
 // functions DynamicScript.cpp calls (SysAllocString, Variant*, SafeArray*), exported by libwinevbs.
 void *sv_modulo(void);

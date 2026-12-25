@@ -15,7 +15,9 @@ config/description="TheMelooh Pinball Studio: editor 2D dei flipper con la fisic
 run/main_scene="res://addons/themelooh_pinball_studio/scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.03, 0.03, 0.04, 1)
-boot_splash/show_image=false
+boot_splash/show_image=true
+boot_splash/image="res://addons/themelooh_pinball_studio/interfaccia/caricamento.png"
+boot_splash/fullsize=false
 config/icon="res://addons/themelooh_pinball_studio/interfaccia/icona/icona.png"
 
 [autoload]

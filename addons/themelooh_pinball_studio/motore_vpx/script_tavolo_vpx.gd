@@ -13,10 +13,15 @@
 class_name ScriptTavoloVPX
 extends RefCounted
 
+## W1 (25/12/2026): editor2d.json letto una volta sola, con cache leggera (qui non serve «urti_tutti»).
+const LetturaCottura = preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
+
 ## L1 (17/12/2026): lo script ha SCRITTO State, BlinkPattern o BlinkInterval di una parte di tipo luce
 ## (tipo dalla cottura / table.json, non dal nome). nome = nome del pezzo, membro = come lo scrive lo script,
 ## valore = il valore scritto. Il valore resta anche in _memoria (la lettura dallo script non cambia).
 signal luce_scritta(nome: String, membro: String, valore)
+## LightSeq.Play / StopPlay chiamati dallo script: nome del pezzo, metodo ("play"/"stopplay"), argomenti.
+signal sequenza_comandata(nome: String, metodo: String, args: Array)
 
 ## A1a (18/12/2026): lo script ha chiamato PlaySound/PlaySoundAt (dati già calcolati con le formule di VUPIICS:
 ## guadagno lineare, pan, fade, ripetizioni, tono, restart, usesame, più nome/file/output_target) e StopSound.
@@ -134,7 +139,10 @@ const CLASSI_PLUGIN := [
 ## rispondono vuoto e si annota una volta sola l'errore «troppi oggetti muti dei plugin».
 const MAX_OGGETTI_MUTI_PLUGIN := 10000
 
-var severo := false
+var severo := false:
+	set(v):
+		severo = v
+		_aggiorna_veloci()
 ## S2b5: come i plugin di VUPIICS (player.cpp 210-224, «Enable» predefinito false), se false NON si riscrive
 ## CreateObject("classe di plugin") → CreatePluginObject("classe") (comportamento S2b3). Default true per TPS.
 var plugin_attivi := true
@@ -168,6 +176,9 @@ var _memoria := {}          # "parte:membro" -> valore scritto dallo script
 ## G5b (prestazioni, stessi valori): lo stesso di _memoria per parte -> {membro minuscolo: valore} (per valore_pezzo,
 ## che si chiama a centinaia per fotogramma nel disegno Play2D), e i nomi/membri gia' in minuscolo
 var _memoria_n := {}
+var _solo_memoria_noti := {}        # parte -> true se il pezzo è flasher/primitive (solo da disegnare)
+var _veloci := false                # V2: risposte veloci del C++ attive
+var _parti_fisiche := {}            # V2: parte -> bool (il pezzo può toccare la fisica)
 var _minuscole := {}
 ## Aumenta a ogni scrittura dello script in _memoria: chi legge le proprieta' per disegnare (Play2DFonteTPS) tiene una
 ## cache per (parte, proprieta') e la butta quando questo numero cambia
@@ -191,9 +202,11 @@ const PALLINA_GRAFICHE := {
 	"color": 0xFFFFFF, "image": "", "frontdecal": "", "decalmode": false, "bulbintensityscale": 1.0,
 	"reflectionenabled": true, "playfieldreflectionscale": 1.0, "forcereflection": false, "visible": true,
 }
+const SCRITTURE_SPECIALI := {"name": true, "state": true, "blinkpattern": true, "blinkinterval": true}   # scritture che non sono solo memoria
 const PALLINA_FUNZIONI := "Function GetBalls()\n\tDim tpsn, tpsi, tpsa\n\ttpsn = TpsBallsCount()\n\tIf tpsn <= 0 Then\n\t\tGetBalls = Array()\n\tElse\n\t\tReDim tpsa(tpsn - 1)\n\t\tFor tpsi = 0 To tpsn - 1\n\t\t\tSet tpsa(tpsi) = TpsBallAt(tpsi)\n\t\tNext\n\t\tGetBalls = tpsa\n\tEnd If\nEnd Function\n"
 
-var _uso := {}
+## Uso dei membri: _uso_n[tipo][membro][modo] -> quante volte (niente stringa formattata a ogni chiamata).
+var _uso_n := {}
 var _errori: Array = []
 var _uscita: Array = []
 var _file_letti: Array = []
@@ -201,6 +214,10 @@ var _file_mancanti := {}
 ## L1: scritture di State/BlinkPattern/BlinkInterval delle luci, in ordine: [[nome, membro, valore], ...].
 ## Serve a chi disegna (regia_luci_2d.gd) per riprendere lo stato dopo le Init, che girano prima della grafica.
 var _scritture_luci: Array = []
+## Light.Duration di VUPIICS (src/parts/light.cpp): parte -> [fine in ms, stato finale].
+var _durate_luci := {}
+## Comandi delle LightSeq in ordine, per chi si collega dopo le Init (al massimo gli ultimi 200).
+var _comandi_sequenze: Array = []
 ## A1a: suoni del pack (<pack>/sounds/*.wav|mp3|ogg + sidecar .json), letti una volta sola.
 ## nome minuscolo -> {"nome", "file", "volume" (intero percento), "pan", "fade", "target", "freq" (0 se non nota)}.
 var _suoni_pack := {}
@@ -214,6 +231,13 @@ var _errori_script := 0
 ## S2c1a: timer per pezzo (come VUPIICS HitTimer + IEditable, ieditable.cpp 175-197, hittimer.cpp):
 ## parte (int) -> {"enabled", "raw" (m_timerInterval, grezzo), "interval" (HitTimer m_interval), "nextfire"}.
 var _timer := {}
+## E14b (20/12/2026): il caso dei suoni (PlaySound/PlaySoundAt: posizione casuale in stereo, AudioPlayer.cpp 686-691 di
+## VUPIICS, che usa il proprio generatore del tavolo e non l'orologio) usa un generatore nostro con seme fisso: il
+## randf() di Godot è seminato a caso all'avvio (e non tocca niente di ciò che si misura).
+var _rng_suoni := RandomNumberGenerator.new()
+## 20/12 (Opus): orologio di gioco e seme fisso SOLO per le prove ripetibili (banco, partite con --seme). Nel gioco
+## normale lo script resta sull'orologio del PC come in VUPIICS (Randomize davvero casuale a ogni partita).
+var orologio_di_gioco := false
 var _timers_attivi: Array = []      # m_vht: parti dei timer accesi, in ordine
 var _tempo_ms := 0                  # g_pplayer->m_time_msec: il tempo dell'ultimo scatta_timer
 var _defer_timer_changes := false   # m_deferTimerChanges
@@ -266,6 +290,15 @@ func _palline_vive() -> Array:
 ## la pallina distrutta libera la sua parte e, se era quella attiva, ActiveBall passa alla prima (Player::DestroyBall).
 func _sincronizza_palline() -> void:
 	var vive := _palline_vive()
+	# niente da fare se le palline sono le stesse dell'ultima volta (caso di quasi tutte le chiamate)
+	if vive.size() == _palline_parte.size() and (_palla_attiva == null or _palline_parte.has(_palla_attiva)):
+		var uguali := true
+		for b in vive:
+			if not _palline_parte.has(b):
+				uguali = false
+				break
+		if uguali:
+			return
 	for b in _palline_parte.keys():
 		if not vive.has(b):
 			var p := int(_palline_parte[b])
@@ -306,7 +339,7 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_avvio_ok = false
 	_errori.clear()
 	_uscita.clear()
-	_uso.clear()
+	_uso_n.clear()
 	_file_letti.clear()
 	_file_mancanti.clear()
 	_valori_tavolo.clear()
@@ -323,6 +356,9 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_per_nome.clear()
 	_memoria.clear()
 	_memoria_n.clear()
+	_solo_memoria_noti.clear()
+	_veloci = false
+	_parti_fisiche.clear()
 	_versione_memoria += 1
 	_minuscole.clear()
 	_ordine_pezzi.clear()
@@ -418,7 +454,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 		if not FileAccess.file_exists(f_cot):
 			_errore("manca editor2d.json in %s" % _cottura)
 			return false
-		var dcot = JSON.parse_string(_leggi_testo(f_cot))
+		var dcot = LetturaCottura.leggera(f_cot)
 		if not (dcot is Dictionary):
 			_errore("editor2d.json non valido")
 			return false
@@ -736,11 +772,63 @@ func _file_per_lista(dir: String, elenco, etichetta: String) -> Array:
 ## errore si continua; poi <nome tavolo>_Init, poi per ogni pezzo nell'ordine di table.json["parts"] <Nome>_Init
 ## e, per i tipi di TIPI_ANIMATE, <Nome>_Animate subito dopo. Ogni errore si annota e si continua; una Sub che non
 ## esiste non è un errore. Restituisce true se non ci sono errori (come rapporto()["ok"]).
+## V2 (25/12/2026): le risposte veloci stanno nel C++; si usano solo se la libreria le ha, senza traccia e non in severa.
+func _aggiorna_veloci() -> void:
+	if _veloci and _motore != null:
+		_motore.script_consenti_veloci(not severo and not traccia.is_valid())
+
+func _prepara_veloci() -> void:
+	_veloci = _motore != null and _motore.has_method("script_consenti_veloci")
+	if not _veloci:
+		return
+	_motore.script_azzera_veloci()
+	for parte in _raccolte:
+		_motore.script_raccolta_veloce(int(parte), str(_raccolte[parte]["tipo"]), PackedInt32Array(_raccolte[parte]["parti"]))
+	for parte in _pezzi:
+		if _solo_memoria(int(parte)):
+			_motore.script_solo_memoria(int(parte), str(_pezzi[parte]["tipo"]))
+	if _fisica != null:
+		for parte in _pezzi:
+			if str(_pezzi[parte].get("tipo", "")).to_lower() == "flipper":
+				var pt = _paletta_di(str(_pezzi[parte].get("nome", "")))
+				if pt != null:
+					_motore.script_paletta_veloce(int(parte), str(_pezzi[parte]["tipo"]), _fisica.palette.find(pt))
+	for nl in _suoni_mancanti:
+		_motore.script_suono_mancante(str(nl))
+	_aggiorna_veloci()
+
+## Le letture veloci di palline e palette valgono solo DURANTE i timer, con gli specchi uguali al mondo C++.
+func _accendi_letture() -> void:
+	if not _veloci or _fisica == null or not _fisica.has_method("id_palline_se_allineate"):
+		return
+	var ids = _fisica.id_palline_se_allineate()
+	if ids == null:
+		return
+	_sincronizza_palline()
+	var vive := _palline_vive()
+	var terne := PackedInt32Array()
+	for i in vive.size():
+		terne.append(int(_palline_parte[vive[i]]))
+		terne.append(ids[i])
+		terne.append(int(vive[i].id))
+	_motore.script_letture_veloci(true, _fisica.mondo, terne)
+
+func _spegni_letture() -> void:
+	if _veloci:
+		_motore.script_letture_veloci(false, null, PackedInt32Array())
+
+
 func avvia() -> bool:
 	_avvio_ok = false
 	if not _caricato or _motore == null:
 		_errore("script non caricato")
 		return false
+	if orologio_di_gioco:
+		_rng_suoni.seed = 1
+	else:
+		_rng_suoni.randomize()
+	_orologio_gioco()   # E14b: anche l'avvio (Randomize di Table1_Init) legge il tempo del gioco, non quello del PC
+	_prepara_veloci()
 	var ok_esegui: bool = _motore.script_esegui(_testo_script)
 	_raccogli_uscita()
 	if not ok_esegui:
@@ -824,18 +912,72 @@ func _chiama_evento_sub(nome_sub: String, args: Array) -> void:
 		_errore("%s: %s" % [nome_sub, e])
 
 
+## Vero se a questo ms scatta un timer (o c'e' un cambio in attesa): altrimenti scatta_timer non farebbe nulla.
+func timer_da_scattare(tempo_ms: int) -> bool:
+	if not _changed_timer.is_empty():
+		return true
+	for parte in _timers_attivi:
+		var st = _timer.get(parte)
+		if st != null and int(st["interval"]) >= 0 and int(st["nextfire"]) <= tempo_ms:
+			return true
+	return false
+
+## Solo l'ora, quando nessun timer scatta.
+func segna_tempo(tempo_ms: int) -> void:
+	_tempo_ms = tempo_ms
+	_orologio_gioco()
+
+
 ## S2c1a: Player::FireTimers(0) (player.cpp 1797-1836): fa girare i timer accesi sul tempo dato (ms di gioco).
 ## HitTimer::Update fa scattare al massimo UNA volta per chiamata; i cambi di stato fatti dallo script durante lo
 ## scatto (m_deferTimerChanges) si applicano in fondo, come m_changed_vht.
 func scatta_timer(tempo_ms: int) -> void:
 	_tempo_ms = int(tempo_ms)
+	_orologio_gioco()
 	_defer_timer_changes = true
+	_accendi_letture()
 	var lista := _timers_attivi.duplicate()
 	for parte in lista:
 		if _timer.has(parte):
 			_timer_update(int(parte))
+	_spegni_letture()
 	_defer_timer_changes = false
 	_applica_cambi_timer()
+
+
+## Light::clamp di VUPIICS (src/parts/light.cpp).
+static func _stato_luce(v) -> float:
+	if v == null:
+		return 0.0
+	if typeof(v) == TYPE_BOOL:
+		if v:
+			return 1.0
+		return 0.0
+	var f := float(v)
+	if f < 0.0:
+		return 1.0
+	if f == 2.0:
+		return 2.0
+	if f > 1.0:
+		return 1.0
+	return f
+
+
+## Scrive lo stato di una luce come lo script (memoria + scritture_luci + segnale).
+func _scrivi_stato_luce(parte: int, valore) -> void:
+	_memoria_scrivi(parte, "state", valore)
+	var nome_luce := str(_pezzi[parte]["nome"])
+	_scritture_luci.append([nome_luce, "State", valore])
+	luce_scritta.emit(nome_luce, "State", valore)
+
+
+## Scadenze delle durate delle luci: fine < ora (stretto) -> stato finale e durata annullata.
+func _scadi_durate_luci() -> void:
+	for parte in _durate_luci.keys():
+		var d = _durate_luci[parte]
+		if int(d[0]) < _tempo_ms:
+			_durate_luci.erase(parte)
+			_scrivi_stato_luce(int(parte), d[1])
 
 
 ## S5 (18/12/2026): Player::FireTimers(-1) e (-2) (player.cpp 1797-1830). -1 = HitTimer::OnNewFrame, a ogni fotogramma
@@ -843,12 +985,32 @@ func scatta_timer(tempo_ms: int) -> void:
 ## i timer attivi con QUELL'intervallo (hittimer.h 17-18), coi cambi differiti come FireTimers(0). core.vbs usa -2 per il
 ## timer che legge i solenoidi della ROM (PinMAMEInterval, VP 10.8+): senza, i comandi della ROM non arrivano allo script.
 func scatta_timer_fotogramma(modo: int) -> void:
+	if modo == -1 and not _durate_luci.is_empty():
+		_scadi_durate_luci()
+	_orologio_gioco()
 	_defer_timer_changes = true
+	var letture := false
+	for parte in _timers_attivi:
+		if _timer.has(parte) and int(_timer[parte]["interval"]) == modo:
+			letture = true
+			break
+	if letture:
+		_accendi_letture()
 	for parte in _timers_attivi.duplicate():
 		if _timer.has(parte) and int(_timer[parte]["interval"]) == modo:
 			_timer_fire(int(parte))
+	if letture:
+		_spegni_letture()
 	_defer_timer_changes = false
 	_applica_cambi_timer()
+
+
+## E14b (20/12/2026): l'orologio del motore di script (libwinevbs: VBScript semina Rnd con GetTickCount dentro
+## Randomize) segue il TEMPO DEL GIOCO invece di quello del PC: la sequenza di Rnd è la stessa a ogni giro (banco e
+## partite ripetibili). Vale per questo script soltanto: gli altri usi del VBScript restano sull'orologio del PC.
+func _orologio_gioco() -> void:
+	if orologio_di_gioco and _motore != null:
+		_motore.script_orologio_gioco(_tempo_ms)
 
 
 ## Player::FireTimers, fine (player.cpp 1820-1830): i timer accesi o spenti durante gli scatti entrano o escono adesso.
@@ -932,7 +1094,10 @@ func _timer_state_change(parte: int, abilita: bool) -> void:
 
 ## PROVE (--traccia del banco): se valida, riceve OGNI chiamata dello script con nome/parte, membro, modo, argomenti e
 ## risposta. Non impostata = nessun effetto.
-var traccia: Callable = Callable()
+var traccia: Callable = Callable():
+	set(v):
+		traccia = v
+		_aggiorna_veloci()
 
 ## Risposta al motore VBScript per ogni membro richiesto dallo script.
 ## modo: 0 lettura, 1 scrittura (valore in args[0]), 2 metodo, 3 «esiste questo nome?» (solo globale).
@@ -956,12 +1121,75 @@ func _chiamata(parte: int, membro: String, modo: int, args: Array) -> Array:
 		traccia.call(nome, tipo, membro, modo, args, r)
 	return r
 
+## Vero per i pezzi solo da disegnare (flasher, primitive): riscrivere lo stesso valore non ha effetti.
+func _solo_memoria(parte: int) -> bool:
+	if _solo_memoria_noti.has(parte):
+		return bool(_solo_memoria_noti[parte])
+	var r := false
+	if _pezzi.has(parte):
+		var t := str(_pezzi[parte].get("tipo", "")).to_lower()
+		r = t == "flasher" or t == "primitive"
+	_solo_memoria_noti[parte] = r
+	return r
+
 ## S3b: risposta al motore VBScript con il TIPO COM che l'IDL di VUPIICS dichiara per quel membro del pezzo
 ## (tipi_vpx.gd), come fa VPX: float -> {"r4": float(valore)} (il ponte C++ lo dà come Single, VT_R4);
 ## long/int/OLE_COLOR -> int (Long); VARIANT_BOOL -> bool; BSTR -> String. Quello che non è in tabella (VARIANT,
 ## double, oggetti, metodi senza [out, retval]) resta come prima. `_chiamata()` (sotto) resta il valore semplice:
 ## la traccia e chi chiama _chiamata in GDScript continuano a vederlo.
+const TIPI_FISICI := {"kicker": true, "hittarget": true, "surface": true, "wall": true, "ramp": true, "flipper": true, "spinner": true, "gate": true,
+	"plunger": true, "trigger": true, "bumper": true}
+func _puo_toccare_fisica(parte: int, membro: String, modo: int) -> bool:
+	if modo == 3:
+		return false
+	if parte == 0:
+		return modo == 2 and _minuscolo(membro) == "nudge"
+	if _parte_palline.has(parte):
+		return modo != 0
+	var f = _parti_fisiche.get(parte)
+	if f == null:
+		f = _pezzi.has(parte) and TIPI_FISICI.has(str(_pezzi[parte].get("tipo", "")).to_lower())
+		_parti_fisiche[parte] = f
+	return bool(f) and (modo != 0 or str(_pezzi[parte].get("tipo", "")).to_lower() == "kicker")
+
 func _chiamata_ponte(parte: int, membro: String, modo: int, args: Array) -> Array:
+	if not traccia.is_valid():
+		if modo == 0:
+			var palla = _parte_palline.get(parte)
+			if palla != null:
+				var mv := _minuscolo(membro)
+				var val := 0.0
+				var noto := true
+				match mv:
+					"velx": val = palla.vel.x
+					"vely": val = palla.vel.y
+					"z": val = palla.pos.z
+					"y": val = palla.pos.y
+					"x": val = palla.pos.x
+					"velz": val = palla.vel.z
+					_: noto = false
+				if noto:
+					_conta("ball", mv, modo)
+					return [true, {"r4": val}]       # stessa risposta di _membro_pallina + _valore_com (Single)
+		elif modo == 2 and args.size() >= 1:
+			var racc = _raccolte.get(parte)
+			if racc != null and membro == "_valore":
+				var parti: Array = racc["parti"]
+				var ind := int(args[0])
+				if ind >= 0 and ind < parti.size():
+					_conta(str(racc["tipo"]), "_valore", modo)
+					return [true, {"parte": int(parti[ind])}]
+		if parte == 0 and modo == 2 and not severo and _minuscolo(membro) == "stopsound" and args.size() > 0 and args[0] is String and _suoni_mancanti.has(_minuscolo(args[0])):
+			_conta("globale", "stopsound", modo)
+			return [true, null]          # suono che non esiste: niente da fermare
+		if modo == 1 and args.size() > 0 and _solo_memoria(parte):
+			var ml := _minuscolo(membro)
+			if not SCRITTURE_SPECIALI.has(ml) and not ml.begins_with("timer"):
+				_conta(str(_pezzi[parte]["tipo"]), ml, modo)
+				_memoria_scrivi(parte, ml, args[0])      # non scrive nulla se il valore e' lo stesso
+				return [true]
+	if _veloci and _puo_toccare_fisica(parte, membro, modo):
+		_motore.script_specchi_sporchi()
 	var r: Array = _chiamata(parte, membro, modo, args)
 	if (modo != 0 and modo != 2) or r.size() < 2 or not bool(r[0]):
 		return r
@@ -989,6 +1217,10 @@ func _e_luce(parte: int) -> bool:
 func scritture_luci() -> Array:
 	return _scritture_luci.duplicate()
 
+## I comandi dati alle LightSeq dallo script, in ordine (copia).
+func comandi_sequenze() -> Array:
+	return _comandi_sequenze.duplicate(true)
+
 ## F1a (18/12/2026): quello che lo script leggerebbe ADESSO per un membro di un pezzo, letto a ogni fotogramma da chi
 ## disegna (come VUPIICS Play2D.cpp ScriptPartFrame: ReadBool/ReadFloat/ReadString sul pezzo vivo). Ordine della lettura
 ## di _chiamata_vera: stato del timer, memoria scritta dallo script, stato della fisica (IsDropped), valore della
@@ -1002,6 +1234,9 @@ func _minuscolo(s: String) -> String:
 
 
 func _memoria_scrivi(parte: int, m: String, valore) -> void:
+	var vecchia = _memoria_n.get(parte)
+	if vecchia != null and (vecchia as Dictionary).has(m) and typeof((vecchia as Dictionary)[m]) == typeof(valore) and (vecchia as Dictionary)[m] == valore:
+		return
 	_versione_memoria += 1
 	_memoria["%d:%s" % [parte, m]] = valore
 	var d = _memoria_n.get(parte)
@@ -1128,6 +1363,17 @@ static func _dequant_signed(i: int) -> float:
 static func _dequant_unsigned(i: int) -> float:
 	return minf(float(i) / 100.0, 1.0)
 
+## I file dei suoni del pack (valori "file" di _suoni_pack), per prepararli all'avvio (Audio.prepara_script).
+func file_dei_suoni() -> Array:
+	if not _suoni_letti:
+		_leggi_suoni_pack()
+	var fuori: Array = []
+	for nome in _suoni_pack:
+		var d: Dictionary = _suoni_pack[nome]
+		if d.has("file"):
+			fuori.append(d["file"])
+	return fuori
+
 ## Volume del tavolo (TableSoundVolume): valore scritto dallo script se c'è, altrimenti dalla cottura, altrimenti 1.0
 ## (pintable.cpp 3799); dequantizeUnsignedPercent (pintable.cpp 6142-6150).
 func _volume_tavolo() -> float:
@@ -1232,6 +1478,8 @@ func _dati_suono(nome: String) -> Dictionary:
 	if dati == null:
 		if nome != "" and not _suoni_mancanti.has(nl):
 			_suoni_mancanti[nl] = true
+			if _veloci:
+				_motore.script_suono_mancante(nl)
 			push_warning("PlaySound/StopSound: suono non trovato nel pack: %s" % nome)
 		return {}
 	return dati
@@ -1246,7 +1494,7 @@ func _suona_script(args: Array) -> void:
 	var dim := _dimensioni_tavolo()
 	var v := calcola_suono(dati, int(_arg_num(args, 1, 1.0)), _arg_num(args, 2, 1.0), _arg_num(args, 3, 0.0),
 		_arg_num(args, 4, 0.0), int(_arg_num(args, 5, 0.0)), _arg_bool(args, 6, false), _arg_bool(args, 7, true),
-		_arg_num(args, 8, 0.0), _volume_tavolo(), false, 0.0, 0.0, dim.x, dim.y, randf(), randf())
+		_arg_num(args, 8, 0.0), _volume_tavolo(), false, 0.0, 0.0, dim.x, dim.y, _rng_suoni.randf(), _rng_suoni.randf())
 	v["nome"] = str(dati["nome"])
 	v["file"] = str(dati["file"])
 	v["output_target"] = str(dati["target"])
@@ -1263,7 +1511,7 @@ func _suona_script_at(args: Array) -> void:
 	var dim := _dimensioni_tavolo()
 	var v := calcola_suono(dati, int(_arg_num(args, 4, 1.0)), _arg_num(args, 5, 1.0), 0.0,
 		_arg_num(args, 6, 0.0), int(_arg_num(args, 7, 0.0)), _arg_bool(args, 8, false), _arg_bool(args, 9, true),
-		0.0, _volume_tavolo(), true, _arg_num(args, 1, 0.0), _arg_num(args, 2, 0.0), dim.x, dim.y, randf(), randf())
+		0.0, _volume_tavolo(), true, _arg_num(args, 1, 0.0), _arg_num(args, 2, 0.0), dim.x, dim.y, _rng_suoni.randf(), _rng_suoni.randf())
 	v["nome"] = str(dati["nome"])
 	v["file"] = str(dati["file"])
 	v["output_target"] = str(dati["target"])
@@ -1354,6 +1602,18 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			if modo == 1:
 				return [true] if not severo else [false]
 			return [true, VERSIONE_VPX[m]]
+		# H (21/12/2026): le proprietà della modalità di gioco, come ScriptGlobalTable.cpp di VUPIICS
+		# (get_RenderingMode 1293-1308: 0 = 2D, 1 = Stereo 3D, 2 = VR; get_ShowDT/get_ShowFSS 792-812: in
+		# Play2D fasulle, Play2D::RispostaCabinato, R21M). TPS gioca solo in 2D (nessuno stereo, nessun visore):
+		# RenderingMode vale 0 (Long), ShowDT e ShowFSS False. Prima rispondevano vuoto (Empty): uno script che
+		# confronta o passa il valore a una funzione vedeva Empty invece di 0, e in modalità severa falliva.
+		if m == "renderingmode" or m == "showdt" or m == "showfss":
+			if modo == 3:
+				return [true]
+			_conta("globale", m, modo)
+			if modo == 1:
+				return [true] if not severo else [false]
+			return [true, 0] if m == "renderingmode" else [true, false]
 		if m == "tpsballscount" or m == "tpsballat":
 			if modo == 3:
 				return [true]
@@ -1403,6 +1663,11 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		# _conta è già stata chiamata una volta sola sopra: la risposta e i conteggi restano quelli di prima.
 		if m == "playsound":
 			_suona_script(args)
+			return [true, null]
+		# 25/12/2026: Nudge angolo, forza → motore (ScriptGlobalTable::Nudge di VUPIICS). Prima non faceva nulla.
+		if m == "nudge":
+			if _motore != null and _motore.has_method("scossa") and args.size() >= 2 and args[0] != null and args[1] != null:
+				_motore.scossa(float(args[0]), float(args[1]))
 			return [true, null]
 		if m == "playsoundat":
 			_suona_script_at(args)
@@ -1475,10 +1740,48 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		var rf = _azione_fisica(parte, p, m, modo, args)
 		if rf != null:
 			return rf
+		if m == "duration" and modo != 1 and args.size() >= 3 and _e_luce(parte):
+			_scrivi_stato_luce(parte, _stato_luce(args[0]))
+			if int(args[1]) > 0:
+				_durate_luci[parte] = [_tempo_ms + int(args[1]), _stato_luce(args[2])]
+			else:
+				_durate_luci.erase(parte)
+			return [true, null]
+		# LightSeq.Play / StopPlay dello script -> motore SequenzeLuci (lightseq.cpp 369-460).
+		if modo != 1 and (m == "play" or m == "stopplay"):
+			var tp_seq := str(p.get("tipo", "")).to_lower()
+			if tp_seq == "sequenza_luci" or tp_seq == "lightseq":
+				var argomenti: Array = []
+				if m == "play":
+					var predef := [0, 0, 1, 0]
+					for i in 4:
+						var v := int(predef[i])
+						if i < args.size() and args[i] != null:
+							var ta := typeof(args[i])
+							if ta == TYPE_INT or ta == TYPE_FLOAT:
+								v = int(args[i])
+							elif ta == TYPE_STRING:
+								if str(args[i]).is_valid_int():
+									v = int(args[i])
+								elif str(args[i]).is_valid_float():
+									v = int(float(args[i]))
+						argomenti.append(v)
+					var iv = _memoria.get("%d:updateinterval" % parte)
+					if iv == null:
+						iv = (p.get("valori", {}) as Dictionary).get("updateinterval", 25)
+					argomenti.append(int(iv) if iv != null else 25)
+				var nome_seq := str(p.get("nome", ""))
+				_comandi_sequenze.append([nome_seq, m, argomenti])
+				while _comandi_sequenze.size() > 200:
+					_comandi_sequenze.pop_front()
+				sequenza_comandata.emit(nome_seq, m, argomenti)
+				return [true, null]
 		if modo == 1:
 			if m == "name":
 				return [true]
 			var scritto = args[0] if args.size() > 0 else null
+			if m == "state" and _durate_luci.has(parte) and _stato_luce(scritto) != _stato_luce(_memoria.get("%d:state" % parte)):
+				_durate_luci.erase(parte)
 			_memoria_scrivi(parte, m, scritto)
 			if _e_luce(parte) and (m == "state" or m == "blinkpattern" or m == "blinkinterval"):
 				var nome_luce := str(p["nome"])
@@ -1689,6 +1992,8 @@ func _nuovo_oggetto_muto(classe: String) -> int:
 ## 18/12 (P1d): falso = non chiedere l'oggetto vero all'ospite dei plugin (dove l'ospite non c'è, es. Android, o nelle
 ## prove degli oggetti muti): tutte le classi di CLASSI_PLUGIN diventano oggetti muti come prima di D1c3.
 var plugin_veri := true
+## 25/12/2026: vero quando lo script ha chiesto FlexDMD e ha avuto l'oggetto muto (telefono, senza ospite dei plugin)
+var flexdmd_muto := false
 
 
 func _crea_oggetto_plugin(args: Array) -> Array:
@@ -1706,6 +2011,8 @@ func _crea_oggetto_plugin(args: Array) -> Array:
 			if not _oggetti_plugin.has(classe):
 				_oggetti_plugin.append(classe)
 			return [true, vero]
+	if classe.begins_with("flexdmd"):
+		flexdmd_muto = true
 	var parte := _nuovo_oggetto_muto(classe)
 	if parte < 0:
 		return [true, null]
@@ -1842,8 +2149,15 @@ static func _vero(v) -> bool:
 
 
 func _conta(tipo: String, membro: String, modo: int) -> void:
-	var k := "%s.%s:%d" % [tipo, membro, modo]
-	_uso[k] = int(_uso.get(k, 0)) + 1
+	var d = _uso_n.get(tipo)
+	if d == null:
+		d = {}
+		_uso_n[tipo] = d
+	var dm = d.get(membro)
+	if dm == null:
+		dm = {}
+		d[membro] = dm
+	dm[modo] = int(dm.get(modo, 0)) + 1
 
 
 func _errore(testo: String) -> void:
@@ -1884,13 +2198,22 @@ func imposta_rnd(stato: int) -> bool:
 
 
 func rapporto() -> Dictionary:
+	var uso := {}
+	for tipo in _uso_n:
+		for membro in _uso_n[tipo]:
+			for modo in _uso_n[tipo][membro]:
+				uso["%s.%s:%d" % [tipo, membro, modo]] = int(_uso_n[tipo][membro][modo])
+	if _veloci:
+		var uv: Dictionary = _motore.script_uso_veloce()
+		for k in uv:
+			uso[k] = int(uso.get(k, 0)) + int(uv[k])
 	return {
 		"ok": _avvio_ok and _errori.is_empty(),
 		"errori": _errori.duplicate(),
 		"errori_script": _errori_script,
 		"init_chiamate": _init_chiamate,
 		"uscita": _uscita.duplicate(),
-		"uso": _uso.duplicate(),
+		"uso": uso,
 		"pezzi": _n_pezzi,
 		"raccolte": _n_raccolte,
 		"file_letti": _file_letti.duplicate(),
@@ -1918,6 +2241,19 @@ func _azione_fisica(parte: int, p: Dictionary, m: String, modo: int, args: Array
 			return _azione_superficie(parte, str(p.get("nome", "")), m, modo, args, false)
 		"flipper":
 			return _azione_flipper(parte, str(p.get("nome", "")), m, modo, args)
+		"spinner", "gate":
+			return _azione_girello(str(p.get("nome", "")), m, modo)
+	return null
+
+# Spinner::get_CurrentAngle (VUPIICS src/parts/spinner.cpp 732-741) = RADTOANG(m_spinnerMover.m_angle);
+# Gate::get_CurrentAngle (VUPIICS src/parts/gate.cpp 913-922) = RADTOANG(m_gateMover.m_angle):
+# l'angolo VIVO in gradi. Senza pezzo nella fisica si scende nel comportamento di sempre (null).
+func _azione_girello(nome: String, m: String, modo: int):
+	if m == "currentangle" and (modo == 0 or modo == 2):
+		var g = _fisica.pezzo(nome)
+		if g == null:
+			return null
+		return [true, _radtoang(g.angle)]
 	return null
 
 func _val_bool_pezzo(parte: int, chiave: String):
@@ -2211,7 +2547,7 @@ static func trova_vpx_file(pack: String, cottura: String, nome_tavolo := "") -> 
 	# nome del file .vpx): i nomi di cartella non bastano (es. pacchetti con nome corto diverso dal file).
 	var f_cot := cottura.path_join("editor2d.json")
 	if cottura != "" and FileAccess.file_exists(f_cot):
-		var e = JSON.parse_string(_leggi_testo(f_cot))
+		var e = LetturaCottura.leggera(f_cot)
 		if e is Dictionary and e.get("tavolo") is Dictionary and (e["tavolo"] as Dictionary).get("proprieta") is Dictionary:
 			var fn := str(e["tavolo"]["proprieta"].get("FileName", ""))
 			if fn != "":

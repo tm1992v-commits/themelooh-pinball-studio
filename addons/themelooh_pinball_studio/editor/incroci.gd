@@ -14,6 +14,7 @@
 ## punto, con salite e discese aggiunte). Motore, disegno del gioco e CONTROLLA usano punti_gioco se c'è.
 class_name Incroci
 
+const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
 const LIBERO := 32.0          # come CONTROLLA e il motore (pallina 27 mm + fondo della rampa)
 const SALITA := 120.0
 const PIANO := 40.0
@@ -34,7 +35,7 @@ static func percorsi(desc: Dictionary) -> Array:
 			continue
 		var da_n := str(r.get("da_nastro", ""))
 		var pezzo: Dictionary = nastri.get(da_n, r) if da_n != "" else r
-		out.append({"id": da_n if da_n != "" else str(r["id"]), "tipo": "nastro" if da_n != "" else ("binario" if str(r.get("stile", "")) == "filo" else "rampa"),
+		out.append({"id": da_n if da_n != "" else str(r["id"]), "tipo": "nastro" if da_n != "" else ("binario" if LibreriaPezzi.rampa_e_filo(r) else "rampa"),
 			"pezzo": pezzo, "rampa": r, "campioni": _campioni(Binario.levigato(_v3(r["punti"]))), "fisso": da_n != ""})
 	for n in desc.get("nastri", []):
 		if not n is Dictionary or CurveEditor.nastro_alto(n) or n.get("controllo", PackedVector2Array()).size() < 2:

@@ -30,6 +30,9 @@ enum Genere { GENERICO = 0, BUMPER = 1, SENSORE = 2, BERSAGLIO = 3, PALETTA = 4,
 struct Paletta {
 	float centro[2] = {0.f, 0.f};
 	float raggio_base = 21.5f, raggio_punta = 13.f, lunghezza = 130.f;
+	float raggio_min = 0.f;      // m_FlipperRadiusMin (E12 Passo 4)
+	float altezza = 50.f;        // m_d.m_height
+	int override_physics = 0;    // m_d.m_OverridePhysics
 	float angolo_inizio = 2.1f, angolo_fine = 1.2f; // radians
 	float angolo_inizio_gradi = 120.f, angolo_fine_gradi = 70.f; // degrees, the Flipper m_d values (P1f)
 	float massa = 1.f, forza = 2200.f, ritorno = 0.058f, salita = 3.f, smorzamento = 0.75f, angolo_smorzamento = 6.f; // degrees
@@ -61,8 +64,11 @@ void imposta_evento(Mondo *m, Evento e, void *utente);
 // slope are then rebuilt from it with sqrtf/atan2f, which is NOT how VUPIICS computes the gravity and gives a
 // gravity 1 ulp different from VUPIICS (measured: (0, 0.18630826, -1.7726047) instead of (0, 0.18630825, -1.7726046)).
 // difficolta = table difficulty (scatter weighting), dispersione_dura = hard scatter (radians, VPX c_hardScatter).
+// 25/12/2026: ScriptGlobalTable::Nudge of VUPIICS (angle in degrees, force without unit)
+void scossa(float angolo, float forza);
 void imposta_tavolo(Mondo *m, const float gravita[3], float pendenza_gradi, float gravita_forza, bool ha_pendenza_forza,
-   float difficolta, float dispersione_dura, bool piano_implicito);
+   float difficolta, float dispersione_dura, bool piano_implicito, float nudge_time, int physics_max_loops,
+   bool override_physics_flipper);
 // gravity vector of the ORIGINAL engine of a built world (PhysicsEngine::GetGravity), false if the world is not
 // prepared yet: used to check a world built from a bake against the bake's «fisica.gravita» bit for bit
 bool gravita_mondo(const Mondo *m, float g[3]);
@@ -76,6 +82,27 @@ void vetro(Mondo *m, const float normale[3], float d, const Materiale &mat);
 void bordi_tavolo(Mondo *m, float sinistra, float alto, float destra, float basso, float vetro_alto, float vetro_basso);
 // speed limiter of the table script (ours, ScriptVPX): every `ogni_ms` ms, |vx|,|vy| scaled to at most `massimo`
 void limite_velocita(Mondo *m, float massimo, int ogni_ms);
+
+// E12 (20/12/2026): getters for the tests of every parameter (the values really in use by the world) and for tools.
+// Table settings actually in use, out = [profilo_109 (0/1), difficolta, dispersione_dura_gradi, glass_top_height,
+// glass_bottom_height, piano_attrito, piano_elasticita, piano_caduta_elasticita, piano_dispersione_gradi (degrees),
+// pendenza_gradi, gravita_forza, nudge_time, physics_max_loops, m_top, m_bottom, override_physics_flipper]. 16.
+int stato_tavolo(const Mondo *m, float *out, int max);
+// One static collider (id returned by linea/cerchio/fionda/...), out = [elasticita, caduta_elasticita, attrito,
+// dispersione_gradi, soglia, eventi (0/1), attivo (0/1), tipo_obj (eObjType number), left, top, zlow, right, bottom,
+// zhigh]. Returns 14, 0 if the id is not a collider.
+int leggi_collider(const Mondo *m, int id, float *out, int max);
+// Values set on a moving part (id returned by spinner/cancello/molla): numbers, see mondo_vpx.cpp. Returns how many.
+int leggi_mobile_proprieta(const Mondo *m, int i, float *out, int max);
+// E12 (Passo 5): properties of a kicker (id returned by buca): out = [hitAccuracy, scatter, fallThrough (0/1),
+// legacy (0/1), enabled (0/1), radius, zlow, zhigh]. Returns 8, 0 if the id is not a kicker.
+int leggi_buca_proprieta(const Mondo *m, int i, float *out, int max);
+// E12 (Passo 5): properties of a hit target (id returned by bersaglio): out = [targetType, visible (0/1), dropped
+// (0/1), drop speed, raise delay, has hit event (0/1)]. Returns 6, 0 if the id is not a hit target.
+int leggi_bersaglio_proprieta(const Mondo *m, int i, float *out, int max);
+// E12: the rigid one-way segment of a gate built by the ORIGINAL 10.9 rules (parts/gate.cpp 266-277 with the lamina
+// geometry of HitGate, physics/collideex.cpp 148-160): out = [v1.x, v1.y, v2.x, v2.y]. False if not built.
+bool cancello_muro_10_9(float lunghezza, float rotazione_gradi, float angolo_min_rad, int tipo, float out[4]);
 
 // part: name used only for debugging; returns its id. Bumper and slingshot data go on the part (as VPX).
 int parte(Mondo *m, int genere);
@@ -117,7 +144,16 @@ void scrivi_paletta(Mondo *m, int paletta, float angolo, float velocita, float m
 // the id of the moving part. Spinner angles in DEGREES (VPX part), gate angles in RADIANS (VPX part), as VPX stores them.
 struct DatiSpinner { float centro[2], lunghezza, altezza, rotazione, angolo_min, angolo_max, smorzamento, elasticita, base; bool visibile; };
 struct DatiCancello { float centro[2], lunghezza, altezza, rotazione, angolo_min, angolo_max, smorzamento, gravita, base; bool due_vie, solido; int tipo; };
-struct DatiMolla { float x, y, x2, z, cima, fondo, dispersione, riposo, forza_lancio, forza_meccanica, trasferimento; bool automatica, meccanica; float tiro; };
+// E12 Passo 7: the Plunger fields of VUPIICS (parts/plunger.h): geometry and properties, plus the ones read by
+// HitPlunger (physics/hitplunger.cpp) and the two that stay on the part (type, zAdjust).
+struct DatiMolla {
+	float x, y, x2, z, cima, fondo, dispersione, riposo, forza_lancio, forza_meccanica, trasferimento;
+	bool automatica, meccanica;
+	float tiro;
+	float larghezza, altezza, corsa; // m_width, m_height, m_stroke
+	int tipo;                        // m_type (PlungerType: 1 modern, 2 flat, 3 custom; solo disegno in VUPIICS)
+	float z_adjust;                  // m_zAdjust (solo disegno/selezione: PhysicSetup non lo usa)
+};
 int spinner(Mondo *m, int parte, const DatiSpinner &d, const Materiale &mat);
 int cancello(Mondo *m, int parte, const DatiCancello &d, int muro_senso_unico, const Materiale &mat); // muro = static collider id or -1
 // the rigid one-way segment of a gate created BEFORE it (VPX Gate::PhysicSetup adds the HitGate first, then the
@@ -290,21 +326,34 @@ std::vector<FormaUrto> forme_primitiva(const DatiPrimitiva &d);
 struct DatiTavolo {
 	// the members of the VUPIICS PinTable the two lines above read; the defaults are the VPX ones of a new table
 	// (physics/physconst.h: DEFAULT_TABLE_* and GRAVITYCONST = 1.81751, 0.97 * it = the table gravity of VPX)
-	float angle_tilt_min = 4.5f, angle_tilt_max = 6.f; // degrees (PinTable defaults)
+	// PinTable code member defaults (pintable.cpp 3786-3787): 4.5/6 degrees. Note: the NEW TABLE template of VUPIICS
+	// (src/assets/blankTable.vpz/table.json) has 5/10 degrees; the drawn tables of the editor use the template values
+	// (TraduciEditor.tavola_fisica_vpx), this struct keeps the code defaults for a bare PinTable.
+	float angle_tilt_min = 4.5f, angle_tilt_max = 6.f; // degrees (pintable.h defaults)
 	float difficulty = 0.2f;                           // m_globalDifficulty
 	float gravity = 0.97f * 1.81751f;                  // m_Gravity (VPU/VPT²)
 	float friction = 0.075f, elasticity = 0.25f;       // DEFAULT_TABLE_CONTACTFRICTION, DEFAULT_TABLE_ELASTICITY
 	float elasticity_falloff = 0.f, scatter = 0.f;     // table scatter in DEGREES
 	int override_physics = 0; // 0 = the table values; 1..n = override set (as VUPIICS m_overridePhysics)
 	float override_min_slope = 6.f, override_max_slope = 6.f, override_gravity_constant = 0.97f * 1.81751f;
-	float override_contact_friction = 0.075f, override_elasticity = 0.2f;
+	float override_contact_friction = 0.075f, override_elasticity = 0.25f; // Settings_properties.inl: DEFAULT_TABLE_ELASTICITY 0.25
 	float override_elasticity_falloff = 0.f, override_scatter_angle = 0.f; // degrees
+	// E12 (20/12/2026): m_defaultScatter, nudge time and physics max loops of the table (pintable.h 708-717);
+	// default_scatter is in DEGREES, the override set contact scatter angle is DEGREE 0.5 (DEFAULT_TABLE_SCATTERANGLE)
+	float default_scatter = 0.f;
+	float override_contact_scatter_angle = 0.5f;
+	float nudge_time = 5.f;
+	int physics_max_loops = -1; // -1 = 0xFFFFFFFF = off (VUPIICS Settings Player_PhysicsMaxLoops default)
 };
 struct FisicaTavolo {
 	float pendenza_gradi = 0.f;         // playfield slope in degrees
 	float gravita_forza = 0.f;          // gravity strength (VPU/VPT²)
 	float gravita[3] = {0.f, 0.f, 0.f}; // PhysicsEngine::SetGravity(pendenza_gradi, gravita_forza)
 	float attrito = 0.f, elasticita = 0.f, caduta_elasticita = 0.f, dispersione_gradi = 0.f; // playfield material
+	// E12 (20/12/2026): difficulty and hard scatter in use (core/player.cpp:526-540: with an override-physics set the
+	// hard scatter is the set contact scatter angle, else the table default scatter), all degrees
+	float difficolta = 0.f;
+	float dispersione_dura_gradi = 0.f;
 };
 FisicaTavolo fisica_tavolo(const DatiTavolo &d);
 

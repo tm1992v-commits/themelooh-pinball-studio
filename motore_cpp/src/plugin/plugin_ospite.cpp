@@ -80,7 +80,7 @@ struct Ospite {
    MediaAPI mediaApi {}; // P1c: come VUPIICS; senza FFmpeg le funzioni rispondono «non disponibile»
    PagedUIPluginAPI pagedUIApi {}; // P1c: registro delle pagine, nessuna finestra
    std::map<unsigned int, std::map<std::string, std::string>> pagine; // endpoint -> (id -> nome)
-   std::chrono::steady_clock::time_point avvio = std::chrono::steady_clock::now();
+   double tempoGioco = 0.0; // E14b: secondi di gioco (VUPIICS g_pplayer->m_time_sec), non l'orologio del PC
    std::map<std::string, const ScriptClassDef*> comOverrides;
    std::unique_ptr<PinballPlugin::ResURIResolver> resolver;
    unsigned int classi = 0;
@@ -161,12 +161,13 @@ void MSGPIAPI GetInputState(VPXInputState* state)
 }
 void MSGPIAPI SetInputState(VPXInputState* state) { (void)state; } // da fare: input dai plugin (RemoteControl)
 
-// --- Game state: come VPXPluginAPIImpl::GetGameTime (secondi dall'avvio della partita; qui dall'avvio dell'ospite) ---
+// --- Game state: come VPXPluginAPIImpl::GetGameTime (VPXPluginAPIImpl.cpp 207: g_pplayer->m_time_sec, secondi di
+// gioco della fisica, non l'orologio del PC). E14b (20/12/2026): il tempo lo dà la fisica a ogni ms di gioco ---
 double MSGPIAPI GetGameTime()
 {
    if (g_ospite == nullptr)
       return 0.0;
-   return std::chrono::duration<double>(std::chrono::steady_clock::now() - g_ospite->avvio).count();
+   return g_ospite->tempoGioco;
 }
 
 // --- Rendering: P1c, texture in memoria (come BaseTexture, ma senza GPU: dati consultabili dal C++) ---
@@ -1004,7 +1005,6 @@ static void assicura_ospite(void)
    o->pagedUIApi.RegisterSheet = RegisterSheet;
    o->pagedUIApi.UnregisterSheet = UnregisterSheet;
    o->pagedUIApi.RequestSheetRefresh = RequestSheetRefresh;
-   o->avvio = std::chrono::steady_clock::now();
 
    o->manager = std::make_unique<MsgPI::MsgPluginManager>();
    const MsgPluginAPI& msgApi = o->manager->GetMsgAPI();
@@ -1087,6 +1087,13 @@ extern "C" void plugin_ospite_processa(void)
 {
    if (g_ospite != nullptr && g_ospite->manager)
       g_ospite->manager->ProcessAsyncCallbacks();
+}
+
+// E14b (20/12/2026): secondi di gioco per VPXPluginAPI::GetGameTime (VUPIICS Player::GetGameTime: m_time_sec).
+extern "C" void plugin_ospite_imposta_tempo_gioco(double secondi)
+{
+   if (g_ospite != nullptr)
+      g_ospite->tempoGioco = secondi;
 }
 
 extern "C" void plugin_ospite_imposta_tavolo(const char* percorso)

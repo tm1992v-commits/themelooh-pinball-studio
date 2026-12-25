@@ -19,8 +19,11 @@ const AUTOLOAD := {
 const MENU_GIOCA := "TheMelooh Pinball Studio: gioca il tavolo aperto"
 const MENU_CONTROLLA := "TheMelooh Pinball Studio: controlla il tavolo aperto"
 const MENU_GUIDA := "TheMelooh Pinball Studio: guida"
+## le cartelle che nel gioco esportato per PC devono stare VERE accanto all'eseguibile (vedi il file)
+const CARTELLE_VERE := preload("res://addons/themelooh_pinball_studio/editor/esporta_cartelle_vere.gd")
 
 var _schermo: Control = null
+var _cartelle_vere: EditorExportPlugin = null
 
 func _enable_plugin() -> void:
 	for n in AUTOLOAD:
@@ -48,6 +51,9 @@ func _enter_tree() -> void:
 			EditorInterface.set_main_screen_editor("Pinball")
 			_schermo.controlla_da_godot())
 	add_tool_menu_item(MENU_GUIDA, func(): OS.shell_open("https://github.com/tm1992v-commits/pinball-editor-2d#readme"))
+	# in esportazione: copia gioco/cottura, gioco/pack e scripts accanto all'eseguibile del PC (e le toglie dal .pck)
+	_cartelle_vere = CARTELLE_VERE.new()
+	add_export_plugin(_cartelle_vere)
 	# sviluppo: PINBALL_FOTO=file.png apre la scheda «Pinball», salva una foto dell'editor di Godot e chiude
 	if OS.has_environment("PINBALL_FOTO"):
 		_foto.call_deferred(OS.get_environment("PINBALL_FOTO"))
@@ -62,6 +68,9 @@ func _foto(file: String) -> void:
 	get_tree().quit()
 
 func _exit_tree() -> void:
+	if _cartelle_vere:
+		remove_export_plugin(_cartelle_vere)
+		_cartelle_vere = null
 	for m in [MENU_GIOCA, MENU_CONTROLLA, MENU_GUIDA]:
 		remove_tool_menu_item(m)
 	if _schermo:

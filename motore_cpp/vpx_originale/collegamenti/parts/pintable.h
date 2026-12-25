@@ -68,7 +68,11 @@ public:
    // the glass plane). The engine's own four boundary segments are therefore put far outside the playfield, and the
    // glass heights are derived so that the engine computes exactly the glass plane the bridge was given (vetro()).
    float m_left = -1000000.f, m_right = 1000000.f;
-   float m_top = 1000000.f, m_bottom = 1000001.f; // difference 1: the ratio to the glass heights gives the tilt
+   // E12 (20/12/2026): the four cabinet segments stay far outside the playfield (our tables bring their own walls),
+   // but the y span must not be so far that the two float glass heights lose their difference (a sloped glass is stored
+   // as a difference divided by m_bottom-m_top: with 1 unit 0.106 needed 50+ bits). y 10000..11000 (span 1000) keeps
+   // the plane within 0.001 VPU of the requested one and still outside any table (y < 3000 VPU).
+   float m_top = 10000.f, m_bottom = 11000.f;
    float m_glassTopHeight = 210.f, m_glassBottomHeight = 210.f;
 
    // --- table physics settings (the members VUPIICS core/player.cpp:526-538 and 654-657 read: slope range and
@@ -82,8 +86,13 @@ public:
    bool m_overridePhysicsFlipper = false; // per-part overrides are off (the bake writes the values in use)
    float m_friction = DEFAULT_TABLE_CONTACTFRICTION, m_elasticity = DEFAULT_TABLE_ELASTICITY;
    float m_elasticityFalloff = DEFAULT_TABLE_ELASTICITY_FALLOFF, m_scatter = 0.f; // m_scatter in DEGREES (VPX ANGTORAD)
-   float m_fOverrideContactFriction = DEFAULT_TABLE_CONTACTFRICTION, m_fOverrideElasticity = 0.2f;
+   float m_fOverrideContactFriction = DEFAULT_TABLE_CONTACTFRICTION, m_fOverrideElasticity = DEFAULT_TABLE_ELASTICITY;
    float m_fOverrideElasticityFalloff = 0.f, m_fOverrideScatterAngle = 0.f;
+   // E12 (20/12/2026): table fields VUPIICS reads at play start (core/player.cpp:526-540): default scatter and the
+   // override set contact scatter angle, plus nudge time (pintable.h 711, 715)
+   float m_defaultScatter = 0.f;
+   float m_fOverrideContactScatterAngle = DEFAULT_TABLE_SCATTERANGLE;
+   float m_nudgeTime = 5.f;
 
    // --- table difficulty: weights the scatter of the parts (hitball.cpp, hitplunger.cpp) ---
    float m_globalDifficulty = 0.2f;

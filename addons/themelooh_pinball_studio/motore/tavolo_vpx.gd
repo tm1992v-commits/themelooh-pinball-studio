@@ -11,10 +11,15 @@
 ## - gli eventi del motore VPX (colpito, entra, fionda, abbattuto…) diventano gli eventi del gioco con il nome del pezzo
 ##   nell'editor (campo «vpx» dei pezzi importati), così regole, missioni e luci funzionano senza cambiare;
 ## - buche: «scarico» = pallina persa; le altre tengono la pallina il loro tempo e poi la calciano come lo script di VPX.
-## Codice nostro (collega il gioco al motore). Il tavolo si sceglie con desc["motore_fisico"] = "vpx" (pannello del
-## tavolo) oppure, per prova, con l'argomento --motore_vpx; senza, si usa il motore di prima (niente cambia).
+## Codice nostro (collega il gioco al motore). Da E13 (20/12/2026) il motore VUPIICS (VPX) è il PREDEFINITO per ogni
+## tavolo che lo può usare (importato da una cottura o disegnato nell'editor). Il vecchio motore dell'editor resta solo
+## come riserva, con la scelta esplicita desc["motore_fisico"] = "editor" (pannello del tavolo) o --motore_editor;
+## --motore_vpx forza VUPIICS (per le prove).
 class_name TavoloVPX
 extends TavoloFisico
+
+## E13: valore esplicito di desc["motore_fisico"] per usare il motore vecchio dell'editor (riserva).
+const MOTORE_EDITOR := "editor"
 
 const MM := 0.53975                  # 1 unità di VPX in mm
 const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd")
@@ -22,11 +27,14 @@ const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd"
 const CercaPack := preload("res://addons/themelooh_pinball_studio/motore_vpx/trova_pack.gd")
 const ScriptGioco := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_tavolo_vpx.gd")
 const PonteGioco := preload("res://addons/themelooh_pinball_studio/motore_vpx/ponte_script_fisica.gd")
+## W1 (25/12/2026): editor2d.json letto una volta sola, con cache leggera per chi non usa «urti_tutti».
+const LetturaCottura = preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
 ## E11a (19/12/2026): il testo VBScript generato per i campi nativi del tavolo DISEGNATO (motore_vpx/script_campi.gd).
 const ScriptCampi := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_campi.gd")
 ## S2c3: azione del gioco → azione di VUPIICS (ScriptTavoloVPX.AZIONI_VPX) di cui si manda il codice allo script.
 const TASTI_DEL_GIOCO := {"paletta_sx": "LeftFlipper", "paletta_dx": "RightFlipper", "lancio": "LaunchBall",
-	"start": "Start", "credito": "Credit1", "spinta": "CenterNudge", "spinta_sx": "LeftNudge", "spinta_dx": "RightNudge"}
+	"start": "Start", "credito": "Credit1", "spinta": "CenterNudge", "spinta_sx": "LeftNudge", "spinta_dx": "RightNudge",
+	"magna_sx": "LeftMagna", "magna_dx": "RightMagna"}
 
 var fisica: FisicaVPX = null
 var errore := ""
@@ -116,14 +124,14 @@ var _campi_prova := 0
 var _bersagli_mobili := {}
 var _bersagli_mobili_nomi := {}      # nome VPX minuscolo ("<id>@<k>") -> [id, k] (evento «colpito» → «bersaglio»)
 
-## Il tavolo può usare il motore VPX? Vero per un tavolo importato da una cottura (forma d'urto dentro il tavolo, o nel
-## file della cottura) e, da F4d, per un tavolo DISEGNATO nell'editor quando lo si è scelto (desc["motore_fisico"]="vpx").
+## Il tavolo può usare il motore VPX? Da E13 è vero per ogni tavolo che lo può usare (importato da una cottura o
+## disegnato nell'editor: vedi `possibile`), salvo la scelta esplicita del motore dell'editor come riserva.
 static func adatto(desc: Dictionary, cartella := "") -> bool:
-	return desc.get("vpx_motore") is Dictionary or file_fisica(desc, cartella) != "" \
-		or (str(desc.get("motore_fisico", "")) == "vpx" and possibile(desc, cartella))
+	return possibile(desc, cartella)
 
-## Il motore VPX si può SCEGLIERE per questo tavolo? (cottura di VPX, oppure tavolo disegnato nell'editor: dimensioni e
-## corsia di lancio). Senza la scelta, per un tavolo disegnato resta il motore di sempre.
+## Il motore VPX si può usare per questo tavolo? (cottura di VPX, oppure tavolo disegnato nell'editor: dimensioni e
+## corsia di lancio). È il MOTORE PREDEFINITO di tutti i tavoli che lo possono usare (E13); il motore dell'editor resta
+## solo come riserva esplicita (`MOTORE_EDITOR`).
 static func possibile(desc: Dictionary, cartella := "") -> bool:
 	return desc.get("vpx_motore") is Dictionary or file_fisica(desc, cartella) != "" \
 		or (desc.has("dimensioni") and desc.has("lancio"))
@@ -136,7 +144,7 @@ static func dati_motore(desc: Dictionary, cartella := "") -> Dictionary:
 		return v
 	var f := file_fisica(desc, cartella)
 	if f != "":
-		var js = JSON.parse_string(FileAccess.get_file_as_string(f))
+		var js = LetturaCottura.intera(f)
 		if js is Dictionary:
 			return js
 	return TraduciEditor.dati_motore(desc)
@@ -164,8 +172,15 @@ static func file_fisica(desc: Dictionary, cartella := "") -> String:
 			return f
 	return ""
 
+## E13 (20/12/2026): quale motore muove la pallina. Predefinito = VUPIICS (VPX) per ogni tavolo che lo può usare;
+## riserva = motore dell'editor, SOLO con la scelta esplicita (desc["motore_fisico"] = "editor") o --motore_editor.
+## --motore_vpx forza VUPIICS anche su un tavolo segnato «editor» (serve alle prove).
 static func scelto(desc: Dictionary) -> bool:
-	return possibile(desc) and (str(desc.get("motore_fisico", "")) == "vpx" or Parametri.argomenti.has("motore_vpx"))
+	if Parametri.argomenti.has("motore_vpx"):
+		return possibile(desc)
+	if Parametri.argomenti.has("motore_editor"):
+		return false
+	return possibile(desc) and str(desc.get("motore_fisico", "")) != MOTORE_EDITOR
 
 func _ready() -> void:
 	# 0.37 (MEM-001): con --memoria_dettagli la memoria a ogni passo della costruzione del motore
@@ -268,6 +283,20 @@ func _exit_tree() -> void:
 	if _tick_prima > 0:
 		Engine.physics_ticks_per_second = _tick_prima
 		_tick_prima = 0
+	# F22 (20/12/2026): rompe i riferimenti circolari della fisica (FisicaVPX ↔ palline/urti/pezzi/bersagli e
+	# ponte ↔ script ↔ fisica), altrimenti alla chiusura Godot segnala «ObjectDB instances were leaked at exit».
+	if _ponte_script != null:
+		_ponte_script.scollega()
+		_ponte_script = null
+	if _script_tavolo != null:
+		_script_tavolo.imposta_fisica(null)
+	if fisica != null:
+		fisica.chiudi()
+		fisica = null
+	_molla = null
+	_palette_vpx.clear()
+	_vpx_di.clear()
+	_pallina_di.clear()
 
 ## Quale motore muove la pallina adesso, in parole (pannello di debug e prove).
 func descrizione_motore() -> String:
@@ -337,6 +366,7 @@ func _accendi_script_vero() -> void:
 	if not motore.script_carica(""):
 		return
 	var st = ScriptGioco.new()
+	if Parametri.senza("plugin"): st.plugin_veri = false
 	if not st.carica(motore, pack, _cartelle_script_vpx(pack), cottura, dati_cottura):
 		var r0: Dictionary = st.rapporto()
 		push_warning("TavoloVPX: script del tavolo non caricato: %s" % str(r0.get("errori", [])))
@@ -345,9 +375,12 @@ func _accendi_script_vero() -> void:
 	# si sentono davvero. Collegati PRIMA di avvia(): in <Tavolo>_Init lo script può già far partire un suono.
 	st.suono_script.connect(_suono_dello_script)
 	st.suono_fermato.connect(_ferma_suono_dello_script)
+	if st.has_method("file_dei_suoni"):
+		Audio.prepara_script(st.file_dei_suoni())
 	# il ponte si collega PRIMA di avvia(): in <Tavolo>_Init lo script crea già palline (come in VUPIICS)
 	_ponte_script = PonteGioco.new()
 	_ponte_script.collega(st, fisica)
+	st.orologio_di_gioco = Parametri.arg("seme") != ""   # 20/12: ripetibile solo nelle prove con --seme
 	var avvio: bool = st.avvia()
 	var r: Dictionary = st.rapporto()
 	_script_tavolo = st
@@ -377,6 +410,7 @@ func _accendi_campi_disegnato() -> void:
 	# il ponte si collega PRIMA di avvia(): lo script scrive già sui Trigger nella sua parte alta
 	_ponte_script = PonteGioco.new()
 	_ponte_script.collega(st, fisica)
+	st.orologio_di_gioco = Parametri.arg("seme") != ""   # 20/12: ripetibile solo nelle prove con --seme
 	var avvio: bool = st.avvia()
 	var r: Dictionary = st.rapporto()
 	_script_tavolo = st
@@ -441,7 +475,7 @@ func _cartelle_script_vpx(pack: String) -> Array:
 			out.append(b.path_join("user"))
 			out.append(b.path_join("scripts"))
 	out.append(ProjectSettings.globalize_path("user://scripts"))
-	out.append(ProjectSettings.globalize_path("res://scripts"))
+	out.append(PercorsiVPX.su_disco("res://scripts"))
 	return out
 
 ## S2c3: con lo script vero acceso, la fisica dei magneti e del piatto rotante la fa lo SCRIPT (i magneti dei tavoli
@@ -469,7 +503,8 @@ func _tasti_allo_script(su_sx: bool, su_dx: bool) -> void:
 	var stato := {"paletta_sx": su_sx, "paletta_dx": su_dx, "lancio": Comandi.premuto("lancio"),
 		"start": Comandi.premuto("start"), "credito": Comandi.premuto("credito"),
 		"spinta": Comandi.premuto("spinta"), "spinta_sx": Comandi.premuto("spinta_sx"),
-		"spinta_dx": Comandi.premuto("spinta_dx")}
+		"spinta_dx": Comandi.premuto("spinta_dx"), "magna_sx": Comandi.premuto("magna_sx"),
+		"magna_dx": Comandi.premuto("magna_dx")}
 	for az in stato:
 		var ora := bool(stato[az])
 		if ora == bool(_tasti_prima.get(az, false)):
@@ -495,7 +530,7 @@ func _nuova_pallina(pos: Vector2) -> Pallina:
 		if _molla and pos == _lancio_pos:
 			p = Vector2((_molla.x + _molla.x2) * 0.5, _molla.pos - 25.5)
 			z = _molla.bb_min.z + 25.0
-		_registra_palla(b, fisica.nuova_pallina(Vector3(p.x, p.y, z), Vector3.ZERO, r_pallina / MM, fisica.massa_pallina))
+		_registra_palla(b, fisica.nuova_pallina(Vector3(p.x, p.y, z), Vector3.ZERO, fisica.raggio_pallina, fisica.massa_pallina))
 	return b
 
 ## S2c3b: lo SCRIPT del tavolo crea e distrugge palline nella fisica (Kicker::CreateBall / DestroyBall di VPX, per
@@ -686,9 +721,9 @@ func _physics_process(delta: float) -> void:
 			# velocità dall'urto col pistone (hitplunger.cpp 800: impulso = dot · −1.45 / (1 + 1/30)). Quindi conta la
 			# POSIZIONE a cui si lascia, non il tempo: la molla di VUPIICS arriva a fondo corsa in ~0,085 s (speed_pull 5,
 			# 80 unità di corsa, massa 30 → 0,1 · 5/30 · n²/2 = 66,7 in 89 ms) e tenendola tirata 1,4 s è sempre tutta
-			# tirata. Col giocatore automatico si lascia a una carica A CASO fra il 40% e il 100% della corsa (la stessa
-			# frazione di forza di TavoloFisico, `lancia(randf_range(0.4, 1.0))` riga 1933): come un giocatore che a
-			# volte lascia il tasto prima. Al più tardi allo scadere del tempo di sempre (1,4 s).
+			# tirata. Col giocatore automatico si lascia a una carica A CASO fra il minimo che fa uscire la pallina
+			# dalla corsia e la carica piena (vedi `_scegli_carica_molla`: F2 20/12/2026, corregge F23). Al più tardi
+			# allo scadere del tempo di sempre (1,4 s).
 			if _molla and not _tirata and _auto_lancio < 1.4:
 				if autoplay:
 					inizia_carica()
@@ -763,9 +798,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		# S2c3: con lo script vero i timer del tavolo scattano PRIMA di ogni ms di fisica, come VUPIICS
 		# (PhysicsEngine.cpp 584 FireTimers(0) prima del passo) e come il banco (banco_vpx.gd _un_ms).
+		# Senza timer da scattare il passo è leggero: gli specchi non si ricopiano a ogni ms (stesso risultato).
+		fisica.specchi_toccati()
 		for _q in n:
-			_script_tavolo.scatta_timer(fisica.tempo_ms)
-			fisica.avanza_ms(1)
+			if _script_tavolo.timer_da_scattare(fisica.tempo_ms):
+				fisica.aggiorna_specchi()
+				_script_tavolo.scatta_timer(fisica.tempo_ms)
+				fisica.specchi_toccati()
+			else:
+				_script_tavolo.segna_tempo(fisica.tempo_ms)
+			fisica.avanza_ms_leggero()
+		fisica.aggiorna_specchi()
 	if _script_tavolo != null:
 		# S5 (18/12/2026): dopo la fisica del fotogramma i timer -2 (OnGameSync, player.cpp 2483: il timer di core.vbs che
 		# legge i solenoidi della ROM)
@@ -855,17 +898,26 @@ func _nello_scarico(p: Vector2) -> bool:
 ## rimasta ferma in corsia non blocca la coda per sempre: dopo 4 s la pallina nuova nasce lo stesso.
 var _corsia_occupata_s := 0.0
 
-## E7 (19/12/2026): dove il GIOCATORE AUTOMATICO lascia la molla per questa pallina. Col giocatore automatico è una carica
-## a caso fra il 40% e il 100% della corsa — la stessa frazione di forza che usa il motore dell'editor per il giocatore
-## automatico (`TavoloFisico` riga 1933: `lancia(randf_range(0.4, 1.0))`) — come un giocatore che a volte lascia il tasto
-## prima; si guarda la posizione VERA della punta della molla nel motore (unità VPX). Per gli altri (giocatore umano,
-## palline che partono da sole) resta INF: la molla si lascia allo scadere del tempo di sempre.
+## E7 (19/12/2026): dove il GIOCATORE AUTOMATICO lascia la molla per questa pallina. F2 (20/12/2026, corregge F23):
+## la frazione di tirata si sceglie a caso fra il MINIMO che fa uscire la pallina dalla corsia e la carica piena — il
+## minimo e' `lancio_min / lancio_max` di config/gioco.cfg (commento: <1350 ricade, ~1450 bumper, ~1500 corsie alte,
+## >=1550 giro completo); in VUPIICS `PlungerMoverObject::Fire` (physics/hitplunger.cpp 241-261) la velocita' e' LINEARE
+## in dx = partenza - riposo, quindi frazione di tirata = frazione di velocita'. Prima F23 copiava il 0,4 di
+## TavoloFisico (curva 1,5: 1539..2100 mm/s) e col rilascio a fotogrammi quasi tutti i lanci finivano nel giro completo
+## a sinistra (pallina che scende in corsia laterale senza colpire nulla); E7 teneva 0,4..1,0 = 840..2100 con il 40% di
+## ricadute in corsia. Si guarda la posizione VERA della punta della molla nel motore (unita' VPX). Per gli altri
+## (giocatore umano, palline che partono da sole) resta INF: la molla si lascia allo scadere del tempo di sempre.
 func _scegli_carica_molla() -> void:
 	if not autoplay or _molla == null:
 		_auto_carica = INF
 		return
 	var riposo: float = _molla.frame_end + _molla.rest_pos * _molla.frame_len     # la punta a riposo (unità VPX)
-	_auto_carica = riposo + randf_range(0.4, 1.0) * (_molla.frame_start - riposo)
+	var vmax: float = Parametri.f("lancio_max", 2300.0)
+	var fraz := 1.0
+	if vmax > 0.0:
+		var fmin := clampf(Parametri.f("lancio_min", 1450.0) / vmax, 0.0, 1.0)
+		fraz = randf_range(fmin, 1.0)
+	_auto_carica = riposo + fraz * (_molla.frame_start - riposo)
 
 func _corsia_libera_vpx(delta: float) -> bool:
 	if _molla == null or fisica == null:
@@ -1101,7 +1153,8 @@ func _esci_passaggio_vpx(k, pp: Array) -> void:
 	_vpx_di.erase(b)
 	_pallina_di.erase(vb)
 	_stato_rampe.erase(vb)
-	var rv := r_pallina / MM
+	# E12 (difetto 7): il raggio del mondo C++ è quello del dato (pallina.raggio, 25 VPU = DEFAULT_BALL_SIZE)
+	var rv := fisica.raggio_pallina
 	var vb2 = fisica.nuova_pallina(Vector3(uscita.x / MM, uscita.y / MM, q / MM + rv),
 		Vector3(vel_mm.x, vel_mm.y, 0.0) / MM * 0.01, rv, fisica.massa_pallina)
 	_registra_palla(b, vb2)
@@ -1236,14 +1289,14 @@ func _nasce_da_ritorno(r: Dictionary) -> void:
 		# VPX: CreateSizedBallWithMass (kicker.cpp riga 587: pallina al centro della buca, 0,1 sopra il piano, presa
 		# subito con «m_hitflag = true: avoid capture leaving kicker») e poi KickXYZ (riga 645): angolo in gradi con
 		# 0 = verso −Y, velocità in unità VPX per 10 ms, inclinazione in gradi.
-		vb = k.crea_pallina(r_pallina / MM, fisica.massa_pallina)
+		vb = k.crea_pallina(fisica.raggio_pallina, fisica.massa_pallina)
 		if vb != null:
 			_registra_palla(b, vb)
 			var kk: Array = [_kick_angolo(r), _kick_forza(r), _kick_inclinazione(r)]
 			k.kick(float(kk[0]), float(kk[1]), float(kk[2]))
 	else:
 		# buca che nell'editor non c'è e nessuna buca VPX: pallina creata dal motore e calciata a mano
-		vb = fisica.nuova_pallina(Vector3(a_vpx(pos).x, a_vpx(pos).y, 25.0), Vector3.ZERO, r_pallina / MM, fisica.massa_pallina)
+		vb = fisica.nuova_pallina(Vector3(a_vpx(pos).x, a_vpx(pos).y, 25.0), Vector3.ZERO, fisica.raggio_pallina, fisica.massa_pallina)
 		_registra_palla(b, vb)
 		var a := deg_to_rad(float(r.get("angolo", 0.0)))
 		var inc := deg_to_rad(float(r.get("inclinazione", 0.0)))
@@ -1948,10 +2001,12 @@ func _innesti_passo() -> void:
 		var pb: Vector2 = tb.orthogonal()
 		var ma := float(inn.get("mezzo_a", 19.0)) + r_pallina
 		var mb := float(inn.get("mezzo_b", 19.0)) + r_pallina
-		var arriva_a := false
-		var arriva_b := false
-		var vicino_a := INF
-		var vicino_b := INF
+		# G5 (20/12/2026): DUE PALLINE INSIEME. Il muro a specchio di un senso di arrivo sta in mezzo all'incrocio:
+		# se mentre è acceso arriva anche una pallina dall'altra rampa, quella sbatte sul muro (misurato: torna
+		# indietro). Quindi il muro si accende solo se, per tutto il tempo in cui la pallina scelta attraversa la
+		# zona, nessun'altra pallina in arrivo sarà ancora dentro la portata del muro (`raggio_zona + raggio`).
+		# Se due arrivano insieme, nessuna delle due devia: passano dritte. Una pallina sola: come E11d.
+		var arrivi: Array = []            # [{"vb", "lato": "a"/"b", "dist" (mm), "vel" (mm/ms)}]
 		for vb in fisica.palline:
 			if vb.locked_in_kicker:
 				continue
@@ -1962,16 +2017,22 @@ func _innesti_passo() -> void:
 			var rel := a_mm(vb.pos) - x
 			var dot_a := dire.dot(ta)
 			var dot_b := dire.dot(tb)
+			var vmm := vel.length() * MM / 10.0
 			if dot_a > 0.0 and (dot_b <= 0.0 or dot_a >= dot_b):
 				var sa := rel.dot(ta)
 				if sa < 0.0 and absf(rel.dot(pa)) < ma:
-					arriva_a = true
-					vicino_a = minf(vicino_a, -sa)
+					arrivi.append({"vb": vb, "lato": "a", "dist": -sa, "vel": vmm})
 			elif dot_b > 0.0:
 				var sb := rel.dot(tb)
 				if sb < 0.0 and absf(rel.dot(pb)) < mb:
-					arriva_b = true
-					vicino_b = minf(vicino_b, -sb)
+					arrivi.append({"vb": vb, "lato": "b", "dist": -sb, "vel": vmm})
+		var scelta_a = null
+		var scelta_b = null
+		for e in arrivi:
+			if str(e["lato"]) == "a" and (scelta_a == null or float(e["dist"]) < float(scelta_a["dist"])):
+				scelta_a = e
+			elif str(e["lato"]) == "b" and (scelta_b == null or float(e["dist"]) < float(scelta_b["dist"])):
+				scelta_b = e
 		var devia := str(inn.get("devia", "alterna"))
 		var stato := bool(deviatori.get(id, false))
 		var cambia := false
@@ -1982,9 +2043,30 @@ func _innesti_passo() -> void:
 				cambia = false
 			"alterna", "comandato":
 				cambia = stato
-		var vuole_a := cambia and arriva_a and (not arriva_b or vicino_a <= vicino_b)
-		var vuole_b := cambia and arriva_b and (not arriva_a or vicino_b < vicino_a)
+		var vuole_a := cambia and scelta_a != null and (scelta_b == null or float(scelta_a["dist"]) <= float(scelta_b["dist"]))
+		var vuole_b := cambia and scelta_b != null and (scelta_a == null or float(scelta_b["dist"]) < float(scelta_a["dist"]))
+		if vuole_a and _conflitto_innesto(scelta_a, arrivi, raggio_zona):
+			vuole_a = false
+		if vuole_b and _conflitto_innesto(scelta_b, arrivi, raggio_zona):
+			vuole_b = false
 		_innesto_muri(id, vuole_a, vuole_b)
+
+
+## G5: la pallina scelta per deviare passerebbe il muro mentre un'altra pallina in arrivo è ancora abbastanza vicina
+## da toccarlo (`raggio_zona + raggio pallina`)? Allora il muro non si accende (nessuna delle due devia).
+func _conflitto_innesto(scelta, arrivi: Array, raggio_zona: float) -> bool:
+	if scelta == null:
+		return true
+	var v_c := maxf(float(scelta["vel"]), 0.01)
+	var t_c := float(scelta["dist"]) / v_c          # ms a raggiungere l'incrocio
+	for e in arrivi:
+		if e == scelta:
+			continue
+		var v_o := maxf(float(e["vel"]), 0.01)
+		# dove sarà l'altra pallina (in arrivo anche lei lungo la sua rampa) quando la scelta è all'incrocio
+		if float(e["dist"]) - v_o * t_c < raggio_zona + 2.0 * r_pallina:
+			return true
+	return false
 
 
 ## E11b fase 3 (19/12/2026): BANCA DEI BERSAGLI MOBILI. Stessa formula dell'editor (`tavolo_fisico.gd` 1903-1906):

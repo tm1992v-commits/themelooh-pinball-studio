@@ -24,9 +24,12 @@ const PX_PEZZI := 6.0                  # pixel per mm dei pezzi piccoli
 const PEZZI_PRONTI := ["spinner_rosso", "spinner_azzurro", "bersaglio", "bersaglio_giu", "paletta",
 	"paletta_mini", "fionda_sx", "fionda_dx"]
 ## G7 (18/12/2026): il disegno tradotto da VUPIICS Play2D.cpp per i tavoli cotti giocati con lo script vero.
+const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
 const Play2DDati := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_dati.gd")
 const Play2DFonteTPS := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte_tps.gd")
 const Play2DVista := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_vista.gd")
+const LedLaterali := preload("res://addons/themelooh_pinball_studio/grafica/led_laterali.gd")
+const TabelloneScript := preload("res://addons/themelooh_pinball_studio/grafica/tabellone_script.gd")
 
 const C_FONDO := Color(0.05, 0.05, 0.07)
 const C_LEGNO := Color(0.45, 0.3, 0.17)
@@ -88,6 +91,7 @@ var _mobili_verso := {}
 var _pronte := {}                      # nome -> Texture2D dei pezzi pronti
 var _accesi: Node2D                    # palette e fionde: mai scurite dalla luce d'ambiente
 var _cotte := {}                       # id fionda -> [immagine cotta all'avvio, riquadro in mm] (v0.5)
+var _fionde_cotte: Node2D              # N (22/12): strato delle fionde cotte, filtro con mipmap (suo, non condiviso)
 var conquista: Conquista2D             # v0.31: grafica della conquista (null se il tavolo non la usa)
 ## G7 (18/12/2026): quando il tavolo è cotto e gioca con lo script vero, il disegno del tavolo è quello di Play2D
 ## (Play2DVista + Play2DFonteTPS); gli strati vecchi del tavolo NON si creano. Fuori da questo caso tutto come prima.
@@ -96,12 +100,19 @@ var _play2d_dati = null                # Play2DDati della cottura
 var _play2d_dati_cartella := ""
 var _fonte_play2d = null               # Play2DFonteTPS
 var _play2d_strato: CanvasLayer = null
+var _sfondo_play2d: Sprite2D = null    # sfondo facoltativo (sfondo.png nella cottura) dietro al tavolo
+var _led_play2d = null                 # LED laterali (led.json nella cottura), null se il tavolo non li ha
+var _tabellone_play2d = null           # tabellone dello script senza FlexDMD (tabellone.json), null se FlexDMD vero o niente file
+
+func _exit_tree() -> void:
+	LibreriaPezzi.svuota_cache()
 
 func prepara(d: Dictionary, t: TavoloFisico, r: RegoleBase) -> void:
 	desc = d
 	tavolo = t
 	regole = r
 	_cotta = bool(desc.get("grafica_cotta", false))
+	PittorePezzi.prepara(desc)             # I: inclinazione della vista dalla camera di VUPIICS (la cottura o i kit)
 	var cc: Dictionary = desc.get("colori", {})
 	C_ROSSO = cc.get("primario", C_ROSSO)
 	C_AZZURRO = cc.get("secondario", C_AZZURRO)
@@ -148,6 +159,11 @@ func prepara(d: Dictionary, t: TavoloFisico, r: RegoleBase) -> void:
 	guida = GuidaTiro2D.new()
 	_mondo.add_child(guida)
 	# strato che la luce d'ambiente NON scurisce (Notte in città, spettacoli): restano sempre accese
+	# N (22/12): le fionde cotte in _cuoci (6 px/mm, rimpicciolite a schermo) vogliono il filtro lineare CON MIPMAP: il
+	# filtro in Godot 4 è del CanvasItem, non del singolo disegno, quindi hanno un nodo loro (gli altri pezzi dello
+	# strato acceso restano col filtro di sempre).
+	_fionde_cotte = _nodo(_disegna_fionde_cotte)
+	_fionde_cotte.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_accesi = _nodo(_disegna_accesi)
 	_dinamico = _nodo(_disegna_dinamico)
 	if conquista:
@@ -278,6 +294,15 @@ func _prepara_play2d() -> void:
 	_play2d_strato = CanvasLayer.new()
 	_play2d_strato.layer = -1
 	add_child(_play2d_strato)
+	var percorso_sfondo := str(_play2d_dati_cartella).path_join("sfondo.png")
+	if FileAccess.file_exists(percorso_sfondo):
+		var img_sfondo := Image.load_from_file(percorso_sfondo)
+		if img_sfondo != null and not img_sfondo.is_empty():
+			_sfondo_play2d = Sprite2D.new()
+			_sfondo_play2d.texture = ImageTexture.create_from_image(img_sfondo)
+			_sfondo_play2d.centered = true
+			_sfondo_play2d.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			_play2d_strato.add_child(_sfondo_play2d)
 	_play2d = Play2DVista.new(_play2d_dati, _fonte_play2d)
 	_play2d.adatta_da_sola = false
 	_play2d.ridisegna_ogni_fotogramma = true
@@ -288,6 +313,19 @@ func _prepara_play2d() -> void:
 			cart = pk.path_join("images")
 	_play2d.cartella_immagini = cart
 	_play2d_strato.add_child(_play2d)
+	var percorso_led := str(_play2d_dati_cartella).path_join("led.json")
+	if FileAccess.file_exists(percorso_led):
+		_led_play2d = LedLaterali.new()
+		_led_play2d.z_index = 3000
+		_play2d_strato.add_child(_led_play2d)
+		_led_play2d.prepara(percorso_led, _valuta_script)
+	var percorso_tabellone := str(_play2d_dati_cartella).path_join("tabellone.json")
+	var st_tavolo = tavolo.script_tavolo() if tavolo != null and tavolo.has_method("script_tavolo") else null
+	if FileAccess.file_exists(percorso_tabellone) and st_tavolo != null and st_tavolo.get("flexdmd_muto") == true:
+		_tabellone_play2d = TabelloneScript.new()
+		_tabellone_play2d.z_index = 3001
+		_play2d_strato.add_child(_tabellone_play2d)
+		_tabellone_play2d.prepara(percorso_tabellone, _testo_script, _play2d._texture_flasher)
 	tavolo.evento.connect(_evento)
 	regole.effetto.connect(_effetto)
 	_aggiorna_camera()
@@ -306,6 +344,56 @@ func _adatta_play2d() -> void:
 		schermo = get_viewport().get_visible_rect().size
 	_play2d.adatta_a(Vector2(maxf(1.0, schermo.x), maxf(1.0, schermo.y)))
 	_play2d.position = _play2d.position + _scossa * _play2d.scale
+	if _led_play2d != null:
+		_led_play2d.position = _play2d.position
+		_led_play2d.scale = _play2d.scale
+	if _tabellone_play2d != null:
+		_tabellone_play2d.position = _play2d.position
+		_tabellone_play2d.scale = _play2d.scale
+	if _sfondo_play2d != null:
+		var alt_sfondo := float(_sfondo_play2d.texture.get_height())
+		if alt_sfondo > 0.0:
+			_sfondo_play2d.position = schermo * 0.5
+			_sfondo_play2d.scale = Vector2.ONE * (schermo.y * _play2d.fit_y / alt_sfondo)
+
+## Valuta una condizione dello script del tavolo (per i LED laterali).
+## MotoreVPX::script_valuta restituisce una String: "" se non c'e' script, altrimenti il valore VBScript
+## ("-1" vero, "0" falso). Si accetta anche un Array (valore, condizione) come chiesto dall'interfaccia.
+func _valuta_script(e: String):
+	if tavolo == null or not tavolo.has_method("script_tavolo"):
+		return null
+	var st = tavolo.script_tavolo()
+	if st == null or st.get("_motore") == null:
+		return null
+	var r = st._motore.call("script_valuta", e)
+	if typeof(r) == TYPE_ARRAY:
+		var ar: Array = r
+		if ar.size() >= 2:
+			return ar[1] if ar[0] else null
+		return null
+	if typeof(r) == TYPE_BOOL or typeof(r) == TYPE_INT or typeof(r) == TYPE_FLOAT:
+		return r
+	if typeof(r) == TYPE_STRING:
+		var s := str(r).strip_edges()
+		if s == "" or s == "0" or s.to_lower() == "false":
+			return false
+		return true
+	return null
+
+## Valore dello script come testo per il tabellone senza FlexDMD ("" se non c'e' script).
+func _testo_script(e: String) -> String:
+	if tavolo == null or not tavolo.has_method("script_tavolo"):
+		return ""
+	var st = tavolo.script_tavolo()
+	if st == null or st.get("_motore") == null:
+		return ""
+	var r = st._motore.call("script_valuta", e)
+	if typeof(r) == TYPE_ARRAY:
+		var ar: Array = r
+		if ar.size() >= 2 and ar[0]:
+			return "" if ar[1] == null else str(ar[1])
+		return ""
+	return "" if r == null else str(r)
 
 ## 0.37 (02/12, PERF-006): cronometro dei lavori a ogni fotogramma, acceso solo dalla misura (--misura): ms totali per nome.
 static var cronometro := false
@@ -428,10 +516,13 @@ func _cuoci(nodi: Array, funzioni: Array) -> void:
 		n.queue_redraw()
 	# fionde a prisma: un'immagine per fionda (si disegna 1 volta per fotogramma invece di centinaia di forme)
 	for f in desc["fionde"]:
-		if _pronte.has(f["id"]):
+		if _pronte.has(f["id"]) or LibreriaPezzi.usa("fionde", f, desc):
 			continue
 		var r := _riquadro_fionda_3d(f)
 		var img2: Image = await _rendi(func(nn): PittorePezzi.disegna(nn, "fionde", f, desc, Transform2D.IDENTITY), r.size, PX_PEZZI, r.position)
+		# N (22/12): l'immagine della fionda è 6 px/mm e in gioco si rimpicciolisce di ~6 volte: con le mipmap i bordi
+		# sfumati di PittorePezzi (le frange di L) restano lisci anche rimpiccioliti.
+		img2.generate_mipmaps()
 		_cotte[f["id"]] = [ImageTexture.create_from_image(img2), r]
 
 ## Riquadro della fionda 3D: anche la cima (più in alto) e l'ombra (in basso a destra).
@@ -504,13 +595,14 @@ func _quanto_sporge() -> float:
 ## (v0.25: anche per l'anteprima telefono dell'editor)
 static func sporge_di(desc: Dictionary) -> float:
 	var minimo := 0.0
+	var vista := VistaCamera.vettore(desc)     # I: la cima sale di (altezza × inclinazione della camera di VUPIICS)
 	for k in ["muri", "piani"]:
 		for e in desc.get(k, []):
 			if not e is Dictionary or PittorePezzi.piatto(e, desc):
 				continue
-			var h := PittorePezzi.altezza(k, e) * PittorePezzi.K
+			var dy := PittorePezzi.altezza(k, e) * vista.y
 			for q in e.get("punti", []):
-				minimo = minf(minimo, float(q.y) - h)
+				minimo = minf(minimo, float(q.y) + dy)
 	return -minimo
 
 func _process(delta: float) -> void:
@@ -561,6 +653,7 @@ func _processo(delta: float) -> void:
 	if conquista:
 		conquista.processa(delta)
 	_dinamico.queue_redraw()
+	_fionde_cotte.queue_redraw()
 	_accesi.queue_redraw()
 	_sopra.queue_redraw()
 	if not _lampi.is_empty() or _lampi_n.get_meta("pieno", false):
@@ -1031,6 +1124,10 @@ const GI_BIANCO := 0.5         # e quanto è meno satura del suo colore
 
 func _crea_inserti() -> void:
 	for i in desc["inserti"]:
+		var nd := LibreriaPezzi.crea_luce_nodo(_inserti, i, desc)
+		if not nd.is_empty():
+			_ins[i["id"]] = nd
+			continue
 		# v0.8: la sagoma viene dal PittorePezzi (stessa dell'editor; 7 forme)
 		var forma := PittorePezzi.forma_luce(i)
 		var p := Polygon2D.new()
@@ -1293,7 +1390,7 @@ func _disegna_statico(n: Node2D) -> void:
 	# Pinball Editor 2D: NASTRI a terra (corsie larghe semi-3D: fondo, pareti in luce e in ombra)
 	for nn in desc.get("nastri", []):
 		if not CurveEditor.nastro_alto(nn):
-			CurveEditor.disegna_nastro(n, nn, func(q): return q, 1.0)
+			CurveEditor.disegna_nastro(n, nn, func(q): return q, 1.0, desc)
 	# muri (sponda, guide, orbite): legno, metallo, gomma
 	for m in desc["muri"]:
 		if m.has("da_nastro") or m.has("da_piano"):
@@ -1326,6 +1423,14 @@ func _disegna_statico(n: Node2D) -> void:
 		n.draw_circle(pa["perno"], 6.0, Color(0.3, 0.3, 0.33))
 
 # ================================================================ strato sempre acceso: fionde e palette
+## N (22/12): fionde cotte in _cuoci (immagine 6 px/mm + mipmap): un disegno per fionda, filtro del nodo con mipmap.
+func _disegna_fionde_cotte(n: Node2D) -> void:
+	for f in desc["fionde"]:
+		if PittorePezzi.solo_fisica(f) or not _cotte.has(f["id"]):
+			continue
+		var fl := clampf(float(_flash.get(f["id"], 0.0)) / 0.12, 0.0, 1.0)
+		n.draw_texture_rect(_cotte[f["id"]][0], _cotte[f["id"]][1], false, Color(1, 1, 1).lerp(Color(1.3, 1.3, 1.3), fl))
+
 ## Ogni fotogramma (le palette si muovono): immagini pronte, 1 disegno per fionda, 2 per paletta (ombra + immagine).
 func _disegna_accesi(n: Node2D) -> void:
 	# Pinball Editor 2D: gomme dei tratti-fionda dei muri. Quando scatta, la gomma si TENDE verso il muro e torna
@@ -1341,13 +1446,16 @@ func _disegna_accesi(n: Node2D) -> void:
 	for f in desc["fionde"]:
 		if PittorePezzi.solo_fisica(f):
 			continue
+		if _cotte.has(f["id"]):
+			continue                      # N (22/12): la disegna _fionde_cotte, col filtro con mipmap
+		if LibreriaPezzi.usa("fionde", f, desc):
+			# K3: immagine della fionda, posa «colpita» quando scatta
+			PittorePezzi.disegna(n, "fionde", f, desc, Transform2D.IDENTITY, {"flash": clampf(float(_flash.get(f["id"], 0.0)) / 0.12, 0.0, 1.0)})
+			continue
 		var tex: Texture2D = _pronte.get(f["id"])
 		if tex:
 			var r := _riquadro_fionda(f)
 			n.draw_texture_rect(tex, r, false)
-		elif _cotte.has(f["id"]):
-			var fl := clampf(float(_flash.get(f["id"], 0.0)) / 0.12, 0.0, 1.0)
-			n.draw_texture_rect(_cotte[f["id"]][0], _cotte[f["id"]][1], false, Color(1, 1, 1).lerp(Color(1.3, 1.3, 1.3), fl))
 		else:
 			PittorePezzi.disegna(n, "fionde", f, desc, Transform2D.IDENTITY, {"flash": clampf(float(_flash.get(f["id"], 0.0)) / 0.12, 0.0, 1.0) * 0.7})
 	for id in tavolo.palette:
@@ -1360,6 +1468,8 @@ func _disegna_accesi(n: Node2D) -> void:
 			_forme_palette[id] = _forma_paletta(lung * verso, sp)
 		var dati := _dati_pezzo("palette", id)
 		var piatta := PittorePezzi.piatto(dati, desc)
+		if LibreriaPezzi.disegna_paletta(n, dati, desc, Transform2D.IDENTITY, pa.transform):
+			continue                      # K3: immagine della paletta che ruota col perno
 		if not piatta:
 			PittorePezzi.ombra_paletta(n, pa.transform, lung * verso, sp, pa.transform.get_rotation(), PittorePezzi.altezza("palette", dati))
 		var tex: Texture2D = _pronte.get("paletta" if lung > 50.0 else "paletta_mini")
@@ -1475,7 +1585,7 @@ func _disegna_dinamico(n: Node2D) -> void:
 				col = col.lightened(0.45)
 			2:
 				col = col.lightened(0.6) if fmod(_t * 4.0, 1.0) < 0.55 else col.darkened(0.3)
-		if _pronte.has("bersaglio"):
+		if _pronte.has("bersaglio") and not LibreriaPezzi.usa("bersagli", b, desc):
 			_bersaglio(n, b["pos"], b["dim"], float(b.get("angolo", 0.0)), col, giu, lampo(b["id"]))
 		else:
 			PittorePezzi.disegna(n, "bersagli", b, desc, Transform2D.IDENTITY, {"col": col, "giu": giu, "flash": lampo(b["id"])})
@@ -1533,20 +1643,26 @@ func _disegna_dinamico(n: Node2D) -> void:
 		var cb: Node2D = tavolo.captive[cid]
 		_pallina_in(n, cb.position, 13.5, Color(0.85, 0.72, 0.4))
 	# (palette: strato sempre acceso, vedi _disegna_accesi)
-	# molla di lancio
+	# molla di lancio (K3: se il lancio chiede la libreria, immagini cotte del lanciatore nelle pose di tiro)
 	var lp: Vector2 = desc["lancio"]["pos"]
-	var y0 := lp.y + 15.0 + tavolo.carica * 25.0
 	var fondo_m := float(desc["dimensioni"].y) - 2.0
-	n.draw_line(Vector2(lp.x, y0 + 7), Vector2(lp.x, fondo_m), C_METALLO, 3.0)
-	var spire := 7
-	var a0 := y0 + 9.0
-	var passo := (fondo_m - a0) / float(spire * 2)
-	var molla := PackedVector2Array()
-	for i in spire * 2 + 1:
-		molla.append(Vector2(lp.x + (7.0 if i % 2 == 0 else -7.0), a0 + passo * i))
-	n.draw_polyline(molla, C_AZZURRO, 2.5, true)
-	n.draw_rect(Rect2(lp.x - 10, y0, 20, 8), C_ROSSO)
-	n.draw_rect(Rect2(lp.x - 10, y0, 20, 2.5), Color(1, 0.6, 0.6))
+	if not LibreriaPezzi.disegna_molla(n, desc["lancio"], desc, Transform2D.IDENTITY, float(tavolo.carica), float(desc["dimensioni"].y), float(desc["dimensioni"].x)):
+		var y0 := lp.y + 15.0 + tavolo.carica * 25.0
+		n.draw_line(Vector2(lp.x, y0 + 7), Vector2(lp.x, fondo_m), C_METALLO, 3.0)
+		var spire := 7
+		var a0 := y0 + 9.0
+		var passo := (fondo_m - a0) / float(spire * 2)
+		var molla := PackedVector2Array()
+		for i in spire * 2 + 1:
+			molla.append(Vector2(lp.x + (7.0 if i % 2 == 0 else -7.0), a0 + passo * i))
+		n.draw_polyline(molla, C_AZZURRO, 2.5, true)
+		n.draw_rect(Rect2(lp.x - 10, y0, 20, 8), C_ROSSO)
+		n.draw_rect(Rect2(lp.x - 10, y0, 20, 2.5), Color(1, 0.6, 0.6))
+	# sensori con la libreria: immagine a riposo o premuta (la pallina dentro il sensore)
+	for s in desc.get("sensori", []):
+		if LibreriaPezzi.usa("sensori", s, desc):
+			var dentro := int(tavolo.sensori_dentro.get(str(s.get("id", "")), 0)) > 0
+			LibreriaPezzi.disegna_pezzo(n, "sensori", s, desc, Transform2D.IDENTITY, {"premuto": dentro})
 	# palline sul piano (sotto le rampe). Quelle chiuse nella prigione si vedono nei posti dell'immagine del castello,
 	var chiuse := {}
 	if not _posti_prigione.is_empty():
@@ -1572,7 +1688,7 @@ func _disegna_rampe(n: Node2D) -> void:
 	# Pinball Editor 2D: i nastri SOLLEVATI si disegnano qui (sopra le palline del piano), con ombra e fianchi
 	for nn in desc.get("nastri", []):
 		if CurveEditor.nastro_alto(nn):
-			CurveEditor.disegna_nastro(n, nn, func(q): return q, 1.0)
+			CurveEditor.disegna_nastro(n, nn, func(q): return q, 1.0, desc)
 	# v0.30: con gli incroci la rampa che passa sopra si disegna dopo quella che passa sotto
 	var rampe_in_ordine: Array = desc["rampe"]
 	if desc.get("ordine_rampe") is Array:
@@ -1587,6 +1703,9 @@ func _disegna_rampe(n: Node2D) -> void:
 		rampe_in_ordine.append_array(per_id.values())
 	for ra in rampe_in_ordine:
 		if ra.has("da_nastro") or PittorePezzi.solo_fisica(ra):
+			continue
+		# K1: kit di immagini pre-renderizzate (striscia piegata + inizio/fine + supporti + ombra)
+		if LibreriaPezzi.disegna_rampa(n, ra, desc):
 			continue
 		if PittorePezzi.ha_immagine(ra):
 			PittorePezzi.disegna_immagine(n, ra, desc, PittorePezzi.ancora("rampe", ra, desc))
@@ -1608,7 +1727,7 @@ func _disegna_rampe(n: Node2D) -> void:
 			c.append(Vector2(pts[i].x, pts[i].y) + PittorePezzi.su(maxf(float(pts[i].z), 0.0)))
 			nor.append(Vector2(-d.y, d.x))
 			z.append(maxf(float(pts[i].z), 0.0))
-		var filo: bool = ra.get("stile", "") == "filo"
+		var filo: bool = LibreriaPezzi.rampa_e_filo(ra)
 		var m := 19.0
 		# ombra sul piano
 		var om_sx := PackedVector2Array()
@@ -1696,6 +1815,8 @@ func _disegna_rampe(n: Node2D) -> void:
 		_scritta(n, str(ra.get("nome", "")).to_upper(), c[0] + Vector2(0, 26), 8, Color(1, 1, 1, 0.75))
 	# staffe cromate e perno degli spinner (fissi: nello strato delle rampe; la piastra che gira è a parte)
 	for sp in desc["spinner"]:
+		if LibreriaPezzi.usa("spinner", sp, desc):
+			continue                      # K3: la piastra (col suo fotogramma) si disegna a ogni fotogramma in _disegna_sopra
 		if not PittorePezzi.sostituisce(sp):
 			PittorePezzi.spinner(n, sp, PittorePezzi.colore("spinner", sp, desc), PittorePezzi.piatto(sp, desc), Transform2D.IDENTITY, false, PittorePezzi.altezza("spinner", sp))
 		PittorePezzi.disegna_immagine(n, sp, desc, PittorePezzi.ancora("spinner", sp, desc))
@@ -1778,6 +1899,10 @@ func _disegna_sopra(n: Node2D) -> void:
 		if PittorePezzi.sostituisce(sp):
 			continue                      # spinner con la sua immagine al posto del disegno (strato delle rampe)
 		var a: float = _spinner_ang.get(sp["id"], 0.0)
+		if LibreriaPezzi.usa("spinner", sp, desc):
+			# K3: fotogramma di rotazione della libreria (piastra cotta schiacciata secondo l'angolo)
+			LibreriaPezzi.disegna_spinner(n, sp, desc, Transform2D.IDENTITY, a)
+			continue
 		var lw: float = float(sp["larghezza"]) * 0.5
 		var ca := cos(a)
 		var spess := 1.2 + 9.0 * absf(ca)
@@ -1835,12 +1960,15 @@ func _faccia_spinner(n: Node2D, col: Color, r := Rect2(-18, -6, 36, 12)) -> void
 	n.draw_line(r.position + Vector2(1, 1), r.position + Vector2(r.size.x - 1, 1), Color(1, 1, 1, 0.5), 0.8)
 
 # ================================================================ aiuti
-## v0.34: quanto sale (sullo schermo) una cosa alta h mm: con la grafica cotta la vista è dall'alto vero, non sale.
+## Quanto si sposta (sullo schermo) una cosa alta h mm: la stessa inclinazione della camera di VUPIICS preparata in
+## prepara(desc) (con la cottura vista proprio dall'alto lo spostamento è ~0 da sé, senza casi speciali: compito I).
 func _su(h: float) -> Vector2:
-	return Vector2.ZERO if _cotta else PittorePezzi.su(h)
+	return PittorePezzi.su(h)
 
 func _pallina_in(n: Node2D, p: Vector2, r: float, col: Color) -> void:
 	n.draw_circle(p + Vector2(3, 5), r, Color(0, 0, 0, 0.35))
+	if LibreriaPezzi.disegna_pallina(n, p, r, desc):
+		return
 	n.draw_circle(p, r, col.darkened(0.35))
 	n.draw_circle(p - Vector2(r, r) * 0.12, r * 0.8, col)
 	n.draw_circle(p - Vector2(r, r) * 0.35, r * 0.28, Color(1, 1, 1, 0.9))

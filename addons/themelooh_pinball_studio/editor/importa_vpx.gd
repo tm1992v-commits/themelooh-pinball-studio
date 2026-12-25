@@ -25,24 +25,59 @@ const SOPRA_PALLINA := 50.0
 ## continua, quindi non le attraversa).
 const LAMINA_VPX := 0.3
 
-## Legge il pack. Restituisce {"ok", "messaggio", "tavola": {table.json}, "pezzi": [ {"nome", ...json} ], "nome"}.
+## T1 (20/12/2026): il lettore legge anche i GRUPPI esportati da VUPIICS («Converti in 2D»):
+## - una cartella di gruppo o di cottura con `pacchetto.json` e il pack in `tavolo/` si legge dal suo pack;
+##   se `pacchetto.json` ha il campo «gruppo» (Export2DGroups.cpp WritePackageManifest) si riportano nome del gruppo,
+##   con_grafica, tavolo d'origine e pezzi;
+## - un pack PARZIALE (senza table.json: solo parts/, materials/, images/ — come lo scrive la libreria di pezzi di
+##   VUPIICS) è un gruppo di soli pezzi: `parziale` = true, `tavola` = {}.
+## Restituisce {"ok", "messaggio", "tavola", "pezzi", "materiali", "pack", "nome"} più:
+##   "parziale", "gruppo" {nome, con_grafica, tavolo_origine, pezzi}, "nome_gruppo", "con_grafica",
+##   "grafica" (cartella con play2d.json, "" se non c'è), "immagini" (nomi dei file in images/),
+##   "testi" (il testo ESATTO di ogni file letto: table.json, manifest.json, pacchetto.json, parts/*.json,
+##   materials/*.json — regola 16/12: i dati dei pezzi si confrontano testo per testo, mai riscritti).
 static func leggi(percorso: String) -> Dictionary:
 	var file := {}                        # nome relativo -> testo
+	var immagini: Array = []
+	var gruppo := {}
+	var grafica := ""
+	var pacchetto_testo := ""
+	var pack := percorso
 	if DirAccess.dir_exists_absolute(percorso):
-		if not FileAccess.file_exists(percorso.path_join("table.json")):
+		var fpac := percorso.path_join("pacchetto.json")
+		if FileAccess.file_exists(fpac):
+			pacchetto_testo = FileAccess.get_file_as_string(fpac)
+			var mpac = JSON.parse_string(pacchetto_testo)
+			if mpac is Dictionary:
+				if mpac.get("gruppo") is Dictionary:
+					gruppo = letto_gruppo(mpac["gruppo"])
+				# il pack sta nella sottocartella indicata dal manifesto (di solito «tavolo»)
+				var sub := str(mpac.get("tavolo", "tavolo")) if str(mpac.get("tavolo", "")) != "" else "tavolo"
+				if DirAccess.dir_exists_absolute(percorso.path_join(sub)):
+					pack = percorso.path_join(sub)
+				if FileAccess.file_exists(percorso.path_join("play2d.json")):
+					grafica = percorso
+		if not FileAccess.file_exists(pack.path_join("table.json")) and not DirAccess.dir_exists_absolute(pack.path_join("parts")):
 			return {"ok": false, "messaggio": "In questa cartella non c'è un tavolo VPX (manca table.json)"}
-		file["table.json"] = FileAccess.get_file_as_string(percorso.path_join("table.json"))
-		file["manifest.json"] = FileAccess.get_file_as_string(percorso.path_join("manifest.json"))
-		var dp := percorso.path_join("parts")
+		if FileAccess.file_exists(pack.path_join("table.json")):
+			file["table.json"] = FileAccess.get_file_as_string(pack.path_join("table.json"))
+		if FileAccess.file_exists(pack.path_join("manifest.json")):
+			file["manifest.json"] = FileAccess.get_file_as_string(pack.path_join("manifest.json"))
+		var dp := pack.path_join("parts")
 		if DirAccess.dir_exists_absolute(dp):
 			for f in DirAccess.get_files_at(dp):
 				if f.get_extension() == "json":
 					file["parts/" + f] = FileAccess.get_file_as_string(dp.path_join(f))
-		var dm := percorso.path_join("materials")         # v0.35: materiali (fisica dei pezzi senza valori propri)
+		var dm := pack.path_join("materials")         # v0.35: materiali (fisica dei pezzi senza valori propri)
 		if DirAccess.dir_exists_absolute(dm):
 			for f in DirAccess.get_files_at(dm):
 				if f.get_extension() == "json":
 					file["materials/" + f] = FileAccess.get_file_as_string(dm.path_join(f))
+		var di := pack.path_join("images")
+		if DirAccess.dir_exists_absolute(di):
+			for f in DirAccess.get_files_at(di):
+				immagini.append(f)
+			immagini.sort()
 	elif percorso.get_extension().to_lower() == "vpz" and FileAccess.file_exists(percorso):
 		var z := ZIPReader.new()
 		if z.open(percorso) != OK:
@@ -52,24 +87,37 @@ static func leggi(percorso: String) -> Dictionary:
 			var corto := f
 			var i := f.rfind("parts/")
 			var im := f.rfind("materials/")
+			var ii := f.rfind("images/")
 			if i >= 0:
 				corto = f.substr(i)
 			elif im >= 0:
 				corto = f.substr(im)
+			elif ii >= 0:
+				immagini.append(f.substr(ii + 7))
+				continue
 			else:
 				corto = f.get_file()
-			if corto in ["table.json", "manifest.json"] or ((corto.begins_with("parts/") or corto.begins_with("materials/")) and corto.ends_with(".json")):
+			if corto == "pacchetto.json":
+				pacchetto_testo = z.read_file(f).get_string_from_utf8()
+				var mpac = JSON.parse_string(pacchetto_testo)
+				if mpac is Dictionary and mpac.get("gruppo") is Dictionary:
+					gruppo = letto_gruppo(mpac["gruppo"])
+			elif corto in ["table.json", "manifest.json"] or ((corto.begins_with("parts/") or corto.begins_with("materials/")) and corto.ends_with(".json")):
 				file[corto] = z.read_file(f).get_string_from_utf8()
 		z.close()
+		immagini.sort()
 	elif percorso.get_extension().to_lower() == "vpx":
 		return {"ok": false, "messaggio": "Il file .vpx è nel formato chiuso di Windows: per ora si legge il formato aperto .vpz (in VPX: File → Salva come .vpz)"}
 	else:
 		return {"ok": false, "messaggio": "Serve una cartella o un file .vpz di Visual Pinball X"}
-	if not file.has("table.json"):
+	var parziale := not file.has("table.json")
+	if parziale and not file.keys().any(func(k): return str(k).begins_with("parts/")):
 		return {"ok": false, "messaggio": "Manca table.json: non è un tavolo VPX"}
-	var tavola = JSON.parse_string(file["table.json"])
+	var tavola = JSON.parse_string(file["table.json"]) if not parziale else {}
 	if not tavola is Dictionary:
 		return {"ok": false, "messaggio": "table.json non si legge"}
+	if pacchetto_testo != "":
+		file["pacchetto.json"] = pacchetto_testo
 	var man = JSON.parse_string(file.get("manifest.json", "{}"))
 	var pezzi: Array = []
 	var nomi := file.keys()
@@ -88,8 +136,94 @@ static func leggi(percorso: String) -> Dictionary:
 			if m is Dictionary:
 				materiali[str(k).get_file().get_basename()] = m
 	var nome := str(man.get("name", "")) if man is Dictionary else ""
-	return {"ok": true, "tavola": tavola, "pezzi": pezzi, "materiali": materiali, "pack": percorso,
-		"nome": nome if nome != "" else percorso.get_file().get_basename()}
+	return {"ok": true, "tavola": tavola, "pezzi": pezzi, "materiali": materiali, "pack": pack,
+		"nome": nome if nome != "" else percorso.get_file().get_basename(),
+		"parziale": parziale, "gruppo": gruppo, "nome_gruppo": str(gruppo.get("nome", "")),
+		"con_grafica": bool(gruppo.get("con_grafica", false)), "grafica": grafica, "immagini": immagini, "testi": file}
+
+## T1: i dati del gruppo scritti da VUPIICS in pacchetto.json (WritePackageManifest): nome, con_grafica, tavolo
+## d'origine, pezzi. Campi mancanti = vuoti/falsi: mai inventati.
+static func letto_gruppo(g: Dictionary) -> Dictionary:
+	var pezzi: Array = []
+	if g.get("pezzi") is Array:
+		for x in g["pezzi"]:
+			pezzi.append(str(x))
+	return {"nome": str(g.get("nome", "")), "con_grafica": bool(g.get("con_grafica", false)),
+		"tavolo_origine": str(g.get("tavolo_origine", "")), "pezzi": pezzi}
+
+## T2: la tabella dei MATERIALI FISICI del pack (materials/*.json) nella forma di desc["materiali_vpx"]
+## (TraduciEditor.materiali_vpx: {nome, elasticity, elasticity_falloff, friction, scatter_angle}). Nomi e unità di
+## VUPIICS (src/parts/Material.h); il nome è quello del file. Materiali senza elasticità/attrito = 0 (Material.h).
+static func materiali_vpx(materiali: Dictionary) -> Array:
+	var out: Array = []
+	var chiavi := materiali.keys()
+	chiavi.sort()
+	for k in chiavi:
+		var m = materiali[k]
+		if not m is Dictionary:
+			continue
+		out.append({"nome": str(k), "elasticity": float(m.get("elasticity", 0.0)),
+			"elasticity_falloff": float(m.get("elasticity_falloff", 0.0)),
+			"friction": float(m.get("friction", 0.0)), "scatter_angle": float(m.get("scatter_angle", 0.0))})
+	return out
+
+## T2: i campi fisici del TAVOLO del pack (table.json) con i nomi e le unità di VUPIICS, per desc["tavola_fisica_vpx"]
+## (TraduciEditor.tavola_fisica_vpx). Solo i campi presenti nel table.json: gli altri restano i predefiniti di VUPIICS.
+const CAMPI_FISICA_TAVOLO := ["override_physics", "physic_profile", "override_physics_flipper", "gravity", "friction",
+	"elasticity", "elasticity_falloff", "scatter", "default_scatter", "nudge_time", "physics_max_loops",
+	"angle_tilt_min", "angle_tilt_max", "difficulty", "glass_top_height", "glass_bottom_height"]
+static func tavola_fisica_vpx(letto: Dictionary) -> Dictionary:
+	var t = letto.get("tavola", {})
+	var out := {}
+	if not t is Dictionary:
+		return out
+	for k in CAMPI_FISICA_TAVOLO:
+		if (t as Dictionary).has(k):
+			out[k] = t[k]
+	return out
+
+# ================================================================ T2 (20/12/2026): CAMPI NATIVI DEL PEZZO
+## I campi del pezzo JSON di VUPIICS che l'editor NON copia nel pezzo: tipo, nome del file, forma (i punti li tiene
+## l'editor nei suoi campi: controllo/punti) e posizione/misura (stessa ragione: si muovono con i comandi dell'editor).
+const NATIVI_ESCLUSI := ["$type", "name", "nome", "dragpoints", "center", "position", "size"]
+## Copia nel pezzo dell'editor i campi nativi del suo pezzo JSON (nomi e unità di VUPIICS) che l'editor non ha già:
+## è così che la fisica del pezzo importato è quella del suo JSON (TraduciEditor legge elasticity, friction, scatter,
+## threshold, physics_material, overwrite_physics, hitEvent, angle_min/max, mass, strength… dal dizionario stesso,
+## come per i pezzi disegnati: E12). Regola generale per ogni pack, nessun caso per tavolo.
+static func campi_nativi(dati: Dictionary, e: Dictionary) -> void:
+	for k in dati:
+		var nome := str(k)
+		if nome in NATIVI_ESCLUSI or e.has(nome):
+			continue
+		e[nome] = dati[k]
+	# Campi che TraduciEditor chiama con un altro nome (E12):
+	# - bersaglio: ScaleY/ScaleZ e Position_Z del JSON (size.y/z, position.z) → size_y/size_z/position_z
+	var tipo := str(dati.get("$type", ""))
+	if tipo == "hittarget":
+		var sz = dati.get("size", {})
+		if sz is Dictionary:
+			if not e.has("size_y") and (sz as Dictionary).has("y"):
+				e["size_y"] = float(sz["y"])
+			if not e.has("size_z") and (sz as Dictionary).has("z"):
+				e["size_z"] = float(sz["z"])
+		var ps = dati.get("position", {})
+		if ps is Dictionary and not e.has("position_z") and (ps as Dictionary).has("z"):
+			e["position_z"] = float(ps["z"])
+	# - buca/kickback: LegacyMode → `legacy`, KickerType (`type`) → `kicker_type`
+	elif tipo == "kicker":
+		if not e.has("legacy") and dati.has("legacy_mode"):
+			e["legacy"] = bool(dati["legacy_mode"])
+		if not e.has("kicker_type") and dati.has("type"):
+			e["kicker_type"] = int(dati["type"])
+	# - bumper: Force di VPX (VPU/VPT) → `forza` in mm/s del pezzo dell'editor (inverso esatto di TraduciEditor
+	#   `_forza_bumper`: mm/s × VPT / MM = VPU/VPT; 1 VPU/VPT = MM/VPT mm/s = 53,975 mm/s)
+	elif tipo == "bumper":
+		if not e.has("forza") and dati.has("force"):
+			e["forza"] = float(dati["force"]) * MM / 0.01
+	# - gomma: il JSON di VUPIICS scrive height_top; l'editor la chiama `altezza` in mm e `_pezzo` la legge per
+	#   l'altezza di disegno della gomma
+	if tipo == "rubber" and not e.has("altezza") and dati.has("height_top"):
+		e["altezza"] = float(dati["height_top"]) * MM
 
 # ================================================================ R8A (03/12/2026): DATI D'AUTORE E SFONDO DEL TABELLONE
 ## Le immagini di un pack di VPX stanno in `<pack>/images/`: ogni immagine è un file (`<nome>.<est>`) con accanto un
@@ -387,7 +521,7 @@ static func colore_sfondo(t: Dictionary):
 ## elasticità e calo (numeri puri), attrito (numero puro), dispersione in gradi, soglia dell'evento di colpo.
 static func fisica_pezzo(p: Dictionary, materiali: Dictionary) -> Dictionary:
 	var proprio := bool(p.get("overwrite_physics", true))
-	var mat: Dictionary = materiali.get(str(p.get("physics_material", "")), {})
+	var mat: Dictionary = _materiale(materiali, str(p.get("physics_material", "")))
 	var f := {"da": "pezzo" if proprio else ("materiale " + str(p.get("physics_material", ""))).strip_edges(),
 		"soglia": float(p.get("threshold", 2.0))}
 	if proprio:
@@ -401,6 +535,19 @@ static func fisica_pezzo(p: Dictionary, materiali: Dictionary) -> Dictionary:
 		f["attrito"] = maxf(float(mat.get("friction", 0.0)), 0.0)   # VPX: l'attrito non può essere negativo
 		f["dispersione_gradi"] = float(mat.get("scatter_angle", 0.0))
 	return f
+
+## T2: materiale del pack per nome come PinTable::GetMaterial di VUPIICS: senza badare alle maiuscole (i nomi dei
+## file materials/ e il campo physics_material dei pezzi possono differire per maiuscole). Vuoto/mancante = {} (dummy).
+static func _materiale(materiali: Dictionary, nome: String) -> Dictionary:
+	if nome == "":
+		return {}
+	if materiali.has(nome):
+		return materiali[nome]
+	var n := nome.to_lower()
+	for k in materiali:
+		if str(k).to_lower() == n:
+			return materiali[k]
+	return {}
 
 static func _v(c) -> Vector2:
 	return Vector2(float(c.get("x", 0.0)), float(c.get("y", 0.0))) * MM if c is Dictionary else Vector2.ZERO
@@ -503,7 +650,7 @@ static func _id(nome: String, usati: Dictionary) -> String:
 ## Trasforma il pack letto in un tavolo dell'editor partendo da `d` (un tavolo «base» nuovo).
 ## Restituisce il rapporto {"presi": {tipo: n}, "saltati": {motivo: n}, "riquadri_script": n, "riquadri_scritti": n}.
 ## R8G: «riquadri_script» = riquadri di testo che riempie lo script del tavolo (non si importano, si contano nel diario).
-static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
+static func converti(letto: Dictionary, d: Dictionary, sponda := true, cancello_lancio := true) -> Dictionary:
 	var t: Dictionary = letto["tavola"]
 	var w := (float(t.get("right", 952.0)) - float(t.get("left", 0.0))) * MM
 	var h := (float(t.get("bottom", 2162.0)) - float(t.get("top", 0.0))) * MM
@@ -513,7 +660,7 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 	var riquadri_scritti := 0              # R8G: riquadri di testo con un testo fisso loro
 	var usati := {}
 	var nomi := {}                         # v0.35: pezzi VPX diventati pezzi dell'editor (rapporto di copertura)
-	var corrente := {"nome": ""}           # v0.34: nome del pezzo in VPX (per la grafica cotta, importa_cottura.gd)
+	var corrente := {"nome": "", "dati": {}}   # v0.34: nome del pezzo in VPX (per la grafica cotta); T2: il suo JSON
 	var saltati_pezzi := {}                # R10C: nome VPX -> motivo (per la dichiarazione «IMPORT_VPX non importato pezzo=…»)
 	var note: Array = []                   # R10C: dichiarazioni che non sono «non importato» (pezzo preso ma con un limite)
 	var salta := func(motivo: String) -> void:
@@ -524,6 +671,7 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 		if str(corrente["nome"]) != "":
 			e["vpx"] = corrente["nome"]
 			nomi[str(corrente["nome"])] = true
+			campi_nativi(corrente["dati"], e)       # T2: i campi nativi del pezzo JSON (fisica di VUPIICS)
 		if not d.get(tipo) is Array:
 			d[tipo] = []
 		d[tipo].append(e)
@@ -537,11 +685,13 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 	d["vpx_tavolo"] = Vector2(w, h) / MM     # v0.34: misura esatta in unità VPX (allinea la grafica cotta)
 	# v0.34: in VPX le rampe non hanno spessore: la pallina (50 unità = 27 mm) passa sotto dove la rampa è più alta di lei
 	d["libero_sotto_rampa"] = 28.0
-	# la sponda: in VPX i bordi del tavolo fermano la pallina; qui resta aperto solo il fondo (scarico)
-	d["muri"].append({"id": "sponda", "tipo": "legno", "altezza": 55.0, "chiuso": false, "senso_unico": false,
-		"forza_fionda": 680.0, "controllo": PackedVector2Array([Vector2(0, h + 60), Vector2(0, 0), Vector2(w, 0), Vector2(w, h + 60)]),
-		"curvi": [false, false, false, false], "fionda": [false, false, false, false]})
-	usati["sponda"] = true
+	# la sponda: in VPX i bordi del tavolo fermano la pallina; qui resta aperto solo il fondo (scarico). T2: quando si
+	# convertono i pezzi di un GRUPPO da inserire in un altro tavolo (sponda = false) la sponda non è un pezzo del gruppo.
+	if sponda:
+		d["muri"].append({"id": "sponda", "tipo": "legno", "altezza": 55.0, "chiuso": false, "senso_unico": false,
+			"forza_fionda": 680.0, "controllo": PackedVector2Array([Vector2(0, h + 60), Vector2(0, 0), Vector2(w, 0), Vector2(w, h + 60)]),
+			"curvi": [false, false, false, false], "fionda": [false, false, false, false]})
+		usati["sponda"] = true
 	corrente["nome"] = ""
 	var plunger := {}
 	var mat_t: Dictionary = letto.get("materiali", {})
@@ -577,6 +727,7 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 		var tipo := str(p.get("$type", ""))
 		var nome := str(p.get("nome", tipo))
 		corrente["nome"] = nome
+		corrente["dati"] = p
 		var sopra := str(p.get("surface", ""))
 		# R10C: i «trigger» sono l'unico tipo che SA stare su una superficie diversa dal piano (i sensori): gli altri
 		# (buche, luci) sul piano rialzato di un'altra forma non si sanno ancora mettere, e restano dichiarati qui sotto.
@@ -696,7 +847,7 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 				var c := _v(p.get("center"))
 				var e := {"id": _id(nome, usati), "pos": c, "angolo": deg_to_rad(float(p.get("rotation", 0.0))),
 					"larghezza": clampf(float(p.get("length", 100.0)) * MM, 20.0, 80.0)}
-				if c.x > w - 70.0 and c.y < h * 0.3:
+				if cancello_lancio and c.x > w - 70.0 and c.y < h * 0.3:
 					gate_lancio = e              # il cancelletto in cima alla corsia di lancio
 				prendi.call("cancelli", e)
 			"spinner":
@@ -790,7 +941,7 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 					# rampa (comincia dove quella finisce): l'editor poi le collega da solo. Si decide alla fine.
 					# G6 (a-5): se lo script ne accende/spegne la collisione si tiene comunque: è un pezzo che in partita
 					# cambia (spenta all'avvio), non una decorazione.
-					sospese.append([nome, er])
+					sospese.append([nome, er, p])
 					continue
 				er["id"] = _id(nome, usati)
 				prendi.call("rampe", er)
@@ -828,6 +979,7 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 					unita = true                  # questa porta nell'altra
 				if unita:
 					corrente["nome"] = x[0]
+					corrente["dati"] = x[2]
 					x[1]["id"] = _id(str(x[0]), usati)
 					prendi.call("rampe", x[1])
 					sospese.erase(x)
@@ -838,6 +990,7 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 		# altrimenti in partita non ci sarebbe niente da accendere
 		if acceso_da_script.call(str(_x[0])):
 			corrente["nome"] = _x[0]
+			corrente["dati"] = _x[2]
 			_x[1]["id"] = _id(str(_x[0]), usati)
 			prendi.call("rampe", _x[1])
 			sospese.erase(_x)
@@ -892,6 +1045,12 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 		# in VPX «center» è il fondo della molla: la punta a riposo sta più su di corsa × (1 − park_position)
 		var punta := pc.y - float(plunger.get("stroke", 80.0)) * MM * (1.0 - float(plunger.get("park_position", 0.0)))
 		d["lancio"] = {"pos": Vector2(pc.x, punta - 14.5), "corsia_x": pc.x - lw - 6.0}
+		# T2: i campi nativi del Plunger viaggiano nel tavolo (TraduciEditor.lancio_vpx li legge: larghezza, altezza,
+		# corsa, velocità di rilascio, posizione di riposo, forza meccanica… così il lancio è quello di VUPIICS).
+		for k in ["width", "height", "stroke", "park_position", "speed_fire", "speed_pull", "mech_strength",
+				"momentum_transfer", "scatter_velocity", "auto_plunger", "mech_plunger", "type", "z_adjust", "visible", "surface"]:
+			if plunger.has(k):
+				d["lancio"][k] = plunger[k]
 		nomi[str(plunger.get("nome", ""))] = true
 	else:
 		d["lancio"] = {"pos": Vector2(w - 15.0, h - 40.0), "corsia_x": w - 30.0}
@@ -931,3 +1090,39 @@ static func converti(letto: Dictionary, d: Dictionary) -> Dictionary:
 			dichiarati.append("IMPORT_VPX non importato pezzo=%s motivo=%s" % [str(n), str(saltati_pezzi[n])])
 	return {"presi": presi, "saltati": saltati, "nomi": nomi, "riquadri_script": riquadri_script,
 		"riquadri_scritti": riquadri_scritti, "dichiarati": dichiarati}
+
+# ================================================================ T4 (20/12/2026): SALVARE UN PACK COME FILE .vpz
+## Tutti i file di una cartella pack, con il loro nome relativo (per `scrivi_vpz`).
+static func _file_ricorsivi(dir: String, pref := "") -> Array:
+	var out: Array = []
+	var d := DirAccess.open(dir)
+	if d == null:
+		return out
+	var files := d.get_files()
+	files.sort()
+	for f in files:
+		out.append([pref + f, dir.path_join(f)])
+	var cartelle := d.get_directories()
+	cartelle.sort()
+	for c in cartelle:
+		out.append_array(_file_ricorsivi(dir.path_join(c), pref + c + "/"))
+	return out
+
+## Copia un pack (cartella: manifest.json + table.json + parts/ + materials/ + images/…) in un file `.vpz` (lo stesso
+## formato aperto che `leggi` rilegge: uno zip col pack dentro). Serve alla libreria «I miei elementi» per i gruppi:
+## il file .vpz è anche ciò che la libreria di pezzi di VUPIICS sa importare. Vero se scritto.
+static func scrivi_vpz(pack: String, uscita: String) -> bool:
+	if not DirAccess.dir_exists_absolute(pack):
+		return false
+	var z := ZIPPacker.new()
+	if z.open(uscita) != OK:
+		return false
+	for f in _file_ricorsivi(pack):
+		if z.start_file(str(f[0])) != OK:
+			z.close()
+			return false
+		var dati := FileAccess.get_file_as_bytes(str(f[1]))
+		z.write_file(dati)
+		z.close_file()
+	z.close()
+	return true

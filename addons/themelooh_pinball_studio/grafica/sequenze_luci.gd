@@ -98,6 +98,8 @@ var _effetti := {}                    # R10E: "evento|nome|anim" -> {"evento", "
 var _ultimo_passi := {}               # nome -> passi dell'ultima esecuzione
 var _attesa := false                  # il modo attesa è in corso (lo decide `passo`)
 var _tilt := false
+## Con lo script vero acceso le sequenze le comanda solo lui (passo non avvia i momenti).
+var da_script := false
 
 ## Prepara il motore dalle sequenze del tavolo (`desc["sequenze_luci"]`). Restituisce quante ne ha prese.
 func prepara(sequenze: Array) -> int:
@@ -179,6 +181,8 @@ func passo(dt_ms: float, fuori_partita: bool, tilt: bool) -> void:
 	if _seq.is_empty():
 		return
 	avanza(dt_ms)
+	if da_script:
+		return
 	if fuori_partita and not _attesa:
 		_attesa = true
 		avvia_momento("attesa")
@@ -198,6 +202,18 @@ func passo(dt_ms: float, fuori_partita: bool, tilt: bool) -> void:
 	elif not tilt and _tilt:
 		_tilt = false
 		ferma_momento("tilt")          # come «DisableTable False»: StopPlay e le luci tornano come prima
+
+## Comando dello script vero (LightSeq.Play / StopPlay): trova la sequenza senza badare alle maiuscole.
+func comanda(nome: String, metodo: String, args: Array) -> void:
+	var nl := nome.to_lower()
+	for s in _seq:
+		if str(s.get("nome", "")).to_lower() != nl:
+			continue
+		if metodo == "stopplay":
+			_stop_play(s)
+		elif metodo == "play" and args.size() >= 5:
+			_accoda(s, int(args[0]), int(args[1]), int(args[2]), int(args[3]), maxi(1, int(args[4])))
+		return
 
 ## Avanza l'orologio e fa girare le animazioni (passi deterministici di `update_interval` ms).
 func avanza(dt_ms: float) -> void:

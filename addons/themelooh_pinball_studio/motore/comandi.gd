@@ -6,18 +6,24 @@ extends Node
 
 const FILE := "user://comandi.cfg"
 
-## Azioni del gioco con nome leggibile e tasti predefiniti.
+## Azioni del gioco con nome leggibile e tasti predefiniti. «lato» (facoltativo): quale dei due tasti gemelli
+## (SHIFT, CTRL) vale per l'azione, sinistro o destro.
 const AZIONI := {
-	"paletta_sx": {"nome": "Paletta sinistra", "tasti": [KEY_Z, KEY_LEFT, KEY_SHIFT], "joy": [JOY_BUTTON_LEFT_SHOULDER, 0]},
-	"paletta_dx": {"nome": "Paletta destra", "tasti": [KEY_M, KEY_RIGHT, KEY_SHIFT], "joy": [JOY_BUTTON_RIGHT_SHOULDER, 1]},
+	"paletta_sx": {"nome": "Paletta sinistra", "tasti": [KEY_Z, KEY_LEFT, KEY_SHIFT], "joy": [JOY_BUTTON_LEFT_SHOULDER, 0], "lato": KEY_LOCATION_LEFT},
+	"paletta_dx": {"nome": "Paletta destra", "tasti": [KEY_M, KEY_RIGHT, KEY_SHIFT], "joy": [JOY_BUTTON_RIGHT_SHOULDER, 1], "lato": KEY_LOCATION_RIGHT},
 	"lancio": {"nome": "Lancio pallina", "tasti": [KEY_SPACE, KEY_DOWN], "joy": [2]},
 	"start": {"nome": "Start", "tasti": [KEY_ENTER, KEY_KP_ENTER, KEY_1], "joy": [JOY_BUTTON_START, 3]},
 	"credito": {"nome": "Gettoni (aggiungi credito)", "tasti": [KEY_5], "joy": []},
 	"spinta": {"nome": "Nudge (frontale)", "tasti": [KEY_B, KEY_UP], "joy": [7]},
 	"spinta_sx": {"nome": "Nudge sinistro", "tasti": [KEY_C], "joy": [11]},
 	"spinta_dx": {"nome": "Nudge destro", "tasti": [KEY_N], "joy": [12]},
-	"pausa": {"nome": "Menu / pausa", "tasti": [KEY_ESCAPE, KEY_P], "joy": [JOY_BUTTON_BACK]},
+	"magna_sx": {"nome": "Magna sinistro", "tasti": [KEY_CTRL], "joy": [], "lato": KEY_LOCATION_LEFT},
+	"magna_dx": {"nome": "Magna destro", "tasti": [KEY_CTRL], "joy": [], "lato": KEY_LOCATION_RIGHT},
+	"pausa": {"nome": "Menu / pausa", "tasti": [KEY_ESCAPE, KEY_P, KEY_F12], "joy": [JOY_BUTTON_BACK]},
 }
+
+## Tasti che esistono in due copie (sinistra e destra): per questi conta «lato» dell'azione.
+const TASTI_GEMELLI := [KEY_SHIFT, KEY_CTRL]
 
 func _ready() -> void:
 	carica()
@@ -41,16 +47,17 @@ func predefiniti() -> void:
 		InputMap.add_action(azione, 0.2)
 		for k in AZIONI[azione]["tasti"]:
 			var loc := KEY_LOCATION_UNSPECIFIED
-			if k == KEY_SHIFT:
-				loc = KEY_LOCATION_LEFT if azione == "paletta_sx" else KEY_LOCATION_RIGHT
+			if k in TASTI_GEMELLI:
+				loc = AZIONI[azione].get("lato", KEY_LOCATION_UNSPECIFIED)
 			InputMap.action_add_event(azione, _evento_tasto(k, loc))
 		for b in AZIONI[azione]["joy"]:
 			InputMap.action_add_event(azione, _evento_joy(b))
 
-func carica() -> void:
+## «file» solo per le prove (un file di comandi diverso da quello vero). Le azioni che il file non ha restano predefinite.
+func carica(file := FILE) -> void:
 	predefiniti()
 	var cfg := ConfigFile.new()
-	if cfg.load(FILE) != OK:
+	if cfg.load(file) != OK:
 		return
 	for azione in AZIONI:
 		var lista = cfg.get_value("comandi", azione, null)

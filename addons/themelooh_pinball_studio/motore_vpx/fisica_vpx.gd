@@ -31,6 +31,15 @@ var hard_scatter := 0.0                 # radianti (DefaultScatter del tavolo)
 ## C2 (17/12/2026): massa della pallina dalla cottura (editor2d.json → pallina.massa, da VPX HitBallData::m_mass).
 ## Prima era sempre 1.0 nel codice; le cotture vecchie senza il campo restano a 1.0 con un avviso (carica_vpx.gd).
 var massa_pallina := 1.0
+## E12 (20/12/2026, difetto 7): raggio della pallina nel mondo C++ letto da pallina.raggio (VPU; predefinito di VUPIICS
+## DEFAULT_BALL_SIZE = 25, physconst.h 58). Prima il mondo riceveva r_pallina/MM (13,5 mm del modello Base = 25,0125 VPU;
+## per i tavoli importati 24,8147 VPU), non il dato della cottura.
+var raggio_pallina := 25.0
+## E12 (20/12/2026, Passo 1): campi del tavolo di VUPIICS (fisica: nudge_time, physics_max_loops). Vanno al motore
+## C++ in imposta_tavolo (PhysicsEngine legge m_PhysicsMaxLoops alla creazione; nudge_time sta sul tavolo).
+var nudge_time := 5.0
+var physics_max_loops := -1
+var override_physics_flipper := false
 ## C5 (17/12/2026): unità dichiarate dalla cottura (editor2d.json → fisica.unita), solo per controllo: il motore lavora
 ## già in VPU e VPT = 10 ms; se non coincidono con le costanti, carica_vpx.gd lo scrive negli avvisi.
 var unita := {}
@@ -122,10 +131,42 @@ var _palla_mondo := {}                  # id nel mondo → PallaVPX
 var _letto := {}                        # PallaVPX → [pos, vel, angmom, presa] letti dal mondo (per vedere cosa cambia il gioco)
 var _letto_pal: Array = []              # palette: [angolo, velocità, momento] letti
 var _limiti_inviati := false
+## Specchi del mondo C++: _da_spingere = il mondo è indietro (lo script o il gioco hanno cambiato gli specchi);
+## _specchi_vecchi = dopo l'ultimo passo gli specchi non sono stati riletti; _evento_nel_passo = il mondo C++ ha
+## chiamato _evento_mondo in questo passo (lo script può aver reagito).
+var _da_spingere := true
+var _specchi_vecchi := false
+var _evento_nel_passo := false
 static var solo_gdscript := false        # prove: costruisce il prossimo motore senza mondo C++ (confronto)
+
+var _chiusa := false
+
+## F22 (20/12/2026): registro debole delle FisicaVPX vive. All'uscita del processo (root.tree_exiting) si chiama
+## chiudi() su quelle rimaste: rompe i cicli di riferimenti (FisicaVPX ↔ palline/urti/pezzi) anche per chi usa il
+## motore senza un TavoloVPX (banco, prove). I WeakRef non tengono in vita nessuno.
+static var _vive: Array = []
+static var _agganciato := false
+
+static func _chiudi_rimaste() -> void:
+	for w in _vive:
+		var f = w.get_ref() if w != null else null
+		if f != null:
+			f.chiudi()
+	_vive.clear()
+
+static func _registra_viva(f) -> void:
+	if _vive.size() > 256:
+		_vive = _vive.filter(func(w): return w != null and w.get_ref() != null)
+	_vive.append(weakref(f))
+	if not _agganciato:
+		var sc := Engine.get_main_loop() as SceneTree
+		if sc != null and sc.root != null:
+			_agganciato = true
+			sc.root.tree_exited.connect(func(): _chiudi_rimaste())
 
 func _init(seme := 0) -> void:
 	_rng.seed = seme
+	_registra_viva(self)
 
 func rand_01() -> float:
 	return _rng.randf()
@@ -474,6 +515,15 @@ func nuova_pallina(p: Vector3, v := Vector3.ZERO, raggio := 25.0, massa := -1.0)
 
 func togli_pallina(b) -> void:
 	palline.erase(b)
+	# Riferimenti circolari (memoria): la pallina tiene `fisica` e `coll.palla = self`. Se restano, Godot non libera
+	# più la pallina (i RefCounted in ciclo non vengono liberati). La fisica la toglie dalle sue parti qui; le
+	# mappe del mondo C++ (_id_mondo/_palla_mondo/_letto) le pulisce _allinea_palline al passo dopo (deve ancora
+	# chiamare mondo.togli_palla).
+	if b != null:
+		b.coll.palla = null
+		b.coll.obj = null
+		b.vol_objs.clear()
+		b.fisica = null
 
 ## S2c2a: porta subito nel mondo C++ le palline scritte dallo script (stesso allineamento dell'inizio del passo fisico).
 func allinea_palline() -> void:
@@ -777,7 +827,8 @@ func _prepara_mondo() -> bool:
 		return false
 	mondo = ClassDB.instantiate("MotoreVPX")
 	mondo.inizia(profilo == U.Profilo.V10_9)
-	mondo.imposta_tavolo(gravita, pendenza_gradi, gravita_forza, ha_pendenza_forza, difficolta, hard_scatter, piano_implicito)
+	mondo.imposta_tavolo(gravita, pendenza_gradi, gravita_forza, ha_pendenza_forza, difficolta, hard_scatter, piano_implicito,
+		nudge_time, physics_max_loops, override_physics_flipper)
 	mondo.piano(piano.normal, piano.d, _mat(piano))
 	mondo.vetro(vetro.normal, vetro.d, _mat(vetro))
 	_id_statico = {}
@@ -800,7 +851,7 @@ func _prepara_mondo() -> bool:
 				coppie.append([u.ordine, coppie.size(), u])
 		for mv in mobili:
 			coppie.append([mv.ordine, coppie.size(), mv])
-		coppie.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+		coppie.sort()   # confronta [ordine, posto]: il posto è unico, quindi l'oggetto non si confronta mai (25/12: 5 volte più veloce)
 		for c in coppie:
 			if sono_mobili.has(c[2]):
 				_mondo_mobile(c[2])
@@ -900,7 +951,8 @@ func _mondo_mobile(mv) -> void:
 			pv.flipper_radius, pv.angle_start, pv.angle_end, pv.mass, pv.strength, pv.return_ratio, pv.ramp_up,
 			pv.torque_damping, pv.torque_damping_angle, pv.elasticity, pv.elasticity_falloff, pv.friction,
 			pv.scatter_gradi, pv.base.bb_min.z, pv.base.bb_max.z,
-			pv.angle_start_gradi, pv.angle_end_gradi]), pv.enabled)
+			pv.angle_start_gradi, pv.angle_end_gradi, float(pv.dati.get("raggio_min", 0.0)),
+			float(pv.dati.get("altezza", 50.0)), float(int(pv.dati.get("override_physics", 0)))]), pv.enabled)
 		_letto_pal.append([pv.angle_cur, pv.angle_speed, pv.angular_momentum])
 		return
 	var d: Dictionary = mv.dati
@@ -922,12 +974,16 @@ func _mondo_mobile(mv) -> void:
 		var vy := float(d.get("Y", 0.0))
 		var w := float(d.get("Width", 25.0))
 		var bx: Array = mv.box_urto
+		# E12 Passo 7: tutti i campi del Plunger di VUPIICS (DatiMolla): fisica, geometria (larghezza/altezza/corsa),
+		# tipo (disegno) e z_adjust (disegno); i predefiniti sono quelli di DefaultPropsPlunger.
 		id = mondo.molla(_parte_mondo(mv.parte if mv.parte != "" else "#molla", G_MOLLA), PackedFloat32Array([
 			vx - w, float(bx[4]) - 0.1, vx + w, float(bx[2]), vy - float(d.get("Stroke", 80.0)), vy,
-			float(d.get("ScatterVelocity", 0.0)), float(d.get("ParkPosition", 0.1667)), float(d.get("FireSpeed", 80.0)),
+			float(d.get("ScatterVelocity", 0.0)), float(d.get("ParkPosition", 0.5 / 3.0)), float(d.get("FireSpeed", 80.0)),
 			float(d.get("MechStrength", 85.0)), float(d.get("MomentumXfer", 1.0)),
 			1.0 if bool(d.get("AutoPlunger", false)) else 0.0, 1.0 if bool(d.get("MechPlunger", false)) else 0.0,
-			float(d.get("PullSpeed", 0.5))]), _mat(mv))
+			float(d.get("PullSpeed", 5.0)),
+			w, float(d.get("Height", 20.0)), float(d.get("Stroke", 80.0)), float(int(d.get("Type", d.get("DrawStyle", 1)))),
+			float(d.get("ZAdjust", 0.0))]), _mat(mv))
 	if id < 0:
 		push_warning("FisicaVPX: pezzo mobile non creato nel motore C++: " + str(mv.parte))
 		return
@@ -968,6 +1024,9 @@ func _generi_dei_pezzi() -> Dictionary:
 
 ## evento dal codice VPX (dentro il passo, come in VPX): diventa l'evento del gioco con il nome del pezzo
 func _evento_mondo(pid: int, dispid: int, palla_id: int, _valore: float) -> void:
+	_evento_nel_passo = true
+	if _specchi_vecchi:
+		_leggi_specchi()              # l'evento legge lo stato vivo, come in VUPIICS
 	var b = _palla_mondo.get(palla_id)
 	if b != null:
 		_leggi_palla(b, palla_id)
@@ -1065,6 +1124,7 @@ func buca_mondo(k, cosa: String, a: Array):
 					_id_mondo.erase(b)
 					_letto.erase(b)
 					palline.erase(b)
+					_sgancia_palla(b, {})      # F22: rompe il ciclo pallina ↔ coll/fisica (DestroyBall)
 				r = 1
 	for b in palline:
 		if _id_mondo.has(b):
@@ -1109,6 +1169,7 @@ func _allinea_palline() -> void:
 			_palla_mondo.erase(_id_mondo[b])
 			_id_mondo.erase(b)
 			_letto.erase(b)
+			_sgancia_palla(b, {})          # F22: pallina tolta da fuori (palline.clear): rompe il ciclo
 	for b in palline:
 		if not _id_mondo.has(b):
 			var id: int = mondo.nuova_palla(b.pos, b.vel, b.radius, b.mass)
@@ -1172,7 +1233,105 @@ func _avanza_mondo(n: int) -> void:
 		fatto += quanti
 		_ritorni_passo()
 
-func _avanza_mondo_ms(n: int) -> void:
+## Rompe i riferimenti circolari della fisica (F22, 20/12/2026): ogni oggetto d'urto/pallina/pezzo/bersaglio tiene un
+## riferimento forte a questa FisicaVPX (campo `fisica`) e questa li tiene nelle sue liste: Godot non libera i RefCounted
+## che formano un ciclo, quindi alla chiusura restavano in memoria («ObjectDB instances were leaked at exit», «resources
+## still in use at exit»). Va chiamata quando il tavolo si chiude (TavoloVPX._exit_tree): da quel momento la fisica non
+## si usa più. Non cambia niente nella simulazione.
+func _sgancia_palla(b, visti: Dictionary) -> void:
+	if b == null or visti.has(b):
+		return
+	visti[b] = true
+	if b.coll != null:
+		b.coll.palla = null
+		b.coll.obj = null
+	b.vol_objs.clear()
+	b.fisica = null
+
+func _sgancia_urto(u, visti: Dictionary) -> void:
+	if u == null or visti.has(u):
+		return
+	visti[u] = true
+	if "fisica" in u:
+		u.fisica = null
+	if "bersaglio" in u and u.bersaglio != null:
+		var bz = u.bersaglio
+		u.bersaglio = null
+		if not visti.has(bz):
+			visti[bz] = true
+			if "fisica" in bz:
+				bz.fisica = null
+	if "base" in u and u.base != null:
+		_sgancia_urto(u.base, visti)
+	if "lineseg" in u and u.lineseg is Array:
+		for l in u.lineseg:
+			_sgancia_urto(l, visti)
+	if "blockseg" in u and u.blockseg != null:
+		_sgancia_urto(u.blockseg, visti)
+	if "seg_base" in u:
+		for o in [u.seg_base, u.seg_end] + u.seg_side + u.joint_base + u.joint_end:
+			_sgancia_urto(o, visti)
+	if u is PezziVPX.CancelloVPX:
+		var cn := u as PezziVPX.CancelloVPX
+		for b in cn._balls:
+			_sgancia_palla(b, visti)
+		cn._balls.clear()
+		cn._ball_s.clear()
+	if u is BucaVPX:
+		var bk := u as BucaVPX
+		_sgancia_palla(bk.palla_presa, visti)
+		_sgancia_palla(bk.ultima_presa, visti)
+		bk.palla_presa = null
+		bk.ultima_presa = null
+
+func chiudi() -> void:
+	if _chiusa:
+		return
+	_chiusa = true
+	var visti := {}
+	for b in palline: _sgancia_palla(b, visti)
+	for b in _id_mondo.keys(): _sgancia_palla(b, visti)
+	for b in _palla_mondo.values(): _sgancia_palla(b, visti)
+	for b in _letto.keys(): _sgancia_palla(b, visti)
+	for k in _letto_mob.keys(): _sgancia_urto(k, visti)
+	for k in _letto_bz.keys(): _sgancia_urto(k, visti)
+	for c in _contatti:
+		if c != null:
+			c.palla = null
+			c.obj = null
+	for e in eventi:
+		if e is Array and e.size() > 2:
+			_sgancia_palla(e[2], visti)
+	for u in urti: _sgancia_urto(u, visti)
+	for u in bordi_mobile: _sgancia_urto(u, visti)
+	for u in _nat_urti: _sgancia_urto(u, visti)
+	for m in mobili: _sgancia_urto(m, visti)
+	for arr in [palette, spinner, cancelli, molle, buche]:
+		for o in arr: _sgancia_urto(o, visti)
+	for bz in bersagli.values(): _sgancia_urto(bz, visti)
+	for arr in _per_parte.values():
+		if arr is Array:
+			for o in arr: _sgancia_urto(o, visti)
+	for k in _id_statico.keys(): _sgancia_urto(k, visti)
+	for k in _buche_mondo.keys(): _sgancia_urto(k, visti)
+	for e in _bersagli_mondo: _sgancia_urto(e[0], visti)
+	for e in _mobili_mondo: _sgancia_urto(e[0], visti)
+	_sgancia_urto(piano, visti)
+	_sgancia_urto(vetro, visti)
+	_nc.palla = null
+	_nc.obj = null
+	ascolta_eventi = Callable()
+	nativo = null
+	mondo = null
+	urti.clear(); mobili.clear(); palette.clear(); spinner.clear(); cancelli.clear(); molle.clear()
+	buche.clear(); bersagli.clear(); palline.clear(); bordi_mobile.clear(); eventi.clear(); _contatti.clear()
+	_per_parte.clear(); _nat_urti.clear(); _celle.clear()
+	_letto.clear(); _letto_pal.clear(); _letto_mob.clear(); _letto_bz.clear()
+	_id_mondo.clear(); _palla_mondo.clear(); _buche_mondo.clear(); _bersagli_mondo.clear()
+	_mobili_mondo.clear(); _id_statico.clear()
+
+## Tutto ciò che prima di mondo.avanza_ms(n) porta nel mondo gli specchi scritti dal gioco o dallo script.
+func _spingi_specchi() -> void:
 	if not _limiti_inviati:
 		_limiti_inviati = true
 		for lv in limiti_velocita:
@@ -1188,7 +1347,10 @@ func _avanza_mondo_ms(n: int) -> void:
 		_spingi_mobile(e[0], e[1])
 	for e in _bersagli_mondo:
 		_spingi_bersaglio(e[0], e[1])
-	mondo.avanza_ms(n)
+	_da_spingere = false
+
+## Tutto ciò che prima si faceva dopo mondo.avanza_ms(n): riporta gli specchi allo stato vero del mondo.
+func _leggi_specchi() -> void:
 	for e in _mobili_mondo:
 		_leggi_mobile(e[0], e[1])
 	_aggiorna_bersagli()
@@ -1205,3 +1367,52 @@ func _avanza_mondo_ms(n: int) -> void:
 		pv.angle_speed = st[1]
 		pv.angular_momentum = st[2]
 		_letto_pal[i] = [pv.angle_cur, pv.angle_speed, pv.angular_momentum]
+	_specchi_vecchi = false
+
+func _avanza_mondo_ms(n: int) -> void:
+	_spingi_specchi()
+	mondo.avanza_ms(n)
+	_leggi_specchi()
+	_da_spingere = true
+
+## Lo script o il gioco possono aver cambiato gli specchi: al prossimo passo si rispingono nel mondo.
+func specchi_toccati() -> void:
+	_da_spingere = true
+
+## Specchi aggiornati allo stato vero del mondo (solo se sono rimasti indietro).
+func aggiorna_specchi() -> void:
+	if mondo != null and _specchi_vecchi:
+		_leggi_specchi()
+
+## V2: id del mondo C++ delle palline vive, nell'ordine di «palline», SOLO se gli specchi GDScript di palline e palette sono uguali al mondo; altrimenti null.
+func id_palline_se_allineate():
+	if mondo == null or _specchi_vecchi or _id_mondo.size() != palline.size() or _letto_pal.size() != palette.size():
+		return null
+	var r := PackedInt32Array()
+	for b in palline:
+		var id = _id_mondo.get(b)
+		var l = _letto.get(b)
+		if id == null or l == null or l[0] != b.pos or l[1] != b.vel:
+			return null
+		r.append(int(id))
+	for i in palette.size():
+		if _letto_pal[i][0] != palette[i].angle_cur:
+			return null
+	return r
+
+## 1 ms di fisica senza ricopiare gli specchi se nessuno li ha toccati: stessi passi e stesso ordine di avanza_ms(1).
+func avanza_ms_leggero() -> void:
+	if mondo == null or not _ritorni.is_empty() or not _limiti_inviati:
+		aggiorna_specchi()
+		avanza_ms(1)
+		return
+	if _da_spingere:
+		_spingi_specchi()
+	_evento_nel_passo = false
+	_specchi_vecchi = true
+	mondo.avanza_ms(1)
+	tempo_ms = mondo.tempo_ms()
+	if _evento_nel_passo:
+		_leggi_specchi()          # lo script ha reagito a un urto: come nel passo intero
+		_da_spingere = true
+		_ritorni_passo()

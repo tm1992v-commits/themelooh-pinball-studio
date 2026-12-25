@@ -7,6 +7,9 @@ extends Node
 ## Solo i tiri della pallina che non dipendono dallo script (rotola, bumper, fionde, rampe) e non le palette (prossimo passo).
 ## S2c1b: con --script_vpx=CARTELLA accende lo script vero del pack (ScriptTavoloVPX + PonteScriptFisica) e fa scattare i
 ## timer come VUPIICS (FireTimers(0) prima di ogni ms di fisica): senza l'opzione il banco fa esattamente quello di prima.
+## E12c: i fotogrammi di VUPIICS (Player::PrepareFrame: animazioni di bersagli, bumper e sensori una volta per fotogramma
+## a 60,02 fps) ci sono sempre. BANCO_FASE_FOTOGRAMMA=ms sposta la fase del primo fotogramma (diagnosi: in VUPIICS i
+## fotogrammi seguono l'orologio vero; 0 = dall'avvio).
 
 const CercaPack := preload("res://addons/themelooh_pinball_studio/motore_vpx/trova_pack.gd")
 const ScriptTavoloVPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/script_tavolo_vpx.gd")
@@ -41,6 +44,9 @@ func _arg(nome: String, pred := "") -> String:
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	banco_caso = OS.has_environment("BANCO_CASO")
+	# E12c: fase del primo fotogramma in ms (diagnosi: in VUPIICS i fotogrammi seguono l'orologio vero; 0 = dall'avvio)
+	if OS.has_environment("BANCO_FASE_FOTOGRAMMA"):
+		_prossimo_fotogramma = float(OS.get_environment("BANCO_FASE_FOTOGRAMMA"))
 	traccia = OS.get_cmdline_user_args().has("--traccia") or _arg("traccia") != ""
 	traccia_da = int(_arg("traccia_da", "-1"))
 	traccia_a = int(_arg("traccia_a", "-1"))
@@ -360,7 +366,20 @@ func _ready() -> void:
 ## Con lo script acceso (--script_vpx) si avanza sempre 1 ms alla volta con i timer prima di ognuno (S2c1b).
 func _avanza(f: FisicaVPX, caso: Dictionary, da_ms: int, n: int) -> void:
 	if script_tavolo == null and (caso.is_empty() or f.mondo == null) and not traccia:
-		f.avanza_ms(n)
+		if f.mondo == null:
+			f.avanza_ms(n)
+			return
+		# G2c/E12c: i fotogrammi di VUPIICS (Player::PrepareFrame) ci sono anche senza script: bersagli, bumper e
+		# sensori si animano una volta per fotogramma (60,02 fps), non a ogni ms. Si spezza il blocco al fotogramma.
+		var fatto := 0
+		while fatto < n:
+			var al := int(ceil(_prossimo_fotogramma)) - int(f.tempo_ms)
+			if al < 1:
+				al = 1
+			var quanti := mini(n - fatto, al)
+			f.avanza_ms(quanti)
+			fatto += quanti
+			_fotogramma(f)
 		return
 	for k in n:
 		_passo(f, caso, da_ms + k + 1)
@@ -382,17 +401,20 @@ var _prossimo_fotogramma := 0.0
 ## m_last_frame_time_msec, core/player.cpp 2770-2777).
 var _anima_ms := 0
 func _fotogramma(f: FisicaVPX) -> void:
-	if script_tavolo == null or float(f.tempo_ms) < _prossimo_fotogramma:
+	if float(f.tempo_ms) < _prossimo_fotogramma:
 		return
 	while _prossimo_fotogramma <= float(f.tempo_ms):
 		_prossimo_fotogramma += MS_FOTOGRAMMA
-	script_tavolo.scatta_timer_fotogramma(-2)
-	# G2c: animazioni di bumper e sensori, UNA volta per fotogramma, dopo -2 e prima di -1 (player.cpp 2483, 2777, 2781)
+	if script_tavolo != null:
+		script_tavolo.scatta_timer_fotogramma(-2)
+	# G2c/E12c: animazioni di bumper, sensori e bersagli, UNA volta per fotogramma, dopo -2 e prima di -1 (player.cpp
+	# 2483, 2773-2781); ci sono anche senza script (VUPIICS Player::PrepareFrame gira sempre)
 	var ms_anima := int(f.tempo_ms) - _anima_ms
 	_anima_ms = int(f.tempo_ms)
 	if f.mondo != null and ms_anima > 0:
 		f.mondo.anima_fotogramma(float(ms_anima))
-	script_tavolo.scatta_timer_fotogramma(-1)
+	if script_tavolo != null:
+		script_tavolo.scatta_timer_fotogramma(-1)
 func _attesa_tempo_vero(f: FisicaVPX) -> void:
 	if script_tavolo == null or not script_tavolo.usa_pinmame():
 		return
@@ -429,7 +451,7 @@ func _un_ms(f: FisicaVPX) -> void:
 ## Avanza la pausa fra un tiro e l'altro (senza pallina): con lo script acceso 1 ms alla volta con i timer.
 func _avanza_pausa(f: FisicaVPX, n: int) -> void:
 	if script_tavolo == null:
-		f.avanza_ms(n)
+		_avanza(f, {}, 0, n)      # con i fotogrammi, come il resto del banco (vedi _avanza)
 		return
 	for _k in n:
 		_un_ms(f)
@@ -645,6 +667,7 @@ func _accendi_script(f: FisicaVPX, pack: String, cartelle_txt: String) -> void:
 	ponte.collega(st, f)
 	if traccia:
 		st.traccia = Callable(self, "_traccia_comando")
+	st.orologio_di_gioco = true   # 20/12: il banco è una prova ripetibile (orologio di gioco, seme fisso)
 	var avvio: bool = st.avvia()
 	var r: Dictionary = st.rapporto()
 	print("SCRIPT TAVOLO: avvio %s | esito %s | pezzi %d — raccolte %d — file letti %d — uscita %d — errori %d — errori_script %d — init_chiamate %d" % [

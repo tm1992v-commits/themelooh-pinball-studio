@@ -332,10 +332,15 @@ func _ready() -> void:
 	for cat in ProgettoEditor.CATEGORIE_IMMAGINE:
 		var re_ := qe.esegui({"comando": "elemento_da_immagine", "file": f_img, "categoria": cat, "pos": [317, 500]})
 		var pe := qe.pezzo(str(re_.get("id", "")))
-		if not re_["ok"] or not PittorePezzi.ha_immagine(pe) or pe["immagine"]["modo"] != "sostituisce" or str(pe.get("da_immagine", "")) != cat:
+		# EA2: le categorie a più pezzi (es. la corsia: immagine + guide + sensore + luce) portano tutte il contrassegno
+		var tutti_ok: bool = not ProgettoEditor.pezzi_elemento(qe.desc, str(re_.get("id", ""))).is_empty()
+		for pz in ProgettoEditor.pezzi_elemento(qe.desc, str(re_.get("id", ""))):
+			if str(pz[1].get("da_immagine", "")) != cat:
+				tutti_ok = false
+		if not re_["ok"] or not PittorePezzi.ha_immagine(pe) or pe["immagine"]["modo"] != "sostituisce" or str(pe.get("da_immagine", "")) != cat or not tutti_ok:
 			tutte_ok = false
 			print("  categoria ko: ", cat, " ", re_["messaggio"])
-	_prova("elemento da immagine: tutte le categorie, immagine al posto del disegno", tutte_ok)
+	_prova("elemento da immagine: tutte le categorie, immagine al posto del disegno (anche a più pezzi)", tutte_ok)
 	var rbz := qe.esegui({"comando": "elemento_da_immagine", "file": f_img, "categoria": "bumper", "pos": [200, 300]})
 	var bz := qe.pezzo(rbz["id"])
 	_prova("elemento bumper: collisione ovale come l'immagine (2:1)", absf(float(bz["raggio"]) - 2.0 * float(bz["raggio_y"])) < 1.0)
@@ -1249,8 +1254,10 @@ func _ready() -> void:
 	_prova("R13A l'impaginazione si rifa quando il punteggio cambia", conta_ok)
 	remove_child(reg13)
 	reg13.free()
+	tav13.free()          # F22: Node2D creato ma mai aggiunto all'albero (restava leacked alla chiusura)
 	remove_child(reg_r)
 	reg_r.free()
+	tav_r.free()
 	# libreria
 	var rz := qe.esegui({"comando": "elemento_da_immagine", "file": f_img, "categoria": "bumper", "pos": [400, 300]})
 	qe.esegui({"comando": "imposta", "id": rz["id"], "campo": "forza", "valore": 1100.0})
@@ -1273,7 +1280,11 @@ func _ready() -> void:
 	riletto.apri(cart_i)
 	_prova("immagine: salvata e riletta col tavolo", PittorePezzi.texture(riletto.desc, str(riletto.pezzo(bb2["id"])["immagine"]["nome"])) != null)
 	asp.esegui({"comando": "imposta", "id": ba["id"], "campo": "altezza_3d", "valore": 60})
-	_prova("altezza 3D del pezzo", PittorePezzi.altezza("bumper", asp.pezzo(ba["id"])) == 60.0 and PittorePezzi.cima_bumper(asp.pezzo(ba["id"]), {"aspetto": "3d"}).y < float(asp.pezzo(ba["id"])["pos"].y) - 25.0)
+	# I (21/12): la cima del bumper non sale più di 0,45 mm/mm (numero a mano) ma di quanto dice la camera di VUPIICS
+	# (visuale dei kit per un tavolo senza cottura: v_y = -0.212586 mm/mm, 12°); altezza del disegno = max(60, 22) + 3 = 63 mm
+	var v_cam := VistaCamera.vettore({"aspetto": "3d"})
+	_prova("altezza 3D del pezzo", PittorePezzi.altezza("bumper", asp.pezzo(ba["id"])) == 60.0
+		and is_equal_approx(float(asp.pezzo(ba["id"])["pos"].y) - PittorePezzi.cima_bumper(asp.pezzo(ba["id"]), {"aspetto": "3d"}).y, 63.0 * -v_cam.y))
 	# fondo dipinto e immagini sul piano (v0.6)
 	asp.esegui({"comando": "imposta_tavolo", "campo": "fondo", "valore": f_img})
 	_prova("fondo dipinto: entra nel tavolo", asp.desc.get("fondo", "") == "fondo_tavolo" and PittorePezzi.texture(asp.desc, "fondo_tavolo") != null)
@@ -1639,6 +1650,33 @@ func _ready() -> void:
 		if sc == null or not (sc as Script).can_instantiate():
 			rotti.append(f_scr)
 	_prova("tutti gli script si caricano senza errori %s" % str(rotti), rotti.is_empty())
+	# ================================================================ K5: STILE GRAFICO (tavolo e pezzo)
+	var Lib := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
+	var p5 := ProgettoEditor.new()
+	p5.esegui({"comando": "nuovo", "modello": "base", "nome": "Stile"})
+	_prova("K5: imposta_tavolo stile_grafico godot", p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "godot"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "godot")
+	_prova("K5: imposta_tavolo stile_grafico base", p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "base")
+	_prova("K5: imposta_tavolo stile_grafico sconosciuto rifiutato", not p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "non_esiste"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "base")
+	var tav_st := Lib.tavoli_stile()
+	if not tav_st.is_empty():
+		var tv0 := str(tav_st[0])
+		_prova("K5: imposta_tavolo stile_grafico %s" % tv0, p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": tv0})["ok"] and str(p5.desc.get("stile_grafico", "")) == tv0)
+		p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})
+	var rb5 := p5.esegui({"comando": "aggiungi", "tipo": "bumper", "pos": [300, 300]})
+	var idb5: String = str(rb5.get("id", "bumper_1"))
+	_prova("K5: pezzo stile godot", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": "godot"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "godot")
+	_prova("K5: pezzo stile sconosciuto rifiutato", not p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": "base/non_esiste"})["ok"])
+	_prova("K5: pezzo stile base/blu", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": "base/blu"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "base/blu")
+	_prova("K5: pezzo «come il tavolo» toglie il campo", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": ""})["ok"] and not p5.pezzo(idb5).has("stile"))
+	_prova("K5: annulla riporta lo stile di prima", p5.esegui({"comando": "annulla"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "base/blu")
+	# rampa a fili: scegliendo uno stile il tipo «filo» si conserva in e["type"] = 2 (stessa fisica del traduttore VPX)
+	var rr5: Dictionary = p5.esegui({"comando": "aggiungi", "tipo": "rampe", "id": "filo5", "punti": [[320, 900], [320, 700], [320, 330]], "altezza_max": 30})
+	p5.esegui({"comando": "imposta", "id": "filo5", "campo": "stile", "valore": "filo"})
+	_prova("K5: rampa col vecchio stile filo", rr5["ok"] and str(p5.pezzo("filo5").get("stile", "")) == "filo" and Lib.rampa_e_filo(p5.pezzo("filo5")))
+	_prova("K5: rampa a fili con stile base/fili_4", p5.esegui({"comando": "imposta", "id": "filo5", "campo": "stile_grafico_pezzo", "valore": "base/fili_4"})["ok"]
+		and str(p5.pezzo("filo5").get("stile", "")) == "base/fili_4" and int(p5.pezzo("filo5").get("type", -1)) == 2 and Lib.rampa_e_filo(p5.pezzo("filo5")))
+	_prova("K5: rampa a fili «come il tavolo» resta a fili (type 2)", p5.esegui({"comando": "imposta", "id": "filo5", "campo": "stile_grafico_pezzo", "valore": ""})["ok"]
+		and not p5.pezzo("filo5").has("stile") and int(p5.pezzo("filo5").get("type", -1)) == 2 and Lib.rampa_e_filo(p5.pezzo("filo5")))
 	await _prova_mouse()
 	await _prova_giocattoli_vista()
 	print("==== EDITOR: %d OK, %d FALLITI ====" % [ok, falliti])
@@ -2347,19 +2385,29 @@ func _prove_ritorni() -> void:
 	_prova("R8B ritorno a mano: il motore dell'editor lo carica", t.ritorni.has("buca_a") and str(t.ritorni["buca_a"]["a"]) == "buca_b")
 	t.queue_free()
 
-## 0.36 (29/11) + F4d (16/12): scelta del motore della pallina. Da F4d «vpx» si può scegliere anche per un tavolo
-## DISEGNATO nell'editor (i pezzi vengono tradotti in pezzi di VUPIICS: TraduciEditor); senza la scelta resta il motore
-## di sempre. Per un tavolo con la cottura (editor2d.json) vale come prima. Annullabile.
+## 0.36 (29/11) + F4d (16/12) + E13 (20/12): scelta del motore della pallina. Da E13 VUPIICS (VPX) è il PREDEFINITO per
+## ogni tavolo che lo può usare (importato da una cottura o disegnato nell'editor: TraduciEditor traduce i pezzi in pezzi
+## di VUPIICS); il motore dell'editor resta solo come riserva esplicita («editor»). Annullabile.
 func _prove_motore_fisico() -> void:
 	var p := ProgettoEditor.new()
 	p.esegui({"comando": "nuovo"})
-	_prova("F4d motore: senza scelta il tavolo disegnato usa il motore dell'editor",
-		not TavoloVPX.scelto(p.desc) and not TavoloVPX.adatto(p.desc))
+	_prova("E13 motore: il tavolo disegnato senza scelta parte col motore VUPIICS (VPX)",
+		TavoloVPX.scelto(p.desc) and TavoloVPX.adatto(p.desc) and not p.desc.has("motore_fisico"))
 	var r := p.esegui({"comando": "imposta_tavolo", "campo": "motore_fisico", "valore": "vpx"})
 	_prova("F4d motore: «vpx» scelto su un tavolo disegnato (senza cottura)",
 		r["ok"] and str(p.desc.get("motore_fisico", "")) == "vpx" and TavoloVPX.scelto(p.desc) and TavoloVPX.adatto(p.desc))
 	p.esegui({"comando": "annulla"})
-	_prova("F4d motore: la scelta si annulla e torna il motore dell'editor", not p.desc.has("motore_fisico") and not TavoloVPX.scelto(p.desc))
+	_prova("F4d motore: la scelta si annulla e torna il predefinito (VUPIICS)",
+		not p.desc.has("motore_fisico") and TavoloVPX.scelto(p.desc))
+	r = p.esegui({"comando": "imposta_tavolo", "campo": "motore_fisico", "valore": TavoloVPX.MOTORE_EDITOR})
+	_prova("E13 motore: «editor» è la riserva esplicita: il tavolo usa il motore dell'editor",
+		r["ok"] and str(p.desc.get("motore_fisico", "")) == TavoloVPX.MOTORE_EDITOR
+		and not TavoloVPX.scelto(p.desc) and TavoloVPX.possibile(p.desc))
+	p.esegui({"comando": "annulla"})
+	_prova("E13 motore: la riserva si annulla e torna VUPIICS", not p.desc.has("motore_fisico") and TavoloVPX.scelto(p.desc))
+	r = p.esegui({"comando": "imposta_tavolo", "campo": "motore_fisico", "valore": "boh"})
+	_prova("E13 motore: un valore diverso da «vpx»/«editor»/vuoto si rifiuta",
+		not bool(r.get("ok", false)) and not p.desc.has("motore_fisico"))
 	var dir := OS.get_user_data_dir().path_join("prova_motore_vpx")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var f := FileAccess.open(dir.path_join("editor2d.json"), FileAccess.WRITE)
@@ -2369,7 +2417,7 @@ func _prove_motore_fisico() -> void:
 	r = p.esegui({"comando": "imposta_tavolo", "campo": "motore_fisico", "valore": "vpx"})
 	_prova("0.36 motore: «vpx» scelto su un tavolo con la cottura", r["ok"] and str(p.desc.get("motore_fisico", "")) == "vpx" and TavoloVPX.scelto(p.desc))
 	p.esegui({"comando": "annulla"})
-	_prova("0.36 motore: la scelta si annulla", not p.desc.has("motore_fisico"))
+	_prova("0.36 motore: la scelta si annulla", not p.desc.has("motore_fisico") and TavoloVPX.scelto(p.desc))
 	DirAccess.remove_absolute(dir.path_join("editor2d.json"))
 	DirAccess.remove_absolute(dir)
 
@@ -2774,7 +2822,10 @@ func _prove_sequenze_luci() -> void:
 		and tutto.contains("LightSeqGi") and tutto.contains("attesa") and tutto.contains("1 luci agganciate")
 		and tutto.contains("GILight9") and tutto.contains("SeqUpOn") and tutto.contains("1 sequenze"))
 	_prova("R8H scheda «Suoni e luci»: c'è il tasto «Togli» di ogni sequenza (sola lettura, il resto è testo)", tasti == 1)
-	ed.queue_free()
+	# F22: i nodi creati dalla scheda non sono nell'albero: si liberano a mano (prima restavano «leaked» alla chiusura)
+	if is_instance_valid(ed._lista_regia):
+		ed._lista_regia.free()
+	ed.free()
 
 ## R9E6 (06/12/2026): il comando «regole_vpx» di editor/progetto_editor.gd (_regole_vpx_cmd): elenco delle tre regole che
 ## lo script del tavolo VPX scrive da sé (salva-pallina, tiro abilità, pallina extra), «togli» annullabile e, tolta

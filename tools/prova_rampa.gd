@@ -6,6 +6,8 @@
 ## Uso: godot --path . res://tools/prova_rampa.tscn -- --tavolo_file=F --foto_dir=CARTELLA [--mira_x=144 --mira_y=322 (imbocco della rampa, punto basso)] [--cima_x=85 --cima_y=225 (dove arriva)] [--min_quota=90]
 extends Node
 
+const Play2DPalla := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_palla.gd")
+
 func _ready() -> void:
 	# R4: --seme=N rende ripetibili i numeri casuali della partita (spinte, mano finta). Senza --seme resta il seme
 	# casuale di ogni avvio, come prima.
@@ -68,11 +70,6 @@ func _tiro(t: TavoloVPX, pos: Vector2, vel: Vector2, con_foto: bool, ctx) -> Dic
 	var conta := {"foto": 0, "visibile": 0, "coperta_giusta": 0, "sbagliata": 0,
 		"plastica": 0, "plastica_vista": 0, "plastica30": 0, "plastica30_vista": 0, "alfa_somma": 0.0}
 	var strisce: Array = []
-	var quota_img: Image = null
-	var dim := Vector2(514, 1142)
-	if con_foto:
-		quota_img = PittorePezzi.texture(ctx[0].desc, "cotto_quota").get_image()
-		dim = ctx[0].desc["dimensioni"]
 	var passi := 0
 	while passi < (360 if not con_foto else 900) and is_instance_valid(b) and t.palline.has(b):
 		await get_tree().physics_frame
@@ -121,15 +118,31 @@ func _tiro(t: TavoloVPX, pos: Vector2, vel: Vector2, con_foto: bool, ctx) -> Dic
 			var frac2 := float(diversi2) / maxf(1.0, n)
 			# R7: quanto ci si aspetta di vedere la pallina, mediato su TUTTO il disco (9 punti a 13,5 mm di raggio): il solo
 			# centro sbaglierebbe i fotogrammi in cui la pallina è a metà su un bordo (metà sotto l'apron, metà no).
-			var qc := _quote_mappa(ctx[0].desc, quota_img, dim, b.global_position)
-			var cima: float = vb.pos.z + vb.radius
-			var atteso := 0.0
-			for k9 in 9:
-				var off := Vector2.ZERO if k9 == 0 else Vector2(9.0, 0.0).rotated(TAU * float(k9 - 1) / 8.0)
-				var q3 := qc if k9 == 0 else _quote_mappa(ctx[0].desc, quota_img, dim, b.global_position + off)
-				atteso += Vista2D.visibilita_pallina_vpx(q3.x, cima, q3.y, q3.z)
-			atteso /= 9.0
-			var alfa := Vista2D.visibilita_pallina_vpx(qc.x, cima, qc.y, qc.z)   # al centro del disco
+			# F23 (20/12/2026): le quote cotte (cotto_quota/quota_mappa) non esistono più (E4): con Play2D la
+			# visibilità attesa viene dalla stessa maschera che disegna la pallina (Play2DPalla.maschera, da
+			# distanza.bin/trasparenza.bin, Play2D.cpp 1580-2031); sui tavoli senza cottura Play2D resta 1 (visibile).
+			var atteso := 1.0
+			var al30 := false
+			var alfa := 1.0
+			var p2dv = ctx[1].play2d_vista() if ctx[1].has_method("play2d_vista") else null
+			if p2dv != null:
+				var fonte = ctx[1].play2d_fonte()
+				var ball := {"pos": vb.pos, "raggio": float(vb.radius), "visibile": true, "immagine": "", "decal": "", "decal_mode": 0}
+				var m: Dictionary = Play2DPalla.maschera(p2dv.dati, ball, p2dv.scelte, fonte, 0.0)
+				if not bool(m.get("disegna", false)):
+					atteso = 0.0
+				elif bool(m.get("intera", false)):
+					atteso = 1.0
+				else:
+					atteso = float(m.get("visibili", 0)) / maxf(1.0, float(m.get("n_disco", 0)))
+					var pr := Play2DPalla.project_ball(p2dv.dati, vb.pos, vb.radius, fonte)
+					var W := int(p2dv.dati.baked_w)
+					var H := int(p2dv.dati.baked_h)
+					var X := clampi(int((pr.x + 1.0) * 0.5 * W), 0, W - 1)
+					var Y := clampi(int((1.0 - pr.y) * 0.5 * H), 0, H - 1)
+					if not p2dv.dati.trasparenza.is_empty():
+						al30 = absf(float(p2dv.dati.trasparenza[Y * W + X]) - 76.0) <= 4.0
+				alfa = atteso
 			conta["foto"] += 1
 			# SOGLIE DICHIARATE (R7): atteso ≥ 0,85 = la pallina si deve vedere tutta; atteso ≤ 0,15 = deve restare
 			# praticamente nascosta (l'immagine cambia meno del 6 % del disco); in mezzo = vista in parte (attraverso una
@@ -147,7 +160,6 @@ func _tiro(t: TavoloVPX, pos: Vector2, vel: Vector2, con_foto: bool, ctx) -> Dic
 			else:
 				# pallina sotto una plastica trasparente (o a metà su un bordo): si deve vedere, ma MENO che per intero.
 				# R7: si contano anche i fotogrammi al 30 % (trasparenza 76 = opacità 0,70, es. Ramp013 del pilota).
-				var al30 := absf(qc.z - 76.0) <= 4.0
 				conta["plastica"] += 1
 				conta["alfa_somma"] += alfa
 				if al30:
@@ -158,8 +170,8 @@ func _tiro(t: TavoloVPX, pos: Vector2, vel: Vector2, con_foto: bool, ctx) -> Dic
 						conta["plastica30_vista"] += 1
 				else:
 					conta["sbagliata"] += 1
-			print("RAMPA foto %02d: pallina (%.0f, %.0f) mm, quota %.0f, pezzo sopra %.0f, solido %.0f, trasparenza %.0f -> atteso %.2f (al centro %.2f), visto %.2f (%.2f)" % [
-				conta["foto"], b.global_position.x, b.global_position.y, vb.pos.z, qc.x, qc.y, qc.z, atteso, alfa, frac, frac2])
+			print("RAMPA foto %02d: pallina (%.0f, %.0f) mm, quota %.0f -> atteso %.2f, visto %.2f (%.2f)" % [
+				conta["foto"], b.global_position.x, b.global_position.y, vb.pos.z, atteso, frac, frac2])
 			var ri := Rect2i(Vector2i(c) - Vector2i(40, 40), Vector2i(80, 80)).intersection(Rect2i(Vector2i.ZERO, con.get_size()))
 			var img := con.get_region(ri)
 			img.save_png(ctx[2].path_join("rampa_%03d.png" % conta["foto"]))
@@ -180,14 +192,3 @@ func _foto() -> Image:
 	await RenderingServer.frame_post_draw
 	return get_viewport().get_texture().get_image()
 
-## R7: le tre quote di un punto del tavolo lette dalla mappa come fa lo shader (x = primo pezzo visibile, y = parte solida,
-## z = trasparenza 0..255). Sui tavoli senza le mappe delle plastiche y = x e z = 255 (regola di sempre).
-func _quote_mappa(desc: Dictionary, img: Image, dim: Vector2, p: Vector2) -> Vector3:
-	var x := clampi(int(p.x / dim.x * img.get_width()), 0, img.get_width() - 1)
-	var y := clampi(int(p.y / dim.y * img.get_height()), 0, img.get_height() - 1)
-	var c := img.get_pixel(x, y)
-	var u := float(desc.get("quota_mappa", {}).get("unita", 2.0))
-	var q := c.r * 255.0 * u
-	if desc.get("trasparenza_mappa") is Dictionary:
-		return Vector3(q, c.g * 255.0 * u, c.b * 255.0)
-	return Vector3(q, q, 255.0)

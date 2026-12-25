@@ -439,17 +439,17 @@ func _prova_pezzi_campi() -> void:
 	# angoli: 0,5 rad di riposo e −0,5 di alzata (paletta sx, verso 1) → gradi VUPIICS = deg(rot) + 90
 	var a_start := float(p.get("start_angle", 0.0))
 	var a_end := float(p.get("end_angle", 0.0))
-	_prova("paletta sx: angoli VUPIICS (riposo %.3f°, alzata %.3f° = deg(0,5)+90 e deg(−0,5)+90)" % [a_start, a_end],
-		absf(a_start - (rad_to_deg(0.5) + 90.0)) < 1e-3 and absf(a_end - (rad_to_deg(-0.5) + 90.0)) < 1e-3)
+	_prova("paletta sx: angoli di VUPIICS (riposo %.3f°, alzata %.3f° = StartAngle 121 e EndAngle 70 del Flipper di VUPIICS)" % [a_start, a_end],
+		absf(a_start - 121.0) < 1e-3 and absf(a_end - 70.0) < 1e-3)
 	var q: Dictionary = pal[1] if pal.size() > 1 else {}
 	var qs := float(q.get("start_angle", 0.0))
 	var qe := float(q.get("end_angle", 0.0))
 	# paletta dx (verso −1): un mezzo giro in più; la direzione della punta è la stessa di (0,1)·? → verso sinistra
 	var dir_dx := Vector2(sin(deg_to_rad(qs)), -cos(deg_to_rad(qs)))
-	var dir_attesa := Vector2(-cos(-0.5), -sin(-0.5))   # verso −1: punta a sinistra in giù (rotazione −0,5 rad)
+	var dir_attesa := Vector2(-sin(deg_to_rad(121.0)), -cos(deg_to_rad(121.0)))   # verso −1: punta a sinistra in giù
 	print("  paletta dx: angoli %.3f° / %.3f°, direzione della punta a riposo %s (attesa %s)" % [qs, qe, str(dir_dx), str(dir_attesa)])
-	_prova("paletta dx: la punta a riposo va a sinistra in giù, come la disegna l'editor",
-		dir_dx.dot(dir_attesa) > 0.999 and qe > qs)
+	_prova("paletta dx: angoli negativi come in VUPIICS (-121 / -70) e la punta a riposo va a sinistra in giù",
+		absf(qs + 121.0) < 1e-3 and absf(qe + 70.0) < 1e-3 and dir_dx.dot(dir_attesa) > 0.999 and qe > qs)
 	_prova("paletta: predefiniti VUPIICS (strength 2200, return 0,058, mass 1, ramp_up 3, torque_damping 0,75, angolo 6, 0,8/0,43/0,6, alto 50)",
 		is_equal_approx(float(p.get("strength", 0.0)), 2200.0) and is_equal_approx(float(p.get("return", 0.0)), 0.058)
 		and is_equal_approx(float(p.get("mass", 0.0)), 1.0) and is_equal_approx(float(p.get("ramp_up", -1.0)), 3.0)
@@ -469,12 +469,12 @@ func _prova_pezzi_campi() -> void:
 	_prova("bumper: 1 pezzo bumper, centro e raggio in VPU",
 		bum.size() == 1 and str(b.get("$type", "")) == "bumper"
 		and absf(float(b["center"]["x"]) - 293.0 * S) < 1e-3 and absf(float(b.get("radius", 0.0)) - 25.0 * S) < 1e-3, str(b))
-	print("  bumper: force %.3f VPU/VPT (= 760 mm/s × 0,01 / 0,53975), threshold %.1f, height_scale %.1f" % [
+	print("  bumper: force %.3f VPU/VPT (= Force 15 di VUPIICS senza campo forza), threshold %.1f, height_scale %.1f" % [
 		float(b.get("force", 0.0)), float(b.get("threshold", 0.0)), float(b.get("height_scale", 0.0))])
-	_prova("bumper: predefiniti (threshold 1, height_scale 90, scatter 0) e forza da mm/s a VPU/VPT (%0.2f)" % float(b.get("force", 0.0)),
+	_prova("bumper: predefiniti di VUPIICS (threshold 1, height_scale 90, scatter 0, Force 15 VPU/VPT) — forza %.2f" % float(b.get("force", 0.0)),
 		is_equal_approx(float(b.get("threshold", 0.0)), 1.0) and is_equal_approx(float(b.get("height_scale", 0.0)), 90.0)
 		and is_equal_approx(float(b.get("scatter", -1.0)), 0.0)
-		and absf(float(b.get("force", 0.0)) - 760.0 * 0.01 / MM) < 1e-3)
+		and absf(float(b.get("force", 0.0)) - 15.0) < 1e-3)
 	var b2: Dictionary = TraduciEditor.bumper({"bumper": [{"id": "b", "pos": Vector2(0, 0), "raggio": 26.0, "forza": 1000.0}]})[0]
 	_prova("bumper con forza sua (1000 mm/s → %.3f VPU/VPT)" % float(b2.get("force", 0.0)),
 		absf(float(b2.get("force", 0.0)) - 1000.0 * 0.01 / MM) < 1e-3)
@@ -553,20 +553,31 @@ func _prova_pezzi_campi() -> void:
 	var fm: Dictionary = (fis.get("molle", []) as Array)[0] if (fis.get("molle", []) as Array).size() > 0 else {}
 	var ff: Dictionary = (fis.get("fionde", []) as Array)[0] if (fis.get("fionde", []) as Array).size() > 0 else {}
 	_prova("dati_motore: fisica.bumper / fionde / molle con parte, forza, soglia, corsa, riposo",
-		str(fb.get("parte", "")) == "bumper_1" and absf(float(fb.get("forza", 0.0)) - 760.0 * 0.01 / MM) < 1e-3
+		str(fb.get("parte", "")) == "bumper_1" and absf(float(fb.get("forza", 0.0)) - 15.0) < 1e-3
 		and is_equal_approx(float(fb.get("soglia", 0.0)), 1.0)
 		and str(ff.get("parte", "")) == "fionda_sx" and is_equal_approx(float(ff.get("forza", 0.0)), 80.0)
 		and str(fm.get("parte", "")) == "molla" and is_equal_approx(float(fm.get("corsa", 0.0)), 80.0)
 		and is_equal_approx(float(fm.get("riposo", 0.0)), 0.5 / 3.0), str(fm))
 	# elementi: la molla con le proprietà di script (nomi di VPX: X, Y, Width, Stroke, ParkPosition, FireSpeed…)
 	var els: Array = js.get("elementi", [])
-	var em: Dictionary = els[0] if els.size() > 0 else {}
+	var em: Dictionary = {}
+	for e_el in els:
+		if e_el is Dictionary and str(e_el.get("tipo", "")) == "molla":
+			em = e_el
 	var pr: Dictionary = em.get("proprieta", {})
-	_prova("dati_motore: elementi[0] = molla con X, Y, Width, Stroke, ParkPosition, FireSpeed, MechStrength, MomentumXfer",
-		els.size() == 1 and str(em.get("tipo", "")) == "molla" and absf(float(pr.get("X", 0.0)) - 608.5 * S) < 1e-3
+	# E12 (Passo 5): in elementi c'e' anche il bumper (proprieta' di VUPIICS: X, Y, Radius, Force, Threshold,
+	# HeightScale, HasHitEvent…)
+	var ebum: Dictionary = {}
+	for e_el in els:
+		if e_el is Dictionary and str(e_el.get("tipo", "")) == "bumper":
+			ebum = e_el.get("proprieta", {})
+	_prova("dati_motore: elementi con la molla (X, Y, Width, Stroke, ParkPosition, FireSpeed, MechStrength, MomentumXfer) e il bumper (Force 15, Threshold 1, HasHitEvent)",
+		els.size() == 2 and str(em.get("tipo", "")) == "molla" and absf(float(pr.get("X", 0.0)) - 608.5 * S) < 1e-3
 		and is_equal_approx(float(pr.get("Stroke", 0.0)), 80.0) and is_equal_approx(float(pr.get("ParkPosition", 0.0)), 0.5 / 3.0)
 		and is_equal_approx(float(pr.get("FireSpeed", 0.0)), float(m.get("speed_fire", -1.0))) and is_equal_approx(float(pr.get("MechStrength", 0.0)), 85.0)
-		and is_equal_approx(float(pr.get("MomentumXfer", 0.0)), 1.0) and absf(float(pr.get("Width", 0.0)) - w_attesa) < 1e-3, str(pr))
+		and is_equal_approx(float(pr.get("MomentumXfer", 0.0)), 1.0) and absf(float(pr.get("Width", 0.0)) - w_attesa) < 1e-3
+		and str(ebum.get("Name", "")) == "bumper_1" and is_equal_approx(float(ebum.get("Force", 0.0)), 15.0)
+		and is_equal_approx(float(ebum.get("Threshold", 0.0)), 1.0) and bool(ebum.get("HasHitEvent", false)), str(pr) + " " + str(ebum))
 	# urti_tutti: paletta 2, cerchio 1 (bumper), fionda 1, molla 1
 	var cu := _conta(js.get("urti_tutti", []))
 	print("  dati_motore: urti_tutti %d forme (%s)" % [(js.get("urti_tutti", []) as Array).size(), _testo_conta(cu)])
@@ -574,8 +585,10 @@ func _prova_pezzi_campi() -> void:
 		int(cu.get("paletta", 0)) == 2 and int(cu.get("cerchio", 0)) == 1 and int(cu.get("fionda", 0)) == 1
 		and int(cu.get("molla", 0)) == 1, _testo_conta(cu))
 	var bordi: Array = (js.get("tavolo", {}) as Dictionary).get("bordi", [])
-	_prova("dati_motore: bordi del tavolo in VPU (600 × 900 mm)",
-		bordi.size() == 4 and absf(float(bordi[2]) - 600.0 * S) < 1e-3 and absf(float(bordi[3]) - 900.0 * S) < 1e-3, str(bordi))
+	# E14 (20/12/2026): il fondo del tavolo è 100 mm sotto `dimensioni.y` (l'area dello scarico, vedi bordi_tavolo_vpx)
+	_prova("dati_motore: bordi del tavolo in VPU (600 × 900 mm + 100 mm di scarico)",
+		bordi.size() == 4 and absf(float(bordi[2]) - 600.0 * S) < 1e-3
+		and absf(float(bordi[3]) - (900.0 + TraduciEditor.FONDO_SCARICO_MM) * S) < 1e-3, str(bordi))
 
 
 # ---------------------------------------------------------------- mondo C++ dai dati di un tavolo minimo
@@ -785,7 +798,7 @@ func _prova_pezzi_campi2() -> void:
 		and absf(float(k.get("radius_urto", 0.0)) - 14.0 * S * 0.6) < 1e-3, str(k))
 	_prova("buca: predefiniti VUPIICS (hit_height 35, hit_accuracy 0,5, legacy, non fall_through, enabled) e orientamento dal verso d'uscita",
 		is_equal_approx(float(k.get("hit_height", 0.0)), 35.0) and is_equal_approx(float(k.get("hit_accuracy", 0.0)), 0.5)
-		and bool(k.get("legacy", false)) and not bool(k.get("fall_through", true)) and bool(k.get("enabled", false))
+		and bool(k.get("legacy_mode", false)) and not bool(k.get("fall_through", true)) and bool(k.get("enabled", false))
 		and absf(float(k.get("orientation", 99.0))) < 1e-3, str(k.get("orientation", "")))
 	var bsc: Dictionary = TraduciEditor.buche({"buche": [{"id": "drain", "pos": Vector2(0, 0), "raggio": 16.0,
 		"tipo": "scarico"}]})[0]
@@ -813,10 +826,12 @@ func _prova_pezzi_campi2() -> void:
 	# --- cancelli / muri a senso unico / porte → gate; porta → surface spegnibile
 	var ga := TraduciEditor.cancelli(tav)
 	var gc: Dictionary = ga[0] if ga.size() > 0 else {}
-	_prova("cancello: gate a senso unico lungo 46 mm, angolo 0, predefiniti VUPIICS (h 50, 0…90°, damping 0,985, gravità 0,25, 0,3 / 0,02, tipo 1)",
+	# E12 (difetto 1): angle_min/angle_max nel pezzo JSON sono RADIANTI (0 e π/2 = 1,5707963705062866), come in VUPIICS
+	_prova("cancello: gate a senso unico lungo 46 mm, angolo 0, predefiniti VUPIICS (h 50, 0…π/2 rad, damping 0,985, gravità 0,25, 0,3 / 0,02, tipo 1)",
 		str(gc.get("$type", "")) == "gate" and not bool(gc.get("two_way", true))
 		and absf(float(gc.get("length", 0.0)) - 46.0 * S) < 1e-3
-		and is_equal_approx(float(gc.get("height", 0.0)), 50.0) and is_equal_approx(float(gc.get("angle_max", 0.0)), 90.0)
+		and is_equal_approx(float(gc.get("height", 0.0)), 50.0) and is_equal_approx(float(gc.get("angle_min", -1.0)), 0.0)
+		and absf(float(gc.get("angle_max", 0.0)) - 1.5707963705062866) < 1e-6
 		and is_equal_approx(float(gc.get("damping", 0.0)), 0.985) and is_equal_approx(float(gc.get("gravity_factor", 0.0)), 0.25)
 		and is_equal_approx(float(gc.get("elasticity", 0.0)), 0.3) and is_equal_approx(float(gc.get("friction", 0.0)), 0.02)
 		and int(gc.get("type", 0)) == 1, str(gc))
@@ -853,14 +868,14 @@ func _prova_pezzi_campi2() -> void:
 		and absf(float(b1["size"]["x"]) - 24.0 * S) < 1e-3 and is_equal_approx(float(b1["size"]["y"]), 32.0)
 		and is_equal_approx(float(b1["size"]["z"]), 32.0), str(b1.get("size", "")))
 	_prova("bersaglio: orientation = angolo (0°), l'inverso esatto di importa_vpx.gd 681; la faccia di VPX (piano d'urto a +y) guarda dove la disegna l'editor",
-		absf(float(b1.get("orientation", 99.0))) < 1e-3 and absf(float(b1["position"]["x"]) - 200.0 * S) < 1e-3
-		and absf(float(b1["position"]["y"]) - 550.0 * S) < 1e-3, str(b1.get("orientation", "")))
+		absf(float(b1.get("rot_z", 99.0))) < 1e-3 and absf(float(b1["position"]["x"]) - 200.0 * S) < 1e-3
+		and absf(float(b1["position"]["y"]) - 550.0 * S) < 1e-3, str(b1.get("rot_z", "")))
 	_prova("bersaglio abbattibile: DropTargetSimple (2)", int(b2.get("target_type", 0)) == 2, str(b2.get("target_type", "")))
 	_prova("bersaglio: predefiniti VUPIICS (0,35 / 0,5 / 0,2 / 5°, soglia 2, drop_speed 0,2, raise_delay 100, hit_event)",
 		is_equal_approx(float(b1.get("elasticity", 0.0)), 0.35) and is_equal_approx(float(b1.get("elasticity_falloff", 0.0)), 0.5)
 		and is_equal_approx(float(b1.get("friction", 0.0)), 0.2) and is_equal_approx(float(b1.get("scatter", 0.0)), 5.0)
 		and is_equal_approx(float(b1.get("threshold", 0.0)), 2.0) and is_equal_approx(float(b1.get("drop_speed", 0.0)), 0.2)
-		and int(b1.get("raise_delay", 0)) == 100 and bool(b1.get("hit_event", false)), str(b1.get("elasticity", "")))
+		and int(b1.get("raise_delay", 0)) == 100 and bool(b1.get("hitEvent", false)), str(b1.get("elasticity", "")))
 	var bz_rim: Dictionary = TraduciEditor.bersagli({"bersagli": [{"id": "b", "pos": Vector2(0, 0), "angolo": 0.0, "dim": Vector2(20, 8),
 		"abbattibile": false, "rimbalzo": 0.6}]})[0]
 	_prova("bersaglio con `rimbalzo` dell'editor: diventa l'elasticità del pezzo (0,6)",
@@ -1071,8 +1086,18 @@ func _prova_mondo_pezzi2() -> void:
 	var f5: FisicaVPX = _mondo_dati(t5)["fisica"]
 	var b5: PallaVPX = f5.nuova_pallina(Vector3(250.0 * S, 440.0 * S, VS_PALLINA), Vector3(0.0, -400.0 * S / 100.0, 0.0))
 	var colpito := false
+	# E12c: i bersagli di VUPIICS si animano a FOTOGRAMMA (Player::PrepareFrame, 60,02 fps): anche qui un
+	# anima_fotogramma per fotogramma, come il gioco
+	var prossimo_f := 0.0
+	var anima_ms := 0
 	for t in 1200:
 		f5.avanza_ms(1)
+		if float(f5.tempo_ms) >= prossimo_f:
+			while prossimo_f <= float(f5.tempo_ms):
+				prossimo_f += 1000.0 / 60.02
+			if f5.mondo != null and int(f5.tempo_ms) > anima_ms:
+				f5.mondo.anima_fotogramma(float(int(f5.tempo_ms) - anima_ms))
+				anima_ms = int(f5.tempo_ms)
 		for e in f5.eventi:
 			if str(e[0]) == "colpito" and str(e[1]) == "bers_2":
 				colpito = true
@@ -1777,14 +1802,25 @@ static func _distanze_vpx(tav: Dictionary) -> Array:
 
 func _prova_gravita() -> void:
 	var fis_prima: Dictionary = Parametri.fisica_tavolo
-	# 0) tavolo senza «fisica»: si usa gravità di config/gioco.cfg come fa TavoloFisico.fis()
+	# 0) E12a: un tavolo senza «tavola_fisica_vpx» e senza «fisica» prende i predefiniti del tavolo NUOVO di VUPIICS
+	# (blankTable.vpz: pendenze 5/10, difficoltà 0,2 → 6,0°; gravità 1,762985), non la gravità di config/gioco.cfg.
+	# Un tavolo con `fisica.gravita` (misurata in VPX) tiene il valore vecchio (pendenza dalla formula di F16).
 	var g_cfg := Parametri.f("gravita", 950.0)
 	var d_cfg := TraduciEditor.dati_fisica_tavolo({})
 	var d_esplicito := TraduciEditor.dati_fisica_tavolo({"fisica": {"gravita": g_cfg}})
-	_prova("gravità tavolo: senza fisica si usa quella di config/gioco.cfg (%.1f mm/s² → pendenza %.4f°, uguale al tavolo che la dichiara)" % [
-		g_cfg, float(d_cfg.get("angle_tilt_min", 0.0))],
-		is_equal_approx(float(d_cfg.get("angle_tilt_min", 0.0)), float(d_esplicito.get("angle_tilt_min", 0.0)))
-		and is_equal_approx(float(d_cfg.get("angle_tilt_max", 0.0)), float(d_cfg.get("angle_tilt_min", 0.0))))
+	var f_def: Dictionary = MotoreVPX.fisica_tavolo({})
+	_prova("gravità tavolo: senza campi il tavolo disegnato usa i predefiniti del tavolo nuovo di VUPIICS (blankTable.vpz: 5/10, difficoltà 0,2 → %.4f°, gravità %.7f); MotoreVPX.fisica_tavolo({}) (PinTable di codice) resta 4,5/6 → %.4f°" % [
+		lerpf(5.0, 10.0, 0.2), float(d_cfg.get("gravity", 0.0)), float(f_def.get("pendenza_gradi", 0.0))],
+		is_equal_approx(float(d_cfg.get("angle_tilt_min", 0.0)), 5.0)
+		and is_equal_approx(float(d_cfg.get("angle_tilt_max", 0.0)), 10.0)
+		and is_equal_approx(float(d_cfg.get("difficulty", 0.0)), 0.2)
+		and is_equal_approx(float(d_cfg.get("gravity", 0.0)), 1.7629847526550293)
+		and is_equal_approx(float(f_def.get("pendenza_gradi", 0.0)), 4.8)
+		and absf(lerpf(float(d_cfg.get("angle_tilt_min", 0.0)), float(d_cfg.get("angle_tilt_max", 0.0)), 0.2) - 6.0) < 1e-6)
+	_prova("gravità tavolo: un tavolo con fisica.gravita = %.1f mm/s² tiene la pendenza vecchia (%.4f°), diversa dal predefinito" % [
+		g_cfg, float(d_esplicito.get("angle_tilt_min", 0.0))],
+		absf(float(d_esplicito.get("angle_tilt_min", 0.0)) - float(d_cfg.get("angle_tilt_min", 0.0))) > 0.5
+		and is_equal_approx(float(d_esplicito.get("angle_tilt_max", 0.0)), float(d_esplicito.get("angle_tilt_min", 0.0))))
 	# 1) due gravità: 950 (predefinito) e 1400 (valore proprio del tavolo)
 	for g in [950.0, 1400.0]:
 		var tav := _tavolo_inclinato(g)
@@ -1849,6 +1885,56 @@ func _apri_partita_vpx_tavolo(tav: Dictionary) -> Dictionary:
 	await get_tree().physics_frame
 	var t = m.tavolo
 	return {"m": m, "t": t}
+
+## E12a (20/12/2026): PARTITA AUTOMATICA COL MOTORE VPX E I PREDEFINITI DEL TAVOLO DISEGNATO (nessuna fisica iniettata:
+## vale TraduciEditor.tavola_fisica_vpx coi predefiniti di VUPIICS). Si guarda che la pallina esca dalla corsia ed entri
+## nel campo, che tocchi i pezzi (eventi oltre lancio/ricaduta) e che il punteggio salga.
+func _partita_auto_vpx(nome: String, secondi: float, seme: int) -> Dictionary:
+	var tav := FileTavolo.leggi("res://addons/themelooh_pinball_studio/tavoli/benchmark/%s.tavolo" % nome)
+	tav["motore_fisico"] = "vpx"
+	var f := ProjectSettings.globalize_path("user://traduci_partita_auto_vpx_%s.tavolo" % nome)
+	FileTavolo.salva(tav, f, false)
+	Parametri.argomenti["tavolo_file"] = f
+	Parametri.argomenti["gioca"] = "1"
+	Parametri.argomenti.erase("partita")
+	# E12a: partita ripetibile — seme dei numeri casuali di Godot e stato del generatore della fisica (mwc64x) come
+	# all'avvio di VUPIICS. Senza questo, lo stato del C++ dipende dalle prove già girate nello stesso processo.
+	seed(seme)
+	var appoggio = ClassDB.instantiate("MotoreVPX")
+	appoggio.imposta_seme(4077358422479273989)
+	var m = load("res://addons/themelooh_pinball_studio/scenes/main.tscn").instantiate()
+	add_child(m)
+	for i in 10:
+		await get_tree().process_frame
+	await get_tree().physics_frame
+	var t = m.tavolo
+	var conta := {}
+	m.tavolo.evento.connect(func(tipo: String, _id: String, _p: Vector2):
+		conta[tipo] = int(conta.get(tipo, 0)) + 1)
+	var corsia_x := float(tav["lancio"]["corsia_x"])
+	var dim: Vector2 = tav["dimensioni"]
+	var entra := false
+	var t0: float = m.tavolo.t_gioco
+	while m.tavolo.t_gioco - t0 < secondi:
+		await get_tree().physics_frame
+		if t.fisica != null:
+			for vb in t.fisica.palline:
+				var px: float = vb.pos.x / TraduciEditor.VPU_PER_MM
+				var py: float = vb.pos.y / TraduciEditor.VPU_PER_MM
+				if px < corsia_x - 30.0 and py < dim.y - 100.0:
+					entra = true
+	var punti: int = m.regole.punti
+	var errore := str(t.errore)
+	var eventi_gioco := 0
+	for k in conta:
+		if not str(k) in ["lancio", "ricaduta"]:
+			eventi_gioco += int(conta[k])
+	m.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Parametri.argomenti.erase("tavolo_file")
+	Parametri.argomenti.erase("gioca")
+	return {"punti": punti, "entra": entra, "eventi_gioco": eventi_gioco, "eventi": conta, "errore": errore}
 
 ## Chiude la scena di gioco aperta da _apri_partita_vpx (libera il nodo e toglie gli argomenti della prova).
 func _chiudi_partita_vpx(m) -> void:
@@ -2472,6 +2558,16 @@ func _prova_partita_vpx() -> void:
 	_prova("F4d partita VPX t2_medio: il comando del giocatore muove le palette nel motore VPX", bool(r["palette_mosse"]))
 	# S3e (17/12/2026): la pallina persa NON si prova qui (partita casuale: il conteggio dipende dalla traiettoria).
 	# È provata in modo deterministico dal TIRO DIRETTO nello scarico in `_tiri_diretti_vpx` («pallina_persa» + pallina nuova).
+	# E12a (20/12/2026, REGRESSIONE PARTITA): partita breve col motore VPX e i predefiniti del tavolo disegnato (senza
+	# iniettare fisica), giocatore automatico, su t2_medio e t3_complesso: la pallina deve entrare nel campo, toccare i
+	# pezzi e fare punti. Con la pendenza sbagliata 4,8° (4,5/6) la pallina usciva dalla corsia troppo veloce, girava
+	# lungo la sponda esterna e finiva in scarico senza toccare niente: t3 restava a 0 punti e senza eventi di gioco.
+	for nome_auto in ["t2_medio", "t3_complesso"]:
+		var ra := await _partita_auto_vpx(nome_auto, 30.0, 1)
+		print("  partita VPX automatica %s (30 s, seme 1, predefiniti del tavolo): punti %d, entra nel campo %s, eventi di gioco %d (%s)" % [
+			nome_auto, int(ra["punti"]), str(ra["entra"]), int(ra["eventi_gioco"]), str(ra["eventi"])])
+		_prova("E12a partita VPX automatica %s: la pallina entra nel campo, tocca i pezzi e fa punti (%d)" % [nome_auto, int(ra["punti"])],
+			bool(ra["entra"]) and int(ra["punti"]) > 0 and int(ra["eventi_gioco"]) > 0 and str(ra["errore"]) == "")
 	# 2) gli altri quattro benchmark: avvio, lancio col comando del giocatore, 10 s di gioco senza errori né incastri
 	for nome in percorsi:
 		if nome == "t2_medio":

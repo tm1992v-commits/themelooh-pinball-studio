@@ -31,7 +31,7 @@ func _ready() -> void:
 		return
 	var motore := Parametri.arg("motore")
 	if motore == "":
-		motore = "vpx" if str(desc.get("motore_fisico", "")) == "vpx" else "editor"
+		motore = "vpx" if TavoloVPX.scelto(desc) else "editor"
 	var vel := float(Parametri.arg("vel")) if Parametri.arg("vel") != "" else 600.0
 	var max_s := float(Parametri.arg("secondi")) if Parametri.arg("secondi") != "" else 2.0
 	_cartella = Parametri.arg("foto_dir")
@@ -46,7 +46,7 @@ func _ready() -> void:
 	print("=== PROVA COLLISIONE: pezzo «%s», motore %s, velocità %.0f mm/s" % [pezzo, motore, vel])
 	print("    soglie: passa = %.1f mm oltre il raggio, rimbalza = %.0f mm/s via dal pezzo" % [PASSATO_MM, RIMBALZO_MM_S])
 	# motore: si forza quello chiesto in una COPIA del tavolo (il progetto vero non si tocca)
-	desc["motore_fisico"] = "vpx" if motore == "vpx" else ""
+	desc["motore_fisico"] = "vpx" if motore == "vpx" else TavoloVPX.MOTORE_EDITOR
 	Parametri.argomenti.erase("motore_vpx")
 	if not Parametri.argomenti.has("partita"):
 		Parametri.argomenti["partita"] = ""

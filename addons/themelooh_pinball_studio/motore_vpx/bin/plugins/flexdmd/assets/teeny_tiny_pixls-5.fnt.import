@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://6v4jtvajhpjm"
+path="res://.godot/imported/teeny_tiny_pixls-5.fnt-1192a48481e773e77235ef79e7d24e2b.fontdata"
+
+[deps]
+
+source_file="res://addons/themelooh_pinball_studio/motore_vpx/bin/plugins/flexdmd/assets/teeny_tiny_pixls-5.fnt"
+dest_files=["res://.godot/imported/teeny_tiny_pixls-5.fnt-1192a48481e773e77235ef79e7d24e2b.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

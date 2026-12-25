@@ -8,8 +8,9 @@
 
 #include <memory>
 
-// global that VPX defines in a file we do not compile (random generator state, as VPX starts it)
-uint64_t mwc64x_state = 0x12345678ull;
+// global that VPX defines in a file we do not compile (random generator state, as VUPIICS starts it).
+// VUPIICS src/core/def.cpp:41: uint64_t mwc64x_state = 4077358422479273989ull;
+uint64_t mwc64x_state = 4077358422479273989ull;
 
 struct ponte_vpx::Mondo {
 	std::vector<std::unique_ptr<HitObject>> oggetti;

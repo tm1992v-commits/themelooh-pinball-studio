@@ -26,8 +26,8 @@ const U := preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd
 const SEME_VUPIICS := 4077358422479273989
 # seme diverso per il campione di riferimento della distribuzione (stesso generatore e stessa formula)
 const SEME_RIFERIMENTO := 1234567890123456789
-# seme diverso che NON deve essere quello iniziale del ponte C++ attuale (vedi difetto misurato più sotto)
-const SEME_INIZIALE_PONTE := 305419896            # 0x12345678, ponte_vpx.cpp:12
+# seme vecchio del ponte C++ prima di E12a (ponte_vpx.cpp:12 lo usava): serve solo al controllo del generatore
+const SEME_INIZIALE_PONTE := 305419896            # 0x12345678 (era ponte_vpx.cpp:12, ora il seme di VUPIICS)
 
 const M_MWC := 4294883355                         # mwc64x: m = 4294883355u
 const FATTORE_SCATTER := 2.59808                  # hitball.cpp:125
@@ -85,16 +85,12 @@ func _ready() -> void:
 	var vu_hi := (SEME_VUPIICS >> 32) & 0xffffffff
 	var vu_lo := SEME_VUPIICS & 0xffffffff
 	print("  SEME INIZIALE del ponte C++: 0x%08x%08x | VUPIICS def.cpp:41: 0x%08x%08x" % [in_hi, in_lo, vu_hi, vu_lo])
-	# Difetto del ponte trovato in questo compito (NON corretto qui): ponte_vpx.cpp:12 inizializza mwc64x_state a
-	# 0x12345678 mentre VUPIICS src/core/def.cpp:41 lo inizializza a 4077358422479273989. Il gioco parte da uno stato
-	# diverso da VUPIICS; la prova (a) del banco lo azzera rimettendo lo stato di VUPIICS a ogni ms.
-	var difetto_seme: bool = seme_iniziale == SEME_INIZIALE_PONTE and SEME_INIZIALE_PONTE != SEME_VUPIICS
-	print("  DIFFETTO (non corretto in questo compito): il seme iniziale del ponte TPS %s quello di VUPIICS" % (
-		"E' DIVERSO da" if seme_iniziale != SEME_VUPIICS else "coincide con"))
+	# E12a (20/12/2026): il generatore globale mwc64x_state parte dallo stesso seme di VUPIICS (src/core/def.cpp:41:
+	# 4077358422479273989ull), non più da 0x12345678 come faceva ponte_vpx.cpp:12.
 	numeri["seme_iniziale_ponte"] = "0x%08x%08x" % [in_hi, in_lo]
 	numeri["seme_iniziale_vupiics"] = "0x%08x%08x" % [vu_hi, vu_lo]
-	_prova("difetto seme iniziale descritto: ponte = 0x%08x%08x (atteso da ponte_vpx.cpp:12 0x%08x), VUPIICS = 0x%08x%08x" % [
-		in_hi, in_lo, SEME_INIZIALE_PONTE, vu_hi, vu_lo], difetto_seme)
+	_prova("seme iniziale del motore C++ = seme di VUPIICS (def.cpp:41): 0x%08x%08x" % [in_hi, in_lo],
+		seme_iniziale == SEME_VUPIICS and SEME_VUPIICS != SEME_INIZIALE_PONTE)
 
 	# ------------------------------------------------------------------ (a) stesso seme: stessa traiettoria e formula
 	_prova_a()

@@ -1,0 +1,3200 @@
+{
+  "schema": "tps-libreria-pezzi",
+  "versione": 1,
+  "licenza": "GPL-3.0-or-later",
+  "autore": "TheMelooh",
+  "origine": "cottura VUPIICS del nostro tavolo-kit, vista inclinata 12 gradi come le rampe di K1 (differenza fondo nero/bianco; atlante per i pezzi di stato, fotogrammi cotti per ogni angolo); asset e pezzi di serie blankTable.vpz; materiali nostri K1*; luci del kit accese; nessun tavolo di terzi",
+  "voci": {
+    "rampa": {
+      "plastica_blu": {
+        "tipo": "rampa",
+        "larghezza_mm": 60.0,
+        "striscia": {
+          "px": [
+            527,
+            310
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.01,
+          "altezza_mm": 60.6,
+          "file": "rampe/plastica_blu/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.01,
+          "larghezza_visiva_mm": 60.01,
+          "ancora_v": 0.4968
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              527,
+              310
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.6,
+            "file": "rampe/plastica_blu/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4968
+          },
+          "salita": {
+            "px": [
+              527,
+              311
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.79,
+            "file": "rampe/plastica_blu/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4984
+          },
+          "discesa": {
+            "px": [
+              528,
+              312
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.21,
+            "altezza_mm": 60.99,
+            "file": "rampe/plastica_blu/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.21,
+            "larghezza_visiva_mm": 60.21,
+            "ancora_v": 0.4984
+          }
+        },
+        "inizio": {
+          "px": [
+            129,
+            339
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.22,
+          "altezza_mm": 66.27,
+          "file": "rampe/plastica_blu/inizio.png",
+          "largo_in": "destra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 66.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 60.01
+        },
+        "fine": {
+          "px": [
+            77,
+            339
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.05,
+          "altezza_mm": 66.27,
+          "file": "rampe/plastica_blu/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 66.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 60.01
+        }
+      },
+      "plastica_rossa": {
+        "tipo": "rampa",
+        "larghezza_mm": 60.0,
+        "striscia": {
+          "px": [
+            527,
+            309
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.01,
+          "altezza_mm": 60.4,
+          "file": "rampe/plastica_rossa/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.01,
+          "larghezza_visiva_mm": 60.01,
+          "ancora_v": 0.4984
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              527,
+              309
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.4,
+            "file": "rampe/plastica_rossa/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4984
+          },
+          "salita": {
+            "px": [
+              527,
+              311
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.79,
+            "file": "rampe/plastica_rossa/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4984
+          },
+          "discesa": {
+            "px": [
+              528,
+              310
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.21,
+            "altezza_mm": 60.6,
+            "file": "rampe/plastica_rossa/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.21,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4968
+          }
+        },
+        "inizio": {
+          "px": [
+            129,
+            339
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.22,
+          "altezza_mm": 66.27,
+          "file": "rampe/plastica_rossa/inizio.png",
+          "largo_in": "destra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 66.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 60.01
+        },
+        "fine": {
+          "px": [
+            77,
+            339
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.05,
+          "altezza_mm": 66.27,
+          "file": "rampe/plastica_rossa/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 66.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 60.01
+        }
+      },
+      "plastica_bianca": {
+        "tipo": "rampa",
+        "larghezza_mm": 60.0,
+        "striscia": {
+          "px": [
+            527,
+            310
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.01,
+          "altezza_mm": 60.6,
+          "file": "rampe/plastica_bianca/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.01,
+          "larghezza_visiva_mm": 60.01,
+          "ancora_v": 0.4968
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              527,
+              310
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.6,
+            "file": "rampe/plastica_bianca/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4968
+          },
+          "salita": {
+            "px": [
+              527,
+              310
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.6,
+            "file": "rampe/plastica_bianca/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4968
+          },
+          "discesa": {
+            "px": [
+              527,
+              311
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.79,
+            "file": "rampe/plastica_bianca/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4984
+          }
+        },
+        "inizio": {
+          "px": [
+            129,
+            338
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.22,
+          "altezza_mm": 66.07,
+          "file": "rampe/plastica_bianca/inizio.png",
+          "largo_in": "destra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 66.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 60.01
+        },
+        "fine": {
+          "px": [
+            77,
+            338
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.05,
+          "altezza_mm": 66.07,
+          "file": "rampe/plastica_bianca/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 66.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 60.01
+        }
+      },
+      "plastica_verde": {
+        "tipo": "rampa",
+        "larghezza_mm": 60.0,
+        "striscia": {
+          "px": [
+            527,
+            309
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.01,
+          "altezza_mm": 60.4,
+          "file": "rampe/plastica_verde/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.01,
+          "larghezza_visiva_mm": 60.01,
+          "ancora_v": 0.4984
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              527,
+              309
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.4,
+            "file": "rampe/plastica_verde/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4984
+          },
+          "salita": {
+            "px": [
+              527,
+              310
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.6,
+            "file": "rampe/plastica_verde/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4968
+          },
+          "discesa": {
+            "px": [
+              527,
+              309
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.01,
+            "altezza_mm": 60.4,
+            "file": "rampe/plastica_verde/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.01,
+            "larghezza_visiva_mm": 60.01,
+            "ancora_v": 0.4984
+          }
+        },
+        "inizio": {
+          "px": [
+            129,
+            338
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.22,
+          "altezza_mm": 66.07,
+          "file": "rampe/plastica_verde/inizio.png",
+          "largo_in": "destra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 66.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 60.01
+        },
+        "fine": {
+          "px": [
+            77,
+            338
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.05,
+          "altezza_mm": 66.07,
+          "file": "rampe/plastica_verde/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 66.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 60.01
+        }
+      },
+      "fili_metallo": {
+        "tipo": "rampa",
+        "larghezza_mm": 56.0,
+        "striscia": {
+          "px": [
+            528,
+            328
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.21,
+          "altezza_mm": 64.11,
+          "file": "rampe/fili_metallo/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.21,
+          "larghezza_visiva_mm": 64.11,
+          "ancora_v": 0.4985
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              528,
+              328
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.21,
+            "altezza_mm": 64.11,
+            "file": "rampe/fili_metallo/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.21,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.4985
+          },
+          "salita": {
+            "px": [
+              532,
+              330
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.99,
+            "altezza_mm": 64.51,
+            "file": "rampe/fili_metallo/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.99,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.4985
+          },
+          "discesa": {
+            "px": [
+              532,
+              330
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.99,
+            "altezza_mm": 64.51,
+            "file": "rampe/fili_metallo/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.99,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.4985
+          }
+        },
+        "inizio": {
+          "px": [
+            129,
+            328
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.22,
+          "altezza_mm": 64.11,
+          "file": "rampe/fili_metallo/inizio.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.4985,
+          "larghezza_visiva_mm": 64.11
+        },
+        "fine": {
+          "px": [
+            78,
+            328
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.25,
+          "altezza_mm": 64.11,
+          "file": "rampe/fili_metallo/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.4985,
+          "larghezza_visiva_mm": 64.11
+        },
+        "staffa": {
+          "px": [
+            360,
+            32
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 70.37,
+          "altezza_mm": 6.26,
+          "file": "rampe/staffa.png",
+          "lunghezza_pezzo_mm": 70.0,
+          "larghi_staffe": true
+        }
+      },
+      "fili_4": {
+        "tipo": "rampa",
+        "larghezza_mm": 56.0,
+        "striscia": {
+          "px": [
+            529,
+            330
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.41,
+          "altezza_mm": 64.51,
+          "file": "rampe/fili_4/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.41,
+          "larghezza_visiva_mm": 64.31,
+          "ancora_v": 0.497
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              529,
+              330
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.41,
+            "altezza_mm": 64.51,
+            "file": "rampe/fili_4/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.41,
+            "larghezza_visiva_mm": 64.31,
+            "ancora_v": 0.497
+          },
+          "salita": {
+            "px": [
+              533,
+              330
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 104.19,
+            "altezza_mm": 64.51,
+            "file": "rampe/fili_4/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 104.19,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.4985
+          },
+          "discesa": {
+            "px": [
+              533,
+              331
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 104.19,
+            "altezza_mm": 64.7,
+            "file": "rampe/fili_4/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 104.19,
+            "larghezza_visiva_mm": 64.31,
+            "ancora_v": 0.4985
+          }
+        },
+        "inizio": {
+          "px": [
+            130,
+            330
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.41,
+          "altezza_mm": 64.51,
+          "file": "rampe/fili_4/inizio.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.497,
+          "larghezza_visiva_mm": 64.31
+        },
+        "fine": {
+          "px": [
+            79,
+            330
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.44,
+          "altezza_mm": 64.51,
+          "file": "rampe/fili_4/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.497,
+          "larghezza_visiva_mm": 64.31
+        },
+        "staffa": {
+          "px": [
+            360,
+            32
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 70.37,
+          "altezza_mm": 6.26,
+          "file": "rampe/staffa.png",
+          "lunghezza_pezzo_mm": 70.0,
+          "larghi_staffe": true
+        }
+      },
+      "fili_3_sx": {
+        "tipo": "rampa",
+        "larghezza_mm": 56.0,
+        "striscia": {
+          "px": [
+            529,
+            329
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.41,
+          "altezza_mm": 64.31,
+          "file": "rampe/fili_3_sx/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.41,
+          "larghezza_visiva_mm": 64.11,
+          "ancora_v": 0.497
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              529,
+              329
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.41,
+            "altezza_mm": 64.31,
+            "file": "rampe/fili_3_sx/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.41,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.497
+          },
+          "salita": {
+            "px": [
+              533,
+              330
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 104.19,
+            "altezza_mm": 64.51,
+            "file": "rampe/fili_3_sx/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 104.19,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.4985
+          },
+          "discesa": {
+            "px": [
+              533,
+              330
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 104.19,
+            "altezza_mm": 64.51,
+            "file": "rampe/fili_3_sx/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 104.19,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.4985
+          }
+        },
+        "inizio": {
+          "px": [
+            130,
+            329
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.41,
+          "altezza_mm": 64.31,
+          "file": "rampe/fili_3_sx/inizio.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.497,
+          "larghezza_visiva_mm": 64.11
+        },
+        "fine": {
+          "px": [
+            79,
+            329
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.44,
+          "altezza_mm": 64.31,
+          "file": "rampe/fili_3_sx/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.497,
+          "larghezza_visiva_mm": 64.11
+        },
+        "staffa": {
+          "px": [
+            360,
+            32
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 70.37,
+          "altezza_mm": 6.26,
+          "file": "rampe/staffa.png",
+          "lunghezza_pezzo_mm": 70.0,
+          "larghi_staffe": true
+        }
+      },
+      "fili_3_dx": {
+        "tipo": "rampa",
+        "larghezza_mm": 56.0,
+        "striscia": {
+          "px": [
+            529,
+            329
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.41,
+          "altezza_mm": 64.31,
+          "file": "rampe/fili_3_dx/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.41,
+          "larghezza_visiva_mm": 64.11,
+          "ancora_v": 0.5
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              529,
+              329
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.41,
+            "altezza_mm": 64.31,
+            "file": "rampe/fili_3_dx/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.41,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.5
+          },
+          "salita": {
+            "px": [
+              533,
+              330
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 104.19,
+            "altezza_mm": 64.51,
+            "file": "rampe/fili_3_dx/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 104.19,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.4985
+          },
+          "discesa": {
+            "px": [
+              533,
+              330
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 104.19,
+            "altezza_mm": 64.51,
+            "file": "rampe/fili_3_dx/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 104.19,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.4985
+          }
+        },
+        "inizio": {
+          "px": [
+            130,
+            329
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.41,
+          "altezza_mm": 64.31,
+          "file": "rampe/fili_3_dx/inizio.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 64.11
+        },
+        "fine": {
+          "px": [
+            79,
+            329
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.44,
+          "altezza_mm": 64.31,
+          "file": "rampe/fili_3_dx/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 64.11
+        },
+        "staffa": {
+          "px": [
+            360,
+            32
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 70.37,
+          "altezza_mm": 6.26,
+          "file": "rampe/staffa.png",
+          "lunghezza_pezzo_mm": 70.0,
+          "larghi_staffe": true
+        }
+      },
+      "filo_1": {
+        "tipo": "rampa",
+        "larghezza_mm": 56.0,
+        "striscia": {
+          "px": [
+            528,
+            42
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 103.21,
+          "altezza_mm": 8.21,
+          "file": "rampe/filo_1/piano.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 103.21,
+          "larghezza_visiva_mm": 64.11,
+          "ancora_v": 0.5
+        },
+        "varianti": {
+          "piano": {
+            "px": [
+              528,
+              42
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.21,
+            "altezza_mm": 8.21,
+            "file": "rampe/filo_1/piano.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.21,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.5
+          },
+          "salita": {
+            "px": [
+              532,
+              42
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.99,
+            "altezza_mm": 8.21,
+            "file": "rampe/filo_1/salita.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.99,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.5
+          },
+          "discesa": {
+            "px": [
+              532,
+              42
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 103.99,
+            "altezza_mm": 8.21,
+            "file": "rampe/filo_1/discesa.png",
+            "ripete": true,
+            "lunghezza_tratto_mm": 103.99,
+            "larghezza_visiva_mm": 64.11,
+            "ancora_v": 0.5
+          }
+        },
+        "inizio": {
+          "px": [
+            129,
+            42
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 25.22,
+          "altezza_mm": 8.21,
+          "file": "rampe/filo_1/inizio.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 25.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 64.11
+        },
+        "fine": {
+          "px": [
+            78,
+            42
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 15.25,
+          "altezza_mm": 8.21,
+          "file": "rampe/filo_1/fine.png",
+          "largo_in": "sinistra",
+          "lunghezza_pezzo_mm": 15.0,
+          "larghezza_pezzo_mm": 56.0,
+          "ancora_v": 0.5,
+          "larghezza_visiva_mm": 64.11
+        },
+        "staffa": {
+          "px": [
+            360,
+            32
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 70.37,
+          "altezza_mm": 6.26,
+          "file": "rampe/staffa.png",
+          "lunghezza_pezzo_mm": 70.0,
+          "larghi_staffe": true
+        }
+      }
+    },
+    "bumper": {
+      "blu": {
+        "tipo": "bumper",
+        "raggio_pezzo_mm": 45.0,
+        "immagini": {
+          "riposo": {
+            "px": [
+              708,
+              709
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 138.4,
+            "altezza_mm": 138.59,
+            "file": "bumper/bumper_blu_spento.png",
+            "ancora": [
+              0.4993,
+              0.5013
+            ]
+          },
+          "acceso": {
+            "px": [
+              708,
+              709
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 138.4,
+            "altezza_mm": 138.59,
+            "file": "bumper/bumper_blu_acceso.png",
+            "ancora": [
+              0.4993,
+              0.5013
+            ]
+          }
+        }
+      },
+      "rosso": {
+        "tipo": "bumper",
+        "raggio_pezzo_mm": 45.0,
+        "immagini": {
+          "riposo": {
+            "px": [
+              708,
+              708
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 138.4,
+            "altezza_mm": 138.39,
+            "file": "bumper/bumper_rosso_spento.png",
+            "ancora": [
+              0.4993,
+              0.4993
+            ]
+          },
+          "acceso": {
+            "px": [
+              708,
+              708
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 138.4,
+            "altezza_mm": 138.39,
+            "file": "bumper/bumper_rosso_acceso.png",
+            "ancora": [
+              0.4993,
+              0.4993
+            ]
+          }
+        }
+      },
+      "bianco": {
+        "tipo": "bumper",
+        "raggio_pezzo_mm": 45.0,
+        "immagini": {
+          "riposo": {
+            "px": [
+              708,
+              708
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 138.4,
+            "altezza_mm": 138.39,
+            "file": "bumper/bumper_bianco_spento.png",
+            "ancora": [
+              0.4993,
+              0.4965
+            ]
+          },
+          "acceso": {
+            "px": [
+              708,
+              708
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 138.4,
+            "altezza_mm": 138.39,
+            "file": "bumper/bumper_bianco_acceso.png",
+            "ancora": [
+              0.4993,
+              0.4965
+            ]
+          }
+        }
+      }
+    },
+    "palette": {
+      "gomma": {
+        "tipo": "palette",
+        "lunghezza_pezzo_mm": 130.0,
+        "immagini": {
+          "riposo": {
+            "px": [
+              1005,
+              382
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 196.45,
+            "altezza_mm": 74.67,
+            "file": "palette/paletta_gomma.png",
+            "ancora": [
+              0.1893,
+              0.4987
+            ]
+          }
+        }
+      }
+    },
+    "spinner": {
+      "metallo": {
+        "tipo": "spinner",
+        "larghezza_pezzo_mm": 112.2,
+        "immagini": {
+          "90": {
+            "px": [
+              694,
+              351
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 135.66,
+            "altezza_mm": 68.61,
+            "file": "spinner/spinner_90.png",
+            "ancora": [
+              0.4993,
+              0.4974
+            ],
+            "angolo_gradi": 90
+          },
+          "77": {
+            "px": [
+              694,
+              350
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 135.66,
+            "altezza_mm": 68.42,
+            "file": "spinner/spinner_77.png",
+            "ancora": [
+              0.4993,
+              0.4984
+            ],
+            "angolo_gradi": 77
+          },
+          "64": {
+            "px": [
+              694,
+              338
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 135.66,
+            "altezza_mm": 66.07,
+            "file": "spinner/spinner_64.png",
+            "ancora": [
+              0.4993,
+              0.4979
+            ],
+            "angolo_gradi": 64
+          },
+          "51": {
+            "px": [
+              694,
+              314
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 135.66,
+            "altezza_mm": 61.38,
+            "file": "spinner/spinner_51.png",
+            "ancora": [
+              0.4993,
+              0.4973
+            ],
+            "angolo_gradi": 51
+          },
+          "38": {
+            "px": [
+              694,
+              279
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 135.66,
+            "altezza_mm": 54.54,
+            "file": "spinner/spinner_38.png",
+            "ancora": [
+              0.4993,
+              0.4967
+            ],
+            "angolo_gradi": 38
+          },
+          "26": {
+            "px": [
+              694,
+              241
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 135.66,
+            "altezza_mm": 47.11,
+            "file": "spinner/spinner_26.png",
+            "ancora": [
+              0.4993,
+              0.4997
+            ],
+            "angolo_gradi": 26
+          },
+          "13": {
+            "px": [
+              694,
+              194
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 135.66,
+            "altezza_mm": 37.92,
+            "file": "spinner/spinner_13.png",
+            "ancora": [
+              0.4993,
+              0.4963
+            ],
+            "angolo_gradi": 13
+          },
+          "0": {
+            "px": [
+              694,
+              146
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 135.66,
+            "altezza_mm": 28.54,
+            "file": "spinner/spinner_0.png",
+            "ancora": [
+              0.4993,
+              0.4941
+            ],
+            "angolo_gradi": 0
+          }
+        }
+      }
+    },
+    "cancelli": {
+      "filo_w": {
+        "tipo": "cancelli",
+        "larghezza_pezzo_mm": 103.41,
+        "immagini": {
+          "0": {
+            "px": [
+              641,
+              204
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 39.88,
+            "file": "cancelli/filo_w_0.png",
+            "ancora": [
+              0.4984,
+              0.4446
+            ],
+            "angolo_gradi": 0,
+            "apertura": 0.0
+          },
+          "22": {
+            "px": [
+              641,
+              241
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 47.11,
+            "file": "cancelli/filo_w_22.png",
+            "ancora": [
+              0.4984,
+              0.5293
+            ],
+            "angolo_gradi": 22.5,
+            "apertura": 0.25
+          },
+          "45": {
+            "px": [
+              641,
+              299
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 58.45,
+            "file": "cancelli/filo_w_45.png",
+            "ancora": [
+              0.4984,
+              0.6201
+            ],
+            "angolo_gradi": 45,
+            "apertura": 0.5
+          },
+          "68": {
+            "px": [
+              641,
+              337
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 65.87,
+            "file": "cancelli/filo_w_68.png",
+            "ancora": [
+              0.4984,
+              0.6626
+            ],
+            "angolo_gradi": 67.5,
+            "apertura": 0.75
+          },
+          "90": {
+            "px": [
+              641,
+              350
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 68.42,
+            "file": "cancelli/filo_w_90.png",
+            "ancora": [
+              0.4984,
+              0.6747
+            ],
+            "angolo_gradi": 90,
+            "apertura": 1.0
+          }
+        }
+      },
+      "filo_rett": {
+        "tipo": "cancelli",
+        "larghezza_pezzo_mm": 103.41,
+        "immagini": {
+          "0": {
+            "px": [
+              641,
+              204
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 39.88,
+            "file": "cancelli/filo_rett_0.png",
+            "ancora": [
+              0.4984,
+              0.4446
+            ],
+            "angolo_gradi": 0,
+            "apertura": 0.0
+          },
+          "22": {
+            "px": [
+              641,
+              238
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 46.52,
+            "file": "cancelli/filo_rett_22.png",
+            "ancora": [
+              0.4984,
+              0.5233
+            ],
+            "angolo_gradi": 22.5,
+            "apertura": 0.25
+          },
+          "45": {
+            "px": [
+              641,
+              295
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 57.66,
+            "file": "cancelli/filo_rett_45.png",
+            "ancora": [
+              0.4984,
+              0.6149
+            ],
+            "angolo_gradi": 45,
+            "apertura": 0.5
+          },
+          "68": {
+            "px": [
+              641,
+              332
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 64.9,
+            "file": "cancelli/filo_rett_68.png",
+            "ancora": [
+              0.4984,
+              0.6574
+            ],
+            "angolo_gradi": 67.5,
+            "apertura": 0.75
+          },
+          "90": {
+            "px": [
+              641,
+              344
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 67.24,
+            "file": "cancelli/filo_rett_90.png",
+            "ancora": [
+              0.4984,
+              0.669
+            ],
+            "angolo_gradi": 90,
+            "apertura": 1.0
+          }
+        }
+      },
+      "piastra": {
+        "tipo": "cancelli",
+        "larghezza_pezzo_mm": 103.41,
+        "immagini": {
+          "0": {
+            "px": [
+              641,
+              204
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 39.88,
+            "file": "cancelli/piastra_0.png",
+            "ancora": [
+              0.4984,
+              0.4446
+            ],
+            "angolo_gradi": 0,
+            "apertura": 0.0
+          },
+          "22": {
+            "px": [
+              641,
+              241
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 47.11,
+            "file": "cancelli/piastra_22.png",
+            "ancora": [
+              0.4984,
+              0.5293
+            ],
+            "angolo_gradi": 22.5,
+            "apertura": 0.25
+          },
+          "45": {
+            "px": [
+              641,
+              299
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 58.45,
+            "file": "cancelli/piastra_45.png",
+            "ancora": [
+              0.4984,
+              0.6201
+            ],
+            "angolo_gradi": 45,
+            "apertura": 0.5
+          },
+          "68": {
+            "px": [
+              641,
+              337
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 65.87,
+            "file": "cancelli/piastra_68.png",
+            "ancora": [
+              0.4984,
+              0.6626
+            ],
+            "angolo_gradi": 67.5,
+            "apertura": 0.75
+          },
+          "90": {
+            "px": [
+              641,
+              349
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 68.22,
+            "file": "cancelli/piastra_90.png",
+            "ancora": [
+              0.4984,
+              0.6738
+            ],
+            "angolo_gradi": 90,
+            "apertura": 1.0
+          }
+        }
+      },
+      "piastra_lunga": {
+        "tipo": "cancelli",
+        "larghezza_pezzo_mm": 103.41,
+        "immagini": {
+          "0": {
+            "px": [
+              641,
+              204
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 39.88,
+            "file": "cancelli/piastra_lunga_0.png",
+            "ancora": [
+              0.4984,
+              0.4446
+            ],
+            "angolo_gradi": 0,
+            "apertura": 0.0
+          },
+          "22": {
+            "px": [
+              641,
+              269
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 52.58,
+            "file": "cancelli/piastra_lunga_22.png",
+            "ancora": [
+              0.4984,
+              0.5783
+            ],
+            "angolo_gradi": 22.5,
+            "apertura": 0.25
+          },
+          "45": {
+            "px": [
+              641,
+              350
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 68.42,
+            "file": "cancelli/piastra_lunga_45.png",
+            "ancora": [
+              0.4984,
+              0.6755
+            ],
+            "angolo_gradi": 45,
+            "apertura": 0.5
+          },
+          "68": {
+            "px": [
+              641,
+              403
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 78.78,
+            "file": "cancelli/piastra_lunga_68.png",
+            "ancora": [
+              0.4984,
+              0.7178
+            ],
+            "angolo_gradi": 67.5,
+            "apertura": 0.75
+          },
+          "90": {
+            "px": [
+              641,
+              420
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 125.3,
+            "altezza_mm": 82.1,
+            "file": "cancelli/piastra_lunga_90.png",
+            "ancora": [
+              0.4984,
+              0.7289
+            ],
+            "angolo_gradi": 90,
+            "apertura": 1.0
+          }
+        }
+      }
+    },
+    "bersagli": {
+      "a_cadere_smussato": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 34.01,
+        "tipo_bersaglio": "cadere",
+        "immagini": {
+          "su": {
+            "px": [
+              229,
+              138
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 44.76,
+            "altezza_mm": 26.98,
+            "file": "bersagli/a_cadere_smussato_su.png",
+            "ancora": [
+              0.4984,
+              0.5093
+            ]
+          },
+          "giu": {
+            "px": [
+              229,
+              138
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 44.76,
+            "altezza_mm": 26.98,
+            "file": "bersagli/a_cadere_smussato_giu.png",
+            "ancora": [
+              0.4984,
+              0.5093
+            ]
+          }
+        }
+      },
+      "a_cadere_semplice": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 33.82,
+        "tipo_bersaglio": "cadere",
+        "immagini": {
+          "su": {
+            "px": [
+              228,
+              115
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 44.57,
+            "altezza_mm": 22.48,
+            "file": "bersagli/a_cadere_semplice_su.png",
+            "ancora": [
+              0.4978,
+              0.5068
+            ]
+          },
+          "giu": {
+            "px": [
+              228,
+              115
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 44.57,
+            "altezza_mm": 22.48,
+            "file": "bersagli/a_cadere_semplice_giu.png",
+            "ancora": [
+              0.4978,
+              0.5068
+            ]
+          }
+        }
+      },
+      "a_cadere_piatto": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 35.58,
+        "tipo_bersaglio": "cadere",
+        "immagini": {
+          "su": {
+            "px": [
+              237,
+              89
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 46.33,
+            "altezza_mm": 17.4,
+            "file": "bersagli/a_cadere_piatto_su.png",
+            "ancora": [
+              0.4973,
+              0.4976
+            ]
+          },
+          "giu": {
+            "px": [
+              237,
+              89
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 46.33,
+            "altezza_mm": 17.4,
+            "file": "bersagli/a_cadere_piatto_giu.png",
+            "ancora": [
+              0.4973,
+              0.4976
+            ]
+          }
+        }
+      },
+      "fisso_tondo": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 39.29,
+        "tipo_bersaglio": "fisso",
+        "immagini": {
+          "su": {
+            "px": [
+              261,
+              130
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 51.02,
+            "altezza_mm": 25.41,
+            "file": "bersagli/fisso_tondo_su.png",
+            "ancora": [
+              0.5062,
+              0.4913
+            ]
+          },
+          "colpito": {
+            "px": [
+              263,
+              177
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 51.41,
+            "altezza_mm": 34.6,
+            "file": "bersagli/fisso_tondo_colpito.png",
+            "ancora": [
+              0.5062,
+              0.7394
+            ]
+          }
+        }
+      },
+      "fisso_rettangolare": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 43.39,
+        "tipo_bersaglio": "fisso",
+        "immagini": {
+          "su": {
+            "px": [
+              286,
+              134
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 55.91,
+            "altezza_mm": 26.19,
+            "file": "bersagli/fisso_rettangolare_su.png",
+            "ancora": [
+              0.5088,
+              0.4915
+            ]
+          },
+          "colpito": {
+            "px": [
+              286,
+              178
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 55.91,
+            "altezza_mm": 34.79,
+            "file": "bersagli/fisso_rettangolare_colpito.png",
+            "ancora": [
+              0.5088,
+              0.7352
+            ]
+          }
+        }
+      },
+      "fisso_grosso_rett": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 51.41,
+        "tipo_bersaglio": "fisso",
+        "immagini": {
+          "su": {
+            "px": [
+              332,
+              144
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 64.9,
+            "altezza_mm": 28.15,
+            "file": "bersagli/fisso_grosso_rett_su.png",
+            "ancora": [
+              0.5026,
+              0.513
+            ]
+          },
+          "colpito": {
+            "px": [
+              332,
+              202
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 64.9,
+            "altezza_mm": 39.49,
+            "file": "bersagli/fisso_grosso_rett_colpito.png",
+            "ancora": [
+              0.5026,
+              0.6875
+            ]
+          }
+        }
+      },
+      "fisso_grosso_quadro": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 38.7,
+        "tipo_bersaglio": "fisso",
+        "immagini": {
+          "su": {
+            "px": [
+              257,
+              135
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 50.24,
+            "altezza_mm": 26.39,
+            "file": "bersagli/fisso_grosso_quadro_su.png",
+            "ancora": [
+              0.5103,
+              0.5071
+            ]
+          },
+          "colpito": {
+            "px": [
+              259,
+              193
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 50.63,
+            "altezza_mm": 37.73,
+            "file": "bersagli/fisso_grosso_quadro_colpito.png",
+            "ancora": [
+              0.5102,
+              0.6966
+            ]
+          }
+        }
+      },
+      "fisso_grosso_sottile": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 25.22,
+        "tipo_bersaglio": "fisso",
+        "immagini": {
+          "su": {
+            "px": [
+              178,
+              125
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 34.79,
+            "altezza_mm": 24.43,
+            "file": "bersagli/fisso_grosso_sottile_su.png",
+            "ancora": [
+              0.4972,
+              0.5076
+            ]
+          },
+          "colpito": {
+            "px": [
+              182,
+              184
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 35.58,
+            "altezza_mm": 35.97,
+            "file": "bersagli/fisso_grosso_sottile_colpito.png",
+            "ancora": [
+              0.4973,
+              0.7035
+            ]
+          }
+        }
+      },
+      "fisso_sottile": {
+        "tipo": "bersagli",
+        "larghezza_pezzo_mm": 21.11,
+        "tipo_bersaglio": "fisso",
+        "immagini": {
+          "su": {
+            "px": [
+              155,
+              119
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 30.3,
+            "altezza_mm": 23.26,
+            "file": "bersagli/fisso_sottile_su.png",
+            "ancora": [
+              0.5088,
+              0.634
+            ]
+          },
+          "colpito": {
+            "px": [
+              159,
+              171
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 31.08,
+            "altezza_mm": 33.43,
+            "file": "bersagli/fisso_sottile_colpito.png",
+            "ancora": [
+              0.5086,
+              0.8681
+            ]
+          }
+        }
+      }
+    },
+    "sensori": {
+      "filo_a": {
+        "tipo": "sensori",
+        "larghezza_pezzo_mm": 82.29,
+        "immagini": {
+          "riposo": {
+            "px": [
+              119,
+              527
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 23.26,
+            "altezza_mm": 103.01,
+            "file": "sensori/filo_a_riposo.png",
+            "ancora": [
+              0.4982,
+              0.4484
+            ]
+          },
+          "premuto": {
+            "px": [
+              63,
+              166
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 12.31,
+            "altezza_mm": 32.45,
+            "file": "sensori/filo_a_premuto.png",
+            "ancora": [
+              0.4967,
+              0.8933
+            ]
+          }
+        }
+      },
+      "filo_b": {
+        "tipo": "sensori",
+        "larghezza_pezzo_mm": 86.99,
+        "immagini": {
+          "riposo": {
+            "px": [
+              123,
+              555
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 24.04,
+            "altezza_mm": 108.49,
+            "file": "sensori/filo_b_riposo.png",
+            "ancora": [
+              0.4983,
+              0.5233
+            ]
+          },
+          "premuto": {
+            "px": [
+              67,
+              184
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 13.1,
+            "altezza_mm": 35.97,
+            "file": "sensori/filo_b_premuto.png",
+            "ancora": [
+              0.4969,
+              0.5945
+            ]
+          }
+        }
+      },
+      "filo_c": {
+        "tipo": "sensori",
+        "larghezza_pezzo_mm": 30.1,
+        "immagini": {
+          "riposo": {
+            "px": [
+              71,
+              212
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 13.88,
+            "altezza_mm": 41.44,
+            "file": "sensori/filo_c_riposo.png",
+            "ancora": [
+              0.497,
+              1.158
+            ]
+          },
+          "premuto": {
+            "px": [
+              45,
+              40
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 8.8,
+            "altezza_mm": 7.82,
+            "file": "sensori/filo_c_premuto.png",
+            "ancora": [
+              0.4953,
+              2.2875
+            ]
+          }
+        }
+      },
+      "filo_d": {
+        "tipo": "sensori",
+        "larghezza_pezzo_mm": 75.26,
+        "immagini": {
+          "riposo": {
+            "px": [
+              113,
+              485
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 22.09,
+            "altezza_mm": 94.8,
+            "file": "sensori/filo_d_riposo.png",
+            "ancora": [
+              0.493,
+              0.4444
+            ]
+          },
+          "premuto": {
+            "px": [
+              93,
+              361
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 18.18,
+            "altezza_mm": 70.57,
+            "file": "sensori/filo_d_premuto.png",
+            "ancora": [
+              0.4915,
+              0.4252
+            ]
+          }
+        }
+      },
+      "stella": {
+        "tipo": "sensori",
+        "larghezza_pezzo_mm": 48.48,
+        "immagini": {
+          "riposo": {
+            "px": [
+              322,
+              312
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 62.94,
+            "altezza_mm": 60.99,
+            "file": "sensori/stella_riposo.png",
+            "ancora": [
+              0.4991,
+              0.4977
+            ]
+          },
+          "premuto": {
+            "px": [
+              240,
+              234
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 46.91,
+            "altezza_mm": 45.74,
+            "file": "sensori/stella_premuto.png",
+            "ancora": [
+              0.4988,
+              0.4969
+            ]
+          }
+        }
+      },
+      "bottone": {
+        "tipo": "sensori",
+        "larghezza_pezzo_mm": 49.65,
+        "immagini": {
+          "riposo": {
+            "px": [
+              325,
+              329
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 63.53,
+            "altezza_mm": 64.31,
+            "file": "sensori/bottone_riposo.png",
+            "ancora": [
+              0.5068,
+              0.4936
+            ]
+          },
+          "premuto": {
+            "px": [
+              325,
+              328
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 63.53,
+            "altezza_mm": 64.11,
+            "file": "sensori/bottone_premuto.png",
+            "ancora": [
+              0.5068,
+              0.4951
+            ]
+          }
+        }
+      },
+      "inder": {
+        "tipo": "sensori",
+        "larghezza_pezzo_mm": 79.56,
+        "immagini": {
+          "riposo": {
+            "px": [
+              122,
+              511
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 23.85,
+            "altezza_mm": 99.89,
+            "file": "sensori/inder_riposo.png",
+            "ancora": [
+              0.4959,
+              0.4435
+            ]
+          },
+          "premuto": {
+            "px": [
+              100,
+              369
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 19.55,
+            "altezza_mm": 72.13,
+            "file": "sensori/inder_premuto.png",
+            "ancora": [
+              0.495,
+              0.4352
+            ]
+          }
+        }
+      }
+    },
+    "molla": {
+      "moderna": {
+        "tipo": "molla",
+        "altezza_riposo_mm": 60.01,
+        "larghezza_riposo_mm": 22.28,
+        "immagini": {
+          "0": {
+            "px": [
+              114,
+              307
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 22.28,
+            "altezza_mm": 60.01,
+            "file": "molla/moderna_0.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.0,
+            "valore": 240.0
+          },
+          "25": {
+            "px": [
+              106,
+              256
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 20.72,
+            "altezza_mm": 50.04,
+            "file": "molla/moderna_25.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.25,
+            "valore": 250.156005859375
+          },
+          "50": {
+            "px": [
+              108,
+              205
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 21.11,
+            "altezza_mm": 40.07,
+            "file": "molla/moderna_50.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.5,
+            "valore": 259.84600830078125
+          },
+          "75": {
+            "px": [
+              110,
+              154
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 21.5,
+            "altezza_mm": 30.1,
+            "file": "molla/moderna_75.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.75,
+            "valore": 269.9230041503906
+          },
+          "100": {
+            "px": [
+              112,
+              124
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 21.89,
+            "altezza_mm": 24.24,
+            "file": "molla/moderna_100.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 1.0,
+            "valore": 280.0
+          }
+        }
+      },
+      "piatta": {
+        "tipo": "molla",
+        "altezza_riposo_mm": 60.01,
+        "larghezza_riposo_mm": 50.04,
+        "immagini": {
+          "0": {
+            "px": [
+              256,
+              307
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 50.04,
+            "altezza_mm": 60.01,
+            "file": "molla/piatta_0.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.0,
+            "valore": 240.0
+          },
+          "25": {
+            "px": [
+              256,
+              256
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 50.04,
+            "altezza_mm": 50.04,
+            "file": "molla/piatta_25.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.25,
+            "valore": 250.156005859375
+          },
+          "50": {
+            "px": [
+              256,
+              205
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 50.04,
+            "altezza_mm": 40.07,
+            "file": "molla/piatta_50.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.5,
+            "valore": 259.84600830078125
+          },
+          "75": {
+            "px": [
+              256,
+              154
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 50.04,
+            "altezza_mm": 30.1,
+            "file": "molla/piatta_75.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.75,
+            "valore": 269.9230041503906
+          },
+          "100": {
+            "px": [
+              256,
+              102
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 50.04,
+            "altezza_mm": 19.94,
+            "file": "molla/piatta_100.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 1.0,
+            "valore": 280.0
+          }
+        }
+      },
+      "personalizzata": {
+        "tipo": "molla",
+        "altezza_riposo_mm": 126.28,
+        "larghezza_riposo_mm": 23.46,
+        "immagini": {
+          "0": {
+            "px": [
+              120,
+              646
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 23.46,
+            "altezza_mm": 126.28,
+            "file": "molla/personalizzata_0.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.0,
+            "valore": 240.0
+          },
+          "25": {
+            "px": [
+              120,
+              594
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 23.46,
+            "altezza_mm": 116.11,
+            "file": "molla/personalizzata_25.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.25,
+            "valore": 250.156005859375
+          },
+          "50": {
+            "px": [
+              120,
+              544
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 23.46,
+            "altezza_mm": 106.34,
+            "file": "molla/personalizzata_50.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.5,
+            "valore": 259.84600830078125
+          },
+          "75": {
+            "px": [
+              120,
+              493
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 23.46,
+            "altezza_mm": 96.37,
+            "file": "molla/personalizzata_75.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 0.75,
+            "valore": 269.9230041503906
+          },
+          "100": {
+            "px": [
+              120,
+              442
+            ],
+            "px_mm_x": 5.1158,
+            "px_mm_y": 5.1158,
+            "larghezza_mm": 23.46,
+            "altezza_mm": 86.4,
+            "file": "molla/personalizzata_100.png",
+            "ancora": [
+              0.5,
+              1.0
+            ],
+            "tirata": 1.0,
+            "valore": 280.0
+          }
+        }
+      }
+    },
+    "inserti": {
+      "inserto_bianco": {
+        "tipo": "inserti",
+        "larghezza_pezzo_mm": 26.0,
+        "modo": "inserto",
+        "immagini": {
+          "spento": {
+            "px": [
+              133,
+              131
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 26.0,
+            "altezza_mm": 25.61,
+            "file": "luci/inserto_bianco_spento.png",
+            "ancora": [
+              0.494,
+              0.4973
+            ]
+          },
+          "acceso": {
+            "px": [
+              298,
+              297
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 58.26,
+            "altezza_mm": 58.06,
+            "file": "luci/inserto_bianco_acceso.png",
+            "ancora": [
+              0.499,
+              0.4989
+            ]
+          }
+        }
+      },
+      "lampadina_bianco": {
+        "tipo": "inserti",
+        "larghezza_pezzo_mm": 13.29,
+        "modo": "lampadina",
+        "immagini": {
+          "spento": {
+            "px": [
+              68,
+              68
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 13.29,
+            "altezza_mm": 13.29,
+            "file": "luci/lampadina_bianco_spento.png",
+            "ancora": [
+              0.4893,
+              0.488
+            ]
+          },
+          "acceso": {
+            "px": [
+              323,
+              323
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 63.14,
+            "altezza_mm": 63.14,
+            "file": "luci/lampadina_bianco_acceso.png",
+            "ancora": [
+              0.4994,
+              0.499
+            ]
+          }
+        }
+      },
+      "inserto_rosso": {
+        "tipo": "inserti",
+        "larghezza_pezzo_mm": 26.0,
+        "modo": "inserto",
+        "immagini": {
+          "spento": {
+            "px": [
+              133,
+              131
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 26.0,
+            "altezza_mm": 25.61,
+            "file": "luci/inserto_rosso_spento.png",
+            "ancora": [
+              0.494,
+              0.4972
+            ]
+          },
+          "acceso": {
+            "px": [
+              298,
+              297
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 58.26,
+            "altezza_mm": 58.06,
+            "file": "luci/inserto_rosso_acceso.png",
+            "ancora": [
+              0.499,
+              0.4988
+            ]
+          }
+        }
+      },
+      "lampadina_rosso": {
+        "tipo": "inserti",
+        "larghezza_pezzo_mm": 13.29,
+        "modo": "lampadina",
+        "immagini": {
+          "spento": {
+            "px": [
+              68,
+              68
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 13.29,
+            "altezza_mm": 13.29,
+            "file": "luci/lampadina_rosso_spento.png",
+            "ancora": [
+              0.4893,
+              0.4875
+            ]
+          },
+          "acceso": {
+            "px": [
+              323,
+              323
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 63.14,
+            "altezza_mm": 63.14,
+            "file": "luci/lampadina_rosso_acceso.png",
+            "ancora": [
+              0.4994,
+              0.4989
+            ]
+          }
+        }
+      },
+      "inserto_giallo": {
+        "tipo": "inserti",
+        "larghezza_pezzo_mm": 26.0,
+        "modo": "inserto",
+        "immagini": {
+          "spento": {
+            "px": [
+              133,
+              131
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 26.0,
+            "altezza_mm": 25.61,
+            "file": "luci/inserto_giallo_spento.png",
+            "ancora": [
+              0.494,
+              0.4971
+            ]
+          },
+          "acceso": {
+            "px": [
+              298,
+              297
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 58.26,
+            "altezza_mm": 58.06,
+            "file": "luci/inserto_giallo_acceso.png",
+            "ancora": [
+              0.499,
+              0.4987
+            ]
+          }
+        }
+      },
+      "lampadina_giallo": {
+        "tipo": "inserti",
+        "larghezza_pezzo_mm": 13.29,
+        "modo": "lampadina",
+        "immagini": {
+          "spento": {
+            "px": [
+              68,
+              68
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 13.29,
+            "altezza_mm": 13.29,
+            "file": "luci/lampadina_giallo_spento.png",
+            "ancora": [
+              0.4893,
+              0.487
+            ]
+          },
+          "acceso": {
+            "px": [
+              323,
+              323
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 63.14,
+            "altezza_mm": 63.14,
+            "file": "luci/lampadina_giallo_acceso.png",
+            "ancora": [
+              0.4994,
+              0.4988
+            ]
+          }
+        }
+      },
+      "inserto_blu": {
+        "tipo": "inserti",
+        "larghezza_pezzo_mm": 26.0,
+        "modo": "inserto",
+        "immagini": {
+          "spento": {
+            "px": [
+              133,
+              131
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 26.0,
+            "altezza_mm": 25.61,
+            "file": "luci/inserto_blu_spento.png",
+            "ancora": [
+              0.494,
+              0.4971
+            ]
+          },
+          "acceso": {
+            "px": [
+              298,
+              297
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 58.26,
+            "altezza_mm": 58.06,
+            "file": "luci/inserto_blu_acceso.png",
+            "ancora": [
+              0.499,
+              0.4986
+            ]
+          }
+        }
+      },
+      "lampadina_blu": {
+        "tipo": "inserti",
+        "larghezza_pezzo_mm": 13.29,
+        "modo": "lampadina",
+        "immagini": {
+          "spento": {
+            "px": [
+              68,
+              68
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 13.29,
+            "altezza_mm": 13.29,
+            "file": "luci/lampadina_blu_spento.png",
+            "ancora": [
+              0.4893,
+              0.4866
+            ]
+          },
+          "acceso": {
+            "px": [
+              323,
+              323
+            ],
+            "px_mm_x": 5.1154,
+            "px_mm_y": 5.1155,
+            "larghezza_mm": 63.14,
+            "altezza_mm": 63.14,
+            "file": "luci/lampadina_blu_acceso.png",
+            "ancora": [
+              0.4994,
+              0.4987
+            ]
+          }
+        }
+      }
+    },
+    "buche": {
+      "buca": {
+        "tipo": "buche",
+        "raggio_pezzo_mm": 18.0,
+        "kicker_type": 1,
+        "immagini": {
+          "riposo": {
+            "px": [
+              180,
+              179
+            ],
+            "px_mm_x": 5.1111,
+            "px_mm_y": 5.1112,
+            "larghezza_mm": 35.22,
+            "altezza_mm": 35.02,
+            "file": "buche/buca.png",
+            "ancora": [
+              0.4972,
+              0.4962
+            ]
+          }
+        }
+      },
+      "coppa": {
+        "tipo": "buche",
+        "raggio_pezzo_mm": 18.0,
+        "kicker_type": 2,
+        "immagini": {
+          "riposo": {
+            "px": [
+              210,
+              209
+            ],
+            "px_mm_x": 5.1111,
+            "px_mm_y": 5.1112,
+            "larghezza_mm": 41.09,
+            "altezza_mm": 40.89,
+            "file": "buche/coppa.png",
+            "ancora": [
+              0.5071,
+              0.4968
+            ]
+          }
+        }
+      },
+      "buca_semplice": {
+        "tipo": "buche",
+        "raggio_pezzo_mm": 18.0,
+        "kicker_type": 3,
+        "immagini": {
+          "riposo": {
+            "px": [
+              172,
+              172
+            ],
+            "px_mm_x": 5.1111,
+            "px_mm_y": 5.1112,
+            "larghezza_mm": 33.65,
+            "altezza_mm": 33.65,
+            "file": "buche/buca_semplice.png",
+            "ancora": [
+              0.5087,
+              0.4984
+            ]
+          }
+        }
+      },
+      "coppa2": {
+        "tipo": "buche",
+        "raggio_pezzo_mm": 18.0,
+        "kicker_type": 6,
+        "immagini": {
+          "riposo": {
+            "px": [
+              185,
+              185
+            ],
+            "px_mm_x": 5.1111,
+            "px_mm_y": 5.1112,
+            "larghezza_mm": 36.2,
+            "altezza_mm": 36.2,
+            "file": "buche/coppa2.png",
+            "ancora": [
+              0.5,
+              0.4958
+            ]
+          }
+        }
+      }
+    },
+    "elastici": {
+      "gomma": {
+        "tipo": "elastici",
+        "raggio_pezzo_mm": 16.05,
+        "immagini": {
+          "riposo": {
+            "px": [
+              164,
+              164
+            ],
+            "px_mm_x": 5.1111,
+            "px_mm_y": 5.1112,
+            "larghezza_mm": 32.09,
+            "altezza_mm": 32.09,
+            "file": "elastici/paletto_gomma.png",
+            "ancora": [
+              0.4969,
+              0.4983
+            ]
+          }
+        }
+      },
+      "gomma_rossa": {
+        "tipo": "elastici",
+        "raggio_pezzo_mm": 16.05,
+        "immagini": {
+          "riposo": {
+            "px": [
+              164,
+              164
+            ],
+            "px_mm_x": 5.1111,
+            "px_mm_y": 5.1112,
+            "larghezza_mm": 32.09,
+            "altezza_mm": 32.09,
+            "file": "elastici/paletto_gomma_rossa.png",
+            "ancora": [
+              0.497,
+              0.4983
+            ]
+          }
+        }
+      }
+    },
+    "fionde": {
+      "standard": {
+        "tipo": "fionde",
+        "gomma": {
+          "px": [
+            563,
+            46
+          ],
+          "px_mm_x": 5.1111,
+          "px_mm_y": 5.1112,
+          "larghezza_mm": 110.15,
+          "altezza_mm": 9.0,
+          "file": "fionde/gomma.png",
+          "lunghezza_tratto_mm": 110.15
+        },
+        "plastica": {
+          "px": [
+            563,
+            118
+          ],
+          "px_mm_x": 5.1111,
+          "px_mm_y": 5.1112,
+          "larghezza_mm": 110.15,
+          "altezza_mm": 23.09,
+          "file": "fionde/plastica.png"
+        }
+      }
+    },
+    "pallina": {
+      "standard": {
+        "tipo": "pallina",
+        "raggio_pezzo_mm": 25.0,
+        "mm_per_unita": 0.53975,
+        "immagini": {
+          "riposo": {
+            "px": [
+              128,
+              128
+            ],
+            "px_mm_x": 5.1111,
+            "px_mm_y": 5.1112,
+            "larghezza_mm": 25.04,
+            "altezza_mm": 25.04,
+            "file": "pallina/pallina.png",
+            "raggio_pezzo_mm": 25.0
+          }
+        }
+      }
+    },
+    "nastro": {
+      "standard": {
+        "tipo": "nastro",
+        "larghezza_mm": 46.0,
+        "striscia": {
+          "px": [
+            659,
+            235
+          ],
+          "px_mm_x": 5.1103,
+          "px_mm_y": 5.1103,
+          "larghezza_mm": 128.96,
+          "altezza_mm": 45.99,
+          "file": "nastro/percorso.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 128.96,
+          "ancora": [
+            0.5425,
+            0.4986
+          ],
+          "ancora_v": 0.4986,
+          "larghezza_pezzo_mm": 46.0
+        }
+      }
+    },
+    "muri": {
+      "legno": {
+        "tipo": "muro",
+        "larghezza_mm": 8.0,
+        "striscia": {
+          "px": [
+            659,
+            42
+          ],
+          "px_mm_x": 5.1103,
+          "px_mm_y": 5.1103,
+          "larghezza_mm": 128.96,
+          "altezza_mm": 8.22,
+          "file": "muri/legno.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 128.96,
+          "ancora": [
+            0.5425,
+            0.4939
+          ],
+          "ancora_v": 0.4939
+        },
+        "piano": {
+          "px": [
+            358,
+            358
+          ],
+          "px_mm_x": 5.1156,
+          "px_mm_y": 5.1156,
+          "larghezza_mm": 69.98,
+          "altezza_mm": 69.98,
+          "file": "muri/piano_legno.png"
+        }
+      },
+      "plastica": {
+        "tipo": "muro",
+        "larghezza_mm": 9.0,
+        "striscia": {
+          "px": [
+            659,
+            47
+          ],
+          "px_mm_x": 5.1103,
+          "px_mm_y": 5.1103,
+          "larghezza_mm": 128.96,
+          "altezza_mm": 9.2,
+          "file": "muri/plastica.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 128.96,
+          "ancora": [
+            0.5425,
+            0.4968
+          ],
+          "ancora_v": 0.4968
+        },
+        "piano": {
+          "px": [
+            358,
+            358
+          ],
+          "px_mm_x": 5.1156,
+          "px_mm_y": 5.1156,
+          "larghezza_mm": 69.98,
+          "altezza_mm": 69.98,
+          "file": "muri/piano_plastica.png"
+        }
+      },
+      "metallo": {
+        "tipo": "muro",
+        "larghezza_mm": 5.0,
+        "striscia": {
+          "px": [
+            659,
+            27
+          ],
+          "px_mm_x": 5.1103,
+          "px_mm_y": 5.1103,
+          "larghezza_mm": 128.96,
+          "altezza_mm": 5.28,
+          "file": "muri/metallo.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 128.96,
+          "ancora": [
+            0.5425,
+            0.4798
+          ],
+          "ancora_v": 0.4798
+        },
+        "piano": {
+          "px": [
+            360,
+            359
+          ],
+          "px_mm_x": 5.1156,
+          "px_mm_y": 5.1156,
+          "larghezza_mm": 70.37,
+          "altezza_mm": 70.18,
+          "file": "muri/piano_metallo.png"
+        }
+      },
+      "plastica_sopra": {
+        "tipo": "muro",
+        "larghezza_mm": 8.0,
+        "striscia": {
+          "px": [
+            659,
+            41
+          ],
+          "px_mm_x": 5.1103,
+          "px_mm_y": 5.1103,
+          "larghezza_mm": 128.96,
+          "altezza_mm": 8.02,
+          "file": "muri/plastica_sopra.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 128.96,
+          "ancora": [
+            0.5425,
+            0.4771
+          ],
+          "ancora_v": 0.4771
+        },
+        "piano": {
+          "px": [
+            358,
+            358
+          ],
+          "px_mm_x": 5.1156,
+          "px_mm_y": 5.1156,
+          "larghezza_mm": 69.98,
+          "altezza_mm": 69.98,
+          "file": "muri/piano_plastica_sopra.png"
+        }
+      },
+      "gomma": {
+        "tipo": "muro",
+        "larghezza_mm": 8.99,
+        "striscia": {
+          "px": [
+            661,
+            46
+          ],
+          "px_mm_x": 5.1156,
+          "px_mm_y": 5.1156,
+          "larghezza_mm": 129.21,
+          "altezza_mm": 8.99,
+          "file": "muri/gomma.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 129.21,
+          "ancora": [
+            0.5424,
+            0.5093
+          ],
+          "ancora_v": 0.5093
+        },
+        "anello": {
+          "px": [
+            271,
+            270
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 52.97,
+          "altezza_mm": 52.78,
+          "file": "gomme/anello_bianca.png"
+        }
+      },
+      "gomma_rossa": {
+        "tipo": "muro",
+        "larghezza_mm": 8.8,
+        "striscia": {
+          "px": [
+            661,
+            45
+          ],
+          "px_mm_x": 5.1156,
+          "px_mm_y": 5.1156,
+          "larghezza_mm": 129.21,
+          "altezza_mm": 8.8,
+          "file": "muri/gomma_rossa.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 129.21,
+          "ancora": [
+            0.5424,
+            0.5021
+          ],
+          "ancora_v": 0.5021
+        },
+        "anello": {
+          "px": [
+            271,
+            270
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 52.97,
+          "altezza_mm": 52.78,
+          "file": "gomme/anello_rossa.png"
+        }
+      },
+      "gomma_nera": {
+        "tipo": "muro",
+        "larghezza_mm": 8.99,
+        "striscia": {
+          "px": [
+            661,
+            46
+          ],
+          "px_mm_x": 5.1156,
+          "px_mm_y": 5.1156,
+          "larghezza_mm": 129.21,
+          "altezza_mm": 8.99,
+          "file": "muri/gomma_nera.png",
+          "ripete": true,
+          "lunghezza_tratto_mm": 129.21,
+          "ancora": [
+            0.5424,
+            0.4948
+          ],
+          "ancora_v": 0.4948
+        },
+        "anello": {
+          "px": [
+            271,
+            270
+          ],
+          "px_mm_x": 5.1158,
+          "px_mm_y": 5.1158,
+          "larghezza_mm": 52.97,
+          "altezza_mm": 52.78,
+          "file": "gomme/anello_nera.png"
+        }
+      }
+    }
+  },
+  "vista_inclinazione_gradi": 0.0
+}

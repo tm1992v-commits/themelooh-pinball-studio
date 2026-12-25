@@ -2,14 +2,13 @@
 ## FOTO DELLA PALLINA SOTTO UNA PLASTICA (R7, 05/12/2026): mette UNA pallina ferma a una posizione e a una quota scelte, fa
 ## una foto con la pallina e una senza, e dice quanto cambia il disegno (quindi se la pallina si vede, si vede attraverso la
 ## plastica o è nascosta). Serve alle foto «prima/dopo» della pallina sotto Ramp013 del tavolo pilota.
-## Legge le tre quote come lo shader: R = primo pezzo visibile, G = parte solida sotto, B = trasparenza (0..255); su un tavolo
-## senza le mappe delle plastiche G = R e B = 255, quindi la regola è quella di prima.
+## F23 (20/12/2026): le quote cotte non esistono più (E4). Con Play2D la vista attesa della pallina viene dalla stessa
+## maschera che la disegna (Play2DPalla.maschera, da distanza.bin/trasparenza.bin, Play2D.cpp 1580-2031).
 ## Uso: godot --path . res://tools/foto_trasparenza.tscn -- --tavolo_file=F --foto_dir=CARTELLA [--x=MM] [--y=MM] [--quota=MM]
 ##        [--nome=prima] [--lato=160]
 extends Node
 
-const MARGINE := 2.0
-const FASCIA := 1.0
+const Play2DPalla := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_palla.gd")
 
 func _ready() -> void:
 	var file := Parametri.arg("tavolo_file")
@@ -44,11 +43,21 @@ func _ready() -> void:
 	t.imposta_quota_pallina(b, quota_mm)
 	await _ridisegna(v)
 	var img := await _foto()
-	var q := _quote(main.desc, pos)
-	var cima: float = b.quota_vpx + b.raggio_vpx
-	var alfa := _alfa(q.x, cima, q.y, q.z)
-	print("FOTO TRASPARENZA: pallina a (%.1f, %.1f) mm, fondo %.1f mm, centro %.1f unità, cima %.1f unità; quota visibile %.1f, parte solida %.1f, trasparenza %.0f -> alfa atteso %.2f" % [
-		pos.x, pos.y, quota_mm, b.quota_vpx, cima, q.x, q.y, q.z, alfa])
+	var p2dv = v.play2d_vista() if v.has_method("play2d_vista") else null
+	if p2dv == null:
+		print("FOTO TRASPARENZA: questo tavolo non usa Play2D (serve una cottura con play2d.json)")
+		get_tree().paused = false
+		get_tree().quit(2)
+		return
+	var vb = t._vpx_di.get(b)
+	var ball := {"pos": vb.pos if vb != null else Vector3.ZERO, "raggio": float(vb.radius) if vb != null else 25.0,
+		"visibile": true, "immagine": "", "decal": "", "decal_mode": 0}
+	var mm: Dictionary = Play2DPalla.maschera(p2dv.dati, ball, p2dv.scelte, v.play2d_fonte(), 0.0)
+	var alfa := 0.0
+	if bool(mm.get("disegna", false)):
+		alfa = 1.0 if bool(mm.get("intera", false)) else float(mm.get("visibili", 0)) / maxf(1.0, float(mm.get("n_disco", 0)))
+	print("FOTO TRASPARENZA: pallina a (%.1f, %.1f) mm, fondo %.1f mm, centro %.1f unità; visibili %d su %d -> alfa atteso %.2f" % [
+		pos.x, pos.y, quota_mm, b.quota_vpx, int(mm.get("visibili", 0)), int(mm.get("n_disco", 0)), alfa])
 	b.nascosta = true
 	await _ridisegna(v)
 	var senza := await _foto()
@@ -93,32 +102,3 @@ func _ridisegna(v: Vista2D) -> void:
 func _foto() -> Image:
 	await RenderingServer.frame_post_draw
 	return get_viewport().get_texture().get_image()
-
-## Le tre quote di un punto, lette dalla mappa come fa lo shader (unità VPX; trasparenza = byte 0..255).
-func _quote(desc: Dictionary, p: Vector2) -> Vector3:
-	var lib: Dictionary = desc.get("immagini", {})
-	var img: Image = null
-	if lib.has("cotto_quota"):
-		var im := Image.new()
-		var dati = lib["cotto_quota"]
-		if im.load_png_from_buffer(dati if dati is PackedByteArray else Marshalls.base64_to_raw(str(dati))) == OK:
-			img = im
-	if img == null:
-		return Vector3.ZERO
-	var dim: Vector2 = desc.get("dimensioni", Vector2(514, 1142))
-	var x := clampi(int(p.x / dim.x * img.get_width()), 0, img.get_width() - 1)
-	var y := clampi(int(p.y / dim.y * img.get_height()), 0, img.get_height() - 1)
-	var c := img.get_pixel(x, y)
-	var u := float(desc.get("quota_mappa", {}).get("unita", 2.0))
-	var q := c.r * 255.0 * u
-	if desc.get("trasparenza_mappa") is Dictionary:
-		return Vector3(q, c.g * 255.0 * u, c.b * 255.0)
-	return Vector3(q, q, 255.0)
-
-## La regola della pallina (la stessa di Vista2D.visibilita_pallina_vpx e dello shader): 1 = visibile, 0 = nascosta,
-## in mezzo = vista attraverso una plastica (alfa = trasparenza/254).
-func _alfa(quota_visibile: float, cima: float, quota_opaca: float, trasparenza: float) -> float:
-	var soglia := cima + MARGINE
-	var s_tr := smoothstep(soglia - FASCIA * 0.5, soglia + FASCIA * 0.5, quota_visibile)
-	var s_op := smoothstep(soglia - FASCIA * 0.5, soglia + FASCIA * 0.5, quota_opaca)
-	return (1.0 - s_op) * (1.0 - s_tr * (1.0 - clampf(trasparenza / 254.0, 0.0, 1.0)))

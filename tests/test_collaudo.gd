@@ -18,6 +18,29 @@ var _img_prova := ""
 
 const POS := Vector2(300, 520)
 
+## K5 revisione 2: nodo di prova che disegna dentro _draw (per misurare i pixel veri dei pezzi composti).
+class TelaK5 extends Node2D:
+	var lavoro: Callable
+	func _draw() -> void:
+		if lavoro.is_valid():
+			lavoro.call(self)
+
+func _render_k5(f: Callable, lato := 200) -> Image:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(lato, lato)
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var t := TelaK5.new()
+	t.lavoro = f
+	vp.add_child(t)
+	t.queue_redraw()
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	var im := vp.get_texture().get_image()
+	vp.queue_free()
+	return im
+
 func _ready() -> void:
 	_esegui.call_deferred()
 
@@ -872,7 +895,9 @@ func _pannello() -> void:
 	ed._aggiorna_pannello()
 	await get_tree().process_frame
 	for ob in ed._pannello.find_children("*", "OptionButton", true, false):
-		if is_instance_valid(ob) and ob.item_count == 5:
+		# K5: il menu della luce ambientale si riconosce dalle voci (non dal numero: il menu «Stile grafico» cresce
+		# con gli stili trovati e può avere anche lui 5 voci)
+		if is_instance_valid(ob) and ob.item_count == 5 and ob.get_item_text(0) == "spenta":
 			ob.select(1)
 			ob.item_selected.emit(1)          # luce ambientale dall'alto
 			await get_tree().process_frame
@@ -979,6 +1004,103 @@ func _pannello() -> void:
 	_prova(is_instance_valid(ed) and tornato and TabelloneStili.modifiche_di(ed.progetto.desc).is_empty(),
 		"tabellone: «Torna allo stile originale» toglie le modifiche dal pannello")
 	ed._apri_menu(false)
+	# ================================================================ K5: SCELTA DELLO STILE (pannello e ridisegno)
+	var Lib := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
+	ed.progetto.esegui({"comando": "nuovo", "modello": "base", "nome": "Collaudo"})
+	ed.progetto.esegui({"comando": "aggiungi", "tipo": "bumper", "pos": [317, 300]})
+	ed._cz_aperto = false
+	ed._lic_aperto = false
+	ed._menu_aperto = false
+	ed._missione_scelta = ""
+	ed.vista.incrocio_scelto = ""
+	ed.vista.seleziona("")
+	ed._ricostruisci_pannello = true
+	ed._aggiorna_pannello()
+	await get_tree().process_frame
+	var ob_sg: OptionButton = null
+	for ob in ed._pannello.find_children("*", "OptionButton", true, false):
+		if is_instance_valid(ob) and ob.item_count >= 2 and ob.get_item_text(0) == "Godot (disegno semplice di oggi)":
+			ob_sg = ob
+			break
+	var tav_st := Lib.tavoli_stile()
+	_prova(is_instance_valid(ob_sg) and ob_sg.get_item_text(1) == "Base (libreria di serie)" and (tav_st.is_empty() or ob_sg.item_count == 2 + tav_st.size()),
+		"K5 tavolo: pannello con menu «Stile grafico» (Godot, Base, %d stili trovati)" % tav_st.size())
+	if is_instance_valid(ob_sg):
+		var i_base := 1
+		ob_sg.select(i_base)
+		ob_sg.item_selected.emit(i_base)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_prova(str(ed.progetto.desc.get("stile_grafico", "")) == "base", "K5 tavolo: scelto Base dal pannello -> desc.stile_grafico = base")
+		if not tav_st.is_empty():
+			for ob in ed._pannello.find_children("*", "OptionButton", true, false):
+				if is_instance_valid(ob) and ob.item_count >= 2 and ob.get_item_text(0) == "Godot (disegno semplice di oggi)":
+					ob_sg = ob
+					break
+			var i_m := 2
+			ob_sg.select(i_m)
+			ob_sg.item_selected.emit(i_m)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_prova(str(ed.progetto.desc.get("stile_grafico", "")) == str(tav_st[0]),
+				"K5 tavolo: scelto %s dal pannello -> desc.stile_grafico = %s" % [str(tav_st[0]), str(ed.progetto.desc.get("stile_grafico", ""))])
+	# pannello del PEZZO: menu «come il tavolo», stili del suo tipo, Godot
+	ed.vista.seleziona("bumper_1")
+	ed._ricostruisci_pannello = true
+	ed._aggiorna_pannello()
+	await get_tree().process_frame
+	var ob_pz: OptionButton = null
+	for ob in ed._pannello.find_children("*", "OptionButton", true, false):
+		if is_instance_valid(ob) and ob.item_count > 3 and ob.get_item_text(0) == "come il tavolo":
+			ob_pz = ob
+			break
+	var ha_godot := false
+	var i_rosso := -1
+	if is_instance_valid(ob_pz):
+		for i in ob_pz.item_count:
+			if ob_pz.get_item_text(i) == "Godot (disegno semplice)":
+				ha_godot = true
+			if ob_pz.get_item_text(i).ends_with(": rosso"):
+				i_rosso = i
+	_prova(is_instance_valid(ob_pz) and ha_godot and i_rosso >= 0,
+		"K5 pezzo: menu stile del bumper con «come il tavolo», stili del tipo e Godot (%d voci)" % (ob_pz.item_count if is_instance_valid(ob_pz) else 0))
+	if is_instance_valid(ob_pz) and i_rosso >= 0:
+		ob_pz.select(i_rosso)
+		ob_pz.item_selected.emit(i_rosso)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_prova(str(ed.progetto.pezzo("bumper_1").get("stile", "")).begins_with("base/") and str(ed.progetto.pezzo("bumper_1").get("stile", "")).ends_with("rosso"),
+			"K5 pezzo: scelto lo stile rosso dal pannello -> e.stile = %s" % str(ed.progetto.pezzo("bumper_1").get("stile", "")))
+	# ridisegno immediato: stessa vista, due fotogrammi dopo il cambio di stile, immagine diversa
+	var p5 := ProgettoEditor.new()
+	p5.esegui({"comando": "nuovo", "modello": "base", "nome": "K5"})
+	p5.esegui({"comando": "aggiungi", "tipo": "bumper", "pos": [317, 300]})
+	var vp5 := SubViewport.new()
+	vp5.size = Vector2i(400, 800)
+	vp5.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp5)
+	var v5 := VistaTavolo.new()
+	v5.progetto = p5
+	v5.size = Vector2(400, 800)
+	vp5.add_child(v5)
+	v5.griglia = false
+	v5.adatta()
+	p5.cambiato.connect(func(): v5.queue_redraw())   # è quello che fa l'editor in _su_cambiato
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var im_a := vp5.get_texture().get_image()
+	p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var im_b := vp5.get_texture().get_image()
+	var diff_g := 0
+	var ba := im_a.get_data()
+	var bb := im_b.get_data()
+	for i in range(0, mini(ba.size(), bb.size()), 4):
+		if ba[i] != bb[i] or ba[i + 1] != bb[i + 1] or ba[i + 2] != bb[i + 2]:
+			diff_g += 1
+	_prova(diff_g > 0, "K5: cambiare stile ridisegna subito la vista (%d pixel diversi)" % diff_g)
+	vp5.queue_free()
 	ed.queue_free()
 
 

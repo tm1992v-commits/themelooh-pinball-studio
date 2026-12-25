@@ -7,6 +7,8 @@
 class_name CaricaVPX
 
 const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd")
+## E12 (20/12/2026): predefiniti di VUPIICS copiati per script (motore_vpx/predefiniti_vpx.gd).
+const P = preload("res://addons/themelooh_pinball_studio/motore_vpx/predefiniti_vpx.gd")
 ## C5 (17/12/2026): unità in cui è scritta la fisica della cottura, come le dichiara Export2D.cpp 6066
 ## (`fisica.unita.vpu_per_mm = 50.0 / 26.9875`). Il motore lavora già in VPU e VPT = 10 ms: qui si controlla che il
 ## dato esportato coincida con le nostre costanti, senza inventare conversioni.
@@ -132,6 +134,11 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 		f.massa_pallina = float(pall["massa"])
 	else:
 		_avvisa(avvisi, "cottura senza pallina/massa: la pallina resta di massa 1.0 (comportamento di prima)")
+	# E12 (20/12/2026, difetto 7): raggio della pallina dal dato (VPU), predefinito di VUPIICS 25 (DEFAULT_BALL_SIZE).
+	if pall.has("raggio"):
+		f.raggio_pallina = float(pall["raggio"])
+	else:
+		_avvisa(avvisi, "cottura senza pallina/raggio: la pallina resta di raggio %.1f VPU (DEFAULT_BALL_SIZE di VUPIICS)" % P.PALLINA_RAGGIO)
 	# C5 (17/12/2026): unità dichiarate dalla cottura (Export2D.cpp 6066): si leggono e si controllano contro le costanti
 	# VPU / VPT=10ms / 50/26.9875 VPU per mm; il motore non cambia unità da sé.
 	if fis.get("unita") is Dictionary:
@@ -160,9 +167,14 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 		f.pendenza_gradi = float(fis["pendenza_gradi"])
 		f.gravita_forza = float(fis["gravita_forza"])
 		f.ha_pendenza_forza = true
-	f.difficolta = float(fis.get("difficolta", 0.5))
+	# E12 (20/12/2026, difetto 3): difficoltà del tavolo, predefinito di VUPIICS 0,2 (pintable.h 728); prima 0,5.
+	f.difficolta = float(fis.get("difficolta", 0.2))
 	# player.cpp 537: c_hardScatter = ANGTORAD(m_ptable->m_defaultScatter)
 	f.hard_scatter = U.angtorad(float(fis.get("dispersione_dura_gradi", 0.0)))
+	# E12 (20/12/2026, Passo 1): nudge time e physics max loops del tavolo (predefiniti di VUPIICS 5 e -1 = spento)
+	f.nudge_time = float(fis.get("nudge_time", 5.0))
+	f.physics_max_loops = int(fis.get("physics_max_loops", -1))
+	f.override_physics_flipper = bool(fis.get("override_physics_flipper", false))
 	f.piano_implicito = bool(fis.get("piano_implicito", true))
 	# piano di gioco e vetro (PhysicsEngine::AddCabinetBoundingHitShapes)
 	var pf: Dictionary = fis.get("piano", {})
@@ -177,7 +189,9 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 	var T := float(bordi[1])
 	var R := float(bordi[2])
 	var B := float(bordi[3])
-	var vt: Array = fis.get("vetro", [210.0, 210.0])
+	# E12 (20/12/2026, VETRO): predefinito del tavolo nuovo di VUPIICS (blankTable.vpz: 294,1176 VPU in alto, 117,647
+	# in basso = 6,25"/2,5"), non 210/210 (che schiacciava la pallina sulle rampe alte)
+	var vt: Array = fis.get("vetro", [P.TAVOLO_GLASS_TOP_HEIGHT, P.TAVOLO_GLASS_BOTTOM_HEIGHT])
 	var gtop := float(vt[0])
 	var gbot := float(vt[1])
 	var gn := Vector3(0, B - T, gbot - gtop).normalized()
@@ -490,6 +504,11 @@ static func _crea(u: Dictionary, f: FisicaVPX, bumper: Dictionary, fionde: Dicti
 				var b := U.BumperHitCircle.new(Vector2(p[0], p[1]), float(p[2]), zl, zh)
 				b.forza = float(db.get("forza", 0.0))
 				b.soglia = float(db.get("soglia", 0.0))
+				# E12 (Passo 5): l'evento del bumper si decide con Bumper::m_d.m_hitEvent (parts/bumper.cpp: HasHitEvent)
+				if db.has("hit_event"):
+					b.con_evento = bool(db["hit_event"])
+				if u.has("hit_event"):
+					b.con_evento = bool(u["hit_event"])
 				return b
 			return U.HitCircle.new(Vector2(p[0], p[1]), float(p[2]), zl, zh)
 		"sensore":

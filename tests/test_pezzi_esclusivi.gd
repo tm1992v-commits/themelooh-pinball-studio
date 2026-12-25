@@ -44,6 +44,7 @@ func _ready() -> void:
 	await _prova_in_gioco_lame()
 	await _prova_in_gioco_magnete()
 	await _prova_in_gioco_captive()
+	await _prova_in_gioco_captive_inclinata()
 	await _prova_in_gioco_deviatori()
 	_prova_bersagli_mobili_traduzione()
 	await _prova_in_gioco_bersagli_mobili()
@@ -237,6 +238,57 @@ func _prova_pozzo_interprete() -> void:
 
 
 ## E11b passo 5 — CAPTIVE: 4 pezzi nativi, script cvpmCaptiveBall generato anche senza campi.
+## G4 (20/12/2026): PALLINA PRIGIONIERA SU TAVOLO INCLINATO. E11b l'aveva provata solo a gravità 0: qui il tavolo ha la
+## pendenza predefinita (6°: niente «fisica» nel tavolo), il canale è quello che costruisce l'editor
+## (`CurveEditor.prepara_tavolo` → `generi_captive`), la pallina di gioco colpisce il collare da sotto: la prigioniera
+## parte verso il bersaglio, poi la pendenza la riporta giù a casa (kicker) e cvpmCaptiveBall.BallReturn la riarma.
+func _prova_in_gioco_captive_inclinata() -> void:
+	var tav := _tavolo({"fisica": {}, "captive": [{"id": "pr1", "casa": Vector2(300, 500), "angolo": 0.0, "corsa": 90.0}]})
+	CurveEditor.prepara_tavolo(tav)
+	var pend := float(TraduciEditor.tavola_fisica_vpx(tav)["angle_tilt_min"])
+	var t: TavoloVPX = TavoloVPX.new(tav)
+	add_child(t)
+	var ev: Array = []
+	t.evento.connect(func(tipo: String, id: String, _p: Vector2) -> void: ev.append(tipo + ":" + id))
+	for i in 6:
+		await get_tree().physics_frame
+	var cattiva: PallaVPX = null
+	for vb in t.fisica.palline:
+		if vb.locked_in_kicker and a_mm(vb.pos).distance_to(Vector2(300, 500)) < 1.0:
+			cattiva = vb
+	_prova("G4 captive inclinata: tavolo con pendenza %.1f° (predefinita), canale dell'editor (muro pr1@canale) e pallina prigioniera a casa (300,500) nel motore" % pend,
+		pend >= 5.0 and cattiva != null and t.script_campi_generato())
+	if cattiva == null:
+		t.queue_free()
+		return
+	var b: Pallina = t.genera_pallina(Vector2(300, 560), Vector2(0, -1200))
+	var ymin := 1e9
+	var v_kick := 0.0
+	var ritorno_ms := -1
+	var armata := false
+	for i in 160:
+		await get_tree().physics_frame
+		if not is_instance_valid(b):
+			break
+		if not cattiva.locked_in_kicker:
+			ymin = minf(ymin, a_mm(cattiva.pos).y)
+			if v_kick == 0.0 and cattiva.vel.y < -1.0:
+				v_kick = cattiva.vel.y * MM * 100.0
+		if ev.has("captive:pr1") and cattiva.locked_in_kicker and a_mm(cattiva.pos).distance_to(Vector2(300, 500)) < 1.5:
+			armata = true
+			ritorno_ms = i
+			break
+	print("  G4 captive inclinata: evento captive %s, spinta prigioniera vel y %.0f mm/s, y minima (in su) %.1f mm (casa a 500, bersaglio a 410), ritorno a casa riarmata %s al fotogramma %d, pos %s" % [
+		str(ev.has("captive:pr1")), v_kick, ymin, str(armata), ritorno_ms, str(a_mm(cattiva.pos))])
+	_prova("G4 captive inclinata: il colpo sul collare manda l'evento captive, la prigioniera sale fino al bersaglio (y min %.1f < 440 mm, spinta %.0f mm/s) e la pendenza la riporta a casa (riarmata entro 160 fotogrammi, pos %s)" % [
+		ymin, v_kick, str(a_mm(cattiva.pos))],
+		ev.has("captive:pr1") and v_kick < -100.0 and ymin < 440.0 and armata
+		and a_mm(cattiva.pos).distance_to(Vector2(300, 500)) < 1.5)
+	t.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
 func _prova_captive_traduzione() -> void:
 	var tav := _tavolo({"captive": [{"id": "pr1", "casa": Vector2(300, 400), "angolo": 0.0, "corsa": 90.0,
 		"nome": "", "bersaglio": Vector2(300, 310)}]})
@@ -570,7 +622,7 @@ func _prova_bersagli_mobili_traduzione() -> void:
 	var tipo_ok := true
 	for p in pz:
 		if str(p.get("$type", "")) != "hittarget" or int(p.get("target_type", -1)) != 4 \
-				or not bool(p.get("hit_event", false)) or str(p.get("bersaglio_mobile", "")) != "bm1":
+				or not bool(p.get("hitEvent", false)) or str(p.get("bersaglio_mobile", "")) != "bm1":
 			tipo_ok = false
 	var giu_ok := not bool(pz[0].get("is_dropped", true))
 	for p in pz.slice(1):

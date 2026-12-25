@@ -77,6 +77,20 @@ func _testo_missioni() -> String: return ""
 func _pagine_crediti() -> Array: return []
 ## Voci in più in fondo al menu: [["NOME", callable], ...]
 func _voci_extra() -> Array: return []
+
+## Uscita dal gioco (voce ESCI): solo nei giochi per PC (non telefono, tablet o web), e mai dentro l'editor.
+func _puo_uscire() -> bool:
+	if Engine.is_editor_hint():
+		return false
+	for f in ["android", "ios", "web"]:
+		if OS.has_feature(f):
+			return false
+	return true
+
+## Chiude questo gioco (il processo del gioco: GIOCA dell'editor lo avvia a parte, l'editor resta aperto).
+func _esci_dal_gioco() -> void:
+	chiudi()
+	get_tree().quit()
 func _nota_comandi() -> String: return ""
 ## Angolo in alto a sinistra dei due pulsanti rotondi (telecamera, poi ☰), in coordinate del canvas.
 func _posizione_icone(schermo: Vector2) -> Vector2: return Vector2(schermo.x - MenuComune.ICONE_DISTANZA, 8)
@@ -338,6 +352,9 @@ func _costruisci_principale() -> void:
 		while i < bottoni.size():
 			col.add_child(_riga(bottoni.slice(i, i + passo)))
 			i += passo
+	if _puo_uscire():
+		col.add_child(_riga([_pulsante("ESCI", col_b, func():
+			apri_pagina("uscita", "ESCI", "Vuoi uscire dal gioco?", [["SÌ, ESCI", func(): _esci_dal_gioco()]], false, 22))]))
 	var nota_t := _nota_comandi()
 	if nota_t != "":
 		var nota := _testo(nota_t, 16, Color(col_testo, 0.8))

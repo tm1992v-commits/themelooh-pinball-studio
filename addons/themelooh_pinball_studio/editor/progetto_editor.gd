@@ -9,6 +9,8 @@ extends RefCounted
 
 signal cambiato()
 
+const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
+
 const FILE_TAVOLO := "tavolo.tavolo"
 const MAX_ANNULLA := 200
 const MODELLI := {"base": "res://addons/themelooh_pinball_studio/tavoli/base/layout_base.gd", "spazio": "res://addons/themelooh_pinball_studio/tavoli/spazio/layout_spazio.gd"}
@@ -47,6 +49,12 @@ func esegui(c: Dictionary, chi := "utente") -> Dictionary:
 			r = _importa_vpx(c)
 		"importa_cottura":
 			r = _importa_cottura(c)
+		"apri_cottura":
+			r = _apri_cottura(c)
+		"apri_gruppo":
+			r = _apri_gruppo(c)
+		"inserisci_gruppo":
+			r = _inserisci_gruppo(c)
 		"gioco_info":
 			r = _gioco_info(c)
 		"verifica_rilascio":
@@ -77,6 +85,12 @@ func esegui(c: Dictionary, chi := "utente") -> Dictionary:
 			r = _spruzzi(c)
 		"imposta_tavolo":
 			r = _imposta_tavolo(str(c.get("campo", "")), c.get("valore"))
+		"fisica_tavolo":
+			r = _fisica_tavolo_cmd(c)
+		"materiale_vpx":
+			r = _materiale_vpx_cmd(c)
+		"lancio_vpx":
+			r = _lancio_vpx_cmd(c)
 		"apri":
 			r = apri(str(c.get("cartella", "")))
 		"salva":
@@ -165,6 +179,8 @@ func esegui(c: Dictionary, chi := "utente") -> Dictionary:
 			r = Esportazione.esporta(self, str(c.get("piattaforma", "linux")), bool(c.get("conferma_utente", false)) and chi != "ai")
 		"elemento_da_immagine":
 			r = _elemento_da_immagine(c)
+		"bumper_a_forma_libera":
+			r = _bumper_a_forma_libera(c)
 		"elemento_salva", "elemento_inserisci", "elementi_elenco", "elemento_togli":
 			r = _libreria_cmd(c)
 		"confronta":
@@ -631,26 +647,41 @@ func _importa_vpx(c: Dictionary) -> Dictionary:
 	var letto := ImportaVPX.leggi(origine)
 	if not letto.get("ok", false):
 		return letto
+	var pack := str(letto.get("pack", origine))          # T1: per un gruppo è la cartella del suo pack (tavolo/)
+	var gruppo: Dictionary = letto.get("gruppo", {}) if letto.get("gruppo") is Dictionary else {}
+	var es_gruppo := not gruppo.is_empty() or bool(letto.get("parziale", false))
 	var nuovo := LayoutBase.descrizione("classica")
 	var rap := ImportaVPX.converti(letto, nuovo)
-	if nuovo["palette"].size() < 2:
+	# T2: un gruppo (senza grafica) può non avere palette: si apre lo stesso come tavolo nuovo (i pezzi si aggiungono dopo)
+	if nuovo["palette"].size() < 2 and not es_gruppo:
 		return {"ok": false, "messaggio": "Il tavolo VPX non ha due palette: non lo converto"}
 	nuovo["regole"] = FileTavolo.REGOLE_BASE
-	nuovo["importato_da"] = "VPX: " + str(letto["nome"])
-	nuovo["vpx_pack"] = origine
+	nuovo["importato_da"] = ("VPX gruppo «%s»: " % str(letto.get("nome_gruppo", "")) if es_gruppo else "VPX: ") + str(letto["nome"])
+	nuovo["vpx_pack"] = pack
+	# T2 (20/12/2026): il TAVOLO FISICO e i MATERIALI FISICI del pack coi nomi e le unità di VUPIICS (E12: li legge
+	# TraduciEditor). Regola generale per ogni pack importato: la fisica del tavolo è quella del suo table.json.
+	var tf := ImportaVPX.tavola_fisica_vpx(letto)
+	if not tf.is_empty():
+		nuovo["tavola_fisica_vpx"] = tf
+	var mv := ImportaVPX.materiali_vpx(letto.get("materiali", {}) if letto.get("materiali") is Dictionary else {})
+	if not mv.is_empty():
+		nuovo["materiali_vpx"] = mv
+	if es_gruppo:
+		nuovo["gruppo_vpx"] = gruppo.duplicate(true)     # nome, con_grafica, tavolo_origine, pezzi (crediti e provenienza)
 	# v0.35 (28/11): rapporto di copertura (valori propri del tavolo che l'editor non usa ancora: mai persi in silenzio)
 	var cop := CoperturaVPX.rapporto(letto, rap.get("nomi", {}))
 	nuovo["vpx_copertura"] = cop
 	nuovo["rampe_catena_una"] = true             # v0.34: rampa fatta di più pezzi = un giro conta una rampa   # v0.34: dove rileggere le immagini piatte (flasher) con la grafica cotta
 	# R8A (03/12): DATI D'AUTORE del tavolo. Si salvano nel tavolo dell'editor (desc["attribuzione"]) e si vedono nel
 	# diario dell'importazione, nelle proprietà del tavolo (sola lettura) e nei crediti del gioco. Campi vuoti = non ci sono.
-	var attr := ImportaVPX.attribuzione(letto["tavola"], origine)
+	var orig_attr := str(gruppo.get("tavolo_origine", "")) if str(gruppo.get("tavolo_origine", "")) != "" else pack
+	var attr := ImportaVPX.attribuzione(letto["tavola"], orig_attr)
 	if not attr.is_empty():
 		nuovo["attribuzione"] = attr
 	# R8C (05/12, R3 terza parte): SUONI DEI PEZZI. Lo script del tavolo fa partire dei suoni agli eventi dei pezzi
 	# («PlaySound "fouet"» dentro la Sub di un bersaglio): si riconoscono leggendo il testo e diventano dati del tavolo
 	# (desc["suoni_pezzi"]). Quello che il nostro motore non può agganciare resta scritto (suoni_non_agganciabili).
-	var suoni := SuoniScriptVPX.analizza(origine, SuoniScriptVPX.pezzi_del_tavolo(nuovo),
+	var suoni := SuoniScriptVPX.analizza(pack, SuoniScriptVPX.pezzi_del_tavolo(nuovo),
 		float(letto["tavola"].get("table_sound_volume", 1.0)) if letto["tavola"] is Dictionary else 1.0)
 	if suoni["suoni"] is Dictionary and not (suoni["suoni"] as Dictionary).is_empty():
 		nuovo["suoni_pezzi"] = suoni["suoni"]
@@ -660,7 +691,7 @@ func _importa_vpx(c: Dictionary) -> Dictionary:
 	# (`AddScore`, `AddScore2`, il nome che vuole: si riconosce dal corpo). Si leggono valore fisso o variabile (valore
 	# iniziale certo), If/Select (condizionato) e il nome del moltiplicatore del piano: desc["punti_pezzi"] (vedi
 	# editor/regole_script_vpx.gd). Un tavolo con le regole nella ROM non inventa niente: riga onesta nel diario.
-	var regole_script := RegoleScriptVPX.analizza(origine, SuoniScriptVPX.pezzi_del_tavolo(nuovo), _luci_per_regole(nuovo))
+	var regole_script := RegoleScriptVPX.analizza(pack, SuoniScriptVPX.pezzi_del_tavolo(nuovo), _luci_per_regole(nuovo))
 	if regole_script["punti"] is Dictionary and not (regole_script["punti"] as Dictionary).is_empty():
 		nuovo["punti_pezzi"] = regole_script["punti"]
 	# R9B (06/12): BONUS DI FINE PALLINA e moltiplicatore. La Sub di fine pallina somma voci `contatore * valore` (i
@@ -703,7 +734,7 @@ func _importa_vpx(c: Dictionary) -> Dictionary:
 	var tav_js: Dictionary = letto["tavola"] if letto["tavola"] is Dictionary else {}
 	var mod_stato: Dictionary = (regole_script.get(RegoleScriptVPX.CHIAVE_MODALITA, {}) as Dictionary).get("stato", {}) \
 		if regole_script.get(RegoleScriptVPX.CHIAVE_MODALITA) is Dictionary else {}
-	var musiche := SuoniScriptVPX.analizza_musiche(origine, float(tav_js.get("table_music_volume", 1.0)),
+	var musiche := SuoniScriptVPX.analizza_musiche(pack, float(tav_js.get("table_music_volume", 1.0)),
 		float(tav_js.get("table_sound_volume", 1.0)), str(mod_stato.get("attiva", "")))
 	var nota_musiche := ""
 	if musiche["brani"] is Array and not (musiche["brani"] as Array).is_empty():
@@ -730,7 +761,7 @@ func _importa_vpx(c: Dictionary) -> Dictionary:
 	# → desc["copertura_script"]): chi la chiama, cosa contiene, se il nostro gioco la gioca, con il motivo. Solo dati.
 	var nota_suoni_reg := ""
 	var nota_copertura := ""
-	var fvbs := origine.path_join("script.vbs")
+	var fvbs := pack.path_join("script.vbs")
 	if FileAccess.file_exists(fvbs):
 		var testo_vbs := FileAccess.get_file_as_string(fvbs)
 		var righe_vbs: Dictionary = (SuoniScriptVPX._script(testo_vbs) as Dictionary).get("subs", {})
@@ -741,13 +772,13 @@ func _importa_vpx(c: Dictionary) -> Dictionary:
 		# Awardskillshot : Exit Sub` suona SOLO quando il tiro abilità è davvero aperto.
 		var tiro_vpx: Dictionary = (regole_script.get("regole_vpx", {}) as Dictionary).get("skill_shot", {}) \
 			if regole_script.get("regole_vpx") is Dictionary and regole_script["regole_vpx"].get("skill_shot") is Dictionary else {}
-		var suoni_reg := SuoniRegoleVPX.analizza(origine, _luci_per_regole(nuovo), float(tav_js.get("table_sound_volume", 1.0)),
+		var suoni_reg := SuoniRegoleVPX.analizza(pack, _luci_per_regole(nuovo), float(tav_js.get("table_sound_volume", 1.0)),
 			str(mb_vpx.get("flag", "")), RegoleScriptVPX._flag_tilt(righe_vbs), suoni.get("suoni", {}),
 			str(tiro_vpx.get("flag", "")))
 		if not suoni_reg.is_empty():
 			nuovo[SuoniRegoleVPX.CHIAVE] = suoni_reg
 			nota_suoni_reg = " " + SuoniRegoleVPX.riassunto(nuovo) + "."
-		var cop_script := RapportoScriptVPX.analizza(origine, nuovo)
+		var cop_script := RapportoScriptVPX.analizza(pack, nuovo)
 		if not cop_script.is_empty():
 			nuovo[RapportoScriptVPX.CHIAVE] = cop_script
 			nota_copertura = " " + RapportoScriptVPX.riassunto(nuovo) + "."
@@ -756,7 +787,7 @@ func _importa_vpx(c: Dictionary) -> Dictionary:
 	# vanno sotto le scritte del tabellone col velo scuro che tiene leggibili i numeri. Se l'immagine non c'è (tavolo
 	# pilota: «<None>») e il tavolo ha un colore suo
 	# (color_backdrop, diverso dal nero) si tinge la sfumatura del tabellone, che è la forma di sempre.
-	var sfondo := ImportaVPX.sfondo(origine, letto["tavola"])
+	var sfondo := ImportaVPX.sfondo(pack, letto["tavola"])
 	var nota_sfondo := ""
 	if bool(sfondo.get("ok", false)):
 		var tb_ok := ImportaTabellone.metti(nuovo, sfondo["img"], "VPX: " + str(sfondo["file"]), "tabellone_vpx", 0.55,
@@ -775,7 +806,10 @@ func _importa_vpx(c: Dictionary) -> Dictionary:
 	_ricorda()
 	CurveEditor.prepara_tavolo(nuovo)
 	desc = nuovo
-	var nome := str(c.get("nome", letto["nome"]))
+	var nome_predef := str(letto.get("nome_gruppo", "")) if es_gruppo and str(letto.get("nome_gruppo", "")) != "" else str(letto["nome"])
+	var nome := str(c.get("nome", ""))
+	if nome == "":
+		nome = nome_predef
 	desc["titolo"] = nome.to_upper()
 	desc["nome"] = nome.to_lower().validate_filename().replace(" ", "_")
 	desc["cartella_grafica"] = "res://addons/themelooh_pinball_studio/grafica/_editor/"
@@ -817,11 +851,17 @@ func _importa_vpx(c: Dictionary) -> Dictionary:
 	var nota_dich := ""
 	if rap.get("dichiarati") is Array and not (rap["dichiarati"] as Array).is_empty():
 		nota_dich = "\n" + "\n".join(PackedStringArray(rap["dichiarati"]))
-	return {"ok": true, "messaggio": "Convertito «%s» da VPX: %s. Non presi: %s. %s%s%s%s%s%s%s%s%s%s%s Salva con nome per tenerlo." % [nome, ", ".join(p),
+	var nota_gruppo := ""
+	if es_gruppo:
+		nota_gruppo = " GRUPPO di VUPIICS%s del tavolo %s: nel tavolo ci sono SOLO i pezzi del gruppo%s." % [
+			(" «%s»" % str(letto.get("nome_gruppo", ""))) if str(letto.get("nome_gruppo", "")) != "" else "",
+			("«" + str(gruppo.get("tavolo_origine", "")) + "»") if str(gruppo.get("tavolo_origine", "")) != "" else "(sconosciuto)",
+			" con la sua grafica cotta" if str(letto.get("grafica", "")) != "" else " (senza grafica cotta)"]
+	return {"ok": true, "messaggio": "Convertito «%s» da VPX: %s. Non presi: %s. %s%s%s%s%s%s%s%s%s%s%s%s Salva con nome per tenerlo." % [nome, ", ".join(p),
 		"; ".join(s) if not s.is_empty() else "niente", CoperturaVPX.riassunto(cop),
 		("\n" + ImportaVPX.riga_diario(attr)) if not attr.is_empty() else "", " " + nota_sfondo if nota_sfondo != "" else "",
 		nota_suoni, nota_suoni_no, nota_musiche, nota_testi, nota_regole,
-		nota_suoni_reg, nota_copertura, nota_dich],
+		nota_suoni_reg, nota_copertura, nota_dich, nota_gruppo],
 		"presi": rap["presi"], "saltati": rap["saltati"], "copertura": cop, "attribuzione": attr, "sfondo": str(sfondo.get("file", "")),
 		"suoni": nuovo.get("suoni_pezzi", {}), "suoni_non_agganciabili": nuovo.get("suoni_non_agganciabili", []),
 		"musiche": nuovo.get("musiche", {}), "riquadri_script": int(rap.get("riquadri_script", 0)),
@@ -836,7 +876,9 @@ func _importa_cottura(c: Dictionary) -> Dictionary:
 		cart = cart.get_base_dir()
 	if not DirAccess.dir_exists_absolute(cart):
 		return {"ok": false, "messaggio": "Non trovo la cartella della cottura: " + cart}
-	if desc.get("palette", []).is_empty():
+	# T5 (20/12/2026): un GRUPPO di soli pezzi (es. rampe) può non avere palette: la sua grafica cotta si importa lo
+	# stesso. Quel che serve è un tavolo VPX già importato (dimensioni e pack), non per forza due palette.
+	if desc.is_empty() or not desc.has("dimensioni") or str(desc.get("vpx_pack", "")) == "":
 		return {"ok": false, "messaggio": "Prima importa il tavolo di VPX (forme e fisica), poi la sua grafica cotta"}
 	_ricorda()
 	var prova := desc.duplicate(true)
@@ -856,16 +898,237 @@ func _importa_cottura(c: Dictionary) -> Dictionary:
 	_fatto()
 	return r
 
+## «Apri cottura» (25/12/2026): QUALE cartella è la cottura di VUPIICS. Ritorna {"cartella", "messaggio"}:
+## «cartella» vuota = non si sa quale (il «messaggio» dice perché). Regola uguale per ogni cottura:
+## - la cartella stessa con play2d.json (o il file play2d.json scelto: vale la sua cartella);
+## - la cartella che contiene un pack (table.json) quando la cottura sta accanto al pack;
+## - una sola sottocartella diretta con play2d.json (saltando quelle che iniziano con «.»).
+static func trova_cottura(scelta: String) -> Dictionary:
+	var p := scelta.strip_edges().trim_suffix("/")
+	if p.get_file() == "play2d.json":
+		p = p.get_base_dir()
+	if p == "":
+		return {"cartella": "", "messaggio": "Scegli la cartella della cottura di VUPIICS (quella con play2d.json)"}
+	if FileAccess.file_exists(p.path_join("play2d.json")):
+		return {"cartella": p, "messaggio": ""}
+	var sopra := p.get_base_dir()
+	if p != sopra and FileAccess.file_exists(p.path_join("table.json")) and FileAccess.file_exists(sopra.path_join("play2d.json")):
+		return {"cartella": sopra, "messaggio": ""}
+	var trovate: Array = []
+	var d := DirAccess.open(p)
+	if d != null:
+		for sub in d.get_directories():
+			if not sub.begins_with(".") and FileAccess.file_exists(p.path_join(sub).path_join("play2d.json")):
+				trovate.append(str(sub))
+	trovate.sort()
+	if trovate.size() == 1:
+		return {"cartella": p.path_join(str(trovate[0])), "messaggio": ""}
+	if trovate.size() > 1:
+		var nomi: Array = []
+		for i in trovate.size():
+			if i < 12:
+				nomi.append(trovate[i])
+		var elenco := ", ".join(PackedStringArray(nomi))
+		if trovate.size() > 12:
+			elenco += ", …"
+		return {"cartella": "", "messaggio": "Qui ci sono più cotture: scegli una di queste cartelle: " + elenco}
+	return {"cartella": "", "messaggio": "In questa cartella non c'è una cottura di VUPIICS (manca play2d.json)"}
+
+## «Apri cottura» (25/12/2026): apre in un colpo solo una cottura di VUPIICS: forme e script (tavolo/) e grafica cotta.
+## Un solo comando per l'utente. Se uno dei due passi fallisce, il tavolo aperto resta esattamente com'era (annulla compreso);
+## se riescono, un solo «annulla» torna al tavolo di prima (le due importazioni contano come una).
+func _apri_cottura(c: Dictionary) -> Dictionary:
+	var trovata := trova_cottura(str(c.get("cartella", c.get("file", ""))))
+	var cottura := str(trovata.get("cartella", ""))
+	if cottura == "":
+		return {"ok": false, "messaggio": str(trovata.get("messaggio", "Non trovo la cartella della cottura di VUPIICS"))}
+	# le forme vengono dalla cottura stessa (cartella «tavolo») oppure dal pack che le sta accanto (regola di TrovaPack)
+	var origine := cottura
+	if not FileAccess.file_exists(cottura.path_join("tavolo").path_join("table.json")):
+		origine = str(TrovaPack.cerca(cottura).get("percorso", ""))
+		if origine == "":
+			return {"ok": false, "messaggio": "Questa cottura è vecchia: contiene la grafica ma non le forme del tavolo (manca la cartella «tavolo»). Cuoci di nuovo il tavolo con VUPIICS."}
+	# com'era il tavolo PRIMA di cominciare
+	var desc_prima := desc.duplicate(true)
+	var annulla_prima: Array = _annulla.duplicate()
+	var ripeti_prima: Array = _ripeti.duplicate()
+	var cartella_prima := cartella
+	var modificato_prima := modificato
+	var percorsi_prima := PercorsiVPX.cartella_tavolo
+	var rimetti := func():
+		var desc_cambiato := var_to_str(desc) != var_to_str(desc_prima)
+		desc = desc_prima
+		_annulla = annulla_prima
+		_ripeti = ripeti_prima
+		cartella = cartella_prima
+		modificato = modificato_prima
+		PercorsiVPX.cartella_tavolo = percorsi_prima
+		if desc_cambiato:
+			cambiato.emit()
+	var rv := _importa_vpx({"file": origine})
+	if not rv.get("ok", false):
+		rimetti.call()
+		return rv
+	var rc := _importa_cottura({"cartella": cottura})
+	if not rc.get("ok", false):
+		rimetti.call()
+		return rc
+	# riusciti: le due importazioni valgono come UNA sola voce di annulla (torna al tavolo di prima)
+	_annulla = annulla_prima
+	if not desc_prima.is_empty():
+		_annulla.append(desc_prima)
+		while _annulla.size() > MAX_ANNULLA:
+			_annulla.pop_front()
+	rc["messaggio"] = "Cottura aperta. " + str(rv.get("messaggio", "")) + "\n" + str(rc.get("messaggio", ""))
+	rc["cartella"] = cottura
+	return rc
+
+## T2/T5 (20/12/2026): APRE UN GRUPPO esportato da VUPIICS («Converti in 2D») come tavolo nuovo.
+## - senza grafica: solo i pezzi del gruppo, coi loro campi nativi (riuso `_importa_vpx`);
+## - con grafica (gruppo con play2d.json): il percorso di oggi: `_importa_vpx(tavolo/)` + `_importa_cottura(gruppo/)`
+##   (la grafica cotta del gruppo si usa SOLO aprendolo come tavolo nuovo: vedi `_inserisci_gruppo`).
+func _apri_gruppo(c: Dictionary) -> Dictionary:
+	var percorso := str(c.get("file", c.get("cartella", "")))
+	var letto := ImportaVPX.leggi(percorso)
+	if not letto.get("ok", false):
+		return letto
+	if (letto.get("gruppo", {}) as Dictionary).is_empty() and not bool(letto.get("parziale", false)):
+		return {"ok": false, "messaggio": "Questo non è un gruppo di VUPIICS: è un tavolo intero (usa Importa → Tavolo di Visual Pinball X)"}
+	var r := _importa_vpx({"file": percorso, "nome": c.get("nome", "")})
+	if not r.get("ok", false):
+		return r
+	var msg := str(r.get("messaggio", ""))
+	var grafica := str(letto.get("grafica", ""))
+	if bool(letto.get("con_grafica", false)) and grafica == "":
+		msg += "\nATTENZIONE: il gruppo dichiara la grafica cotta (con_grafica) ma nella cartella manca play2d.json: aperto senza grafica."
+	elif grafica != "":
+		var rc := _importa_cottura({"cartella": grafica})
+		if rc.get("ok", false):
+			msg += "\nGrafica cotta del gruppo: " + str(rc.get("messaggio", ""))
+		else:
+			msg += "\nGrafica cotta del gruppo NON importata: " + str(rc.get("messaggio", ""))
+	r["messaggio"] = msg
+	r["gruppo"] = letto.get("gruppo", {})
+	return r
+
+## Vero se un pezzo del tavolo aperto usa già questo nome VPX (campo «vpx», senza badare alle maiuscole).
+func _vpx_usato(nome: String) -> bool:
+	var n := nome.to_lower()
+	for k in LISTE:
+		for e in desc.get(k, []):
+			if e is Dictionary and str(e.get("vpx", "")).to_lower() == n:
+				return true
+	return false
+
+## T3 (20/12/2026): INSERISCE UN GRUPPO in un tavolo esistente (pezzi pronti).
+## I pezzi si convertono col convertitore VPX (`ImportaVPX.converti`: stesse regole per ogni tavolo), prendono id nuovi
+## e nome VPX nuovo se serve, si centrano sul punto `pos` (come `_incolla`), un solo «annulla». I materiali fisici del
+## gruppo si aggiungono a `desc["materiali_vpx"]` dove il nome non c'è già (vince l'ospite, come PinTable::ImportParts);
+## il tavolo fisico (`tavola_fisica_vpx`) resta quello dell'ospite. T5: un gruppo CON grafica cotta si rifiuta (la
+## grafica cotta del gruppo vale solo aprendolo come tavolo nuovo).
+func _inserisci_gruppo(c: Dictionary) -> Dictionary:
+	var percorso := str(c.get("file", c.get("cartella", "")))
+	var letto := ImportaVPX.leggi(percorso)
+	if not letto.get("ok", false):
+		return letto
+	# dalla libreria «I miei elementi» un .vpz è per costruzione un gruppo (è il pack salvato da un gruppo: copia del
+	# solo pack, senza il pacchetto.json del gruppo)
+	var da_libreria := bool(c.get("da_libreria", false))
+	if not da_libreria and (letto.get("gruppo", {}) as Dictionary).is_empty() and not bool(letto.get("parziale", false)):
+		return {"ok": false, "messaggio": "Questo non è un gruppo di VUPIICS: è un tavolo intero (i pezzi si inseriscono dai gruppi)"}
+	if bool(letto.get("con_grafica", false)) or str(letto.get("grafica", "")) != "":
+		return {"ok": false, "messaggio": "La grafica cotta di un gruppo si usa solo aprendolo come tavolo nuovo: in un tavolo esistente i pezzi si inseriscono senza grafica cotta"}
+	if desc.is_empty() or not desc.get("dimensioni") is Vector2:
+		return {"ok": false, "messaggio": "Prima apri o crea un tavolo in cui inserire il gruppo"}
+	# conversione in un tavolo temporaneo: niente sponda del tavolo e niente cancelletto-corsia (sono cose del tavolo)
+	var tmp := LayoutBase.descrizione("classica")
+	ImportaVPX.converti(letto, tmp, false, false)
+	var pezzi: Array = []               # [chiave, dizionario]
+	for k in LISTE:
+		for e in tmp.get(k, []):
+			if e is Dictionary and e.has("id"):
+				pezzi.append([k, e])
+	var ha_lancio: bool = tmp.get("lancio") is Dictionary and (tmp["lancio"] as Dictionary).has("pos") \
+		and (letto.get("pezzi", []) as Array).any(func(x): return x is Dictionary and str(x.get("$type", "")) == "plunger")
+	if pezzi.is_empty() and not ha_lancio:
+		return {"ok": false, "messaggio": "Il gruppo non ha pezzi da inserire"}
+	# centro del gruppo (media dei centri dei pezzi) → si sposta sul punto chiesto (dove sta il mouse)
+	var cg := Vector2.ZERO
+	var n := 0
+	for x in pezzi:
+		cg += centro(x[0], x[1])
+		n += 1
+	if ha_lancio:
+		cg += _vec(tmp["lancio"]["pos"])
+		n += 1
+	cg /= maxf(float(n), 1.0)
+	var pos := _vec(c.get("pos", cg))
+	var delta := pos - cg
+	_ricorda()
+	var ids: Array = []
+	for x in pezzi:
+		var k: String = x[0]
+		var copia: Dictionary = (x[1] as Dictionary).duplicate(true)
+		var id_nuovo := nuovo_id(k)
+		copia["id"] = id_nuovo
+		# il nome VPX dei pezzi importati (campo vpx) deve restare unico nel tavolo ospite (come ImportParts di VUPIICS)
+		if copia.has("vpx"):
+			var base_vpx := str(copia["vpx"])
+			var nome_vpx := base_vpx
+			var q := 2
+			while _vpx_usato(nome_vpx):
+				nome_vpx = "%s_%d" % [base_vpx, q]
+				q += 1
+			copia["vpx"] = nome_vpx
+		trasla(k, copia, delta)
+		if not desc.get(k) is Array:
+			desc[k] = []
+		desc[k].append(copia)
+		ids.append(id_nuovo)
+	if ha_lancio:
+		var l: Dictionary = (tmp["lancio"] as Dictionary).duplicate(true)
+		l["pos"] = _vec(l["pos"]) + delta
+		if l.has("corsia_x"):
+			l["corsia_x"] = float(l["corsia_x"]) + delta.x
+		if not desc.get("lancio") is Dictionary:
+			desc["lancio"] = {}
+		desc["lancio"].merge(l, true)
+		ids.append("lancio")
+	# materiali fisici del gruppo: si aggiungono dove il nome non c'è (vince l'ospite)
+	var mv := ImportaVPX.materiali_vpx(letto.get("materiali", {}) if letto.get("materiali") is Dictionary else {})
+	if not mv.is_empty():
+		var el: Array = desc.get("materiali_vpx", []) if desc.get("materiali_vpx") is Array else []
+		var presenti := {}
+		for m in el:
+			if m is Dictionary:
+				presenti[str(m.get("nome", "")).to_lower()] = true
+		var aggiunti := 0
+		for m in mv:
+			if presenti.has(str(m["nome"]).to_lower()):
+				continue
+			el.append(m)
+			presenti[str(m["nome"]).to_lower()] = true
+			aggiunti += 1
+		if aggiunti > 0:
+			desc["materiali_vpx"] = el
+	_fatto()
+	var ng := str(letto.get("nome_gruppo", ""))
+	return {"ok": true, "messaggio": "Gruppo%s inserito: %d pezzi%s (id nuovi, spostati sul punto scelto)." % [
+		(" «%s»" % ng) if ng != "" else "", pezzi.size() + (1 if ha_lancio else 0), ", molla compresa" if ha_lancio else ""],
+		"ids": ids}
+
 ## Proprietà del tavolo intero: titolo (nome sul tabellone), descrizione, aspetto ("3d"/"piatto", v0.5) e colori
 ## (colore_primario, colore_secondario, colore_piano). Con "aspetto_tutti" l'aspetto vale anche per i pezzi che ne
 ## avevano uno proprio (tornano «come il tavolo»).
 const COLORI_TAVOLO := {"colore_primario": "primario", "colore_secondario": "secondario", "colore_piano": "piano"}
 func _imposta_tavolo(campo: String, v) -> Dictionary:
 	if campo == "motore_fisico":
-		# 0.36 (29/11): motore della pallina. «vpx» = fisica di VPX riscritta (solo tavoli importati da una cottura)
+		# 0.36 (29/11): motore della pallina. «vpx» = fisica di VPX riscritta.
+		# E13 (20/12/2026): VUPIICS (VPX) è il PREDEFINITO di ogni tavolo che lo può usare (vuoto o «vpx»); il motore
+		# dell'editor resta solo come riserva, con la scelta esplicita «editor».
 		var mv := str(v)
-		if not mv in ["", "vpx"]:
-			return {"ok": false, "messaggio": "Motore: vuoto (quello di sempre) oppure «vpx»"}
+		if not mv in ["", "vpx", TavoloVPX.MOTORE_EDITOR]:
+			return {"ok": false, "messaggio": "Motore: vuoto o «vpx» (predefinito, VUPIICS), oppure «editor» (riserva)"}
 		# F4d (16/12): il motore VPX si può scegliere sia per un tavolo importato da una cottura sia per un tavolo
 		# DISEGNATO nell'editor (TraduciEditor traduce i pezzi in pezzi di VUPIICS: tavolo_vpx.gd::dati_motore)
 		if mv == "vpx" and not TavoloVPX.possibile(desc):
@@ -877,7 +1140,7 @@ func _imposta_tavolo(campo: String, v) -> Dictionary:
 			desc["motore_fisico"] = mv
 		_fatto()
 		var con_cottura: bool = desc.get("vpx_motore") is Dictionary or TavoloVPX.file_fisica(desc, cartella) != ""
-		return {"ok": true, "messaggio": "Motore della pallina: %s" % ("fisica di VPX (come il tavolo originale)" if mv == "vpx" and con_cottura else ("fisica di VUPIICS (i pezzi disegnati tradotti in pezzi di VPX)" if mv == "vpx" else "quello dell'editor"))}
+		return {"ok": true, "messaggio": "Motore della pallina: %s" % ("fisica di VPX (come il tavolo originale)" if mv in ["", "vpx"] and con_cottura else ("fisica di VUPIICS (i pezzi disegnati tradotti in pezzi di VPX)" if mv in ["", "vpx"] else "quello dell'editor (riserva)"))}
 	if campo in ["conquista", "vernice"]:
 		# v0.31: regole della conquista e aspetto della vernice (dizionari; i colori come «#rrggbb» o [r, g, b])
 		if v == null:
@@ -967,12 +1230,140 @@ func _imposta_tavolo(campo: String, v) -> Dictionary:
 		desc["colori"][COLORI_TAVOLO[campo]] = col
 		_fatto()
 		return {"ok": true, "messaggio": "Colore del tavolo (%s): %s" % [COLORI_TAVOLO[campo], col.to_html(false)]}
+	if campo == "stile_grafico":
+		# K5 (20/12/2026): stile grafico dei pezzi del tavolo: "godot" (disegno semplice, predefinito), "base"
+		# (libreria di serie) oppure un tavolo-stile trovato in grafica/libreria_pezzi/stili/<tavolo>/stile.json.
+		var sg := str(v).strip_edges()
+		if sg == "":
+			sg = "godot"
+		if not sg in ["godot", "base"] and not sg in LibreriaPezzi.tavoli_stile():
+			return {"ok": false, "messaggio": "Stile grafico non trovato: «%s» (ci sono: Godot, Base%s)" % [sg,
+				(", " + ", ".join(PackedStringArray(LibreriaPezzi.tavoli_stile()))) if not LibreriaPezzi.tavoli_stile().is_empty() else ""]}
+		_ricorda()
+		desc["stile_grafico"] = sg
+		_fatto()
+		return {"ok": true, "messaggio": "Stile grafico del tavolo: %s" % ("Godot (disegno semplice)" if sg == "godot" else ("Base (libreria di serie)" if sg == "base" else "stile «%s» (pezzi cotti dal tavolo)" % sg))}
 	if not campo in ["titolo", "descrizione"]:
 		return {"ok": false, "messaggio": "Proprietà del tavolo non modificabile: " + campo}
 	_ricorda()
 	desc[campo] = str(v).to_upper() if campo == "titolo" else str(v)
 	_fatto()
 	return {"ok": true, "messaggio": "%s del tavolo: %s" % [campo, desc[campo]]}
+
+## E12 (20/12/2026, Passo 1): i campi fisici del TAVOLO di VUPIICS in desc["tavola_fisica_vpx"] (pannello TAVOLO,
+## sezione avanzata «Fisica del tavolo (VUPIICS)»). I nomi sono quelli del table.json di VUPIICS; il campo si scrive
+## solo quando l'utente lo cambia (valore null = toglierlo e tornare al predefinito di VUPIICS).
+const CAMPI_FISICA_TAVOLO := ["override_physics", "physic_profile", "override_physics_flipper", "gravity", "friction",
+	"elasticity", "elasticity_falloff", "scatter", "default_scatter", "nudge_time", "physics_max_loops",
+	"angle_tilt_min", "angle_tilt_max", "difficulty", "glass_top_height", "glass_bottom_height"]
+func _fisica_tavolo_cmd(c: Dictionary) -> Dictionary:
+	var chiave := str(c.get("chiave", ""))
+	if not chiave in CAMPI_FISICA_TAVOLO:
+		return {"ok": false, "messaggio": "Campo della fisica del tavolo sconosciuto: " + chiave}
+	_ricorda()
+	var tf: Dictionary = desc.get("tavola_fisica_vpx", {}).duplicate() if desc.get("tavola_fisica_vpx") is Dictionary else {}
+	var v = c.get("valore", null)
+	if v == null or (v is String and str(v) == ""):
+		tf.erase(chiave)
+	else:
+		if chiave in ["override_physics", "physic_profile", "physics_max_loops"]:
+			tf[chiave] = int(v)
+		elif chiave == "override_physics_flipper":
+			tf[chiave] = bool(v)
+		else:
+			tf[chiave] = float(v)
+	if tf.is_empty():
+		desc.erase("tavola_fisica_vpx")
+	else:
+		desc["tavola_fisica_vpx"] = tf
+	_fatto()
+	var eff: Dictionary = TraduciEditor.tavola_fisica_vpx(desc)
+	return {"ok": true, "messaggio": "Fisica del tavolo (VUPIICS): %s = %s" % [chiave, str(eff.get(chiave, v))]}
+
+## E12 (20/12/2026, Passo 6): i MATERIALI FISICI DI VUPIICS in desc["materiali_vpx"] (elenco di {nome, elasticity,
+## elasticity_falloff, friction, scatter_angle}, nomi e unita' di src/parts/Material.h). Comandi:
+## {"comando": "materiale_vpx", "azione": "nuovo", "nome": "gomma"} · {"azione": "togli", "nome": "gomma"} ·
+## {"nome": "gomma", "campo": "elasticity"|"elasticity_falloff"|"friction"|"scatter_angle", "valore": numero o null}.
+const MATERIALE_VPX_CAMPI := ["elasticity", "elasticity_falloff", "friction", "scatter_angle"]
+func _materiale_vpx_cmd(c: Dictionary) -> Dictionary:
+	var azione := str(c.get("azione", "imposta"))
+	var nome := str(c.get("nome", ""))
+	if azione == "nuovo":
+		nome = nome.strip_edges()
+		if nome == "":
+			return {"ok": false, "messaggio": "Dai un nome al materiale fisico"}
+		var el: Array = desc.get("materiali_vpx", []) if desc.get("materiali_vpx") is Array else []
+		for m in el:
+			if m is Dictionary and str(m.get("nome", "")).to_lower() == nome.to_lower():
+				return {"ok": false, "messaggio": "Esiste giá un materiale fisico con questo nome: " + nome}
+		_ricorda()
+		el.append({"nome": nome, "elasticity": 0.0, "elasticity_falloff": 0.0, "friction": 0.0, "scatter_angle": 0.0})
+		desc["materiali_vpx"] = el
+		_fatto()
+		return {"ok": true, "messaggio": "Materiale fisico aggiunto: %s (valori 0 come un materiale nuovo di VUPIICS)" % nome}
+	var el2: Array = desc.get("materiali_vpx", []) if desc.get("materiali_vpx") is Array else []
+	var i := -1
+	for k in el2.size():
+		if el2[k] is Dictionary and str((el2[k] as Dictionary).get("nome", "")) == nome:
+			i = k
+	if i < 0:
+		return {"ok": false, "messaggio": "Materiale fisico non trovato: " + nome}
+	if azione == "togli":
+		_ricorda()
+		el2.remove_at(i)
+		if el2.is_empty():
+			desc.erase("materiali_vpx")
+		else:
+			desc["materiali_vpx"] = el2
+		_fatto()
+		return {"ok": true, "messaggio": "Materiale fisico tolto: " + nome}
+	var campo := str(c.get("campo", ""))
+	if not campo in MATERIALE_VPX_CAMPI:
+		return {"ok": false, "messaggio": "Campo del materiale fisico sconosciuto: " + campo}
+	var v = c.get("valore", null)
+	_ricorda()
+	if v == null:
+		(el2[i] as Dictionary).erase(campo)
+	else:
+		(el2[i] as Dictionary)[campo] = maxf(float(v), 0.0) if campo == "friction" else float(v)
+	desc["materiali_vpx"] = el2
+	_fatto()
+	return {"ok": true, "messaggio": "Materiale fisico %s: %s = %s" % [nome, campo, str((el2[i] as Dictionary).get(campo, 0.0))]}
+
+## E12 (20/12/2026, Passo 7): i campi del PLUNGER (lanciatore/molla) di VUPIICS in desc["lancio"] (pannello TAVOLO,
+## sezione avanzata «Molla di lancio (VUPIICS)»). Nomi del pezzo JSON di VUPIICS (tavolo/parts/Plunger.json); il campo si
+## scrive solo quando l'utente lo cambia e con null si toglie (tornano i predefiniti di DefaultPropsPlunger). Posizione e
+## corsia (`pos`, `corsia_x`) restano quelle dell'editor: qui non si toccano.
+const CAMPI_LANCIO_VPX := ["width", "height", "stroke", "speed_fire", "speed_pull", "mech_strength", "park_position",
+	"scatter_velocity", "momentum_transfer", "auto_plunger", "mech_plunger", "type", "z_adjust", "visible", "surface"]
+func _lancio_vpx_cmd(c: Dictionary) -> Dictionary:
+	var chiave := str(c.get("chiave", ""))
+	if not chiave in CAMPI_LANCIO_VPX:
+		return {"ok": false, "messaggio": "Campo della molla sconosciuto: " + chiave}
+	var v = c.get("valore", null)
+	if chiave == "type" and v != null:
+		if not int(v) in [1, 2, 3]:
+			return {"ok": false, "messaggio": "Tipo della molla: 1 moderno, 2 piatto, 3 personalizzato"}
+	if chiave == "width" and v != null and float(v) <= 0.0:
+		return {"ok": false, "messaggio": "La larghezza della molla deve essere maggiore di zero (VPU)"}
+	if chiave == "stroke" and v != null and float(v) <= 0.0:
+		return {"ok": false, "messaggio": "La corsa della molla deve essere maggiore di zero (VPU)"}
+	_ricorda()
+	var l: Dictionary = desc.get("lancio", {}).duplicate() if desc.get("lancio") is Dictionary else {}
+	if v == null or (v is String and str(v) == "" and chiave != "surface"):
+		l.erase(chiave)
+	elif chiave in ["auto_plunger", "mech_plunger", "visible"]:
+		l[chiave] = bool(v)
+	elif chiave == "type":
+		l[chiave] = int(v)
+	elif chiave == "surface":
+		l[chiave] = str(v)
+	else:
+		l[chiave] = float(v)
+	desc["lancio"] = l
+	_fatto()
+	var eff: Dictionary = TraduciEditor.lancio_vpx(desc)
+	return {"ok": true, "messaggio": "Molla di lancio (VUPIICS): %s = %s" % [chiave, str(eff.get(chiave, v))]}
 
 ## Cambia la forma del tavolo (sponda, corsia di lancio, zona bassa). Gli altri pezzi restano.
 func _forma(f) -> Dictionary:
@@ -1476,6 +1867,8 @@ func _imposta(c: Dictionary) -> Dictionary:
 			return {"ok": false, "messaggio": "Nome non valido o già usato"}
 	if t[0] == "buche" and campo in ["ritorno_a", "ritorno_tempo", "ritorno_angolo", "ritorno_forza", "ritorno_inclinazione"]:
 		return _imposta_ritorno(str(c.get("id", "")), campo, c.get("valore"))
+	if campo == "stile_grafico_pezzo":
+		return _imposta_stile_pezzo(t, c.get("valore"))
 	_ricorda()
 	if campo in ["colore", "colore_2", "aspetto", "bordo", "colore_bordo"] and (c.get("valore") == null or str(c.get("valore")) == "") and t[0] != "nastri":
 		desc[t[0]][t[1]].erase(campo)          # torna come il tavolo
@@ -1489,6 +1882,29 @@ func _imposta(c: Dictionary) -> Dictionary:
 		ultima_luce[campo] = v
 	_fatto()
 	return {"ok": true, "messaggio": "%s = %s" % [campo, str(v)]}
+
+## K5 (20/12/2026): STILE GRAFICO DEL SINGOLO PEZZO in e["stile"]: "" (come il tavolo), "godot" (disegno semplice),
+## "base/<voce>" o "<tavolo>/<voce>". Per rampe e nastri il campo e["stile"] valeva anche da tipo («filo»): prima di
+## sostituirlo il tipo si conserva in e["type"] = 2 (RampType2Wire, lo stesso che usa il traduttore VPX), così la fisica
+## resta identica. Vale per tutti i tavoli.
+func _imposta_stile_pezzo(t: Array, valore) -> Dictionary:
+	var e: Dictionary = desc[t[0]][t[1]]
+	var v := str(valore).strip_edges()
+	if v == "come il tavolo":
+		v = ""
+	if not LibreriaPezzi.stile_valido(t[0], v):
+		return {"ok": false, "messaggio": "Stile grafico non trovato per questo pezzo: «%s»" % v}
+	_ricorda()
+	# il tipo effettivo di prima era «filo» (2 fili) solo se non c'era già un RampType esplicito (0..5)
+	if t[0] in ["rampe", "nastri"] and str(e.get("stile", "")).strip_edges() == "filo" and int(e.get("type", -1)) < 0:
+		e["type"] = 2
+	if v == "":
+		e.erase("stile")
+		_fatto()
+		return {"ok": true, "messaggio": "Stile grafico del pezzo: come il tavolo"}
+	e["stile"] = v
+	_fatto()
+	return {"ok": true, "messaggio": "Stile grafico del pezzo: %s" % ("Godot (disegno semplice)" if v == "godot" else v)}
 
 ## R8B (04/12): RITORNI fra buche creati o modificati nell'editor. I dati vivono in desc["ritorni"] (stessa forma
 ## dell'importazione), così il gioco li legge e l'editor li mostra nel pannello della buca d'ingresso.
@@ -1939,7 +2355,7 @@ func _varco(c: Dictionary) -> Dictionary:
 	return out
 
 ## IMMAGINE PROPRIA su un pezzo (v0.6). Campi del comando (tutti facoltativi tranne "id"):
-##  "file": percorso di un'immagine (PNG/JPG/WEBP) da mettere sul pezzo (entra nel file del tavolo, max 1024 px)
+##  "file": percorso di un'immagine (PNG/JPG/WEBP) da mettere sul pezzo (entra nel file del tavolo, max 2048 px)
 ##  "misura": "pezzo" (grande come il pezzo) | "centro" (solo al centro) · "dim": [larghezza, altezza] mm
 ##  "pos": spostamento dal centro [x, y] mm · "rot": gradi · "modo": "sopra" | "sostituisce" · "togli": true
 func _immagine(c: Dictionary) -> Dictionary:
@@ -2067,6 +2483,9 @@ func _sposta(c: Dictionary) -> Dictionary:
 	var di: Vector2 = _vec(c["di"]) if c.has("di") else _vec(c.get("pos", Vector2.ZERO)) - centro(t[0], e)
 	_ricorda()
 	trasla(t[0], e, di)
+	# EA2: se il pezzo fa parte di un elemento da immagine (es. la corsia), si muovono anche gli altri pezzi
+	for p in fratelli_elemento(desc, str(e.get("id", ""))):
+		trasla(p[0], p[1], di)
 	_fatto()
 	return {"ok": true, "messaggio": "Spostato di %s mm" % _vec_testo(di)}
 
@@ -2228,6 +2647,18 @@ func _gruppo(c: Dictionary) -> Dictionary:
 	if voci.is_empty():
 		return {"ok": false, "messaggio": "Nessun pezzo scelto"}
 	var azione := str(c.get("azione", ""))
+	# EA2: un elemento da immagine (più pezzi con lo stesso `elemento_id`: es. la corsia) si sposta, si ingrandisce,
+	# si gira e si toglie TUTTO insieme: se ne scegli un pezzo vengono presi anche gli altri
+	if azione in ["sposta", "elimina", "scala", "ruota", "capovolgi"]:
+		for coppia in voci.duplicate():
+			for p in pezzi_elemento(desc, str(coppia[1].get("elemento_id", ""))):
+				var gia := false
+				for v in voci:
+					if v[1] == p[1]:
+						gia = true
+						break
+				if not gia:
+					voci.append(p)
 	var cg := Vector2.ZERO
 	for v in voci:
 		cg += centro(v[0], v[1])
@@ -2323,7 +2754,7 @@ static func _scala_pezzo(k: String, e: Dictionary, f: float, c: Vector2) -> void
 		var im: Dictionary = e["immagine"]
 		im["dim"] = (Vector2(im.get("dim", Vector2(40, 40))) * f).snapped(Vector2(0.5, 0.5))
 		im["pos"] = Vector2(im.get("pos", Vector2.ZERO)) * f
-	for campo in ["raggio", "raggio_y", "larghezza", "lunghezza"]:
+	for campo in ["raggio", "raggio_y", "larghezza", "lunghezza", "spessore"]:
 		if e.has(campo) and (e[campo] is float or e[campo] is int):
 			e[campo] = float(e[campo]) * f
 	if e.has("dim") and e["dim"] is Vector2:
@@ -3752,122 +4183,387 @@ func confronta(altro: Dictionary) -> Array:
 ## Un'immagine sua diventa un pezzo di gioco: l'immagine resta INTATTA (si vede al posto del disegno dell'editor) e
 ## sotto c'è una collisione invisibile, separata, da regolare (forma, misura, posizione) con i parametri fisici del
 ## pezzo. Categoria = tipo di pezzo che dà fisica e gioco. Lato più lungo di partenza per categoria (mm, STIMA).
+## EA2 (20/12): TABELLA delle categorie: una voce per categoria (nome mostrato, lato di partenza in mm, funzione che
+## costruisce i pezzi). Una categoria nuova = una voce qui + la sua funzione `_cat_<nome>`. La funzione riceve
+## (pos, dimm: Vector2, f: String) e restituisce {"comandi": [comandi «aggiungi», uno per pezzo], "principale":
+## indice del pezzo che porta l'immagine (0 = il primo), "immagine": {pos?, dim?} se l'immagine va messa diversa}.
 const CATEGORIE_IMMAGINE := {
-	"bumper": ["Bumper (respinge)", 60.0], "bersaglio": ["Bersaglio", 40.0], "buca": ["Buca", 40.0],
-	"paletto": ["Paletto di gomma", 24.0], "forma": ["Forma libera (muro o isola: la sagoma la disegni tu)", 120.0],
-	"fionda": ["Fionda (triangolo con l'elastico che spara la pallina)", 100.0], "rampa": ["Rampa già disegnata (il percorso lo metti tu)", 260.0],
-	"immagine": ["Solo immagine (decorazione, senza fisica)", 120.0]}
+	"bumper": {"nome": "Bumper (respinge)", "lato": 60.0, "costruisci": "_cat_bumper"},
+	"paletta": {"nome": "Paletta (la tua immagine diventa la paletta)", "lato": 80.0, "costruisci": "_cat_paletta"},
+	"bersaglio": {"nome": "Bersaglio", "lato": 40.0, "costruisci": "_cat_bersaglio"},
+	"buca": {"nome": "Buca", "lato": 40.0, "costruisci": "_cat_buca"},
+	"paletto": {"nome": "Paletto di gomma", "lato": 24.0, "costruisci": "_cat_paletto"},
+	"forma": {"nome": "Forma libera (muro o isola: la sagoma la disegni tu)", "lato": 120.0, "costruisci": "_cat_forma"},
+	"fionda": {"nome": "Fionda (triangolo con l'elastico che spara la pallina)", "lato": 100.0, "costruisci": "_cat_fionda"},
+	"corsia": {"nome": "Corsia (due guide, sensore e luce con la tua immagine)", "lato": 140.0, "costruisci": "_cat_corsia"},
+	"rampa": {"nome": "Rampa già disegnata (il percorso lo metti tu)", "lato": 260.0, "costruisci": "_cat_rampa"},
+	"immagine": {"nome": "Solo immagine (decorazione, senza fisica)", "lato": 120.0, "costruisci": "_cat_immagine"},
+}
+
+func _cat_bumper(pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	return {"comandi": [{"comando": "aggiungi", "pos": pos, "tipo": "bumper",
+		"valori": {"raggio": snappedf(dimm.x * 0.45, 0.5), "raggio_y": snappedf(dimm.y * 0.45, 0.5)}}]}
+
+## Paletta: lunghezza e spessore dalle proporzioni dell'immagine (la paletta va da sinistra a destra; un'immagine più
+## alta che larga si gira di 90°). L'immagine si mette al posto del disegno e copre la paletta: `_immagine` la disegna
+## col centro a 0,45 della lunghezza, quindi la spostiamo di 0,05 per averla al centro della paletta (da 0 a L).
+func _cat_paletta(_pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	var lunga := dimm.x >= dimm.y
+	var lung := clampf(maxf(dimm.x, dimm.y), 40.0, 100.0)
+	var spess := clampf(minf(dimm.x, dimm.y), 6.0, 30.0)
+	var im := {"pos": Vector2(lung * 0.05, 0.0)}
+	if not lunga:
+		im["rot"] = PI * 0.5
+	return {"comandi": [{"comando": "aggiungi", "tipo": "palette", "pos": _pos,
+		"valori": {"lunghezza": lung, "spessore": spess, "verso": 1.0, "comando": "paletta_sx"}}], "immagine": im}
+
+func _cat_bersaglio(pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	return {"comandi": [{"comando": "aggiungi", "pos": pos, "tipo": "bersagli", "valori": {"dim": Vector2(dimm.x, minf(dimm.y, 10.0))}}]}
+
+func _cat_buca(pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	return {"comandi": [{"comando": "aggiungi", "pos": pos, "tipo": "buche", "valori": {"raggio": snappedf(minf(dimm.x, dimm.y) * 0.4, 0.5)}}]}
+
+func _cat_paletto(pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	return {"comandi": [{"comando": "aggiungi", "pos": pos, "tipo": "elastici", "valori": {"raggio": snappedf(minf(dimm.x, dimm.y) * 0.45, 0.5)}}]}
+
+func _cat_forma(pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	var h := dimm * 0.45
+	return {"comandi": [{"comando": "aggiungi", "tipo": "muri", "pos": pos,
+		"punti": [pos + Vector2(-h.x, -h.y), pos + Vector2(h.x, -h.y), pos + Vector2(h.x, h.y), pos + Vector2(-h.x, h.y)],
+		"chiuso": true, "valori": {"tipo": "gomma"}}]}
+
+func _cat_fionda(pos: Vector2, _dimm: Vector2, _f: String) -> Dictionary:
+	return {"comandi": [{"comando": "aggiungi", "tipo": "muri", "preset": "fionda", "pos": pos}]}
+
+func _cat_rampa(pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	# percorso iniziale lungo il lato lungo dell'immagine (dal basso verso l'alto); larghezza = 1/4 del lato corto
+	var asse := Vector2(0, dimm.y * 0.42) if dimm.y >= dimm.x else Vector2(dimm.x * 0.42, 0)
+	return {"comandi": [{"comando": "aggiungi", "tipo": "rampe", "pos": pos, "punti": [pos + asse, pos, pos - asse],
+		"valori": {"larghezza": snappedf(clampf(minf(dimm.x, dimm.y) * 0.25, 34.0, 120.0), 1.0)}}]}
+
+func _cat_immagine(pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	return {"comandi": [{"comando": "aggiungi", "tipo": "decorazioni", "pos": pos, "valori": {"dim": dimm}}]}
+
+## Corsia (EA2): come il pezzo composto «corsia» (due guide di metallo, il sensore che accende la corsia e la sua luce)
+## ma la corsia È la tua immagine: l'immagine sta sul piano (decorazione, al posto del disegno) e le guide, il sensore
+## e la luce si mettono da soli intorno, lungo il lato lungo dell'immagine. La pallina (27 mm) deve passare: la corsia
+## non si fa più stretta di 36 mm. Il sensore conta la pallina che attraversa la corsia nel verso del lato lungo
+## (in giù se la corsia è dritta, a destra se è coricata), come la corsia del menu.
+func _cat_corsia(pos: Vector2, dimm: Vector2, _f: String) -> Dictionary:
+	var verticale := dimm.y >= dimm.x
+	var lung := maxf(dimm.x, dimm.y)
+	var larg := clampf(minf(dimm.x, dimm.y), 36.0, 200.0)
+	var meta_l := lung * 0.5
+	var meta_w := larg * 0.5
+	var comandi: Array = [{"comando": "aggiungi", "tipo": "decorazioni", "pos": pos, "valori": {"dim": dimm}}]
+	for lato in [-1.0, 1.0]:
+		var a: Vector2 = pos + (Vector2(lato * meta_w, -meta_l) if verticale else Vector2(-meta_l, lato * meta_w))
+		var b: Vector2 = pos + (Vector2(lato * meta_w, meta_l) if verticale else Vector2(meta_l, lato * meta_w))
+		comandi.append({"comando": "aggiungi", "tipo": "muri", "punti": [a, b], "chiuso": false,
+			"valori": {"tipo": "metallo", "altezza": 22.0}})
+	var dim_s: Vector2 = Vector2(maxf(larg - 8.0, 10.0), 8.0) if verticale else Vector2(8.0, maxf(larg - 8.0, 10.0))
+	comandi.append({"comando": "aggiungi", "tipo": "sensori", "pos": pos,
+		"valori": {"dim": dim_s, "dir": Vector2(0, 1) if verticale else Vector2(1, 0)}})
+	var pos_luce: Vector2 = pos + (Vector2(0.0, meta_l + 18.0) if verticale else Vector2(meta_l + 18.0, 0.0))
+	comandi.append({"comando": "aggiungi", "tipo": "inserti", "pos": pos_luce,
+		"valori": {"forma": "tondo", "dim": Vector2(14, 14), "colore": Color(1.0, 0.85, 0.4)}})
+	return {"comandi": comandi}
 
 func _elemento_da_immagine(c: Dictionary) -> Dictionary:
 	var cat := str(c.get("categoria", "bumper"))
 	if not CATEGORIE_IMMAGINE.has(cat):
 		return {"ok": false, "messaggio": "Categoria sconosciuta: " + cat}
+	var cd: Dictionary = CATEGORIE_IMMAGINE[cat]
 	var f := str(c.get("file", ""))
 	var img := Image.load_from_file(f) if FileAccess.file_exists(f) else null
 	if img == null or img.is_empty():
 		return {"ok": false, "messaggio": "Non riesco a leggere l'immagine (va bene PNG, JPG o WEBP)"}
-	var lato := float(c.get("lato", CATEGORIE_IMMAGINE[cat][1]))
+	var lato := float(c.get("lato", cd["lato"]))
 	var dimm := Vector2(img.get_width(), img.get_height()) * (lato / float(maxi(img.get_width(), img.get_height())))
 	dimm = dimm.snapped(Vector2(0.5, 0.5))
 	var pos := _vec(c.get("pos", Vector2(317, 560)))
-	var cmd := {"comando": "aggiungi", "pos": pos}
-	match cat:
-		"bumper":
-			cmd.merge({"tipo": "bumper", "valori": {"raggio": snappedf(dimm.x * 0.45, 0.5), "raggio_y": snappedf(dimm.y * 0.45, 0.5)}})
-		"bersaglio":
-			cmd.merge({"tipo": "bersagli", "valori": {"dim": Vector2(dimm.x, minf(dimm.y, 10.0))}})
-		"buca":
-			cmd.merge({"tipo": "buche", "valori": {"raggio": snappedf(minf(dimm.x, dimm.y) * 0.4, 0.5)}})
-		"paletto":
-			cmd.merge({"tipo": "elastici", "valori": {"raggio": snappedf(minf(dimm.x, dimm.y) * 0.45, 0.5)}})
-		"forma":
-			var h := dimm * 0.45
-			cmd.merge({"tipo": "muri", "punti": [pos + Vector2(-h.x, -h.y), pos + Vector2(h.x, -h.y), pos + Vector2(h.x, h.y), pos + Vector2(-h.x, h.y)], "chiuso": true, "valori": {"tipo": "gomma"}})
-		"fionda":
-			cmd.merge({"tipo": "muri", "preset": "fionda"})
-		"rampa":
-			# percorso iniziale lungo il lato lungo dell'immagine (dal basso verso l'alto); larghezza = 1/4 del lato corto
-			var asse := Vector2(0, dimm.y * 0.42) if dimm.y >= dimm.x else Vector2(dimm.x * 0.42, 0)
-			cmd.merge({"tipo": "rampe", "punti": [pos + asse, pos, pos - asse], "valori": {"larghezza": snappedf(clampf(minf(dimm.x, dimm.y) * 0.25, 34.0, 120.0), 1.0)}})
-		"immagine":
-			cmd.merge({"tipo": "decorazioni", "valori": {"dim": dimm}})
-	var ra := esegui(cmd, "editor")
-	if not ra.get("ok", false):
-		return ra
-	var ri := _immagine({"id": ra["id"], "file": f, "dim": dimm, "pos": [0, 0], "modo": "sostituisce"})
-	if ri.get("ok", false):
-		_annulla.pop_back()                  # un solo «annulla» per tutto l'elemento
-	var e: Dictionary = pezzo(ra["id"])
-	e["da_immagine"] = cat
-	return {"ok": true, "messaggio": "%s da immagine: «%s» (immagine %.0f × %.0f mm; la collisione azzurra si regola a destra)" % [CATEGORIE_IMMAGINE[cat][0].get_slice(" (", 0), ra["id"], dimm.x, dimm.y], "id": ra["id"]}
+	var costr: Dictionary = call(str(cd["costruisci"]), pos, dimm, f)
+	var prima := _annulla.size()
+	var ids: Array = []
+	for cmd in costr["comandi"]:
+		var ra := esegui(cmd, "editor")
+		if not ra.get("ok", false):
+			# non si è potuto fare: si tolgono i pezzi già messi e si torna come prima (nessun «annulla» nuovo)
+			for k2 in ids:
+				var t2 := trova(str(k2))
+				if not t2.is_empty():
+					desc[t2[0]].remove_at(t2[1])
+			_pulisci_immagini()
+			while _annulla.size() > prima:
+				_annulla.pop_back()
+			return ra
+		ids.append(str(ra["id"]))
+	var principale := str(ids[int(costr.get("principale", 0))])
+	var opz: Dictionary = costr.get("immagine", {})
+	var dim_im: Vector2 = opz.get("dim", dimm)
+	var cmd_im := {"id": principale, "file": f, "dim": dim_im, "pos": opz.get("pos", Vector2.ZERO), "modo": "sostituisce"}
+	if opz.has("rot"):
+		cmd_im["rot"] = rad_to_deg(float(opz["rot"]))
+	var ri := _immagine(cmd_im)
+	if not ri.get("ok", false):
+		return ri
+	for k3 in ids:
+		var e: Dictionary = pezzo(str(k3))
+		e["da_immagine"] = cat
+		e["elemento_id"] = principale          # tutti i pezzi dell'elemento: si spostano, si salvano e si tolgono insieme
+	while _annulla.size() > prima + 1:
+		_annulla.pop_back()                    # un solo «annulla» per tutto l'elemento
+	_fatto()
+	var msg := "%s da immagine: «%s» (immagine %.0f × %.0f mm; la collisione azzurra si regola a destra)" % [str(cd["nome"]).get_slice(" (", 0), principale, dimm.x, dimm.y]
+	# EA4 (decisione del direttore): col motore VUPIICS il bumper è rotondo; se l'immagine è ovale lo si dice subito
+	if not TraduciEditor.non_nativi({"bumper": [pezzo(principale)]}).is_empty():
+		msg += " Col motore VUPIICS il bumper è ROTONDO (un cerchio col raggio): per una sagoma ovale, in modo PRO il pannello offre una forma libera (gomma o fionda)."
+	return {"ok": true, "messaggio": msg, "id": principale, "ids": ids}
+
+## EA2: i pezzi di uno stesso elemento da immagine (hanno tutti `elemento_id` = id del pezzo principale): [[chiave, pezzo]].
+static func pezzi_elemento(desc: Dictionary, elemento_id: String) -> Array:
+	var out: Array = []
+	if elemento_id == "":
+		return out
+	for k in desc:
+		if not desc[k] is Array:
+			continue
+		for e in desc[k]:
+			if e is Dictionary and str(e.get("elemento_id", "")) == elemento_id:
+				out.append([k, e])
+	return out
+
+## EA2: gli ALTRI pezzi dell'elemento da immagine a cui appartiene `id` (da spostare insieme a lui).
+static func fratelli_elemento(desc: Dictionary, id: String) -> Array:
+	var out: Array = []
+	for p in pezzi_elemento(desc, elemento_id_di(desc, id)):
+		if str(p[1].get("id", "")) != id:
+			out.append(p)
+	return out
+
+## EA2: l'`elemento_id` del pezzo `id` ("" se non fa parte di un elemento da immagine).
+static func elemento_id_di(desc: Dictionary, id: String) -> String:
+	for k in desc:
+		if not desc[k] is Array:
+			continue
+		for e in desc[k]:
+			if e is Dictionary and str(e.get("id", "")) == id:
+				return str(e.get("elemento_id", ""))
+	return ""
+
+## EA4 (20/12, decisione del direttore): col motore di VUPIICS il bumper è un CERCHIO col `raggio`; l'ovale
+## (`raggio_y`, `angolo_coll`) e il `rimbalzo` restano solo nel motore dell'editor. Per le sagome non rotonde si
+## offre una FORMA LIBERA: un muro chiuso a gomma (col motore VUPIICS è un Rubber, elasticità 0,8) oppure con i
+## tratti-fionda (una Surface con slingshot che spara) della stessa sagoma, misura e posizione, con la tua immagine.
+## Nessuna fisica inventata: sono pezzi che ci sono già (`muri`) coi loro campi.
+## Comando: {"comando": "bumper_a_forma_libera", "id", "forma": "gomma" | "fionda"}.
+func _bumper_a_forma_libera(c: Dictionary) -> Dictionary:
+	var t := trova(str(c.get("id", "")))
+	if t.is_empty() or t[0] != "bumper":
+		return {"ok": false, "messaggio": "Scegli prima un bumper"}
+	var e: Dictionary = desc["bumper"][t[1]]
+	var forma := str(c.get("forma", "gomma"))
+	if not forma in ["gomma", "fionda"]:
+		return {"ok": false, "messaggio": "Forma libera: «gomma» (la pallina rimbalza) oppure «fionda» (spara la pallina)"}
+	var pos: Vector2 = e.get("pos", Vector2.ZERO)
+	var rx := maxf(float(e.get("raggio", 26.0)), 4.0)
+	var ry := maxf(float(e.get("raggio_y", rx)), 4.0)
+	var ang := float(e.get("angolo_coll", 0.0))
+	var n := 12
+	var punti: Array = []
+	var curvi: Array = []
+	var fionda: Array = []
+	for i in n:
+		var a := TAU * float(i) / float(n)
+		punti.append(pos + Vector2(cos(a) * rx, sin(a) * ry).rotated(ang))
+		curvi.append(true)
+		fionda.append(forma == "fionda")
+	var valori := {"tipo": "gomma" if forma == "gomma" else "metallo", "altezza": clampf(float(e.get("altezza_3d", 22.0)), 5.0, 60.0)}
+	if forma == "fionda":
+		valori["forza_fionda"] = clampf(float(e.get("forza", 760.0)), 200.0, 1500.0)
+	var r := _aggiungi({"tipo": "muri", "punti": punti, "chiuso": true, "curvi": curvi, "fionda": fionda, "valori": valori})
+	if not r.get("ok", false):
+		return r
+	var nuovo: Dictionary = pezzo(str(r["id"]))
+	for x in ["colore", "colore_2", "aspetto", "bordo", "colore_bordo", "da_immagine"]:
+		if e.has(x):
+			nuovo[x] = e[x]
+	if e.get("immagine") is Dictionary:
+		nuovo["immagine"] = (e["immagine"] as Dictionary).duplicate(true)     # la tua immagine resta dov'era
+	desc["bumper"].remove_at(t[1])
+	_pulisci_immagini()
+	_fatto()
+	return {"ok": true, "messaggio": "Bumper «%s» diventato una forma libera: muro chiuso «%s» (%s). Col motore VUPIICS è %s." % [
+		str(e["id"]), r["id"], "gomma" if forma == "gomma" else "tratti-fionda",
+		"un Rubber (la pallina rimbalza)" if forma == "gomma" else "una fionda (Surface con slingshot)"], "id": r["id"]}
 
 # ================================================================ I MIEI ELEMENTI (v0.19, libreria)
 ## Un elemento configurato (pezzo con immagine, collisione e fisica) si salva in un file nella cartella
 ## «libreria_elementi» (accanto al progetto dell'editor, uguale per tutti i tavoli) e si inserisce in altri tavoli.
-## File = var_to_str di {chiave, pezzo (posizione relativa 0,0), immagini: {nome: PNG base64}, data}.
+## File = var_to_str di {pezzi: [{chiave, pezzo (posizione relativa 0,0)}, …], immagini: {nome: PNG base64}, tipo, data}.
+## EA3 (20/12): un elemento può avere PIÙ pezzi (es. la corsia: immagine + guide + sensore + luce). I file vecchi con
+## un solo `pezzo` si leggono ancora (`_voci_elemento`).
 static func cartella_libreria() -> String:
 	return ProjectSettings.globalize_path("res://").path_join("..").path_join("libreria_elementi").simplify_path()
 
-static func elenco_elementi() -> Array:
-	var d := cartella_libreria()
+## T4 (20/12/2026): la libreria ha due tipi di file: i singoli pezzi `.elemento` e i GRUPPI di VPX `.vpz` (un pack
+## copiato: si inseriscono in un altro tavolo con lo stesso comando `elemento_inserisci`, riuso di `_inserisci_gruppo`).
+static func elenco_elementi(cartella_scelta := "") -> Array:
+	var d := cartella_scelta if cartella_scelta != "" else cartella_libreria()
 	if not DirAccess.dir_exists_absolute(d):
 		return []
 	var out: Array = []
 	for f in DirAccess.get_files_at(d):
-		if f.ends_with(".elemento"):
-			out.append(f.get_basename())
+		if f.ends_with(".elemento") or f.ends_with(".vpz"):
+			var n := f.get_basename()
+			if not out.has(n):
+				out.append(n)
 	out.sort()
 	return out
 
+## EA3: i pezzi di un file `.elemento` (o di un dizionario già letto): [{chiave, pezzo}, …]. I file vecchi, con un
+## solo `pezzo`, danno un elenco di un pezzo solo.
+static func voci_elemento(dati) -> Array:
+	if not dati is Dictionary:
+		return []
+	if dati.get("pezzi") is Array:
+		var out: Array = []
+		for v in dati["pezzi"]:
+			if v is Dictionary and v.get("pezzo") is Dictionary:
+				out.append({"chiave": str(v.get("chiave", "")), "pezzo": v["pezzo"]})
+		return out
+	if dati.get("pezzo") is Dictionary:
+		return [{"chiave": str(dati.get("chiave", "")), "pezzo": dati["pezzo"]}]
+	return []
+
+## EA3: l'elenco della libreria con tipo, numero di pezzi e immagine di anteprima (per la finestra «I miei elementi»).
+static func dettagli_elementi(cartella_scelta := "") -> Array:
+	var d := cartella_scelta if cartella_scelta != "" else cartella_libreria()
+	var out: Array = []
+	for n in elenco_elementi(d):
+		var voce := {"nome": str(n), "tipo": "", "pezzi": 0, "anteprima": "", "data": "", "gruppo": false}
+		var fi := d.path_join(str(n) + ".elemento")
+		if FileAccess.file_exists(fi):
+			var dati = str_to_var(FileAccess.get_file_as_string(fi))
+			if dati is Dictionary:
+				var voci: Array = voci_elemento(dati)
+				voce["pezzi"] = voci.size()
+				voce["data"] = str(dati.get("data", ""))
+				voce["tipo"] = str(dati.get("tipo", ""))
+				if str(voce["tipo"]) == "" and voci.size() > 0:
+					voce["tipo"] = str(voci[0].get("chiave", ""))
+				var imm = dati.get("immagini", {})
+				if voci.size() > 0 and imm is Dictionary and PittorePezzi.ha_immagine(voci[0].get("pezzo", {})):
+					var ni := str(voci[0]["pezzo"]["immagine"].get("nome", ""))
+					if imm.has(ni):
+						voce["anteprima"] = str(imm[ni])
+		else:
+			voce["gruppo"] = true
+			voce["tipo"] = "gruppo"
+		out.append(voce)
+	return out
+
 func _libreria_cmd(c: Dictionary) -> Dictionary:
-	var dir := cartella_libreria()
+	var dir := str(c.get("cartella", cartella_libreria()))     # T4: cartella a scelta (predefinita: «libreria_elementi»)
 	match str(c["comando"]):
 		"elementi_elenco":
-			var el := elenco_elementi()
+			var el := elenco_elementi(dir)
 			return {"ok": true, "messaggio": "%d elementi in libreria" % el.size(), "elementi": el}
 		"elemento_salva":
+			# T4: salva un GRUPPO di VPX (un pack o una cartella di gruppo) come `<nome>.vpz` in libreria
+			if str(c.get("gruppo", "")) != "":
+				var percorso := str(c["gruppo"])
+				var letto := ImportaVPX.leggi(percorso)
+				if not letto.get("ok", false):
+					return letto
+				if (letto.get("gruppo", {}) as Dictionary).is_empty() and not bool(letto.get("parziale", false)):
+					return {"ok": false, "messaggio": "Questo non è un gruppo di VUPIICS: nella libreria dei gruppi si salva un gruppo (pack di pezzi)"}
+				var gnome := str(c.get("nome", "")).strip_edges().validate_filename()
+				if gnome == "":
+					gnome = str(letto.get("nome_gruppo", "")).strip_edges().validate_filename()
+				if gnome == "":
+					gnome = percorso.trim_suffix("/").get_file().validate_filename()
+				if gnome == "":
+					return {"ok": false, "messaggio": "Serve un nome per il gruppo nella libreria"}
+				DirAccess.make_dir_recursive_absolute(dir)
+				var out := dir.path_join(gnome + ".vpz")
+				var pack := str(letto.get("pack", percorso))
+				var scritto := false
+				if pack.get_extension().to_lower() == "vpz" and FileAccess.file_exists(pack):
+					scritto = DirAccess.copy_absolute(pack, out) == OK
+				else:
+					scritto = ImportaVPX.scrivi_vpz(pack, out)
+				if not scritto:
+					return {"ok": false, "messaggio": "Non riesco a scrivere nella libreria"}
+				return {"ok": true, "messaggio": "Gruppo «%s» salvato in «I miei elementi» (file %s.vpz)" % [gnome, gnome]}
 			var t := trova(str(c.get("id", "")))
 			if t.is_empty():
 				return {"ok": false, "messaggio": "Scegli prima un pezzo"}
 			var k: String = t[0]
-			var e: Dictionary = (desc[k][t[1]] as Dictionary).duplicate(true)
+			var e0: Dictionary = desc[k][t[1]]
+			# EA3: un elemento da immagine può avere più pezzi (es. la corsia): si salvano tutti, il principale per primo
+			var membri: Array = [[k, e0]]
+			var eid := str(e0.get("elemento_id", ""))
+			if eid != "":
+				for p in pezzi_elemento(desc, eid):
+					if str(p[1].get("id", "")) != str(e0.get("id", "")):
+						membri.append(p)
+				if str(e0.get("id", "")) != eid:
+					# il pezzo principale (id = elemento_id) va per primo: è quello che si posa nel punto d'inserimento
+					for i in range(1, membri.size()):
+						if str(membri[i][1].get("id", "")) == eid:
+							var primo: Array = membri[i]
+							membri.remove_at(i)
+							membri.push_front(primo)
+							break
 			var nome := str(c.get("nome", "")).strip_edges().validate_filename()
 			if nome == "":
-				nome = str(e["id"])
-			# posizione relativa: il pezzo si salva centrato in 0,0
-			var cen := centro(k, e)
-			_sposta_dati(k, e, -cen)
-			e.erase("id")
-			for x in ["livello", "livello_auto", "gruppo"]:
-				e.erase(x)
+				nome = str(e0["id"])
+			# posizione relativa: il pezzo principale si salva centrato in 0,0, gli altri restano dove sono rispetto a lui
+			var cen := centro(k, e0)
+			var voci: Array = []
 			var imm := {}
-			if PittorePezzi.ha_immagine(e) and desc.get("immagini", {}).has(str(e["immagine"]["nome"])):
-				imm[str(e["immagine"]["nome"])] = desc["immagini"][str(e["immagine"]["nome"])]
+			for m in membri:
+				var km := str(m[0])
+				var em: Dictionary = (m[1] as Dictionary).duplicate(true)
+				_sposta_dati(km, em, -cen)
+				em.erase("id")
+				for x in ["livello", "livello_auto", "gruppo", "elemento_id"]:
+					em.erase(x)                 # l'elemento_id si rifà nuovo a ogni inserimento
+				if PittorePezzi.ha_immagine(em) and desc.get("immagini", {}).has(str(em["immagine"]["nome"])):
+					imm[str(em["immagine"]["nome"])] = desc["immagini"][str(em["immagine"]["nome"])]
+				voci.append({"chiave": km, "pezzo": em})
 			DirAccess.make_dir_recursive_absolute(dir)
 			var fa := FileAccess.open(dir.path_join(nome + ".elemento"), FileAccess.WRITE)
 			if fa == null:
 				return {"ok": false, "messaggio": "Non riesco a scrivere nella libreria"}
-			fa.store_string(var_to_str({"chiave": k, "pezzo": e, "immagini": imm, "data": Time.get_date_string_from_system()}))
+			fa.store_string(var_to_str({"pezzi": voci, "immagini": imm, "tipo": str(e0.get("da_immagine", "")), "data": Time.get_date_string_from_system()}))
 			fa.close()
-			return {"ok": true, "messaggio": "Elemento «%s» salvato in «I miei elementi»" % nome}
+			return {"ok": true, "messaggio": "Elemento «%s» salvato in «I miei elementi» (%s)" % [nome, "1 pezzo" if voci.size() == 1 else "%d pezzi" % voci.size()]}
 		"elemento_togli":
-			var ft := dir.path_join(str(c.get("nome", "")) + ".elemento")
-			if not FileAccess.file_exists(ft):
+			var ft := ""
+			for ext in [".elemento", ".vpz"]:
+				if FileAccess.file_exists(dir.path_join(str(c.get("nome", "")) + ext)):
+					ft = dir.path_join(str(c.get("nome", "")) + ext)
+			if ft == "":
 				return {"ok": false, "messaggio": "Elemento sconosciuto"}
 			OS.move_to_trash(ft)
 			return {"ok": true, "messaggio": "Elemento tolto dalla libreria (è nel Cestino)"}
 	# elemento_inserisci
+	# T4: un elemento `.vpz` è un GRUPPO di VPX: si inserisce con lo stesso codice del comando `inserisci_gruppo`
+	var fvpz := dir.path_join(str(c.get("nome", "")) + ".vpz")
+	if FileAccess.file_exists(fvpz):
+		return _inserisci_gruppo({"file": fvpz, "pos": c.get("pos", Vector2(317, 560)), "da_libreria": true})
 	var fi := dir.path_join(str(c.get("nome", "")) + ".elemento")
 	var dati = str_to_var(FileAccess.get_file_as_string(fi)) if FileAccess.file_exists(fi) else null
-	if not dati is Dictionary or not dati.has("pezzo"):
+	var voci: Array = voci_elemento(dati)
+	if voci.is_empty():
 		return {"ok": false, "messaggio": "Elemento non leggibile: " + str(c.get("nome", ""))}
-	var kk := str(dati["chiave"])
-	var nuovo: Dictionary = (dati["pezzo"] as Dictionary).duplicate(true)
-	nuovo["id"] = nuovo_id(kk)
-	_sposta_dati(kk, nuovo, _vec(c.get("pos", Vector2(317, 560))))
-	_ricorda()
+	var dove := _vec(c.get("pos", Vector2(317, 560)))
+	_ricorda()                                   # EA3: un solo «annulla» per tutto l'elemento, anche a più pezzi
 	if not desc.get("immagini") is Dictionary:
 		desc["immagini"] = {}
+	var rinomina := {}
 	for n in dati.get("immagini", {}):
 		var nome_i := str(n)
 		var k2 := 2
@@ -3875,13 +4571,29 @@ func _libreria_cmd(c: Dictionary) -> Dictionary:
 			nome_i = "%s_%d" % [n, k2]
 			k2 += 1
 		desc["immagini"][nome_i] = dati["immagini"][n]
-		if PittorePezzi.ha_immagine(nuovo) and str(nuovo["immagine"]["nome"]) == str(n):
-			nuovo["immagine"]["nome"] = nome_i
-	if not desc.get(kk) is Array:
-		desc[kk] = []
-	desc[kk].append(nuovo)
+		rinomina[str(n)] = nome_i                 # una sola copia dell'immagine, anche se l'elemento ha più pezzi
+	var ids: Array = []
+	var principale := ""
+	for i in voci.size():
+		var kk := str(voci[i]["chiave"])
+		var nuovo: Dictionary = (voci[i]["pezzo"] as Dictionary).duplicate(true)
+		nuovo["id"] = nuovo_id(kk)
+		_sposta_dati(kk, nuovo, dove)
+		if PittorePezzi.ha_immagine(nuovo) and rinomina.has(str(nuovo["immagine"]["nome"])):
+			nuovo["immagine"]["nome"] = rinomina[str(nuovo["immagine"]["nome"])]
+		if not desc.get(kk) is Array:
+			desc[kk] = []
+		desc[kk].append(nuovo)
+		ids.append(nuovo["id"])
+		if i == 0:
+			principale = str(nuovo["id"])
+	if voci.size() > 1 or str((voci[0]["pezzo"] as Dictionary).get("elemento_id", "")) != "":
+		for i in ids.size():
+			var e3: Dictionary = pezzo(str(ids[i]))
+			if not e3.is_empty():
+				e3["elemento_id"] = principale    # l'elemento resta legato ai suoi pezzi (id nuovo, mai quello di prima)
 	_fatto()
-	return {"ok": true, "messaggio": "Inserito «%s» come «%s»" % [c.get("nome", ""), nuovo["id"]], "id": nuovo["id"]}
+	return {"ok": true, "messaggio": "Inserito «%s» come «%s»%s" % [c.get("nome", ""), principale, "" if voci.size() == 1 else " (%d pezzi)" % voci.size()], "id": principale, "ids": ids}
 
 ## Sposta tutti i dati di posizione di un pezzo di `d` (posizione, punti, controllo).
 static func _sposta_dati(k: String, e: Dictionary, d: Vector2) -> void:
