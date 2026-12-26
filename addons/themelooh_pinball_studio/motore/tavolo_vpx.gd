@@ -1051,9 +1051,11 @@ func _campo_rilascia(c, vel: Vector2) -> void:
 ## R11A: una buca comandata dallo script (abilita/spenta). Oltre allo stato del gioco si spegne la forma d'urto vera nel
 ## motore VPX: `solido()` scrive `m_enabled` dell'oggetto della buca, la stessa cosa che fa `Kicker.Enabled` in VPX
 ## (`put_Enabled` aggiorna `m_phitkickercircle->m_enabled`), in GDScript e nel mondo C++.
+## 26/12/2026: con lo script VERO acceso la buca nel motore la comanda SOLO lui (`Kicker.Enabled` → `_fisica.solido`): le regole
+## lette all'importazione spegnevano a inizio pallina buche che lo script non spegne (la pallina restava ferma in una buca).
 func abilita_buca(id: String, acceso: bool) -> void:
 	super.abilita_buca(id, acceso)
-	if fisica == null:
+	if fisica == null or script_vero_acceso():
 		return
 	for bu in d.get("buche", []):
 		if str(bu.get("id", "")) == id:

@@ -161,7 +161,7 @@ const CARTELLA_IMMAGINI_ESPORTA := "immagini_pack"
 const FILE_COTTURA_ESPORTA := ["play2d.json", "fondo.png", "sopra.png", "palla.png", "distanza.bin", "editor2d.json", "pacchetto.json"]
 const FILE_PACK_ESPORTA := ["script.vbs", "table.json", "pacchetto.json"]
 const CARTELLE_PACK_ESPORTA := ["parts", "collections", "images", "sounds", "user", "scripts"]
-const CARTELLE_COTTURA_ESPORTA := ["user", "scripts"]
+const CARTELLE_COTTURA_ESPORTA := ["user", "scripts", "scene", "stati"]
 const MAX_PAGINE_ATLANTE_ESPORTA := 64
 
 static func _assoluto(p: String) -> String:
@@ -258,7 +258,7 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 						if pf != "":
 							elenco[pf] = true
 		# sfondo e LED della cottura sono facoltativi: se ci sono vanno nel gioco
-		for fac in ["sfondo.png", "led.json", "tabellone.json"]:
+		for fac in ["sfondo.png", "led.json", "tabellone.json", "scene.json", "stati.json"]:
 			if FileAccess.file_exists(src_cot.path_join(fac)):
 				elenco[fac] = true
 		for rel in elenco:

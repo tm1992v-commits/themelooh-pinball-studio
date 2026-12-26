@@ -415,18 +415,22 @@ func _crea_bus_script() -> int:
 	return i
 
 ## Una voce libera per lo script: prima una voce ferma (di qualunque suono: non sta suonando), altrimenti una nuova.
-## Oltre SCRIPT_VOCI_MAX si ruba la voce accesa da più tempo (nessuna valanga di bus e lettori).
+## Oltre SCRIPT_VOCI_MAX si ruba la voce accesa da più tempo tra quelle NON in ciclo (nessuna valanga di bus e lettori);
+## se sono tutte in ciclo (es. la musica) si crea una voce in più (26/12/2026: VUPIICS non ha limite di voci).
 func _nuova_voce_script() -> Dictionary:
 	for v in _script_voci:
 		if not bool(v["attiva"]):
 			return v
 	if _script_voci.size() >= SCRIPT_VOCI_MAX:
-		var vecchia: Dictionary = _script_voci[0]
+		var vecchia: Dictionary = {}
 		for v in _script_voci:
-			if int(v["inizio"]) < int(vecchia["inizio"]):
+			if int(v["restanti"]) < 0:     # 26/12/2026: VUPIICS non ha limite di voci; i suoni in ciclo non si toccano
+				continue
+			if vecchia.is_empty() or int(v["inizio"]) < int(vecchia["inizio"]):
 				vecchia = v
-		_ferma_voce_script(vecchia)
-		return vecchia
+		if not vecchia.is_empty():
+			_ferma_voce_script(vecchia)
+			return vecchia
 	var p := AudioStreamPlayer.new()
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(p)

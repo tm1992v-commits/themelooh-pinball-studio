@@ -49,6 +49,12 @@ func _ready() -> void:
 		s.veri["Tilted"] = -1
 		l.aggiorna_modo()
 		_prova("VBScript True = -1: tilt", l.modo == "tilt", str(l.modo))
+		s.veri = {"Not bGameInPlay": "0", "bMultiBallMode": "-1", "Tilted": "False"}        # il motore risponde a parole
+		l.aggiorna_modo()
+		_prova("risposte a parole: 0 e False sono falsi, -1 e' vero", l.modo == "multiball", str(l.modo))
+		s.veri = {"Not bGameInPlay": "True"}
+		l.aggiorna_modo()
+		_prova("True a parole = vero", l.modo == "attesa", str(l.modo))
 		var prima: int = s.chieste
 		for i in 30:
 			l._process(1.0 / 60.0)

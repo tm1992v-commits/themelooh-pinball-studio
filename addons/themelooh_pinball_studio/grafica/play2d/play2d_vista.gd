@@ -318,6 +318,11 @@ func _crea_materiali() -> void:
 	_materiali["add_dst_alpha"] = dst
 
 
+## Materiale del solo fondo: lo usa stati_fondo.gd per cambiare la luce del tavolo.
+func materiale_fondo() -> ShaderMaterial:
+	return _materiali.get("copia", null)
+
+
 static func _nuovo_materiale(shader: Shader) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader

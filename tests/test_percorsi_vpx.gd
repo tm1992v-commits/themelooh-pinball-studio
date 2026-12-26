@@ -115,7 +115,7 @@ func _ready() -> void:
 	_scrivi(cot.path_join("play2d.json"), JSON.stringify(pj))
 	for f in ["fondo.png", "sopra.png", "palla.png", "atlas.png", "atlas_1.png", "distanza.bin", "editor2d.json",
 			"pacchetto.json", "trasparenza.bin", "distanza_opaca.bin", "plastica_piu.png", "plastica_meno.png", "velo.bin",
-			"velati/inserttxt.png", "pose_palla.bin"]:
+			"velati/inserttxt.png", "pose_palla.bin", "scene.json", "stati.json", "scene/oggetto.png", "stati/notte.png"]:
 		_scrivi(cot.path_join(f), "contenuto di " + f)
 	# file della cottura che il gioco NON legge: non devono entrare nel gioco
 	_scrivi(cot.path_join("peso.json"), "{}")
@@ -138,7 +138,8 @@ func _ready() -> void:
 		and not str(d3.get("vpx_immagini", "")).contains(base))
 	for f in ["play2d.json", "fondo.png", "sopra.png", "palla.png", "atlas.png", "atlas_1.png", "distanza.bin",
 			"editor2d.json", "pacchetto.json", "trasparenza.bin", "distanza_opaca.bin", "plastica_piu.png",
-			"plastica_meno.png", "velo.bin", "velati/inserttxt.png", "pose_palla.bin"]:
+			"plastica_meno.png", "velo.bin", "velati/inserttxt.png", "pose_palla.bin",
+			"scene.json", "stati.json", "scene/oggetto.png", "stati/notte.png"]:
 		_prova("esportato: cottura/%s copiato" % f, FileAccess.file_exists(gioco.path_join("cottura").path_join(f)))
 	for f in ["peso.json", "tavolo_senza_veli.png", "velati/non_citato.png"]:
 		_prova("esportato: cottura/%s (non letto dal gioco) NON copiato" % f,

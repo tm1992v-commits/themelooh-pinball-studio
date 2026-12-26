@@ -29,6 +29,8 @@ const Play2DDati := preload("res://addons/themelooh_pinball_studio/grafica/play2
 const Play2DFonteTPS := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte_tps.gd")
 const Play2DVista := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_vista.gd")
 const LedLaterali := preload("res://addons/themelooh_pinball_studio/grafica/led_laterali.gd")
+const StatiFondo := preload("res://addons/themelooh_pinball_studio/grafica/stati_fondo.gd")
+const SceneVive := preload("res://addons/themelooh_pinball_studio/grafica/scene_vive.gd")
 const TabelloneScript := preload("res://addons/themelooh_pinball_studio/grafica/tabellone_script.gd")
 
 const C_FONDO := Color(0.05, 0.05, 0.07)
@@ -102,6 +104,8 @@ var _fonte_play2d = null               # Play2DFonteTPS
 var _play2d_strato: CanvasLayer = null
 var _sfondo_play2d: Sprite2D = null    # sfondo facoltativo (sfondo.png nella cottura) dietro al tavolo
 var _led_play2d = null                 # LED laterali (led.json nella cottura), null se il tavolo non li ha
+var _stati_play2d = null               # luci del tavolo che cambiano (stati.json nella cottura), null se il tavolo non le ha
+var _scene_play2d = null               # scene animate (scene.json nella cottura), null se il tavolo non le ha
 var _tabellone_play2d = null           # tabellone dello script senza FlexDMD (tabellone.json), null se FlexDMD vero o niente file
 
 func _exit_tree() -> void:
@@ -319,6 +323,22 @@ func _prepara_play2d() -> void:
 		_led_play2d.z_index = 3000
 		_play2d_strato.add_child(_led_play2d)
 		_led_play2d.prepara(percorso_led, _valuta_script)
+	var percorso_stati := str(_play2d_dati_cartella).path_join("stati.json")
+	if FileAccess.file_exists(percorso_stati):
+		_stati_play2d = StatiFondo.new()
+		_play2d_strato.add_child(_stati_play2d)
+		_stati_play2d.prepara(percorso_stati, _play2d.texture_pagina("fondo"), _play2d.materiale_fondo(), _valuta_script)
+	var percorso_scene := str(_play2d_dati_cartella).path_join("scene.json")
+	if FileAccess.file_exists(percorso_scene):
+		_scene_play2d = SceneVive.new()
+		_scene_play2d.z_index = 2900
+		_play2d_strato.add_child(_scene_play2d)
+		_scene_play2d.prepara(percorso_scene, _palline_in_pixel)
+		tavolo.evento.connect(_scene_play2d.evento)
+		_scene_play2d.conta_script(_sub_chiamate)
+		_scene_play2d.valuta_script(_valuta_script)
+		if _stati_play2d != null:
+			_stati_play2d.tinge(_scene_play2d.nodo)
 	var percorso_tabellone := str(_play2d_dati_cartella).path_join("tabellone.json")
 	var st_tavolo = tavolo.script_tavolo() if tavolo != null and tavolo.has_method("script_tavolo") else null
 	if FileAccess.file_exists(percorso_tabellone) and st_tavolo != null and st_tavolo.get("flexdmd_muto") == true:
@@ -347,6 +367,9 @@ func _adatta_play2d() -> void:
 	if _led_play2d != null:
 		_led_play2d.position = _play2d.position
 		_led_play2d.scale = _play2d.scale
+	if _scene_play2d != null:
+		_scene_play2d.position = _play2d.position
+		_scene_play2d.scale = _play2d.scale
 	if _tabellone_play2d != null:
 		_tabellone_play2d.position = _play2d.position
 		_tabellone_play2d.scale = _play2d.scale
@@ -355,6 +378,23 @@ func _adatta_play2d() -> void:
 		if alt_sfondo > 0.0:
 			_sfondo_play2d.position = schermo * 0.5
 			_sfondo_play2d.scale = Vector2.ONE * (schermo.y * _play2d.fit_y / alt_sfondo)
+
+## Quante volte il motore ha chiamato ogni Sub dello script del tavolo (vuoto se il tavolo non ha script).
+func _sub_chiamate() -> Dictionary:
+	var st = tavolo.script_tavolo() if tavolo != null and tavolo.has_method("script_tavolo") else null
+	var conta = st.get("_eventi_chiamati") if st != null else null
+	return conta if conta is Dictionary else {}
+
+## Palline visibili come Vector3(x, y, raggio) in pixel della cottura (per le scene animate).
+func _palline_in_pixel() -> Array:
+	var out: Array = []
+	for b in _fonte_play2d.palline():
+		if not bool(b["visibile"]):
+			continue
+		var c: Vector3 = _play2d._project_ball(b["pos"], float(b["raggio"]))
+		var p: Vector2 = _play2d._clip_a_pixel(Vector2(c.x, c.y))
+		out.append(Vector3(p.x, p.y, c.z * 0.5 * _play2d.dati.baked_w))
+	return out
 
 ## Valuta una condizione dello script del tavolo (per i LED laterali).
 ## MotoreVPX::script_valuta restituisce una String: "" se non c'e' script, altrimenti il valore VBScript
@@ -365,7 +405,10 @@ func _valuta_script(e: String):
 	var st = tavolo.script_tavolo()
 	if st == null or st.get("_motore") == null:
 		return null
-	var r = st._motore.call("script_valuta", e)
+	return risposta_script(st._motore.call("script_valuta", e))
+
+## Risposta del motore allo script: [riuscita, testo] o il solo testo. null = lo script non ha risposto.
+static func risposta_script(r):
 	if typeof(r) == TYPE_ARRAY:
 		var ar: Array = r
 		if ar.size() >= 2:
@@ -374,10 +417,7 @@ func _valuta_script(e: String):
 	if typeof(r) == TYPE_BOOL or typeof(r) == TYPE_INT or typeof(r) == TYPE_FLOAT:
 		return r
 	if typeof(r) == TYPE_STRING:
-		var s := str(r).strip_edges()
-		if s == "" or s == "0" or s.to_lower() == "false":
-			return false
-		return true
+		return str(r).strip_edges()        # il testo com'e': chi ascolta decide se e' un numero (conteggi) o un vero/falso
 	return null
 
 ## Valore dello script come testo per il tabellone senza FlexDMD ("" se non c'e' script).

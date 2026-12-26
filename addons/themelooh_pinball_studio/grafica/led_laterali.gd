@@ -11,6 +11,7 @@ var _mmi: MultiMeshInstance2D = null
 var _mat: ShaderMaterial = null
 var _modi: Array = []
 var _tempo := 0.0
+const StatiFondo := preload("res://addons/themelooh_pinball_studio/grafica/stati_fondo.gd")
 var _valuta: Callable = Callable()
 
 const CODICE_SHADER := """
@@ -180,13 +181,7 @@ func aggiorna_modo() -> void:
 	for coppia in _modi:
 		if typeof(coppia) != TYPE_ARRAY or (coppia as Array).size() < 2:
 			continue
-		var r = _valuta.call(str(coppia[1]))
-		var vero := false
-		if typeof(r) == TYPE_BOOL:
-			vero = r
-		elif typeof(r) == TYPE_INT or typeof(r) == TYPE_FLOAT:
-			vero = float(r) != 0.0
-		if vero:
+		if StatiFondo.risposta_vera(_valuta.call(str(coppia[1]))):
 			nuovo = str(coppia[0])
 			break
 	if nuovo == modo:
