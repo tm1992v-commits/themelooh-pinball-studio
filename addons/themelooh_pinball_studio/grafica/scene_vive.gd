@@ -5,6 +5,7 @@
 ## Livello "sotto": shader che buca lo sprite dove passa la pallina; "segue": lo sprite insegue la pallina vicina.
 extends Node2D
 
+const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 const CODICE_SHADER := """
 shader_type canvas_item;
 
@@ -124,6 +125,8 @@ func prepara(percorso: String, palline: Callable) -> int:
 			var img: Image = null
 			if FileAccess.file_exists(percorso_foglio):
 				img = Image.load_from_file(percorso_foglio)
+			if img != null:
+				Barra.passo("foglio")
 			if img == null or img.is_empty():
 				immagini[percorso_foglio] = null
 			else:

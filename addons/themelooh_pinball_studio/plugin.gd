@@ -15,6 +15,7 @@ const AUTOLOAD := {
 	"Parametri": BASE + "motore/parametri.gd",
 	"Audio": BASE + "motore/audio.gd",
 	"Comandi": BASE + "motore/comandi.gd",
+	"Caricamento": BASE + "motore/barra_caricamento.gd",      # la barra di caricamento: deve restare l'ultima
 }
 const MENU_GIOCA := "TheMelooh Pinball Studio: gioca il tavolo aperto"
 const MENU_CONTROLLA := "TheMelooh Pinball Studio: controlla il tavolo aperto"

@@ -9,6 +9,7 @@
 extends Node
 
 const DatiAndroid := preload("res://addons/themelooh_pinball_studio/motore/dati_android.gd")
+const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 
 var desc: Dictionary
 var tavolo: TavoloFisico
@@ -77,6 +78,7 @@ func _mem(fase: String) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Barra.passo("avvio")
 	_mem("avvio")
 	# E13 (20/12/2026): partite ripetibili con --seme=N (stessa successione di numeri casuali di Godot per giocatore
 	# automatico e carica della molla delle prove); senza l'argomento resta tutto come prima.
@@ -106,6 +108,7 @@ func _ready() -> void:
 		# cartella del file .tavolo (in un gioco esportato: res://gioco/); quelli assoluti restano come sono.
 		PercorsiVPX.cartella_tavolo = tavolo_file.get_base_dir()
 		desc = FileTavolo.leggi(tavolo_file)
+		Barra.passo("tavolo letto")
 		# R14A: quale file e in quale formato è stato letto (serve alle prove e al rapporto: binario o testo)
 		var _tf := FileAccess.open(tavolo_file, FileAccess.READ)
 		# R14B: quante immagini arrivano ancora in TESTO base64 (0 = il file è nel formato nuovo, dati in byte)
@@ -117,6 +120,7 @@ func _ready() -> void:
 		# R14B: col file binario nuovo non c'è niente da convertire (le immagini sono già byte); resta per il tavolo in
 		# testo e per i giochi esportati prima, dove le immagini viaggiano in base64
 		PittorePezzi.compatta_immagini(desc)
+		Barra.passo("immagini")
 		# R8C (05/12): i suoni del tavolo importato stanno in «suoni/» accanto al file del tavolo (mai dentro il .tavolo)
 		cartella_suoni = tavolo_file.get_base_dir().path_join(SuoniPezzi.CARTELLA)
 		SuoniRegole.cartella = cartella_suoni            # R13F: le voci delle regole stanno nella stessa cartella
@@ -126,6 +130,7 @@ func _ready() -> void:
 		if desc.is_empty():
 			push_error("FILE TAVOLO NON LEGGIBILE: " + tavolo_file)
 			get_tree().quit(1)
+			Barra.fine()
 			return
 		if tavolo_file.begins_with("res://gioco/") or da_archivio:
 			desc["cartella_musica"] = tavolo_file.get_base_dir().path_join("musica")
@@ -145,10 +150,12 @@ func _ready() -> void:
 	# v0.13: lingua del tabellone scelta nell'editor (i tavoli finiti restano in italiano)
 	Testi.lingua = str(desc.get("lingua", "it"))
 	tavolo = TavoloVPX.new(desc) if TavoloVPX.scelto(desc) else TavoloFisico.new(desc)   # 0.36: motore riscritto se scelto (TavoloVPX)
+	Barra.passo("motore creato")
 	if tavolo_file != "":
 		tavolo.cartella_tavolo = tavolo_file.get_base_dir()
 	tavolo.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(tavolo)
+	Barra.passo("motore pronto")
 	_mem("motore pronto")
 	print("MOTORE DELLA PALLINA: ", tavolo.descrizione_motore())
 	regole = load(script_regole).new()
@@ -156,6 +163,7 @@ func _ready() -> void:
 	regole.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(regole)
 	regole.collega(tavolo)
+	Barra.passo("regole")
 	regole.effetto.connect(_suono)
 	tavolo.evento.connect(_suono_tavolo)
 	tavolo.evento.connect(func(tipo, id, _p): conteggio[tipo + ":" + id] = int(conteggio.get(tipo + ":" + id, 0)) + 1)
@@ -191,6 +199,7 @@ func _ready() -> void:
 		vista = Vista2D.new()
 		add_child(vista)
 		vista.prepara(desc, tavolo, regole)
+		Barra.passo("grafica pronta")
 		if vista.regia != null:
 			vista.regia.sequenze_luci = sequenze_luci      # R8H: la regia accende le luci che le sequenze comandano
 		_mem("grafica pronta")
@@ -202,6 +211,7 @@ func _ready() -> void:
 		menu = MenuGioco.new()
 		add_child(menu)
 		menu.prepara(vista, regole)
+		Barra.passo("menu")
 		if Parametri.argomenti.has("menu"):
 			# --menu apre il menu; --menu=tour_1 apre direttamente quella pagina (foto e prove sul telefono)
 			var p_menu: String = Parametri.arg("menu")
@@ -418,6 +428,7 @@ func _ready() -> void:
 		_prova_multiball.call_deferred(float(Parametri.arg("multiball")))
 	if Parametri.argomenti.has("misura"):
 		_misura.call_deferred(float(Parametri.arg("misura")))
+	Barra.fine()
 
 ## Prova sul telefono (21/11, solo APK di sviluppo con user://argomenti.txt): dopo `attesa` s dall'inizio della
 ## partita parte il multiball pieno; ogni secondo scrive FPS, palline e stato della corsia di lancio (adb logcat).

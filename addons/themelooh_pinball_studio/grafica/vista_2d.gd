@@ -12,6 +12,7 @@
 class_name Vista2D
 extends Node
 
+const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 const VISUALI := ["fissa"]
 const NOMI_VISUALI := {"fissa": "Tavolo intero"}
 const ALTEZZA_HUD := 150.0             # px (schermo 720 di larghezza) in alto per il tabellone
@@ -301,6 +302,8 @@ func _prepara_play2d() -> void:
 	var percorso_sfondo := str(_play2d_dati_cartella).path_join("sfondo.png")
 	if FileAccess.file_exists(percorso_sfondo):
 		var img_sfondo := Image.load_from_file(percorso_sfondo)
+		if img_sfondo != null:
+			Barra.passo("foglio")
 		if img_sfondo != null and not img_sfondo.is_empty():
 			_sfondo_play2d = Sprite2D.new()
 			_sfondo_play2d.texture = ImageTexture.create_from_image(img_sfondo)

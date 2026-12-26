@@ -19,6 +19,7 @@ class_name Play2DDati
 extends RefCounted
 
 ## Play2DFormat.h:14 (PLAY2D_FORMAT)
+const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 const FORMATO_PLAY2D := 1
 ## Play2D.cpp:59 (s_soglia = 60.f)
 const SOGLIA_SOPRA_PREDEFINITA := 60.0
@@ -651,6 +652,7 @@ static func _carica_immagine(percorso: String) -> Image:
 	var img := Image.load_from_file(percorso)
 	if img == null:
 		return null
+	Barra.passo("foglio")
 	if img.get_format() != Image.FORMAT_RGBA8:
 		img.convert(Image.FORMAT_RGBA8)
 	if img.get_width() <= 0 or img.get_height() <= 0:

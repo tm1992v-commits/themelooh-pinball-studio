@@ -7,6 +7,7 @@
 class_name CaricaVPX
 
 const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd")
+const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 ## E12 (20/12/2026): predefiniti di VUPIICS copiati per script (motore_vpx/predefiniti_vpx.gd).
 const P = preload("res://addons/themelooh_pinball_studio/motore_vpx/predefiniti_vpx.gd")
 ## C5 (17/12/2026): unità in cui è scritta la fisica della cottura, come le dichiara Export2D.cpp 6066
@@ -102,6 +103,7 @@ static func da_motore(m, seme := 0) -> Dictionary:
 	var js := spacchetta_resto(m)
 	if js.is_empty():
 		return {}
+	Barra.passo("dati fisica")
 	return _costruisci(js, (m.get("urti", []) as Array) if int(m.get("formato", 0)) == 2 else [], seme)
 
 ## Restituisce {"fisica": FisicaVPX, "saltati": {tipo: n}, "oggetti": n, "avvisi": [testo…]}
@@ -268,6 +270,8 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 		var urti_blocco: Array = js.get("urti_tutti", []) if blocchi.is_empty() else blocco_urti(blocchi[ib])
 		for u in urti_blocco:
 			indice_urto += 1
+			if indice_urto % 1000 == 0:
+				Barra.passo("urti")
 			f.ordine_corrente = indice_urto     # posto nella lista di costruzione di VPX (U.Urto.ordine)
 			if bool(u.get("mobile", false)):
 				continue                        # bordo del mobile: lo fa il motore (C++) o i 4 muri qui sopra (GDScript)
@@ -357,6 +361,7 @@ static func _costruisci(js: Dictionary, blocchi: Array, seme := 0, fondo_aperto 
 		if cancelli.has(o.parte) and o is U.LineSeg and not o is U.TriggerLineSeg:
 			cancelli[o.parte].blockseg = o
 	var n_oggetti := f.urti.size()
+	Barra.passo("urti pronti")
 	f.prepara()
 	f.avvisi = avvisi
 	return {"fisica": f, "saltati": saltati, "oggetti": n_oggetti, "avvisi": avvisi}

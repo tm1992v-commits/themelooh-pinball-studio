@@ -20,6 +20,7 @@ extends TavoloFisico
 
 ## E13: valore esplicito di desc["motore_fisico"] per usare il motore vecchio dell'editor (riserva).
 const MOTORE_EDITOR := "editor"
+const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 
 const MM := 0.53975                  # 1 unità di VPX in mm
 const U = preload("res://addons/themelooh_pinball_studio/motore_vpx/urti_vpx.gd")
@@ -199,6 +200,7 @@ func _ready() -> void:
 			_dati_disegnato = dati
 		r = CaricaVPX.da_info(dati, 0, _disegnato) if not dati.is_empty() else {"fisica": null, "errore": "dati del motore VPX mancanti"}
 	m.call("motore")
+	Barra.passo("fisica")
 	fisica = r.get("fisica")
 	# C1-C6 (17/12/2026): avvisi del caricamento della cottura (campi mancanti nelle cotture vecchie, dati che non
 	# coincidono con le costanti del motore): si leggono nel diario, non si tengono in silenzio.
@@ -216,6 +218,7 @@ func _ready() -> void:
 			cb.collision_mask = 0
 			cb.gravity_scale = 0.0
 	m.call("pezzi godot")
+	Barra.passo("pezzi")
 	if fisica == null:
 		errore = str(r.get("errore", "cottura non leggibile"))
 		push_warning("TavoloVPX: " + errore)
@@ -374,17 +377,20 @@ func _accendi_script_vero() -> void:
 		var r0: Dictionary = st.rapporto()
 		push_warning("TavoloVPX: script del tavolo non caricato: %s" % str(r0.get("errori", [])))
 		return
+	Barra.passo("script letto")
 	# A1b (18/12/2026): i suoni dello script (PlaySound/PlaySoundAt/StopSound → segnali suono_script/suono_fermato)
 	# si sentono davvero. Collegati PRIMA di avvia(): in <Tavolo>_Init lo script può già far partire un suono.
 	st.suono_script.connect(_suono_dello_script)
 	st.suono_fermato.connect(_ferma_suono_dello_script)
 	if st.has_method("file_dei_suoni"):
 		Audio.prepara_script(st.file_dei_suoni())
+		Barra.passo("suoni")
 	# il ponte si collega PRIMA di avvia(): in <Tavolo>_Init lo script crea già palline (come in VUPIICS)
 	_ponte_script = PonteGioco.new()
 	_ponte_script.collega(st, fisica)
 	st.orologio_di_gioco = Parametri.arg("seme") != ""   # 20/12: ripetibile solo nelle prove con --seme
 	var avvio: bool = st.avvia()
+	Barra.passo("script avviato")
 	var r: Dictionary = st.rapporto()
 	_script_tavolo = st
 	print("SCRIPT TAVOLO nel gioco: pack %s | avvio %s | pezzi %d | raccolte %d | file letti %d | errori_script %d | init %d | timer scattati %d" % [

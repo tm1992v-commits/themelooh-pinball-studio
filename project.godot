@@ -25,6 +25,7 @@ config/icon="res://addons/themelooh_pinball_studio/interfaccia/icona/icona.png"
 Parametri="*res://addons/themelooh_pinball_studio/motore/parametri.gd"
 Audio="*res://addons/themelooh_pinball_studio/motore/audio.gd"
 Comandi="*res://addons/themelooh_pinball_studio/motore/comandi.gd"
+Caricamento="*res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd"
 
 [display]
 

@@ -15,6 +15,7 @@ extends RefCounted
 
 ## W1 (25/12/2026): editor2d.json letto una volta sola, con cache leggera (qui non serve «urti_tutti»).
 const LetturaCottura = preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
+const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 
 ## L1 (17/12/2026): lo script ha SCRITTO State, BlinkPattern o BlinkInterval di una parte di tipo luce
 ## (tipo dalla cottura / table.json, non dal nome). nome = nome del pezzo, membro = come lo scrive lo script,
@@ -460,6 +461,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	_suoni_pack.clear()
 	_suoni_mancanti.clear()
 	_suoni_letti = false
+	Barra.passo("plugin")
 	_leggi_suoni_pack()
 	# ---- cottura di VUPIICS: editor2d.json (valori delle proprietà come VPX li dà allo script)
 	var jcot: Dictionary = {}
@@ -478,6 +480,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 			_errore("editor2d.json non valido")
 			return false
 		jcot = dcot
+		Barra.passo("valori")
 	if not jcot.is_empty():
 		var tav_cot = jcot.get("tavolo", {})
 		if tav_cot is Dictionary:
@@ -543,6 +546,8 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 		if not (d is Dictionary):
 			_errore("pezzo non valido: %s" % f)
 			continue
+		if _n_pezzi % 40 == 0:
+			Barra.passo("parti")
 		var nome_p: String = str(f).get_basename()
 		var parte_p := _prossima_parte
 		_prossima_parte += 1

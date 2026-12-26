@@ -51,6 +51,7 @@ var _cpp_pronto := false
 var _quad_cpp := ClassDB.class_exists("Play2DDisegnoCpp") and ClassDB.class_has_method("Play2DDisegnoCpp", "disegna_quad")
 
 # Caricati per percorso: il file compila anche senza la cache delle classi globali (stessa scelta di G0/G1).
+const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 const Play2DDati := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_dati.gd")
 const Play2DFonte := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_fonte.gd")
 const Play2DScelte := preload("res://addons/themelooh_pinball_studio/grafica/play2d/play2d_scelte.gd")
@@ -255,6 +256,7 @@ static func _texture_file(percorso: String) -> Texture2D:
 	var tex: Texture2D = null
 	if img != null:
 		tex = ImageTexture.create_from_image(img)
+		Barra.passo("foglio")
 		if misura:
 			misura_aggiungi("create.pagina", 0.0)
 	_cache_texture[percorso] = tex
