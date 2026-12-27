@@ -9,6 +9,36 @@
 > Mission blocks and the easy light director stay, for people who do not write code.
 > Free and open source (GPL-3.0-or-later). Status and plan: see the issues and the commit history.
 
+## A message to the community
+
+**This work is in progress and not finished yet:** what is done, what is left and what we discarded is in the [rewrite log](docs/project/REWRITE_LOG.md).
+
+> TPS was born from the code of Visual Pinball X (VPX), the pinball simulator created and grown by its community, which I thank. Its physics comes from there, distributed under the free GPL licence. Along with that code, however, came some parts without a clear licence or under licences that are not free.
+>
+> I have worked very hard to clean up TPS: I checked the code file by file, removed what was not needed and rewrote from scratch the necessary parts that did not have a free licence. The new parts come from observing how a table behaves, not from copying the old code.
+>
+> I am aware that, despite the work done, there may still be some parts that I have not managed to make completely original. That is why I invite anyone in the community who would like to help find and rewrite whatever may be left to do it together with me.
+>
+> I apologise if my effort so far has not been enough, but I am truly doing everything I can to reach a goal I deeply believe in: to offer the community a completely free project, open to collaboration and without restrictions imposed by proprietary code or licences.
+>
+> I would like TPS to be a resource for everyone: a project that anyone can use, improve and help grow freely.
+
+<details><summary>Italiano</summary>
+
+**Il lavoro è in corso, non ancora finito:** che cosa è fatto, che cosa manca e che cosa abbiamo scartato è nel [diario della riscrittura](docs/project/REWRITE_LOG.it.md).
+
+> TPS nasce dal codice di Visual Pinball X (VPX), il simulatore di flipper creato e fatto crescere dalla sua community, che ringrazio. Da lì viene la fisica, distribuita con licenza libera GPL. Insieme a quel codice, però, c'erano anche parti senza una licenza chiara o soggette a licenze non libere.
+>
+> Mi sono impegnato tantissimo per ripulire TPS: ho controllato il codice file per file, tolto ciò che non serviva e riscritto da zero le parti necessarie che non avevano una licenza libera. Le nuove parti nascono osservando come si comporta un tavolo, non copiando il vecchio codice.
+>
+> Sono consapevole che, nonostante il lavoro svolto, potrebbero esserci ancora alcune parti che non sono riuscito a rendere completamente originali. Per questo invito chiunque, tra gli appassionati della community, voglia contribuire a individuare e riscrivere ciò che eventualmente è rimasto, a farlo insieme a me.
+>
+> Mi scuso se il mio impegno finora non è stato sufficiente, ma sto facendo davvero tutto il possibile per raggiungere un obiettivo in cui credo profondamente: offrire alla community un progetto completamente libero, aperto alla collaborazione e senza vincoli imposti da codice o licenze proprietarie.
+>
+> Vorrei che TPS fosse una risorsa per tutti: un progetto che chiunque possa utilizzare, migliorare e contribuire a far crescere liberamente.
+
+</details>
+
 The text below is the documentation inherited from Pinball Editor 2D; it is being updated.
 
 ---
