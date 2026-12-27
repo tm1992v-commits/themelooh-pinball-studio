@@ -90,21 +90,21 @@ func _prova_script_generato() -> void:
 		st != null and f != null and avvio and bool(rap.get("ok", false))
 		and (rap.get("file_letti", []) as Array).has("core.vbs") and int(rap.get("errori_script", 0)) == 0,
 		str(rap.get("errori", [])))
-	# InitMagnet/InitTurntable hanno scritto il timer sul Trigger: 40 \ 4 = 10 ms (core.vbs)
+	# InitMagnet/InitTurntable hanno scritto il timer sul Trigger: 10 ms, come misurato
 	var ti: int = int(st.valore_pezzo("tps_campo_1", "TimerInterval", -1))
 	var te_att
 	te_att = st.valore_pezzo("tps_campo_1", "TimerEnabled", null)
 	print("  campi nativi script: attira TimerInterval %d TimerEnabled %s" % [ti, str(te_att)])
-	_prova("script generato: InitTimer di core.vbs mette TimerInterval 10 sul Trigger; l'attira è spento (nessuna pallina: la fisica non si muove finché una pallina non entra)",
+	_prova("script generato: il nostro script mette TimerInterval 10 sul Trigger; l'attira è spento (nessuna pallina: la fisica non si muove finché una pallina non entra)",
 		ti == 10 and te_att == false, "attira %d/%s" % [ti, str(te_att)])
-	# con anche il piatto (che di core.vbs accende subito il suo timer da 10 ms) lo script gira e leTimer restano 10 ms
+	# con anche il piatto (che accende subito il suo timer da 10 ms) lo script gira e leTimer restano 10 ms
 	var r2: Array = _accendi(_tavolo(_campo_gira()))
 	var st2: ScriptTavoloVPX = r2[0]
 	var avvio2: bool = st2.avvia()
 	var te_giro = st2.valore_pezzo("tps_campo_1", "TimerEnabled", null)
 	var ti_giro: int = int(st2.valore_pezzo("tps_campo_1", "TimerInterval", -1))
 	print("  campi nativi script: piatto da solo → avvio %s, TimerInterval %d TimerEnabled %s" % [str(avvio2), ti_giro, str(te_giro)])
-	_prova("script generato: piatto rotante da solo: avvio ok, InitTimer 10 ms, timer acceso subito (SpinUp/SpinDown di core.vbs)",
+	_prova("script generato: piatto rotante da solo: avvio ok, timer 10 ms, acceso subito",
 		avvio2 and ti_giro == 10 and te_giro == true, "avvio %s, %d/%s" % [str(avvio2), ti_giro, str(te_giro)])
 	# il nome del tavolo e' Table1 (parte 1): lo script lo vede come oggetto globale
 	var code: String = st._testo_script
@@ -113,7 +113,7 @@ func _prova_script_generato() -> void:
 		and code.contains("New cvpmMagnet") and str(st._nome_tavolo) == "Table1")
 
 
-## Una pallina attraversa il Trigger del magnete «attira»: lo script la mette in mBalls (Hit), accende il timer (10 ms)
+## Una pallina attraversa il Trigger del magnete «attira»: lo script la prende in carico (Hit), accende il timer (10 ms)
 ## e a ogni scatto il magnete ne cambia la velocità. Si confronta con la spinta misurata.
 func _prova_attira() -> void:
 	var tav := _tavolo(_campo_attira())
@@ -187,7 +187,7 @@ func _curva_giusta(st: ScriptTavoloVPX) -> bool:
 
 
 ## Una pallina ferma dentro il Trigger del piatto rotante: il piatto accelera (SpinUp 10) e la trascina di lato
-## (cvpmTurntable.AffectBall: VelX -= dY·Speed/8000, VelY += dX·Speed/8000).
+## con la regola di scripts/tps_piatto.vbs (dichiarata nel diario della riscrittura).
 func _prova_piatto() -> void:
 	var tav := _tavolo(_campo_gira())
 	var r: Array = _accendi(tav)
@@ -211,7 +211,7 @@ func _prova_piatto() -> void:
 		var p0: Vector3 = b.pos
 		st.scatta_timer(f.tempo_ms)
 		if b.vel != vel0:
-			# cvpmTurntable.AffectBall (core.vbs) rifatta QUI SOLO per confronto, con lo Speed vero dello script
+			# la regola del nostro scripts/tps_piatto.vbs, rifatta qui per confronto con lo Speed vero dello script
 			var speed_vbs: float = float(_valore_speed(st))
 			var dx := p0.x - cx
 			var dy := p0.y - cy
@@ -226,8 +226,8 @@ func _prova_piatto() -> void:
 	var v_fin_mm := v_fin.length() * (1.0 / S) * 100.0
 	print("  piatto: pallina a 30 VPU dal centro → velocità (%.5f, %.5f) VPU/VPT = %.2f mm/s in 400 ms; %d scatti del piatto, %d scritture velx/vely, scarto max %.9f" % [
 		v_fin.x, v_fin.y, v_fin_mm, n_scatti, scritti.size(), scarto_max])
-	# senso positivo (SpinCW vero): a destra del centro la pallina va verso +y (giù), come AffectBall di core.vbs
-	_prova("piatto: il piatto acceso trascina la pallina verso +y (cvpmTurntable.AffectBall, scritture velx/vely dal ponte)",
+	# senso positivo (SpinCW vero): a destra del centro la pallina va verso +y (giù)
+	_prova("piatto: il piatto acceso trascina la pallina verso +y (scritture velx/vely dal ponte)",
 		n_scatti > 0 and v_fin.y > 0.0 and scarto_max < 1e-5 and scritti.size() >= 2,
 		"scatti %d, vel %s, scritti %d, scarto %f" % [n_scatti, str(v_fin), scritti.size(), scarto_max])
 

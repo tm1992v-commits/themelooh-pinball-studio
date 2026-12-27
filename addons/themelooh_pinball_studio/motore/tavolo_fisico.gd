@@ -2320,8 +2320,8 @@ func _campi_passo(delta: float) -> void:
 		if cp["tipo"] == "gira":
 			_campo_gira(id, cp, delta)
 		elif cp["tipo"] == "attira" and campi_accesi[id] and not tilt:
-			# v0.35 (28/11) MAGNETE CHE ATTIRA, come i magneti dei tavoli VPX (comportamento osservato e misurato in VPX:
-			# il loro codice, core.vbs, non è GPL e non è usato). Legge NOSTRA: dentro il raggio, accelerazione verso il
+			# v0.35 (28/11) MAGNETE CHE ATTIRA, come i magneti dei tavoli VPX (comportamento osservato e misurato in VPX,
+			# senza usare il loro codice). Legge NOSTRA: dentro il raggio, accelerazione verso il
 			# centro proporzionale alla forza del magnete, più forte vicino al centro, e uno smorzamento della velocità
 			# (la pallina perde velocità mentre il magnete la tira). Costanti uguali per tutti i tavoli, tarate misurando.
 			var k := Parametri.f("magnete_k", 600.0) * float(cp.get("forza_vpx", 3.0))

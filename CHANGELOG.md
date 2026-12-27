@@ -7,6 +7,10 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 - **Table mechanisms rewritten** (2026-12-27): the VPX script library `core.vbs` is gone. Timer, magnets, spinning disc, captive ball,
   impulse plunger and lamp mapping are now our own code (`scripts/core.vbs`, `scripts/tps_*.vbs`). Log: `docs/project/REWRITE_LOG.md`.
   Check: `tests/prova_meccanismi.sh`.
+- **Two physics engines, never mixed** (2026-12-27): each table uses either the VPX engine or the editor's own engine, chosen in the
+  editor. With the VPX engine, magnets, wells and spinning discs are moved only by the table script; without a script they stay still and
+  a warning says so. Before, the editor's field physics could push the ball inside the VPX engine. On systems without the script engine
+  (Windows, ARM, browser) these fields do not work with the VPX engine.
 - **ROM tables are no longer supported** (2026-12-27): PinMAME and the machine scripts were removed. TPS is for new tables.
 - **VBScript engine included** (2026-12-27): `libwinevbs`, with source and licences, so table scripts run from a clean download.
 - **Mechanical sounds** (2026-12-27): 71 clips from free recordings, switched on per table with `"suoni_meccanici": "tps"`. An exported

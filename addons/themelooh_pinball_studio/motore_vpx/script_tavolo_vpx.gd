@@ -1174,8 +1174,7 @@ func _scadi_durate_luci() -> void:
 
 ## S5 (18/12/2026): Player::FireTimers(-1) e (-2) (player.cpp 1797-1830). -1 = HitTimer::OnNewFrame, a ogni fotogramma
 ## nuovo (player.cpp 2781); -2 = HitTimer::OnGameSync, dopo la fisica del fotogramma (player.cpp 2483). Scattano solo
-## i timer attivi con QUELL'intervallo (hittimer.h 17-18), coi cambi differiti come FireTimers(0). core.vbs usa -2 per il
-## timer che legge i solenoidi della ROM (PinMAMEInterval, VP 10.8+): senza, i comandi della ROM non arrivano allo script.
+## i timer attivi con QUELL'intervallo (hittimer.h 17-18), coi cambi differiti come FireTimers(0).
 func scatta_timer_fotogramma(modo: int) -> void:
 	if modo == -1 and not _durate_luci.is_empty():
 		_scadi_durate_luci()

@@ -290,7 +290,7 @@ func _prova_eventi() -> void:
 
 
 ## S5 (18/12): timer -1 e -2 (Player::FireTimers(-1/-2), hittimer.h 17-18): non scattano col tempo (scatta_timer),
-## -2 solo con scatta_timer_fotogramma(-2), -1 solo con (-1). Prima di S5 non scattavano mai (core.vbs: PinMAMEInterval -2).
+## -2 solo con scatta_timer_fotogramma(-2), -1 solo con (-1). Prima di S5 non scattavano mai.
 func _prova_timer_fotogramma() -> void:
 	var script := "Sub TimerA_Timer\n\tDebug.Print \"A\"\nEnd Sub\nSub TimerB_Timer\n\tDebug.Print \"B\"\nEnd Sub\n"
 	var r := _prepara("pack_tfot", script, {

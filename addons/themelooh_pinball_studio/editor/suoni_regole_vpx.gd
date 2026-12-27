@@ -36,7 +36,7 @@ const PROFONDITA := 3
 ## Quante voci «non lette» si tengono per Sub (il resto è contato nel riassunto): il tavolo resta piccolo.
 const MAX_NON_LETTE := 12
 const LUNGHEZZA_TESTO := 70
-## I comandi di suono della tabella di VPX (src/scripts/core.vbs nella forma, i nomi sono dell'API).
+## I comandi di suono che gli script dei tavoli chiamano.
 const COMANDI_SUONO := ["PLAYSOUND", "PLAYSOUNDAT", "PLAYSOUNDATBALL", "PLAYMUSIC"]
 ## Le funzioni che sappiamo calcolare quando valutiamo una condizione (matematica di VBScript: `INT(RND * 2)`).
 const FUNZIONI_NUMERICHE := ["RND", "INT", "CINT", "FIX", "ABS", "SGN", "CLNG"]

@@ -127,7 +127,7 @@ static func testo(tavolo: Dictionary) -> String:
 			s += "Set %s = New cvpmTurntable\n" % variabile
 			s += "With %s\n" % variabile
 			s += "\t.InitTurntable %s, %s\n" % [nome, _num(vel)]
-			# SpinUp/SpinDown: si scrivono solo se il campo li ha; altrimenti valgono i predefiniti di core.vbs (10 e 4)
+			# SpinUp/SpinDown: si scrivono solo se il campo li ha; altrimenti valgono i predefiniti del nostro piatto (scripts/tps_piatto.vbs)
 			if campo.has("accel"):
 				s += "\t.SpinUp = %s\n" % _num(float(campo["accel"]))
 			if campo.has("accel_giu"):
@@ -168,9 +168,9 @@ static func _captive_elenco(tavolo: Dictionary) -> Array:
 	return out
 
 
-## E11b: il codice di cvpmCaptiveBall (core.vbs): un solo
-## kicker (NailedBalls=0), quindi Start crea la pallina a casa, BallHit la calcia con `Kick mBallDir, force` e
-## BallReturn (Sub del kicker casa_Hit) la riarma. Sub del Trigger (TrigHit), del collare (BallHit) e del kicker.
+## E11b: le righe che collegano la pallina prigioniera (scripts/tps_prigioniera.vbs) ai suoi pezzi: un kicker solo, a
+## casa, dove Start la crea; la Sub del Trigger avvisa che arriva una pallina, quella del collare che l'ha colpito,
+## quella del kicker che la prigioniera e' tornata.
 static func _captive(cattive: Array) -> String:
 	var s := ""
 	for c in cattive:
@@ -194,8 +194,8 @@ static func _captive(cattive: Array) -> String:
 
 ## E11a: accensione di un campo da un sensore del tavolo (come l'importazione: `accendi_con` = id dei sensori, e
 ## `acceso_per` = secondi dopo cui si spegne da solo). Lo fa come un autore VPX: Sub <Sensore>_Hit con
-## l'accensione e, se c'e' la durata, vpmTimer.AddTimer (core.vbs: la stringa finisce con ' per commentare
-## l'argomento che vpmTimer.Update aggiunge, core.vbs).
+## l'accensione e, se c'e' la durata, vpmTimer.AddTimer (scripts/tps_timer.vbs). La stringa finisce con ' perche'
+## cosi' la scrivono gli autori dei tavoli.
 static func _sensori(pezzi: Array, per_id: Dictionary) -> String:
 	var per_sensore := {}          # nome sensore (minuscolo) -> [righe VBScript]
 	var ordine: Array = []

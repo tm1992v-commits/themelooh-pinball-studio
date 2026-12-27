@@ -689,11 +689,11 @@ func _test_magnete_attira() -> void:
 	await passi(2)
 
 # ================================================================================================================================
-# R11B (09/12/2026): CAMPI (magnete «attira») E PIATTO ROTANTE («gira»). Le stesse due prove nei DUE motori: la fisica dei
-# campi è una sola (motore/tavolo_fisico.gd, _campi_passo + _campo_…), col motore VPX cambia solo come si legge e si muove
-# la pallina. Osservabile scelto: la x della pallina (la gravità tira in +y, quindi la x mostra SOLO la spinta del campo).
-# Soglie dichiarate: magnete spento = la pallina resta entro 1 mm; acceso = si avvicina al centro di almeno 10 mm;
-# piatto = la pallina dentro il raggio si sposta in senso tangenziale di almeno 3 mm in 0,4 s, fuori dal raggio < 1 mm.
+# R11B (09/12/2026, S1 27/12/2026): CAMPI (magnete «attira») E PIATTO ROTANTE («gira»). Col MOTORE DELL'EDITOR la fisica
+# dei campi è quella di motore/tavolo_fisico.gd (_campi_passo + _campo_…): magnete spento = la pallina resta entro 1 mm;
+# acceso = si avvicina al centro di almeno 10 mm; piatto = la pallina dentro il raggio si sposta di almeno 3 mm in 0,4 s,
+# fuori dal raggio < 1 mm. Col MOTORE VPX i campi dell'editor non girano mai: restano fermi e lo si dice con un avviso.
+# Osservabile scelto: la x della pallina (la gravità tira in +y, quindi la x mostra SOLO la spinta del campo).
 const CAMPO_SCATTO := 0.5        # secondi di gioco per finestra: si contano sul tempo del tavolo, non sui fotogrammi
                                  # (il motore dell'editor gira a 240 passi/s, il motore VPX a 60: stesso tempo, stesso esito)
 
@@ -765,8 +765,9 @@ func _prova_campi(t: TavoloFisico, motore: String) -> void:
 		"[%s] piatto rotante: dentro il raggio la pallina è trascinata (%.1f mm in %.2f s), fuori dal raggio ferma (%.1f mm)" % [
 			motore, spostato, CAMPO_SCATTO, fermo])
 
-## R11B: gli stessi campi col MOTORE VPX, riconosciuti come li lascia l'importazione di un tavolo (campo «attira» acceso
-## dal sensore che sta sopra al magnete, piatto rotante sempre acceso con il sensore che gli dà centro e raggio).
+## R11B (S1 27/12/2026): gli stessi campi col MOTORE VPX, riconosciuti come li lascia l'importazione di un tavolo (campo
+## «attira» acceso dal sensore che sta sopra al magnete, piatto rotante sempre acceso): col motore VPX i campi
+## dell'editor non girano mai, restano fermi.
 func _desc_campi_vpx() -> Dictionary:
 	var mm := 0.53975
 	var d := _desc_minima_vpx()
@@ -804,17 +805,29 @@ func _test_campi_vpx() -> void:
 			await passi(2)
 			continue
 		var nome := "VPX, riserva GDScript" if solo_gd else "VPX in C++"
-		await _prova_campi(tv, nome)
-		# il piatto: misura anche la VELOCITÀ tangenziale (dal motore), non solo lo spostamento
-		var g := Vector2(200, 800)
-		var b := tv.genera_pallina(g + Vector2(0, 30), Vector2.ZERO)
+		controlla(tv.campi_fermi.has("mag") and tv.campi_fermi.has("giro"),
+			"[%s] campi senza script: «mag» e «giro» sono in campi_fermi (%s)" % [nome, str(tv.campi_fermi.keys())])
+		# 1) MAGNETE: la pallina ferma a 30 mm dal centro; il sensore prova ad accenderlo, resta spento e non la tira
+		var c := Vector2(450, 700)
+		var b := tv.genera_pallina(c + Vector2(30, 0), Vector2.ZERO)
 		await passi(2)
-		var v0 := tv.velocita_pallina(b).x
+		var x0 := b.global_position.x
+		tv._segnala("sensore", "s_mag", c)
 		await _attendi_gioco(tv, CAMPO_SCATTO)
-		var v1 := tv.velocita_pallina(b).x if is_instance_valid(b) else 0.0
-		controlla(absf(v0) < 20.0 and v1 < -40.0,
-			"[%s] piatto rotante: la velocità tangenziale cresce dentro il raggio (%.0f → %.0f mm/s; il piatto a quella distanza vale %.0f mm/s)" % [
-				nome, v0, v1, 30.0 * 0.67469 * 10.0])
+		var acceso := bool(tv.campi_accesi.get("mag", false))
+		var mossa := absf(b.global_position.x - x0) if is_instance_valid(b) else 999.0
+		controlla(not acceso and mossa < 1.0,
+			"[%s] magnete senza script: acceso dal sensore resta spento e la pallina ferma (x mossa %.1f mm, acceso %s)" % [
+				nome, mossa, str(acceso)])
+		# 2) PIATTO: la pallina sotto il centro (0, 30 mm) non si muove
+		var g := Vector2(200, 800)
+		var bp := tv.genera_pallina(g + Vector2(0, 30), Vector2.ZERO)
+		await passi(2)
+		var xp0 := bp.global_position.x
+		await _attendi_gioco(tv, CAMPO_SCATTO)
+		var spostata := absf(bp.global_position.x - xp0) if is_instance_valid(bp) else 999.0
+		controlla(spostata < 1.0,
+			"[%s] piatto senza script: la pallina dentro il raggio resta ferma (x mossa %.1f mm)" % [nome, spostata])
 		tv.queue_free()
 		await passi(2)
 	FisicaVPX.solo_gdscript = false

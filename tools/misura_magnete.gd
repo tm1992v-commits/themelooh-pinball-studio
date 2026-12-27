@@ -2,8 +2,8 @@
 ## TARATURA DEL MAGNETE (Pinball Editor 2D v0.35, 28/11/2026). Rifà nel NOSTRO motore i tiri giocati da VPX sul tavolo
 ## di prova dei magneti (VPC_VPCommunity/misura_magnete.py) e cerca le due costanti del nostro magnete («magnete_k»,
 ## «magnete_smorza» in config/gioco.cfg) che danno le traiettorie più vicine a VPX. Costanti UGUALI per tutti i tavoli:
-## si tarano una volta sul tavolo di prova, mai tavolo per tavolo. Solo numeri: il codice dei magneti di VPX (core.vbs)
-## non è GPL e non è usato. Uso:
+## si tarano una volta sul tavolo di prova, mai tavolo per tavolo. Solo numeri: il codice dei magneti di VPX
+## non è usato. Uso:
 ## godot --headless --path . res://tools/misura_magnete.tscn -- --misura=.../prova_magneti/misura_magneti.json [--salva]
 extends Node
 

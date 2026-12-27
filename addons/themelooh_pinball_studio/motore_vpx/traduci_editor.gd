@@ -163,10 +163,10 @@ const LAMINA_MIN := 0.1
 const LAMINA_MAX := 3.0
 # E11b (19/12/2026): pezzi ESCLUSIVI di TPS fatti con pezzi nativi di VUPIICS (+ core.vbs dallo script generato).
 const LAMINA_LAME := 2.0              # mezzo spessore della lama (tavolo_fisico.gd:1416 `_lamina(..., 2.0)`)
-const CAPTIVE_PASSI_COLLARE := 12     # passi del semicerchio del collare (mWall di cvpmCaptiveBall)
-const CAPTIVE_TRIGGER_RAGGIO := 30.0  # mm dal centro di casa: il Trigger (mTrig) vede la pallina prima del collare
+const CAPTIVE_PASSI_COLLARE := 12     # passi del semicerchio del collare attorno alla pallina prigioniera
+const CAPTIVE_TRIGGER_RAGGIO := 30.0  # mm dal centro di casa: il Trigger vede la pallina prima del collare
 const CAPTIVE_BERSAGLIO_EXTRA := 4.0  # mm oltre il raggio della pallina (tavolo_fisico.gd:1692 `r_pallina + 4.0`)
-# E11b: il collare (mWall di cvpmCaptiveBall) sta 2 mm FUORI dalla pallina prigioniera: la pallina prigioniera e' una
+# E11b: il collare sta 2 mm FUORI dalla pallina prigioniera: la pallina prigioniera e' una
 # pallina vera del motore VPX (raggio r_pallina) e non deve toccare la pallina di gioco prima del collare; la pallina
 # di gioco tocca cosi' il collare a r_pallina + 2 mm + r_pallina (differenza dichiarata di 2 mm rispetto all'editor).
 const CAPTIVE_GIOCO_COLLARE := 2.0
@@ -2824,10 +2824,11 @@ static func nome_captive(indice: int, parte: String) -> String:
 	return "tps_prig_%d_%s" % [indice + 1, parte]
 
 
-## un collare di metallo con HasHitEvent attorno a casa (mWall: la pallina di gioco lo colpisce al posto della
-## prigioniera), un Trigger attorno a casa (mTrig: TrigHit) e un Trigger al `bersaglio` (l'evento «captive»).
-## Un solo kicker: con NailedBalls=0 cvpmCaptiveBall.Start crea la pallina sul kicker, BallHit la calcia nella
-## direzione `angolo` (mBallDir) e BallReturn (sul ritorno al kicker) la riarma.
+## Le palline prigioniere: un Kicker a `casa` (la pallina nasce e viene calciata da li'),
+## un collare di metallo con HasHitEvent attorno a casa (la pallina di gioco lo colpisce al posto della
+## prigioniera), un Trigger attorno a casa e un Trigger al `bersaglio` (l'evento «captive»).
+## Un solo kicker: la pallina nasce li', un colpo sul collare la fa partire nella direzione `angolo` e quando torna al
+## kicker e' pronta per il colpo dopo (scripts/tps_prigioniera.vbs).
 static func captive(tavolo: Dictionary) -> Array:
 	var out: Array = []
 	var elenco = tavolo.get("captive", [])
@@ -2906,8 +2907,8 @@ static func timer_pulse(tavolo: Dictionary) -> Array:
 	return []
 
 
-## Le proprietà di un campo nativo per `elementi`: le stesse di un Trigger (sensore) più il timer (la classe di
-## core.vbs scrive TimerEnabled/TimerInterval sul Trigger in InitTimer).
+## Le proprietà di un campo nativo per `elementi`: le stesse di un Trigger (sensore) più il timer (i nostri
+## scripts/tps_*.vbs scrivono TimerEnabled/TimerInterval sul Trigger).
 static func _elemento_campo(p: Dictionary) -> Dictionary:
 	var el: Dictionary = _elemento_sensore(p)
 	var pr: Dictionary = el["proprieta"]

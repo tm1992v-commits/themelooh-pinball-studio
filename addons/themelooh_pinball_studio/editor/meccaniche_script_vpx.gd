@@ -12,8 +12,8 @@
 ##  - MAGNETI (v0.35, 28/11): «Set M = New cvpmMagnet» + «M.InitMagnet Sensore, forza» (anche dentro «With M»), acceso
 ##    con «M.MagnetOn = 1» nel «Sensore_Hit» di un sensore e spento con «M.MagnetOn = 0» nel «Timer_Timer» di un timer
 ##    acceso lì → campo «attira» del motore (raggio e centro del sensore, forza, acceso da quel sensore per il tempo del
-##    timer). Si legge solo QUALI pezzi e QUALI numeri lo script usa: il codice dei magneti di VPX (core.vbs) non è GPL e
-##    non è usato; la fisica del magnete è nostra (motore/tavolo_fisico.gd), tarata misurando VPX.
+##    timer). Si legge solo QUALI pezzi e QUALI numeri lo script usa: il codice dei magneti di VPX non è
+##    usato; la fisica del magnete è nostra (motore/tavolo_fisico.gd), tarata misurando VPX.
 ##    Accensioni non riconosciute (es. da ROM: «.Solenoid») finiscono in «magneti_da_fare», mai ignorate in silenzio.
 ##  - PIATTI ROTANTI (R11B, 09/12): «Set P = New cvpmTurntable» + «P.InitTurntable Sensore, velocità», con la salita e la
 ##    discesa della rotazione, il senso e l'accensione (MotorOn). Un'accensione nel codice di caricamento o nella Sub di

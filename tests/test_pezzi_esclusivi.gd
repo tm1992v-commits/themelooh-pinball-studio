@@ -2,7 +2,7 @@
 ## PROVE DI E11b (19/12/2026): I PEZZI ESCLUSIVI DI TPS COL MOTORE VPX NEI TAVOLI DISEGNATI.
 ## Territori (Trigger), torrette (Bumper), lame (due Wall con Collidable), campi pozzo/magnete (Trigger + cvpmMagnet),
 ## pallina prigioniera (Kicker + Trigger + Wall + cvpmCaptiveBall), deviatori (Ramp.Collidable). Per i pezzi con fisica
-## vera si confrontano i numeri con le formule di core.vbs (rifatte QUI SOLO per la prova), come in test_campi_nativi.
+## vera si confrontano i numeri con le misure dei nostri scripts/tps_*.vbs, come in test_campi_nativi.
 ## Avvio: godot --headless --fixed-fps 60 --path . res://tests/test_pezzi_esclusivi.tscn
 extends Node
 
@@ -346,8 +346,8 @@ func _prova_captive_traduzione() -> void:
 		"kicker %s muro %s trig %s bers %s elementi %d" % [str(ha_kicker), str(ha_muro), str(ha_trig), str(ha_bers), n_el_c])
 
 
-## E11b passo 5 — CAPTIVE col vero interprete: Start crea la pallina sul kicker; il colpo sul collare la calcia con la
-## formula di cvpmCaptiveBall.BallHit e il Trigger al bersaglio vede il passaggio.
+## E11b passo 5 — CAPTIVE col vero interprete: Start crea la pallina sul kicker; il colpo sul collare la calcia
+## e il Trigger al bersaglio vede il passaggio.
 func _prova_captive_interprete() -> void:
 	var tav := _tavolo({"captive": [{"id": "pr1", "casa": Vector2(300, 400), "angolo": 0.0, "corsa": 90.0,
 		"nome": "", "bersaglio": Vector2(300, 310)}]})
@@ -384,8 +384,8 @@ func _prova_captive_interprete() -> void:
 			break
 	print("  captive: dopo il colpo la prigioniera va a (%.4f, %.4f) VPU/VPT (era %s); pallina di gioco vel (%.3f, %.3f) VPU/VPT; eventi %s" % [
 		cattiva.vel.x, cattiva.vel.y, str(v_cattiva_0), gb.vel.x, gb.vel.y, str(ev.slice(0, 6))])
-	# forza di cvpmCaptiveBall.BallHit con mBallDir=0 e impatto quasi verticale: ~0.5 * velocità d'ingresso (14.8 VPU/VPT)
-	_prova("captive: il collare colpito fa calciare la prigioniera in su (cvpmCaptiveBall.BallHit: vel y ≈ -0.5·v_in ≈ -7.4) e il Trigger al bersaglio manda entra:tps_prig_1_bers",
+	# colpo quasi verticale, misurato: circa metà della velocità d'ingresso (14.8 VPU/VPT)
+	_prova("captive: il collare colpito fa calciare la prigioniera in su (vel y ≈ -0.5·v_in ≈ -7.4) e il Trigger al bersaglio manda entra:tps_prig_1_bers",
 		cattiva.vel.y < -5.0 and cattiva.vel.y > -9.5 and absf(cattiva.vel.x) < 1.0
 		and gb.vel.y > 1.0 and ev.has("entra:tps_prig_1_bers"), str(ev.slice(0, 8)))
 	_prova("captive: la pallina prigioniera parte da casa (300, 400) e arriva oltre il bersaglio (330, 310) mm",

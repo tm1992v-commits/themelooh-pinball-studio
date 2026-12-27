@@ -110,6 +110,7 @@ var _ultimo_captive := {}            # id captive -> istante dell'ultimo evento 
 var _ultima_torretta_vpx := {}       # id torretta -> istante dell'ultimo evento «torretta»
 var _ultimo_territorio_vpx := {}     # id territorio -> istante dell'ultimo evento «territorio»
 var _magnete_nativo := {}            # id campo «magnete» nativo -> [fase, secondi, Pallina]
+var campi_fermi := {}                # id -> true: campi che col motore VPX nessuno script muove (restano fermi)
 var _deviatori_vpx := {}             # id rampa dove finisce il deviatore -> [voce di d["deviatori"]]
 var _dev_pendenti := {}               # id deviatore -> voce: cambio di Collidable da applicare appena la giunzione e' libera
 ## E11d (20/12/2026): INNESTI (incroci comunicanti) dei tavoli DISEGNATI. id innesto -> geometria di
@@ -254,6 +255,7 @@ func _ready() -> void:
 		_carica_ritorni_vpx(sv)
 	else:
 		_spegni_campi_del_script()
+	_ferma_campi_senza_script()
 	for k in d:
 		if d[k] is Array:
 			for e in d[k]:
@@ -489,7 +491,7 @@ func _cartelle_script_vpx(pack: String) -> Array:
 	return out
 
 ## S2c3: con lo script vero acceso, la fisica dei magneti e del piatto rotante la fa lo SCRIPT (i magneti dei tavoli
-## VPX sono la classe VBScript cvpmMagnet di core.vbs, che scrive la velocità della pallina). I campi che
+## VPX sono la classe cvpmMagnet, da noi in scripts/tps_magneti.vbs, che scrive la velocità della pallina). I campi che
 ## l'importazione aveva creato LEGGENDO lo script (editor/meccaniche_script_vpx.gd: tipo «attira» e «gira», marcati
 ## «solo_fisica»: TOPPE S7) si tolgono dal gioco. I campi disegnati a mano nell'editor non si toccano.
 func _spegni_campi_del_script() -> void:
@@ -831,8 +833,7 @@ func _physics_process(delta: float) -> void:
 			fisica.avanza_ms_leggero()
 		fisica.aggiorna_specchi()
 	if _script_tavolo != null:
-		# S5 (18/12/2026): dopo la fisica del fotogramma i timer -2 (OnGameSync, player.cpp 2483: il timer di core.vbs che
-		# legge i solenoidi della ROM)
+		# S5 (18/12/2026): dopo la fisica del fotogramma i timer -2 (OnGameSync, player.cpp 2483)
 		_script_tavolo.scatta_timer_fotogramma(-2)
 	# G2c (18/12/2026): poi il fotogramma nuovo: le animazioni dei pezzi (anello e gonna dei bumper, discesa dei sensori)
 	# con i ms di gioco passati dal fotogramma prima, come VUPIICS Player::PrepareFrame (core/player.cpp 2769-2777),
@@ -848,10 +849,6 @@ func _physics_process(delta: float) -> void:
 			print("LENTO %d ms di fisica in %.1f ms, giri %d, test %d, pallina %s vel %s presa %s" % [n, (Time.get_ticks_usec() - t0) / 1000.0, fisica.conta_giri - g0, fisica.conta_test - c0, vb.pos, vb.vel, vb.locked_in_kicker])
 	for e in fisica.eventi:
 		_evento_vpx(str(e[0]), str(e[1]), e[2])
-	# R11B (09/12/2026): i CAMPI (magnete «attira», pozzo, magnete che prende, piatto rotante) hanno il loro passo anche
-	# qui: la fisica è la stessa di TavoloFisico, cambia solo come si legge e si muove la pallina (funzioni «_campo_…»).
-	# Va dopo la fisica di questo fotogramma, così un magnete acceso da un sensore vale già da subito.
-	_campi_passo(delta)
 	_magnete_nativo_passo(delta)
 	_allinea_dal_motore()
 	# cancelletti: apertura vera (angolo del motore rispetto all'angolo massimo), per la lamina che si alza
@@ -989,11 +986,10 @@ func _allinea_dal_motore() -> void:
 			porte_aperte[id] = not acceso
 	fisica.scritture.clear()
 
-## R11B (09/12/2026): I CAMPI E IL MOTORE VPX. La fisica dei campi (accelerazione, smorzamento, piatto rotante) sta in
-## UNA funzione sola, `TavoloFisico._campi_passo`: qui si dice soltanto COME si legge e si muove la pallina del motore
-## (posizione del centro in mm dell'editor, velocità in mm/s, spinta come somma di velocità) e quando un campo la può
-## toccare. Le scritture restano nel rispecchio GDScript della pallina e il motore le riceve al passo successivo
-## (`FisicaVPX._allinea_palline`), come per la spinta del mobile e per le regole del gioco.
+## R11B (09/12/2026, 27/12/2026): I CAMPI E IL MOTORE VPX. Queste funzioni servono solo al MAGNA-SAVE con lo
+## script (lettura della posizione in mm dell'editor, velocità in mm/s, spinta come somma di velocità): la fisica dei
+## campi dell'editor (`TavoloFisico._campi_passo`) col motore VPX non gira mai. Le scritture restano nel rispecchio
+## GDScript della pallina e il motore le riceve al passo successivo (`FisicaVPX._allinea_palline`).
 const CAMPO_QUOTA_VPX := 50.0        # unità VPX sopra il piano (27 mm): più in alto la pallina è salita su una rampa
 
 func _campo_corpi() -> Array:
@@ -1032,28 +1028,18 @@ func _campo_spingi(c, dv: Vector2) -> void:
 		return
 	vb.vel += Vector3(dv.x, dv.y, 0.0) / MM * 0.01         # mm/s -> unità VPX per 10 ms
 
-func _campo_metti(c, pos: Vector2, vel: Vector2) -> void:
-	var vb = _vpx_di.get(c)
-	if vb == null:
-		super._campo_metti(c, pos, vel)
-		return
-	vb.pos = Vector3(pos.x / MM, pos.y / MM, vb.pos.z)
-	vb.vel = Vector3(vel.x, vel.y, 0.0) / MM * 0.01
-
-## Col motore VPX la pallina non si può «afferrare» come nel motore dell'editor (è il motore a muoverla): la si tiene
-## scrivendo a ogni fotogramma la posizione del centro del magnete e la velocità zero. La pallina resta lì (la gravità
-## del motore lavora dentro i suoi passi da 1 ms: lo scarto è sotto il decimo di millimetro).
-func _campo_tieni(c, pos: Vector2) -> void:
-	if _vpx_di.has(c):
-		_campo_metti(c, pos, Vector2.ZERO)
-	else:
-		super._campo_tieni(c, pos)
-
-func _campo_rilascia(c, vel: Vector2) -> void:
-	if _vpx_di.has(c):
-		_campo_spingi(c, vel)
-	else:
-		super._campo_rilascia(c, vel)
+## S1: i campi che col motore VPX nessuno script muove restano fermi (la fisica dei campi dell'editor non gira mai).
+func _ferma_campi_senza_script() -> void:
+	var fermi: Array = []
+	for id in campi.keys():
+		if campi_nativi.has(id):
+			continue
+		campi_fermi[id] = true
+		campi_accesi[id] = false
+		fermi.append(str(id))
+	if not fermi.is_empty():
+		push_warning("TavoloVPX: %d campi restano fermi perché col motore VPX li muove solo lo script: %s" % [
+			fermi.size(), ", ".join(fermi)])
 
 ## R11A: una buca comandata dallo script (abilita/spenta). Oltre allo stato del gioco si spegne la forma d'urto vera nel
 ## motore VPX: `solido()` scrive `m_enabled` dell'oggetto della buca, la stessa cosa che fa `Kicker.Enabled` in VPX
@@ -1825,6 +1811,8 @@ func _script_campo(id: String, evento: String) -> void:
 ## E11b: accensione di un campo nativo comandata da TPS (regole): oltre a `campi_accesi` (segnali di sempre) si
 ## comanda il magnete/piatto dello script generato.
 func accendi_campo(id: String, acceso: bool) -> void:
+	if campi_fermi.has(id):
+		return
 	var prima := bool(campi_accesi.get(id, not acceso))
 	super.accendi_campo(id, acceso)
 	if fisica != null and campi_nativi.has(id) and prima != acceso:
@@ -1836,6 +1824,9 @@ func accendi_campo(id: String, acceso: bool) -> void:
 ## accendere e quando rilasciare (fasi "prendi"/"lascia" di sempre) e alla fine lancia scrivendo la velocita' della
 ## pallina nel motore, come farebbe lo script di un tavolo VPX (ActiveBall.VelX/VelY).
 func attiva_magnete(id: String) -> bool:
+	if campi_fermi.has(id):
+		_segnala("magnete_vuoto", id, _vec2(campi[id]["pos"]))
+		return false
 	if fisica == null or not _disegnato or not campi_nativi.has(id) 			or str(campi.get(id, {}).get("tipo", "")) != "magnete":
 		return super.attiva_magnete(id)
 	var cp: Dictionary = campi[id]

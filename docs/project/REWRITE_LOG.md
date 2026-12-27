@@ -79,6 +79,14 @@ magnets) and found them the same. The other three were compared by computer: 40 
 
 The bench runs with `tests/prova_meccanismi.sh`.
 
+## Parts 1.8 and 1.9: cleaning our own files (27 December 2026)
+- **1.8:** we compared the names used inside the old `core.vbs` with our GDScript, C++ and tests. Comments and test titles in 11 files still
+  named its internal variables or explained how it was built: removed. No calculation changed. The public names that table scripts call remain.
+  The comparison finds names, not ideas.
+- **1.9:** the editor has its own older physics for magnets, wells and discs. It is our code and stays as a separate engine that can be chosen,
+  but it no longer runs on top of the VPX engine. Test: with no script, a ball on a disc moved 17 mm in half a second before, 0.0 mm now.
+  Our five tables start without script errors and none of their fields was left still. **Not played by hand yet.**
+
 ## What is still here and not ours
 `scripts/controller.vbs` (next), the FlexDMD, B2S, PUP, WMP and other VPX plugins, and some values and names taken from VPX files.
 
