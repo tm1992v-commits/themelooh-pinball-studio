@@ -82,10 +82,10 @@ const BERSAGLIO_MOBILE_N_MAX := 64
 # E11a (19/12/2026): CAMPI dell'editor con un equivalente NATIVO in VUPIICS. Il campo va su un pezzo Trigger CERCHIO
 # (TriggerShape 4 = TriggerButton, core/vpinball.idl 83-95: in VUPIICS parts/trigger.cpp 152-166 crea un
 # TriggerHitCircle dal centro al raggio, in z dal piano fino a piano + hit_height) e la fisica la fa la classe di
-# core.vbs: «attira»/«pozzo»/«magnete» -> cvpmMagnet (core.vbs 1361-1434), «gira» -> cvpmTurntable (1439-1534).
+# core.vbs: «attira»/«pozzo»/«magnete» -> cvpmMagnet (core.vbs), «gira» -> cvpmTurntable.
 # E11b: anche «pozzo» (cvpmMagnet senza GrabCenter) e «magnete» (cvpmMagnet con GrabCenter) sono Trigger + core.vbs.
 # TurnTable: TriggerShape 4, hit_height 50, Visible false; parts/magna1.json: timer_enabled false, timer_interval 100;
-# il timer vero lo accende core.vbs con InitTimer: 40 \ 4 = 10 ms, core.vbs 198).
+# il timer vero lo accende core.vbs quando serve, a 10 ms).
 const CAMPO_TIPI_NATIVI := ["attira", "gira", "pozzo", "magnete"]
 const CAMPO_TRIGGER_PREFISSO := "tps_campo_"
 const CAMPO_TRIGGER_FORMA := 4            # TriggerShape::TriggerButton (core/vpinball.idl 83-95)
@@ -93,8 +93,8 @@ const CAMPO_TRIGGER_ALTEZZA := 50.0
 const CAMPO_TRIGGER_INTERVALLO := 100
 const CAMPO_RAGGIO_PREDEFINITO := 60.0    # editor/schede.gd 98: predefinito del campo
 # E11a: il timer lento che serve a vpmTimer.AddTimer (accensione «acceso_per» di un campo da un sensore). In ogni tavolo
-# VPX c'è un pezzo Timer chiamato «PulseTimer»: core.vbs 2546 ha già `Sub PulseTimer_Init : vpmTimer.InitTimer Me, False`,
-# cioè 40 ms (conTimerPulse, core.vbs 84) e la Sub PulseTimer_Timer → vpmTimer.Update che fa scattare gli AddTimer. Come
+# VPX c'è un pezzo Timer chiamato «PulseTimer»: il nostro core.vbs lo prepara a 40 ms
+# e a ogni scatto fa partire gli AddTimer. Come
 const CAMPO_TIMER_PULSE := "PulseTimer"
 const CAMPO_TIMER_PULSE_INTERVALLO := 100
 # spessore della "pelle" di VPX (physics/physconst.h riga 57: PHYS_SKIN = 25, il raggio della pallina)

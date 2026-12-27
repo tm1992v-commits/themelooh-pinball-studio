@@ -125,6 +125,7 @@ func _ready() -> void:
 	for f in ["script.vbs", "table.json", "parts/Flipper1.json", "collections/raccolta.json",
 			"sounds/colpo.wav", "sounds/colpo.json", "images/flasher.png"]:
 		_scrivi(pack.path_join(f), "contenuto di " + f)
+	_scrivi(pack.path_join("script.vbs"), "contenuto di script.vbs\nPlaySound \"colpo\"")        # 27/12: nel gioco vanno solo i suoni che lo script nomina
 	# pack: NON letti dal gioco
 	for f in ["manifest.json", "meshes/uno.bin", "materials/uno.json", "renderprobes/uno.json"]:
 		_scrivi(pack.path_join(f), "x")

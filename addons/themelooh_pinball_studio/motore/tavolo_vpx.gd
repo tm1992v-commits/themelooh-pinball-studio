@@ -372,6 +372,7 @@ func _accendi_script_vero() -> void:
 	if not motore.script_carica(""):
 		return
 	var st = ScriptGioco.new()
+	st.suoni_tps = str(d.get("suoni_meccanici", "")) == "tps"
 	if Parametri.senza("plugin"): st.plugin_veri = false
 	if not st.carica(motore, pack, _cartelle_script_vpx(pack), cottura, dati_cottura):
 		var r0: Dictionary = st.rapporto()
@@ -1058,7 +1059,7 @@ func _campo_rilascia(c, vel: Vector2) -> void:
 ## motore VPX: `solido()` scrive `m_enabled` dell'oggetto della buca, la stessa cosa che fa `Kicker.Enabled` in VPX
 ## (`put_Enabled` aggiorna `m_phitkickercircle->m_enabled`), in GDScript e nel mondo C++.
 ## 26/12/2026: con lo script VERO acceso la buca nel motore la comanda SOLO lui (`Kicker.Enabled` → `_fisica.solido`): le regole
-## lette all'importazione spegnevano a inizio pallina buche che lo script non spegne (la pallina restava ferma in una buca).
+## lette all'importazione spegnevano a inizio pallina buche che lo script non spegne (Egizio: pallina ferma nella buca sotto l'occhio).
 func abilita_buca(id: String, acceso: bool) -> void:
 	super.abilita_buca(id, acceso)
 	if fisica == null or script_vero_acceso():
@@ -1831,7 +1832,7 @@ func accendi_campo(id: String, acceso: bool) -> void:
 
 
 ## E11b: il MAGNA-SAVE nativo: stessa scelta della pallina dell'editor (tavolo_fisico.gd:2275-2284: nel raggio, vel <
-## vel_max_presa) ma la presa e la tenuta le fa cvpmMagnet con GrabCenter (core.vbs 1422-1423); TPS decide quando
+## vel_max_presa) ma la presa e la tenuta le fa cvpmMagnet con GrabCenter (core.vbs); TPS decide quando
 ## accendere e quando rilasciare (fasi "prendi"/"lascia" di sempre) e alla fine lancia scrivendo la velocita' della
 ## pallina nel motore, come farebbe lo script di un tavolo VPX (ActiveBall.VelX/VelY).
 func attiva_magnete(id: String) -> bool:

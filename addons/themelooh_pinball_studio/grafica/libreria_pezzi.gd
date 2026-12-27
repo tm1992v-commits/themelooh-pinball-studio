@@ -204,16 +204,18 @@ static func _voce(tipo: String, stile: String) -> Dictionary:
 	return _voce_base(tipo, s)
 
 ## Vero se la voce è marcata «invisibile» (L: informazione, non si disegna): es. la rampa piatta che nel pack non
-## esiste perché il tavolo la disegna con primitive 3D (JP). Chi la chiede ripiega su stile base, poi Godot.
+## esiste perché il tavolo la disegna con primitive 3D. Chi la chiede ripiega su stile base, poi Godot.
 static func _voce_invisibile(tipo: String, st: String) -> bool:
 	if st == "":
 		return false
 	return bool(_voce(tipo, st).get("invisibile", false))
 
+## Tavolo di uno stile composto («<tavolo>/fili_metal» -> "<tavolo>"; «plastica_blu» -> "").
 static func _tavolo_di(stile: String) -> String:
 	var i := str(stile).find("/")
 	return str(stile).substr(0, i) if i >= 0 else ""
 
+## Nome della voce in uno stile composto («<tavolo>/fili_metal» -> "fili_metal").
 static func _nome_di(stile: String) -> String:
 	var i := str(stile).find("/")
 	return str(stile).substr(i + 1) if i >= 0 else str(stile)
@@ -391,6 +393,7 @@ static func _sorgente(v: Dictionary) -> Dictionary:
 	return s if s is Dictionary else {}
 
 ## Testo (nome + sorgente) di una voce di uno stile, in minuscolo: serve alla scelta automatica.
+## «esempio» (il nome del pezzo VPX da cui viene la cottura) si ignora: non è il materiale (es. una voce muro_metal ha
 ## esempio «RubberPin8» ma è metallo).
 static func _testo_voce(nome: String, v: Dictionary) -> String:
 	var parti: Array = [str(nome).to_lower()]
@@ -623,6 +626,7 @@ static func _scelta_tavolo(tipo: String, tt: Dictionary, e: Dictionary) -> Strin
 			var plastiche: Array = cls["plastica"]
 			var legni: Array = cls["legno"]
 			# K5 rev2: se lo stile non ha il sotto-materiale chiesto si usa un ALTRO materiale dello stile (mai il
+			# pastello della libreria base: es. uno stile senza legno -> la sponda prende il metallo del tavolo)
 			if ttipo == "gomma" and not gomme.is_empty():
 				var tok := _token_colore(e.get("colore", null))
 				if tok != "":

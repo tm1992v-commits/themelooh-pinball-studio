@@ -177,7 +177,7 @@ func _prova_campi_traduzione() -> void:
 		and pz.all(func(p): return str(p.get("$type", "")) == "trigger" and int(p.get("shape", -1)) == 4))
 	_prova("pozzo: InitMagnet con la Strength calcolata da AttractBall (a metà raggio la stessa accel. di 1.5*forza), GrabCenter False, MagnetOn acceso",
 		s.contains("\t.InitMagnet tps_campo_1, " + str(forza_pozzo) + "\n\t.GrabCenter = False\n\t.MagnetOn = True\n")
-		and absf(forza_pozzo - 5.0420) < 0.05)
+		and absf(forza_pozzo - 5.0420) < 0.002)
 	_prova("magnete: cvpmMagnet Strength 15 con GrabCenter True, spento all'inizio, comandi TpsAccendi/TpsSpegni",
 		s.contains("\t.InitMagnet tps_campo_2, 15\n\t.GrabCenter = True\n\t.MagnetOn = False\n")
 		and s.contains("Sub tps_campo_2_TpsAccendi() : mtps_campo_2.MagnetOn = True : End Sub")
@@ -191,7 +191,7 @@ func _prova_campi_traduzione() -> void:
 	_prova("pozzo/magnete: nessun campo non nativo", ScriptCampi.non_nativi(tav).is_empty())
 
 
-## E11b passo 4 — POZZO col vero interprete (core.vbs): la pallina è attratta con la formula di cvpmMagnet.AttractBall.
+## E11b passo 4 — POZZO col vero interprete: la pallina è attratta con la spinta misurata del nostro magnete.
 func _prova_pozzo_interprete() -> void:
 	var tav := _tavolo({"campi": [{"id": "p1", "tipo": "pozzo", "pos": Vector2(200, 300), "raggio": 60.0,
 		"forza_vpx": 5.0, "acceso": true}]})
@@ -220,10 +220,9 @@ func _prova_pozzo_interprete() -> void:
 			var dy := p0.y - cy
 			var dist := sqrt(dx * dx + dy * dy)
 			if dist <= raggio and dist >= 1.0:
-				var ratio := dist / (1.5 * raggio)
-				var force := forza * exp(-0.2 / ratio) / (ratio * ratio * 56.0) * 1.5
-				var ex := (vel0.x - dx * force / dist) * 0.985
-				var ey := (vel0.y - dy * force / dist) * 0.985
+				var spinta := forza * _curva_magnete(st, dist / raggio) / dist
+				var ex := vel0.x * 0.985 - dx * spinta
+				var ey := vel0.y * 0.985 - dy * spinta
 				scarto_max = maxf(scarto_max, maxf(absf(b.vel.x - ex), absf(b.vel.y - ey)))
 				n_scatti += 1
 		f.avanza_ms(1)
@@ -232,9 +231,25 @@ func _prova_pozzo_interprete() -> void:
 	var v_fin_mm := Vector2(b.vel.x, b.vel.y).length() * (1.0 / S) * 100.0
 	print("  pozzo interprete: avvio %s, errori_script %d, %d scatti, %d scritture, scarto max %.9f, vel finale %.1f mm/s" % [
 		str(avvio), int(rap.get("errori_script", -1)), n_scatti, scritti.size(), scarto_max, v_fin_mm])
-	_prova("pozzo: cvpmMagnet.AttractBall (scarto max %.9f < 1e-4) e la pallina non ha più i 500 mm/s d'ingresso" % scarto_max,
-		avvio and int(rap.get("errori_script", 9)) == 0 and n_scatti > 0 and scarto_max < 1e-4
+	_prova("pozzo: spinta misurata del magnete (scarto max %.9f < 1e-4) e la pallina non ha più i 500 mm/s d'ingresso" % scarto_max,
+		avvio and int(rap.get("errori_script", 9)) == 0 and n_scatti > 0 and _curva_giusta(st) and scarto_max < 1e-4
 		and scritti.size() >= 2 and absf(v_fin_mm - 500.0) > 0.5)
+
+## Spinta misurata del nostro magnete (tps_magneti.vbs) alla distanza x = d / raggio, chiesta allo script stesso.
+func _curva_magnete(st: ScriptTavoloVPX, x: float) -> float:
+	st._motore.script_esegui("Debug.Print CStr(tps_Curva(%.15f))" % x)
+	st._raccogli_uscita()
+	return str(st._uscita[-1]).replace(",", ".").to_float() if not st._uscita.is_empty() else INF
+
+
+## Valori misurati (d / raggio -> spinta con forza 1), scritti qui: la tabella dello script non puo' cambiare per sbaglio.
+func _curva_giusta(st: ScriptTavoloVPX) -> bool:
+	for v in [[0.02, 0.00005], [0.05, 0.05886], [0.1, 0.29556], [0.16, 0.35561], [0.2, 0.33115],
+			# fuori dai punti della tabella e fino al bordo
+			[0.047, 0.04542], [0.27, 0.26807], [0.43, 0.1598], [0.5, 0.13032], [0.61, 0.09756], [0.77, 0.06782], [0.93, 0.04971], [1.0, 0.04398]]:
+		if absf(_curva_magnete(st, v[0]) - float(v[1])) > 2e-5:
+			return false
+	return true
 
 
 ## E11b passo 5 — CAPTIVE: 4 pezzi nativi, script cvpmCaptiveBall generato anche senza campi.

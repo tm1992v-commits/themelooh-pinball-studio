@@ -1,0 +1,138 @@
+0 Init
+80 A ritardo 0
+80 A ritardo 1
+80 A ritardo 39
+80 A ritardo 40
+80 A ritardo 41
+80 A ritardo 79
+120 A ritardo 80
+120 A ritardo 81
+120 A ritardo 119
+160 A ritardo 120
+440 A ritardo 400
+1040 A ritardo 1000
+1320 B ritardo 79
+1320 B ritardo 41
+1320 B ritardo 40
+1320 B ritardo 39
+1320 B ritardo 1
+1320 B ritardo 0
+1360 B ritardo 119
+1360 B ritardo 81
+1360 B ritardo 80
+1400 B ritardo 120
+1680 B ritardo 400
+2280 B ritardo 1000
+2520 C ritardo -100
+2520 C ritardo 59.5
+2520 C ritardo 60.5
+2560 C ritardo 100.5
+2680 C ritardo 200
+2760 D testo con apostrofo
+2760 D testo arg=1
+2760 D testo arg=2
+2920 E GetRef AddTimer arg=0
+2920 E GetRef AddTimer2 id7 arg=7
+2920 E GetRef AddTimer2 idabc arg=abc
+2920 E testo AddTimer2 id7 arg=99
+3120 F scatta
+3120 F figlio ritardo 0
+3160 F figlio ritardo 40
+3320 F figlio ritardo 200
+3400 G numero 1
+3400 G numero 2
+3400 G numero 3
+3400 G numero 4
+3400 G numero 5
+3400 G numero 6
+3400 G numero 7
+3400 G numero 8
+3400 G numero 9
+3400 G numero 10
+3400 G numero 11
+3400 G numero 12
+3400 G numero 13
+3400 G numero 14
+3400 G numero 15
+3400 G numero 16
+3400 G numero 17
+3400 G numero 18
+3400 G numero 19
+3400 G numero 20
+3400 G numero 21
+3400 G numero 22
+3400 G numero 23
+3400 G numero 24
+3400 G numero 25
+3400 G numero 26
+3400 G numero 27
+3400 G numero 28
+3400 G numero 29
+3400 G numero 30
+3400 G numero 31
+3400 G numero 32
+3400 G numero 33
+3400 G numero 34
+3400 G numero 35
+3400 G numero 36
+3400 G numero 37
+3400 G numero 38
+3400 G numero 39
+3400 G numero 40
+3400 G numero 41
+3400 G numero 42
+3400 G numero 43
+3400 G numero 44
+3400 G numero 45
+3400 G numero 46
+3400 G numero 47
+3400 G numero 48
+3400 G numero 49
+3400 G numero 50
+3600 SW 11 True
+3600 SW 12 True
+3640 SW 11 False
+3640 SW 12 False
+3640 SW 12 True
+3680 SW 12 False
+3920 SW 13 True
+3960 SW 13 False
+3960 SW 13 True
+4000 SW 13 False
+4040 SW 13 True
+4080 SW 13 False
+4120 SW 13 True
+4160 SW 13 False
+4200 SW 13 True
+4240 SW 13 False
+4520 SW 14 True
+4520 I dopo ritardo 0
+4520 I dopo ritardo 40
+4560 SW 14 False
+5000 L anello 1
+5040 L anello 2
+5080 L anello 3
+5120 L anello 4
+5160 L anello 5
+5400 M timer uguale
+5440 M timer uguale
+5640 N contatore=2
+5720 SW 15 True
+5760 SW 15 False
+5760 SW 15 True
+5800 SW 15 False
+5800 SW 15 True
+5840 SW 15 False
+5840 P scatta
+5840 SW 16 True
+5840 SW 17 True
+5880 SW 16 False
+5880 SW 17 False
+5920 SW 16 True
+5920 Q id di tipo CFinto
+5960 SW 16 False
+5960 SW 18 True
+6000 SW 18 False
+ERRORI: 2
+PulseTimer_Timer: riga 274 col 29: Syntax error
+PulseTimer_Timer: riga 1 col 1: Object doesn't support this property or method

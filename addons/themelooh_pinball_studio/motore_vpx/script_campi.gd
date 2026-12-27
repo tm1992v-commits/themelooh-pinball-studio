@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 ## E11a-E11b (19/12/2026): LO SCRIPT VBSCRIPT GENERATO PER UN TAVOLO DISEGNATO — per i campi con equivalente NATIVO in
 ## VUPIICS («attira», «pozzo», «magnete» = cvpmMagnet, «gira» = cvpmTurntable) e per la pallina prigioniera
-## 547-555, 611-615): ExecuteGlobal di core.vbs, gli oggetti di core.vbs, le Init sui pezzi di VUPIICS tradotti da
+## (cvpmCaptiveBall). Scrive quello che scriverebbe un autore VPX:
+## ExecuteGlobal di core.vbs, gli oggetti di core.vbs, le Init sui pezzi di VUPIICS tradotti da
 ## TraduciEditor, le Sub Hit/UnHit → AddBall/RemoveBall e la Sub del tilt. La fisica e' TUTTA di core.vbs: qui non c'e'
 ## nessuna formula. «Territori» e «torrette» sono pezzi nativi (Trigger, Bumper): NON accendono questo script.
 extends RefCounted
@@ -13,7 +14,7 @@ const VELOCITA_PREDEFINITA := 10.0
 ## Senso predefinito del piatto (motore/tavolo_fisico.gd 2303): positivo = verso di core.vbs con Speed > 0.
 const SENSO_PREDEFINITO := 1.0
 ## E11b: il «magnete» (magna-save) e' un cvpmMagnet con GrabCenter: serve Strength > 14 perche' InitMagnet lo accenda
-## (core.vbs 1377) e un valore da autore VPX per l'attrazione prima della presa (la schede ha gia' `forza_vpx`).
+## (core.vbs) e un valore da autore VPX per l'attrazione prima della presa (la schede ha gia' `forza_vpx`).
 const MAGNETE_STRENGTH_PREDEFINITA := 15.0
 ## E11b: predefiniti del «pozzo» dal vecchio motore (tavolo_fisico.gd:2362 `float(cp.get("forza", 2400.0))`) e
 ## unita' di VUPIICS (traduci_editor.gd:110-111).
@@ -56,20 +57,14 @@ static func non_nativi(tavolo: Dictionary) -> Array:
 	return out
 
 
-## E11b: la Strength di cvpmMagnet per un «pozzo» che non ha `forza_vpx`: si calcola UNA volta dalla formula di
-## cvpmMagnet.AttractBall (core.vbs 1425-1426) per dare la stessa accelerazione che il vecchio pozzo dell'editor dava a
-## META' RAGGIO (tavolo_fisico.gd:2362: forza * clamp(r/dist,1,3) * (1 - dist/r*0.5), con dist = r/2 -> 1.5 * forza).
-## In AttractBall: ratio = dist / (1.5*Size) = (0.5 r)/(1.5 r) = 1/3; la spinta per scatto da 10 ms (1 VPT) e'
-## `Strength * exp(-0.2/ratio)/(ratio*ratio*56) * 1.5` in VPU/VPT; in mm/s² si moltiplica per MM / VPT².
-## Nessun numero a occhio: e' l'inverso esatto della formula di core.vbs (con il fattore 1.5 della vecchia formula).
+## Spinta del nostro magnete a META' RAGGIO con forza 1, in VPU/VPT per scatto da 10 ms: misurata, e' il punto 0.5
+## della tabella di `scripts/tps_magneti.vbs`, senza la perdita dell'1,5% che la tabella comprende.
+const SPINTA_META_RAGGIO := 0.13032 / 0.985
+
+## E11b: la forza del magnete per un «pozzo» che non ha `forza_vpx`: a META' RAGGIO deve dare la stessa accelerazione
+## del vecchio pozzo dell'editor (tavolo_fisico.gd: li' vale 1.5 * forza). In mm/s² la spinta si moltiplica per MM / VPT².
 static func forza_vpx_pozzo(forza_mm_s2: float) -> float:
-	var vecchia_accel := 1.5 * forza_mm_s2
-	var ratio := 0.5 / 1.5
-	var coef := exp(-0.2 / ratio) / (ratio * ratio * 56.0) * 1.5
-	var accel_per_strength := coef * MM / (VPT * VPT)
-	if accel_per_strength <= 0.0:
-		return FORZA_VPX_PREDEFINITA
-	return vecchia_accel / accel_per_strength
+	return 1.5 * forza_mm_s2 * VPT * VPT / (SPINTA_META_RAGGIO * MM)
 
 
 ## Testo VBScript completo per il tavolo disegnato. Vuoto se non ci sono campi nativi ne' palline prigioniere.
@@ -110,10 +105,10 @@ static func testo(tavolo: Dictionary) -> String:
 			s += "Set %s = New cvpmMagnet\n" % variabile
 			s += "With %s\n" % variabile
 			s += "\t.InitMagnet %s, %s\n" % [nome, _num(forza)]
-			# GrabCenter dopo InitMagnet (core.vbs 1377 lo mette a forza > 14):
+			# GrabCenter dopo InitMagnet (che lo accende da solo se la forza supera 14):
 			#  - attira: solo se il campo lo dichiara (come E11a);
 			#  - pozzo: sempre falso (attira e smorza, non prende);
-			#  - magnete (magna-save): sempre vero (prende e tiene al centro, core.vbs 1422-1423).
+			#  - magnete (magna-save): sempre vero (prende e tiene al centro).
 			if tipo == "pozzo":
 				s += "\t.GrabCenter = False\n"
 			elif tipo == "magnete":
@@ -173,6 +168,7 @@ static func _captive_elenco(tavolo: Dictionary) -> Array:
 	return out
 
 
+## E11b: il codice di cvpmCaptiveBall (core.vbs): un solo
 ## kicker (NailedBalls=0), quindi Start crea la pallina a casa, BallHit la calcia con `Kick mBallDir, force` e
 ## BallReturn (Sub del kicker casa_Hit) la riarma. Sub del Trigger (TrigHit), del collare (BallHit) e del kicker.
 static func _captive(cattive: Array) -> String:
@@ -198,8 +194,8 @@ static func _captive(cattive: Array) -> String:
 
 ## E11a: accensione di un campo da un sensore del tavolo (come l'importazione: `accendi_con` = id dei sensori, e
 ## `acceso_per` = secondi dopo cui si spegne da solo). Lo fa come un autore VPX: Sub <Sensore>_Hit con
-## l'accensione e, se c'e' la durata, vpmTimer.AddTimer (core.vbs 317-329: la stringa finisce con ' per commentare
-## l'argomento che vpmTimer.Update aggiunge, core.vbs 274).
+## l'accensione e, se c'e' la durata, vpmTimer.AddTimer (core.vbs: la stringa finisce con ' per commentare
+## l'argomento che vpmTimer.Update aggiunge, core.vbs).
 static func _sensori(pezzi: Array, per_id: Dictionary) -> String:
 	var per_sensore := {}          # nome sensore (minuscolo) -> [righe VBScript]
 	var ordine: Array = []

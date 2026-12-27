@@ -1,0 +1,72 @@
+1 fisse 0
+1 k0 crea pallina raggio 25 massa 1
+1 colpo
+1 k0 calcia 10 forza 9.84808
+1 ritorno
+1 colpo
+1 k0 calcia 10 forza 9.84808
+1 ritorno
+2 fisse 0
+2 k0 crea pallina raggio 25 massa 1
+2 colpo
+2 k0 calcia 20 forza 9.39693
+2 ritorno
+3 fisse 0
+3 k0 crea pallina raggio 25 massa 1
+3 colpo
+3 k1 crea pallina raggio 25 massa 1
+3 k0 toglie pallina
+3 k1 calcia 0 forza 10
+3 ritorno
+3 k0 crea pallina raggio 25 massa 1
+3 k1 toglie pallina
+3 colpo
+3 k1 crea pallina raggio 25 massa 1
+3 k0 toglie pallina
+3 k1 calcia 0 forza 10
+3 ritorno
+3 k0 crea pallina raggio 25 massa 1
+3 k1 toglie pallina
+4 fisse 1
+4 k1 crea pallina raggio 25 massa 1
+4 colpo
+4 k1 calcia 0 forza 10
+4 ritorno
+5 fisse 0
+5 k1 crea pallina raggio 25 massa 1
+5 colpo
+5 k2 crea pallina raggio 25 massa 1
+5 k1 toglie pallina
+5 k2 calcia 0 forza 10
+5 ritorno
+5 k1 crea pallina raggio 25 massa 1
+5 k2 toglie pallina
+6 fisse 1
+6 k1 crea pallina raggio 25 massa 1
+6 colpo
+6 k2 crea pallina raggio 25 massa 1
+6 k1 toglie pallina
+6 k2 calcia 0 forza 10
+6 ritorno
+6 k1 crea pallina raggio 25 massa 1
+6 k2 toglie pallina
+6 colpo
+6 k2 crea pallina raggio 25 massa 1
+6 k1 toglie pallina
+6 k2 calcia 0 forza 10
+6 ritorno
+6 k1 crea pallina raggio 25 massa 1
+6 k2 toglie pallina
+7 fisse 2
+7 k2 crea pallina raggio 25 massa 1
+7 colpo
+7 k2 calcia 0 forza 10
+7 ritorno
+8 colpo
+8 k2 crea pallina raggio 25 massa 1
+8 k1 toglie pallina
+8 k2 calcia 0 forza 10
+8 ritorno
+8 k1 crea pallina raggio 25 massa 1
+8 k2 toglie pallina
+ERRORI: 0

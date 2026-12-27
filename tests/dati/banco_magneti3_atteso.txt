@@ -1,0 +1,7 @@
+ma.InitMagnet SensB, 20 | errore 0
+ma.CreateEvents "ma" | errore 0
+intervallo 10
+mb.InitMagnet Array(SensA, SensB), 14 | errore 0
+mb.CreateEvents "mb" | errore 0
+200 300 70 False 14 intervallo 10
+ERRORI: 0

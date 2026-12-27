@@ -124,6 +124,7 @@ var _parti_mondo := {}                  # "nome|genere" → id della parte nel m
 var _genere_di := {}                    # nome del pezzo (minuscolo) → genere della sua parte (ordine di costruzione)
 var _info_parte: Array = []             # id → [nome, genere]
 var _parti_per_nome := {}               # nome (minuscolo) → [id]
+var _dati_bumper := {}                  # id della parte nel mondo → [forza, soglia, evento] che il mondo ha adesso
 ## G2c (18/12/2026): proprietà dei pezzi bumper/sensore dalla cottura (elementi[].proprieta): servono ai dati delle
 ## animazioni di VUPIICS (Bumper::UpdateAnimation/UpdateSkirt, Trigger::UpdateAnimation) del mondo C++.
 var proprieta_anim := {}
@@ -293,6 +294,26 @@ func imposta_regole_pezzi(lista: Array) -> void:
 		if not regole_pezzi.has(k):
 			regole_pezzi[k] = []
 		regole_pezzi[k].append(r)
+
+## Script: Force, Threshold, HasHitEvent di un bumper a partita in corso (VUPIICS Bumper::put_*, parts/bumper.cpp 763-945:
+## m_d letto a ogni urto da BumperHitCircle::Collide). `quale` = 0 forza, 1 soglia, 2 evento. Falso se il bumper non c'è.
+func imposta_bumper(nome: String, quale: int, valore) -> bool:
+	var trovato := false
+	if mondo != null:
+		for pid in _parti_per_nome.get(nome.to_lower(), []):
+			if _dati_bumper.has(pid):
+				var d: Array = _dati_bumper[pid]
+				d[quale] = valore
+				mondo.dati_bumper(pid, d[0], d[1], d[2])
+				trovato = true
+	for u in _per_parte.get(nome.to_lower(), []):
+		if u is U.BumperHitCircle:
+			match quale:
+				0: u.forza = float(valore)
+				1: u.soglia = float(valore)
+				2: u.con_evento = bool(valore)
+			trovato = true
+	return trovato
 
 ## Script: PEZZO.Collidable = v (tutti gli oggetti d'urto del pezzo, anche quelli mobili)
 func solido(nome: String, v: bool) -> void:
@@ -841,6 +862,7 @@ func _prepara_mondo() -> bool:
 	_letto_mob = {}
 	_crudo_mob = {}
 	_genere_di = {}
+	_dati_bumper = {}
 	if ordine_costruzione:
 		# 17/12/2026: stesso ordine di costruzione di VPX (forme e pezzi mobili mescolati come nella cottura), una parte
 		# per pezzo, bordi veri del tavolo: il motore fa da sé i bordi del mobile, in fondo alla lista, come VPX.
@@ -932,6 +954,7 @@ func _mondo_statico(u) -> void:
 			var nome_b: String = u.parte if u.parte != "" else "#bumper"
 			var pb := _parte_mondo(nome_b, G_BUMPER)
 			mondo.dati_bumper(pb, u.forza, u.soglia, u.con_evento)
+			_dati_bumper[pb] = [u.forza, u.soglia, u.con_evento]
 			# G2c (18/12/2026): m_vCenter, m_heightScale, m_ringSpeed, m_ringDropOffset, EnableSkirtAnimation
 			# (elementi[].proprieta della cottura; se mancano i predefiniti di VPX, centro = quello dell'urto)
 			var pbp: Dictionary = proprieta_anim.get(nome_b.to_lower(), {})
@@ -1366,6 +1389,7 @@ func chiudi() -> void:
 	urti.clear(); mobili.clear(); palette.clear(); spinner.clear(); cancelli.clear(); molle.clear()
 	buche.clear(); bersagli.clear(); palline.clear(); bordi_mobile.clear(); eventi.clear(); _contatti.clear()
 	_per_parte.clear(); _nat_urti.clear(); _celle.clear()
+	_dati_bumper.clear()
 	_letto.clear(); _letto_pal.clear(); _letto_mob.clear(); _letto_bz.clear()
 	_crudo_mob.clear(); _crudo_bz.clear()
 	_id_mondo.clear(); _palla_mondo.clear(); _buche_mondo.clear(); _bersagli_mondo.clear()

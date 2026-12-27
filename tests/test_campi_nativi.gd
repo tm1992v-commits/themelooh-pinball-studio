@@ -3,9 +3,9 @@
 ## Lo script VBScript generato (ScriptCampi) gira nel vero interprete (libwinevbs) su un tavolo DISEGNATO senza pack:
 ## ScriptTavoloVPX.carica_scena registra Table1, GlobalTable e i pezzi tradotti (TraduciEditor.scena_script), lo script
 ## esegue core.vbs (`ExecuteGlobal GetTextFile("core.vbs")`) e crea cvpmMagnet/cvpmTurntable. Poi, con la fisica vera
-## (FisicaVPX) e il ponte (PonteScriptFisica), la pallina che passa sul magnete viene attratta con i numeri di
-## cvpmMagnet.AttractBall e quella sul piatto trascinata con cvpmTurntable.AffectBall: si confrontano le scritture
-## velx/vely viste dal ponte con la formula di core.vbs (rifatta QUI SOLO per la prova).
+## (FisicaVPX) e il ponte (PonteScriptFisica), la pallina che passa sul magnete viene attratta con la
+## spinta misurata del nostro magnete e quella sul piatto trascinata dal piatto (cvpmTurntable): si confrontano le scritture
+## velx/vely viste dal ponte coi valori attesi (tabella misurata, scritta anche qui).
 ## Avvio: godot --headless --fixed-fps 60 --path . res://tests/test_campi_nativi.tscn
 extends Node
 
@@ -90,7 +90,7 @@ func _prova_script_generato() -> void:
 		st != null and f != null and avvio and bool(rap.get("ok", false))
 		and (rap.get("file_letti", []) as Array).has("core.vbs") and int(rap.get("errori_script", 0)) == 0,
 		str(rap.get("errori", [])))
-	# InitMagnet/InitTurntable hanno scritto il timer sul Trigger: 40 \ 4 = 10 ms (core.vbs 198)
+	# InitMagnet/InitTurntable hanno scritto il timer sul Trigger: 40 \ 4 = 10 ms (core.vbs)
 	var ti: int = int(st.valore_pezzo("tps_campo_1", "TimerInterval", -1))
 	var te_att
 	te_att = st.valore_pezzo("tps_campo_1", "TimerEnabled", null)
@@ -114,7 +114,7 @@ func _prova_script_generato() -> void:
 
 
 ## Una pallina attraversa il Trigger del magnete «attira»: lo script la mette in mBalls (Hit), accende il timer (10 ms)
-## e a ogni scatto cvpmMagnet.AttractBall ne cambia la velocità. Si confronta con la formula di core.vbs.
+## e a ogni scatto il magnete ne cambia la velocità. Si confronta con la spinta misurata.
 func _prova_attira() -> void:
 	var tav := _tavolo(_campo_attira())
 	var r: Array = _accendi(tav)
@@ -140,15 +140,14 @@ func _prova_attira() -> void:
 		var vel0: Vector3 = b.vel
 		st.scatta_timer(f.tempo_ms)
 		if b.vel != vel0 and absf(p0.x - cx) < raggio and absf(p0.y - cy) < raggio:
-			# cvpmMagnet.AttractBall (core.vbs 1418-1430) rifatta qui SOLO per confronto
+			# spinta attesa: tabella misurata del nostro magnete, verso il centro, con la perdita dell'1,5%
 			var dx := p0.x - cx
 			var dy := p0.y - cy
 			var dist := sqrt(dx * dx + dy * dy)
 			if dist <= raggio and dist >= 1.0:
-				var ratio := dist / (1.5 * raggio)
-				var force := forza * exp(-0.2 / ratio) / (ratio * ratio * 56.0) * 1.5
-				var ex := (vel0.x - dx * force / dist) * 0.985
-				var ey := (vel0.y - dy * force / dist) * 0.985
+				var spinta := forza * _curva_magnete(st, dist / raggio) / dist
+				var ex := vel0.x * 0.985 - dx * spinta
+				var ey := vel0.y * 0.985 - dy * spinta
 				scarto_max = maxf(scarto_max, maxf(absf(b.vel.x - ex), absf(b.vel.y - ey)))
 				n_scatti += 1
 				if prima == Vector3.ZERO:
@@ -160,15 +159,31 @@ func _prova_attira() -> void:
 	var conta_vel := 0
 	for s in scritti:
 		conta_vel += 1
-	print("  attira: pallina da (%.1f, %.1f) mm a (%.2f, %.2f) mm; prime scritture dello script da (%.1f, %.1f) mm vel (%.4f, %.4f) VPU/VPT; %d scatti col magnete, scarto max dalla formula di core.vbs %.9f VPU/VPT; %d scritture velx/vely viste dal ponte" % [
+	print("  attira: pallina da (%.1f, %.1f) mm a (%.2f, %.2f) mm; prime scritture dello script da (%.1f, %.1f) mm vel (%.4f, %.4f) VPU/VPT; %d scatti col magnete, scarto max dalla tabella misurata %.9f VPU/VPT; %d scritture velx/vely viste dal ponte" % [
 		prima.x / S, prima.y / S, b.pos.x / S, b.pos.y / S, prima.x / S, prima.y / S, v0.x, v0.y,
 		n_scatti, scarto_max, conta_vel])
-	_prova("attira: la pallina che passa sul Trigger viene attratta (velocità cambiata) con i numeri di cvpmMagnet.AttractBall (scritture velx/vely dal ponte, scarto %.9f)" % scarto_max,
-		n_scatti > 0 and scarto_max < 1e-4 and scritti.size() >= 2 and conta_vel >= 2, "scatti %d, scritti %d" % [n_scatti, scritti.size()])
+	_prova("attira: la pallina che passa sul Trigger viene attratta (velocità cambiata) con la spinta misurata (scritture velx/vely dal ponte, scarto %.9f)" % scarto_max,
+		n_scatti > 0 and _curva_giusta(st) and scarto_max < 1e-4 and scritti.size() >= 2 and conta_vel >= 2, "scatti %d, scritti %d" % [n_scatti, scritti.size()])
 	# la velocità finale è cambiata rispetto a quella di partenza (600 mm/s) e la pallina è stata rallentata/curvata
 	var v_fin_mm := Vector2(b.vel.x, b.vel.y).length() * (1.0 / S) * 100.0
 	_prova("attira: la pallina che esce dal magnete non ha più la velocità d'ingresso (600 mm/s → %.1f mm/s)" % v_fin_mm,
 		absf(v_fin_mm - 600.0) > 0.5)
+
+## Spinta misurata del nostro magnete (tps_magneti.vbs) alla distanza x = d / raggio, chiesta allo script stesso.
+func _curva_magnete(st: ScriptTavoloVPX, x: float) -> float:
+	st._motore.script_esegui("Debug.Print CStr(tps_Curva(%.15f))" % x)
+	st._raccogli_uscita()
+	return str(st._uscita[-1]).replace(",", ".").to_float() if not st._uscita.is_empty() else INF
+
+
+## Valori misurati (d / raggio -> spinta con forza 1), scritti qui: la tabella dello script non puo' cambiare per sbaglio.
+func _curva_giusta(st: ScriptTavoloVPX) -> bool:
+	for v in [[0.02, 0.00005], [0.05, 0.05886], [0.1, 0.29556], [0.16, 0.35561], [0.2, 0.33115],
+			# fuori dai punti della tabella e fino al bordo
+			[0.047, 0.04542], [0.27, 0.26807], [0.43, 0.1598], [0.5, 0.13032], [0.61, 0.09756], [0.77, 0.06782], [0.93, 0.04971], [1.0, 0.04398]]:
+		if absf(_curva_magnete(st, v[0]) - float(v[1])) > 2e-5:
+			return false
+	return true
 
 
 ## Una pallina ferma dentro il Trigger del piatto rotante: il piatto accelera (SpinUp 10) e la trascina di lato
@@ -196,7 +211,7 @@ func _prova_piatto() -> void:
 		var p0: Vector3 = b.pos
 		st.scatta_timer(f.tempo_ms)
 		if b.vel != vel0:
-			# cvpmTurntable.AffectBall (core.vbs 1527-1533) rifatta QUI SOLO per confronto, con lo Speed vero dello script
+			# cvpmTurntable.AffectBall (core.vbs) rifatta QUI SOLO per confronto, con lo Speed vero dello script
 			var speed_vbs: float = float(_valore_speed(st))
 			var dx := p0.x - cx
 			var dy := p0.y - cy

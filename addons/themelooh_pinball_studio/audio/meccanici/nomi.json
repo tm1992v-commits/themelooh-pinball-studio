@@ -1,0 +1,217 @@
+{
+ "nomi": [
+  [
+   "ballroll_\\d+",
+   "piano"
+  ],
+  [
+   "ramploop\\d+",
+   "piano_rampa"
+  ],
+  [
+   "wireloop\\d+|wirerolling",
+   "aste"
+  ],
+  [
+   "bumpers_.*",
+   "bumper"
+  ],
+  [
+   "sling_.*",
+   "fionda"
+  ],
+  [
+   "flipper_(l|r)\\d+|flipper_reflip.*|flipper_attack.*",
+   "paletta_su"
+  ],
+  [
+   "flipper_(left|right)_down.*",
+   "paletta_giu"
+  ],
+  [
+   "flipper_rubber.*|rubber_.*|wall_hit.*|nudge.*",
+   "sordo"
+  ],
+  [
+   "apron_.*|metal_touch.*|wire_enter|wireramp_stop|ramp_enter",
+   "secco"
+  ],
+  [
+   "arch_.*",
+   "arco"
+  ],
+  [
+   "ball_bounce.*|ball_drop.*|saucer_enter.*",
+   "caduta"
+  ],
+  [
+   "ball_collide.*",
+   "sfere"
+  ],
+  [
+   "drain.*",
+   "persa"
+  ],
+  [
+   "drop_target_reset.*|ballrelease.*|kickerkick|saucer_(kick|empty)|fx_kicker|fx_solenoid|fx_autoplunger",
+   "solenoide"
+  ],
+  [
+   "drop_target_down.*|target_hit.*",
+   "medio"
+  ],
+  [
+   "gate_.*|spinner",
+   "sportello"
+  ],
+  [
+   "rollover.*|start_button",
+   "scatto"
+  ],
+  [
+   "coin_in.*",
+   "gettone"
+  ],
+  [
+   "relay.*",
+   "rele"
+  ],
+  [
+   "knocker.*",
+   "knocker"
+  ],
+  [
+   "plunger_pull.*",
+   "molla"
+  ],
+  [
+   "plunger_release_no.*",
+   "lancio_vuoto"
+  ],
+  [
+   "plunger_release.*",
+   "lancio"
+  ],
+  [
+   "fx_ballrolling\\d+|fx_rolling_(wood|plastic)\\d+|fx_[lr]r\\d",
+   "piano"
+  ],
+  [
+   "fx_rolling_metal\\d+|fx_metalrolling",
+   "aste"
+  ],
+  [
+   "fx_(passive_)?bumper\\d?",
+   "bumper"
+  ],
+  [
+   "(fx_|left_|right_)slingshot",
+   "fionda"
+  ],
+  [
+   "fx_flipperup",
+   "paletta_su"
+  ],
+  [
+   "fx_flipperdown",
+   "paletta_giu"
+  ],
+  [
+   "(fx_)?flip_hit_.*|fx_rubber.*|fx_postrubber|fx_nudge|pinhit_low",
+   "sordo"
+  ],
+  [
+   "fx_target|target|droptarget_down|fx_droptarget.*|fx_woodhit",
+   "medio"
+  ],
+  [
+   "(fx_)?metalhit.*|fx_metalwire|fx_wireramp.*|fx_[lr]renter|fx_plastichit|fx-door",
+   "secco"
+  ],
+  [
+   "fx_ball_?drop.*|fx_ballrampdrop|fx_exitramp.*|rampbump\\d|fx_kicker_(catch|enter)|kicker_enter_center|fx_hole_enter|fx_saucerhit",
+   "caduta"
+  ],
+  [
+   "droptarget_up|fx_resetdrop|ball_trough|fx_ballrel|fx_launchball|kickback2|popper.*|fx_kicker\\d|fx_popper|kickandwire|fx_solenoid(on|off)",
+   "solenoide"
+  ],
+  [
+   "fx_gate|gate4?|fx_spinner",
+   "sportello"
+  ],
+  [
+   "fx_collide",
+   "sfere"
+  ],
+  [
+   "fx_drain",
+   "persa"
+  ],
+  [
+   "fx_relay|fx_gio(n|ff)",
+   "rele"
+  ],
+  [
+   "fx_sensor|fx_diverter|fx_motor2?|fx_shaker|fx_reload|droid-blaster",
+   "scatto"
+  ],
+  [
+   "fx_knocker",
+   "knocker"
+  ],
+  [
+   "fx_plungerpull|plungerpull",
+   "molla"
+  ],
+  [
+   "fx_plunger.*|plunger",
+   "lancio"
+  ],
+  [
+   "fx_coin",
+   "gettone"
+  ]
+ ],
+ "quanti": {
+  "paletta_su": 4,
+  "paletta_giu": 4,
+  "bumper": 4,
+  "fionda": 3,
+  "solenoide": 3,
+  "rele": 1,
+  "gettone": 1,
+  "scatto": 2,
+  "knocker": 1,
+  "molla": 1,
+  "lancio": 1,
+  "lancio_vuoto": 1,
+  "persa": 1,
+  "sportello": 2,
+  "sfere": 4,
+  "caduta": 4,
+  "sordo": 6,
+  "medio": 6,
+  "secco": 6,
+  "arco": 4,
+  "piano": 4,
+  "piano_rampa": 4,
+  "aste": 4
+ },
+ "crediti": [
+  "\"Mailbox Metal Flap.wav\" by RutgerMuller, https://freesound.org/s/50736/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"A relay switch being activated.\" by bassmosphere, https://freesound.org/s/384698/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"Quarter Inserted, falls into coin return\" by bassmosphere, https://freesound.org/s/384700/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"Relay and loud click\" by bassmosphere, https://freesound.org/s/384701/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"pinball-bumper hits.wav\" by schafferdavid, https://freesound.org/s/450265/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"pinball-ball falling under flippers.wav\" by schafferdavid, https://freesound.org/s/450266/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"pinball-ball being launched by plunger.wav\" by schafferdavid, https://freesound.org/s/450267/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"pinball-backbox scoring mechanism in action.wav\" by schafferdavid, https://freesound.org/s/450268/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"pinball-full game.wav\" by schafferdavid, https://freesound.org/s/450269/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"pinball-flipper hits.wav\" by schafferdavid, https://freesound.org/s/450270/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"Ball on table.wav\" by NeatoEnt, https://freesound.org/s/458137/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled, looped",
+  "\"Metal ball_rolling on curtain rods.wav\" by rubberduckie, https://freesound.org/s/639646/ - CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ - cut, volume levelled, looped",
+  "\"Newton's Cradle\" by drewtait, https://freesound.org/s/676377/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled",
+  "\"12 Volt Solenoid Clicks\" by shdwtek, https://freesound.org/s/679204/ - CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ - cut, volume levelled"
+ ]
+}

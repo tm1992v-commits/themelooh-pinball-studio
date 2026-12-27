@@ -103,6 +103,8 @@ func _ready() -> void:
 	_prova_fisica_muro()
 	_prova_flipper_current_angle()
 	_prova_flipper_proprieta()
+	_prova_bumper_proprieta()
+	_prova_elenchi_limitati()
 	_cancella(RADICE)
 	print("==== PONTE SCRIPT FISICA: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)
@@ -927,3 +929,65 @@ func _prova_flipper_proprieta() -> void:
 	var vr: Array = sa._chiamata(parte, "Return", 0, [])
 	_prova("paletta proprieta: get Return = 1 (saturate come put_Return)", vr.size() > 1 and vr[1] != null and absf(float(vr[1]) - 1.0) < 0.0001, str(vr))
 	_prova("paletta proprieta: nessun errore dallo script", (sa.rapporto()["errori"] as Array).is_empty(), str(sa.rapporto()["errori"]))
+
+
+## 26/12/2026: Force, Threshold e HasHitEvent del bumper scritte dallo script arrivano al motore, come Bumper::put_*
+## (VUPIICS parts/bumper.cpp 763-945). Prima si rileggevano giuste ma la spinta restava quella della cottura.
+## Rimbalzo contro un bumper di raggio 45 (velocita' 20, elasticita' 0.3, niente attrito): uscita = 6 + forza.
+func _prova_bumper_proprieta() -> void:
+	for col_mondo in [true, false]:
+		var chi := "motore C++" if col_mondo else "motore GDScript"
+		var pezzi := {"Bumper1": {"tipo": "bumper", "prop": {"Name": "Bumper1", "Force": 10.0, "Threshold": 1.0, "HasHitEvent": true, "TimerEnabled": false, "TimerInterval": 100}}}
+		var fjs := {"fisica": {"bumper": [{"parte": "Bumper1", "forza": 10.0, "soglia": 1.0, "dispersione_gradi": 0.0, "hit_event": true}]},
+			"urti_tutti": [{"tipo": "cerchio", "ruolo": "nulla", "parte": "Bumper1", "p": [500.0, 500.0, 45.0], "box": [455.0, 455.0, 0.0, 545.0, 545.0, 60.0],
+				"attivo": true, "eventi": true, "elasticita": 0.3, "caduta_elasticita": 0.0, "attrito": 0.0, "dispersione_gradi": 0.0, "soglia": 1.0}]}
+		if not col_mondo:
+			OS.set_environment("MOTORE_VPX_MONDO", "0")
+		var r := _prepara_fisica("pack_bumper_%s" % col_mondo, "Dim colpi\ncolpi = 0\nSub Bumper1_Hit\n\tcolpi = colpi + 1\nEnd Sub\n", pezzi, fjs)
+		var st = r[0]
+		var f: FisicaVPX = r[1]
+		OS.unset_environment("MOTORE_VPX_MONDO")
+		_prova("bumper %s: motore giusto" % chi, (f.mondo != null) == col_mondo, f.perche_gdscript)
+		# [istruzione, velocita' di uscita attesa, colpi attesi in piu', velocita' di arrivo]
+		for c in [["", 16.0, 1, 20.0], ["Bumper1.Force = 3", 9.0, 1, 20.0], ["Bumper1.Force = 0", 6.0, 1, 20.0], ["Bumper1.Force = 10", 16.0, 1, 20.0],
+				["Bumper1.Threshold = 30", 6.0, 0, 20.0], ["Bumper1.Threshold = 1", 16.0, 1, 20.0], ["Bumper1.HasHitEvent = False", 6.0, 0, 20.0],
+				["Bumper1.HasHitEvent = True", 16.0, 1, 20.0]]:
+			if c[0] != "":
+				st._motore.script_esegui(c[0])
+			var prima := int(st._eventi_chiamati.get("Bumper1_Hit", 0))
+			var b = f.nuova_pallina(Vector3(300, 500, 25), Vector3(c[3], 0, 0), 25, 1)
+			f.avanza_ms(100)
+			f.aggiorna_specchi()
+			var colpi := int(st._eventi_chiamati.get("Bumper1_Hit", 0)) - prima
+			_prova("bumper %s: «%s» -> uscita %.0f" % [chi, c[0], c[1]], absf(-b.vel.x - float(c[1])) < 0.3 and colpi == int(c[2]), "%.2f, colpi %d, pallina a %s" % [-b.vel.x, colpi, b.pos])
+			f.togli_pallina(b)
+		_prova("bumper %s: la forza si rilegge" % chi, is_equal_approx(float(st.valore_pezzo("Bumper1", "Force", -1.0)), 10.0))
+		_prova("bumper %s: nessun errore dallo script" % chi, (st.rapporto()["errori"] as Array).is_empty(), str(st.rapporto()["errori"]))
+
+
+## 26/12/2026: in una partita lunga le scritture delle luci e i messaggi dello script non crescono senza fine (prima: 1,3 MB al minuto).
+## VUPIICS tiene solo il valore di adesso (Light::put_State, light.cpp 958-967) e 4000 messaggi (DebuggerUI.h MAX_LOG_LINES).
+func _prova_elenchi_limitati() -> void:
+	var luce := func(n: String) -> Dictionary: return {"tipo": "light", "tipo_cot": "luce", "prop": {"Name": n, "State": 0, "Intensity": 10.0, "IntensityScale": 1.0, "BlinkPattern": "10", "BlinkInterval": 100}}
+	var vbs := "Sub Accendi(n)\n\tDim i\n\tFor i = 1 To n\n\t\tLuce1.State = i Mod 2\n\t\tLuce2.State = 1 - (i Mod 2)\n\tNext\nEnd Sub\nSub Parla(n)\n\tDim i\n\tFor i = 1 To n\n\t\tDebug.Print \"riga \" & i\n\tNext\nEnd Sub\n"
+	var st = _prepara_fisica("pack_elenchi", vbs, {"Luce1": luce.call("Luce1"), "Luce2": luce.call("Luce2"), "Luce3": luce.call("Luce3")}, {})[0]
+	st._motore.script_esegui("Luce3.BlinkPattern = \"110\"")
+	st._motore.script_esegui("Luce3.State = 2")
+	st._chiama_evento_sub("Accendi", [100])
+	var corto: Array = st.scritture_luci()
+	_prova("elenchi: poche scritture restano tutte e in ordine", corto.size() == 202 and str(corto[0]) == str(["Luce3", "blinkpattern", "110"]) and str(corto[2]) == str(["Luce1", "state", 1]), "%d %s" % [corto.size(), str(corto.slice(0, 3))])
+	var segnali := [0]
+	st.luce_scritta.connect(func(_a, _b, _c): segnali[0] += 1)
+	var massimo := 0
+	for g in 20:
+		st._chiama_evento_sub("Accendi", [501])
+		massimo = maxi(massimo, st.scritture_luci().size())
+	_prova("elenchi: 20040 scritture, mai oltre 4000 righe", massimo <= 4000, str(massimo))
+	_prova("elenchi: ogni scrittura arriva ancora alla grafica", segnali[0] == 20040, str(segnali[0]))
+	var ultimo := {}
+	for s in st.scritture_luci(): ultimo["%s.%s" % [s[0], str(s[1]).to_lower()]] = s[2]
+	_prova("elenchi: di ogni luce resta l'ultimo valore, anche di quella ferma da tempo", str(ultimo.get("Luce1.state")) == "1" and str(ultimo.get("Luce2.state")) == "0" and str(ultimo.get("Luce3.state")) == "2" and str(ultimo.get("Luce3.blinkpattern")) == "110", str(ultimo))
+	for g in 10: st._chiama_evento_sub("Parla", [1000]); st._raccogli_uscita()
+	var u: Array = st.rapporto()["uscita"]
+	_prova("elenchi: 10000 messaggi, ne restano al massimo 4000 e l'ultimo c'è", u.size() <= 4000 and u.size() >= 1000 and str(u[-1]) == "riga 1000", "%d, ultimo «%s»" % [u.size(), str(u[-1])])
+	_prova("elenchi: nessun errore dallo script", (st.rapporto()["errori"] as Array).is_empty(), str(st.rapporto()["errori"]))

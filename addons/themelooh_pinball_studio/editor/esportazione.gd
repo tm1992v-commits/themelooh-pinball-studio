@@ -197,6 +197,81 @@ static func _copia_cartella_conta(da: String, a: String, out: Dictionary) -> voi
 	for sub in DirAccess.get_directories_at(da):
 		_copia_cartella_conta(da.path_join(sub), a.path_join(sub), out)
 
+## 27/12/2026: testo di uno script VBS: UTF-8 se i byte sono UTF-8 validi, altrimenti ASCII, senza errori.
+static func _testo_vbs(percorso: String) -> String:
+	if not FileAccess.file_exists(percorso):
+		return ""
+	var b := FileAccess.get_file_as_bytes(percorso)
+	var s := b.get_string_from_utf8()
+	if s.to_utf8_buffer() == b:
+		return s
+	return b.get_string_from_ascii()
+
+## Un suono del pack: se «tps» e il nome e' un rumore meccanico si mette quello di TPS (col suo .json aggiornato),
+## altrimenti si copia identico col suo .json.
+static func _copia_un_suono(src_dir: String, dst_dir: String, nomef: String, tps: bool, sm, out: Dictionary) -> void:
+	var base := nomef.get_basename()
+	if tps:
+		var mecc: String = sm.per_nome(base)
+		if mecc != "":
+			_copia_file_conta(mecc, dst_dir.path_join(base + ".wav"), out)
+			var js := {}
+			var jf := src_dir.path_join(base + ".json")
+			if FileAccess.file_exists(jf):
+				var x = JSON.parse_string(_testo_vbs(jf))
+				if x is Dictionary:
+					js = x
+			js["volume_offset"] = 0
+			js["import_path"] = base + ".wav"
+			DirAccess.make_dir_recursive_absolute(_assoluto(dst_dir))
+			var f := FileAccess.open(dst_dir.path_join(base + ".json"), FileAccess.WRITE)
+			if f != null:
+				f.store_string(JSON.stringify(js, " "))
+				f.close()
+			return
+	_copia_file_conta(src_dir.path_join(nomef), dst_dir.path_join(nomef), out)
+	var jf2 := src_dir.path_join(base + ".json")
+	if FileAccess.file_exists(jf2):
+		_copia_file_conta(jf2, dst_dir.path_join(base + ".json"), out)
+
+## Suoni del pack nell'esportazione (27/12/2026): si copiano solo quelli che lo script nomina, e con «tps» i rumori
+## meccanici sono quelli di TPS. Senza script.vbs nel pack si copia tutto come prima.
+static func _copia_suoni_pack(src_pack: String, dst_pack: String, tps: bool, out: Dictionary) -> void:
+	if not out.has("suoni_non_usati"):
+		out["suoni_non_usati"] = 0
+	var src_dir := src_pack.path_join("sounds")
+	if not DirAccess.dir_exists_absolute(src_dir):
+		return
+	var dst_dir := dst_pack.path_join("sounds")
+	var sm = load("res://addons/themelooh_pinball_studio/motore/suoni_meccanici.gd")
+	var suoni: Array = []
+	var nomi: Array = []
+	for f in DirAccess.get_files_at(src_dir):
+		var nomef := str(f)
+		var ext := nomef.get_extension().to_lower()
+		if ext != "wav" and ext != "mp3" and ext != "ogg":
+			continue
+		suoni.append(nomef)
+		nomi.append(nomef.get_basename().to_lower())
+	suoni.sort()
+	var c_script := FileAccess.file_exists(src_pack.path_join("script.vbs"))
+	var nominati := {}
+	if c_script:
+		var testo := _testo_vbs(src_pack.path_join("script.vbs"))
+		var dir_sc := src_pack.path_join("scripts")
+		if DirAccess.dir_exists_absolute(dir_sc):
+			var altri: Array = Array(DirAccess.get_files_at(dir_sc))
+			altri.sort()
+			for f in altri:
+				if str(f).get_extension().to_lower() == "vbs":
+					testo += "\n" + _testo_vbs(dir_sc.path_join(str(f)))
+		nominati = sm.nominati(testo, nomi)
+	for nomef in suoni:
+		if c_script and not nominati.has(str(nomef).get_basename().to_lower()):
+			out["suoni_non_usati"] = int(out["suoni_non_usati"]) + 1
+			continue
+		_copia_un_suono(src_dir, dst_dir, str(nomef), tps, sm, out)
+
 ## Nome relativo sicuro (niente percorsi assoluti né «..» usciti dalla cartella della cottura).
 static func _rel_sicura(rel: String) -> bool:
 	var r := rel.strip_edges().replace("\\", "/")
@@ -274,7 +349,10 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 		for f in FILE_PACK_ESPORTA:
 			_copia_file_conta(src_pack.path_join(f), dst_pack.path_join(f), out)
 		for sub in CARTELLE_PACK_ESPORTA:
-			_copia_cartella_conta(src_pack.path_join(sub), dst_pack.path_join(sub), out)
+			if sub == "sounds":
+				_copia_suoni_pack(src_pack, dst_pack, str(d.get("suoni_meccanici", "")) == "tps", out)
+			else:
+				_copia_cartella_conta(src_pack.path_join(sub), dst_pack.path_join(sub), out)
 		out["pack"] = true
 		# il .vpx originale, se il gioco lo trova (FlexDMD legge da lì le immagini VPX.* d_border/d_empty… come in
 		# VUPIICS): si copia nel pack, dove la stessa ricerca per nome (`ScriptTavoloVPX.trova_vpx_file`) lo ritrova
@@ -286,6 +364,7 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 				# prende il nome del pack, che la stessa ricerca conosce (senza, FlexDMD non apre il tabellone)
 				if ScriptTavoloVPX.trova_vpx_file(dst_pack, dst_cot if cot_ok else "") == "":
 					DirAccess.rename_absolute(_assoluto(dst_pack.path_join(vpx.get_file())), _assoluto(dst_pack.path_join(CARTELLA_PACK_ESPORTA + ".vpx")))
+		d.erase("suoni_meccanici")
 	# vpx_fisica: file singolo (di solito editor2d.json della cottura)
 	var fis_dest := ""
 	if src_fis != "" and FileAccess.file_exists(src_fis):

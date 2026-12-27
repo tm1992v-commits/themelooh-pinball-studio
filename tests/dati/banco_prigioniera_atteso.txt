@@ -1,0 +1,139 @@
+1 nuova 0.5 3 0 angolo 0
+1 k1 crea pallina raggio 25 massa 1
+2 colpo da 500 850 velocita' 0 0
+2 colpo da 500 850 velocita' 0 -0.5
+2 colpo da 500 850 velocita' 0 -0.99
+2 colpo da 500 850 velocita' 0 -1
+2 k1 calcia 0 forza 1
+2 colpo da 500 850 velocita' 0 -1.01
+2 k1 calcia 0 forza 1.01
+2 colpo da 500 850 velocita' 0 -2
+2 k1 calcia 0 forza 2
+2 colpo da 500 850 velocita' 0 -5
+2 k1 calcia 0 forza 5
+2 colpo da 500 850 velocita' 0 -10
+2 k1 calcia 0 forza 10
+2 colpo da 500 850 velocita' 0 -20
+2 k1 calcia 0 forza 20
+2 colpo da 500 850 velocita' 0 -40
+2 k1 calcia 0 forza 40
+3 colpo da 450 800 velocita' 0 -20
+3 colpo da 460 830 velocita' 0 -20
+3 k1 calcia 0 forza 7.2
+3 colpo da 470 840 velocita' 0 -20
+3 k1 calcia 0 forza 12.8
+3 colpo da 480 845.825756949558 velocita' 0 -20
+3 k1 calcia 0 forza 16.8
+3 colpo da 490 848.989794855664 velocita' 0 -20
+3 k1 calcia 0 forza 19.2
+3 colpo da 510 848.989794855664 velocita' 0 -20
+3 k1 calcia 0 forza 19.2
+3 colpo da 520 845.825756949558 velocita' 0 -20
+3 k1 calcia 0 forza 16.8
+3 colpo da 530 840 velocita' 0 -20
+3 k1 calcia 0 forza 12.8
+3 colpo da 540 830 velocita' 0 -20
+3 k1 calcia 0 forza 7.2
+3 colpo da 550 800 velocita' 0 -20
+4 colpo da 500 850 velocita' -20 -20
+4 k1 calcia 0 forza 20
+4 colpo da 530 840 velocita' -20 -20
+4 k1 calcia 0 forza 22.4
+4 colpo da 500 850 velocita' -10 -20
+4 k1 calcia 0 forza 20
+4 colpo da 530 840 velocita' -10 -20
+4 k1 calcia 0 forza 17.6
+4 colpo da 500 850 velocita' -5 -20
+4 k1 calcia 0 forza 20
+4 colpo da 530 840 velocita' -5 -20
+4 k1 calcia 0 forza 15.2
+4 colpo da 500 850 velocita' 5 -20
+4 k1 calcia 0 forza 20
+4 colpo da 530 840 velocita' 5 -20
+4 k1 calcia 0 forza 10.4
+4 colpo da 500 850 velocita' 10 -20
+4 k1 calcia 0 forza 20
+4 colpo da 530 840 velocita' 10 -20
+4 k1 calcia 0 forza 8
+4 colpo da 500 850 velocita' 20 -20
+4 k1 calcia 0 forza 20
+4 colpo da 530 840 velocita' 20 -20
+4 k1 calcia 0 forza 3.2
+5 colpo da 500 850 velocita' 0 10
+5 colpo da 500 750 velocita' 0 10
+5 colpo da 500 900 velocita' 0 -20
+5 k1 calcia 0 forza 20
+5 colpo da 530 840 velocita' -20 0
+5 k1 calcia 0 forza 9.6
+10 nuova 0.5 3 0 angolo 345
+10 k1 crea pallina raggio 25 massa 1
+11 colpo da 450 800 velocita' 0 -20
+11 colpo da 460 830 velocita' 0 -20
+11 k1 calcia 345 forza 8.4954
+11 colpo da 470 840 velocita' 0 -20
+11 k1 calcia 345 forza 13.36366
+11 colpo da 480 845.825756949558 velocita' 0 -20
+11 k1 calcia 345 forza 16.31272
+11 colpo da 490 848.989794855664 velocita' 0 -20
+11 k1 calcia 345 forza 17.60412
+11 colpo da 500 850 velocita' 0 -20
+11 k1 calcia 345 forza 17.38666
+11 colpo da 510 848.989794855664 velocita' 0 -20
+11 k1 calcia 345 forza 15.77827
+11 colpo da 520 845.825756949558 velocita' 0 -20
+11 k1 calcia 345 forza 12.89688
+11 colpo da 530 840 velocita' 0 -20
+11 k1 calcia 345 forza 8.89127
+11 colpo da 540 830 velocita' 0 -20
+11 k1 calcia 345 forza 4.023
+11 colpo da 550 800 velocita' 0 -20
+12 colpo da 500 850 velocita' 0 -1
+12 colpo da 500 850 velocita' 0 -1.2
+12 k1 calcia 345 forza 3.5
+12 colpo da 500 850 velocita' 0 -1.5
+12 k1 calcia 345 forza 3.5
+12 colpo da 500 850 velocita' 0 -3
+12 k1 calcia 345 forza 3.5
+12 colpo da 500 850 velocita' 0 -4
+12 k1 calcia 345 forza 3.5
+12 colpo da 500 850 velocita' 0 -4.2
+12 k1 calcia 345 forza 3.6512
+12 colpo da 500 850 velocita' 0 -6
+12 k1 calcia 345 forza 5.216
+12 colpo da 500 850 velocita' 0 -30
+12 k1 calcia 345 forza 26.08
+13 colpo da 500 850 velocita' -10 -20
+13 k1 calcia 345 forza 17.38666
+13 colpo da 530 840 velocita' -10 -20
+13 k1 calcia 345 forza 12.22549
+13 colpo da 470 840 velocita' -10 -20
+13 k1 calcia 345 forza 8.35229
+13 colpo da 500 850 velocita' 10 -20
+13 k1 calcia 345 forza 17.38666
+13 colpo da 530 840 velocita' 10 -20
+13 k1 calcia 345 forza 5.55704
+13 colpo da 470 840 velocita' 10 -20
+13 k1 calcia 345 forza 18.37504
+20 nuova 0.5 3 0 angolo 0
+20 k1 crea pallina raggio 25 massa 1
+21 colpo da 470 840 velocita' 0 -20
+21 k1 calcia 0 forza 11.52
+21 colpo da 470 840 velocita' 3 -4
+21 k1 calcia 0 forza 3.6
+21 colpo da 500 840 velocita' 0 -20
+21 k1 calcia 0 forza 18
+21 colpo da 500 840 velocita' 3 -4
+21 k1 calcia 0 forza 3.6
+21 colpo da 530 840 velocita' 0 -20
+21 k1 calcia 0 forza 11.52
+21 colpo da 530 840 velocita' 3 -4
+21 k1 calcia 0 forza 3.5
+30 nuova 0.5 3 0 angolo 90
+30 k1 crea pallina raggio 25 massa 1
+31 colpo da 540 830 velocita' -10 -10
+31 k1 calcia 90 forza 11.2
+31 colpo da 460 830 velocita' 10 -10
+31 colpo da 450 800 velocita' 10 0
+31 colpo da 550 800 velocita' -10 0
+31 k1 calcia 90 forza 10
+ERRORI: 0

@@ -1,0 +1,220 @@
+50 ASK 21
+80 SW 21 True
+120 SW 21 False
+210 ASK 22
+210 ASK 22
+240 SW 22 True
+280 SW 22 False
+280 SW 22 True
+320 SW 22 False
+410 ASK 23
+410 ASK 23
+410 ASK 23
+440 SW 23 True
+480 SW 23 False
+480 SW 23 True
+520 SW 23 False
+560 SW 23 True
+600 SW 23 False
+690 ASK 24
+690 ASK 24
+690 ASK 24
+690 ASK 24
+690 ASK 24
+690 ASK 24
+690 ASK 24
+720 SW 24 True
+760 SW 24 False
+760 SW 24 True
+800 SW 24 False
+840 SW 24 True
+880 SW 24 False
+920 SW 24 True
+960 SW 24 False
+1000 SW 24 True
+1040 SW 24 False
+1210 ASK 25
+1240 SW 25 True
+1250 ASK 25
+1280 SW 25 False
+1280 SW 25 True
+1290 ASK 25
+1320 SW 25 False
+1320 SW 25 True
+1360 SW 25 False
+1450 ASK 26
+1450 ASK 26
+1480 SW 26 True
+1490 ASK 26
+1520 SW 26 False
+1520 SW 26 True
+1530 ASK 26
+1560 SW 26 False
+1600 SW 26 True
+1640 SW 26 False
+1680 SW 26 True
+1720 SW 26 False
+1800 ASK 27
+1800 ASK 27
+1800 SW 27 True
+1840 SW 27 False
+1880 SW 27 True
+1920 SW 27 False
+1970 ASK 28
+2000 SW 28 True
+2010 ASK 28
+2010 ASK 28
+2040 SW 28 False
+2040 SW 28 True
+2080 SW 28 False
+2080 SW 28 True
+2120 SW 28 False
+2210 ASK 31 ritardo 0
+2240 SW 31 True
+2280 SW 31 False
+2320 azione
+2370 ASK 32 ritardo 80
+2400 SW 32 True
+2440 SW 32 False
+2520 azione
+2610 ASK 33 ritardo 40
+2640 SW 33 True
+2680 SW 33 False
+2720 azione con argomento 33
+2810 ASK 34 ritardo 59.5
+2840 SW 34 True
+2880 SW 34 False
+2920 azione con argomento 34
+3010 ASK 35 breve
+3040 SW 35 True
+3080 SW 35 False
+3120 azione
+3210 ASK 36 ritardo 80
+3210 ASK 36
+3210 ASK 36
+3240 SW 36 True
+3280 SW 36 False
+3280 SW 36 True
+3320 SW 36 False
+3360 azione
+3360 SW 36 True
+3400 SW 36 False
+3490 ASK 37 ritardo 0
+3490 ASK 37 ritardo 0
+3520 SW 37 True
+3560 SW 37 False
+3560 SW 37 True
+3600 azione
+3600 SW 37 False
+3640 azione
+3730 ASK 38
+3730 ASK 38 ritardo 120
+3730 ASK 38
+3760 SW 38 True
+3800 SW 38 False
+3800 SW 38 True
+3840 SW 38 False
+3880 SW 38 True
+3920 SW 38 False
+3960 azione
+4050 ASK 49 azioni con ritardo 280
+4050 ASK 41
+4080 SW 41 True
+4090 ASK 42
+4120 SW 41 False
+4130 ASK 43
+4170 ASK 44
+4200 SW 44 True
+4240 SW 44 False
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4320 pieno
+4440 azione
+4610 ASK 45
+4610 ASK 45
+4610 ASK 45
+4610 ASK 45
+4610 ASK 45
+4610 ASK 45
+4640 SW 45 True
+4650 ASK 45
+4650 ASK 45
+4680 SW 45 False
+4680 SW 45 True
+4690 ASK 45
+4690 ASK 45
+4720 SW 45 False
+4760 SW 45 True
+4800 SW 45 False
+4840 SW 45 True
+4880 SW 45 False
+4920 SW 45 True
+4960 SW 45 False
+5000 SW 45 True
+5010 ASK 46
+5010 ASK 46
+5040 SW 45 False
+5040 SW 46 True
+5040 ASK 46
+5080 SW 46 False
+5080 SW 46 True
+5120 SW 46 False
+5160 SW 46 True
+5200 SW 46 False
+5410 ASK 47 ritardo -50
+5410 ASK 48 ritardo 200
+5410 ASK 48
+5440 SW 47 True
+5440 SW 48 True
+5480 SW 47 False
+5480 SW 48 False
+5480 SW 48 True
+5520 azione
+5520 SW 48 False
+ERRORI: 0

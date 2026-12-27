@@ -129,11 +129,8 @@ static func codice_tasto(azione_vpx: String) -> int:
 
 ## Classi COM registrate dai plugin di VUPIICS (minuscolo): le stesse che ApplyScriptCOMObjectOverrides riscrive
 ## (VPXPluginAPIImpl.cpp 480-505 + SetCOMObjectOverride dei plugin: PUP, FlexDMD, B2S, WMP). NON c'è
-## «vpinmame.controller» (niente ROM per ora).
 const CLASSI_PLUGIN := [
 	"pinupplayer.pindisplay", "flexdmd.flexdmd", "ultradmd.dmdobject", "b2s.server", "wmplayer.ocx",
-	# P1e-b: PinMAME registra VPinMAME.Controller come VUPIICS (ApplyScriptCOMObjectOverrides)
-	"vpinmame.controller",
 ]
 
 ## Limite di oggetti muti dei plugin per caricamento (S2b5): oltre, CreatePluginObject e i membri a catena
@@ -225,6 +222,10 @@ var _file_mancanti := {}
 ## L1: scritture di State/BlinkPattern/BlinkInterval delle luci, in ordine: [[nome, membro, valore], ...].
 ## Serve a chi disegna (regia_luci_2d.gd) per riprendere lo stato dopo le Init, che girano prima della grafica.
 var _scritture_luci: Array = []
+## 26/12/2026: limiti degli elenchi. VUPIICS tiene solo il valore di adesso di ogni luce (light.cpp 958-967) e 4000 messaggi (DebuggerUI.h).
+const MAX_SCRITTURE_LUCI := 1000
+const MAX_USCITA := 4000
+var _ultime_luci := {}                  # oltre il limite: "luce|membro" → ultima scrittura (un posto solo, sovrascritto)
 ## Light.Duration di VUPIICS (src/parts/light.cpp): parte -> [fine in ms, stato finale].
 var _durate_luci := {}
 ## Comandi delle LightSeq in ordine, per chi si collega dopo le Init (al massimo gli ultimi 200).
@@ -233,6 +234,7 @@ var _comandi_sequenze: Array = []
 ## nome minuscolo -> {"nome", "file", "volume" (intero percento), "pan", "fade", "target", "freq" (0 se non nota)}.
 var _suoni_pack := {}
 var _suoni_letti := false
+var suoni_tps := false                  # 27/12: tavolo con desc["suoni_meccanici"] = "tps": i rumori meccanici sono quelli di TPS
 var _suoni_mancanti := {}          # nome minuscolo -> true (avviso una volta sola, come m_loggedSoundErrors)
 
 var _ordine_pezzi: Array = []   # parti (int) dei pezzi, nell'ordine di table.json["parts"]
@@ -272,12 +274,6 @@ func _init() -> void:
 
 
 ## S2c2a: la fisica del tavolo (la passa PonteScriptFisica, non si leggono variabili globali).
-## P1e-c: true se lo script del tavolo ha creato VPinMAME.Controller (PinMAME gira a tempo vero: il banco deve
-## avanzare al passo del tempo vero come VUPIICS, PhysicsEngine/player: il controller PinMAME va col tempo reale).
-func usa_pinmame() -> bool:
-	return _oggetti_plugin.has("vpinmame.controller")
-
-
 func imposta_fisica(fisica) -> void:
 	_fisica = fisica
 	_palline_parte.clear()
@@ -357,6 +353,8 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	valori_su_disco = _valori_ammessi_da_args()
 	_errori.clear()
 	_uscita.clear()
+	_scritture_luci.clear()
+	_ultime_luci.clear()
 	_uso_n.clear()
 	_file_letti.clear()
 	_file_mancanti.clear()
@@ -1000,6 +998,8 @@ func _n_errore_script() -> void:
 func _raccogli_uscita() -> void:
 	for r in _motore.script_uscita():
 		_uscita.append(str(r))
+	if _uscita.size() > MAX_USCITA:
+		_uscita = _uscita.slice(_uscita.size() - MAX_USCITA / 2)
 
 
 ## S2c1a: evento della fisica → Sub dello script, come VUPIICS EventProxy::FireVoidGroupEvent:
@@ -1107,11 +1107,30 @@ static func _stato_luce(v) -> float:
 	return f
 
 
+## Ricorda una scrittura di luce per la grafica che nasce dopo. Le prime restano tutte in ordine (Init dello script); oltre il limite
+## ogni luce ha un posto solo, sovrascritto (come Light::put_State di VUPIICS), nell'ordine dell'ultima scrittura.
+func _annota_luce(nome_luce: String, membro: String, valore) -> void:
+	if not _ultime_luci.is_empty():
+		_sovrascrivi_luce([nome_luce, membro, valore])
+		return
+	_scritture_luci.append([nome_luce, membro, valore])
+	if _scritture_luci.size() >= MAX_SCRITTURE_LUCI:
+		for s in _scritture_luci:
+			_sovrascrivi_luce(s)
+		_scritture_luci = []
+
+
+func _sovrascrivi_luce(s: Array) -> void:
+	var k := "%s|%s" % [s[0], _minuscolo(s[1])]
+	_ultime_luci.erase(k)
+	_ultime_luci[k] = s
+
+
 ## Scrive lo stato di una luce come lo script (memoria + scritture_luci + segnale).
 func _scrivi_stato_luce(parte: int, valore) -> void:
 	_memoria_scrivi(parte, "state", valore)
 	var nome_luce := str(_pezzi[parte]["nome"])
-	_scritture_luci.append([nome_luce, "State", valore])
+	_annota_luce(nome_luce, "State", valore)
 	luce_scritta.emit(nome_luce, "State", valore)
 
 
@@ -1410,7 +1429,7 @@ func _e_luce(parte: int) -> bool:
 
 ## L1: le scritture di State/BlinkPattern/BlinkInterval delle luci, in ordine (per la regia che nasce dopo le Init).
 func scritture_luci() -> Array:
-	return _scritture_luci.duplicate()
+	return _scritture_luci.duplicate() if _ultime_luci.is_empty() else _ultime_luci.values()
 
 ## I comandi dati alle LightSeq dallo script, in ordine (copia).
 func comandi_sequenze() -> Array:
@@ -1507,6 +1526,7 @@ func _leggi_suoni_pack() -> void:
 		return
 	var elenco: Array = Array(d.get_files())
 	elenco.sort()
+	var sm = load("res://addons/themelooh_pinball_studio/motore/suoni_meccanici.gd") if suoni_tps else null
 	for f in elenco:
 		var nomef := str(f)
 		var ext := nomef.get_extension().to_lower()
@@ -1522,13 +1542,21 @@ func _leggi_suoni_pack() -> void:
 			var x = JSON.parse_string(_leggi_testo(jf))
 			if x is Dictionary:
 				js = x
+		var volume := int(js.get("volume_offset", 0))
+		var ext_freq := ext
+		if suoni_tps:
+			var mecc: String = sm.per_nome(nome)
+			if mecc != "":
+				percorso = mecc
+				volume = 0
+				ext_freq = "wav"
 		_suoni_pack[nome] = {
 			"nome": nome, "file": percorso,
-			"volume": int(js.get("volume_offset", 0)),
+			"volume": volume,
 			"pan": int(js.get("left_right_offset", 0)),
 			"fade": int(js.get("rear_front_offset", 0)),
 			"target": str(js.get("output_target", "playfield")).to_lower(),
-			"freq": _frequenza_wav(percorso, ext),
+			"freq": _frequenza_wav(percorso, ext_freq),
 		}
 
 ## Frequenza in Hz del file WAV (chunk «fmt », campo sampleRate, little endian). 0 per MP3/OGG o file non leggibili.
@@ -2025,7 +2053,7 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			_memoria_scrivi(parte, m, scritto)
 			if _e_luce(parte) and (m == "state" or m == "blinkpattern" or m == "blinkinterval"):
 				var nome_luce := str(p["nome"])
-				_scritture_luci.append([nome_luce, membro, scritto])
+				_annota_luce(nome_luce, membro, scritto)
 				luce_scritta.emit(nome_luce, membro, scritto)
 			return [true]
 		if m == "name":
@@ -2485,7 +2513,21 @@ func _azione_fisica(parte: int, p: Dictionary, m: String, modo: int, args: Array
 			return _azione_girello(str(p.get("nome", "")), m, modo)
 		"plunger":
 			return _azione_molla(str(p.get("nome", "")), m, modo, args)
+		"bumper":
+			_azione_bumper(str(p.get("nome", "")), m, modo, args)      # la memoria dello script si aggiorna come sempre
 	return null
+
+
+## Bumper: Force, Threshold e HasHitEvent scritte dallo script vanno alla fisica (Bumper::put_*). Lettura e memoria: comportamento di sempre.
+const PROP_BUMPER := {"force": 0, "threshold": 1, "hashitevent": 2}
+func _azione_bumper(nome: String, m: String, modo: int, args: Array) -> void:
+	if modo != 1 or not PROP_BUMPER.has(m) or args.is_empty():
+		return
+	var quale: int = PROP_BUMPER[m]
+	if quale == 2:
+		_fisica.imposta_bumper(nome, quale, _vero(args[0]))
+	elif args[0] is int or args[0] is float or args[0] is bool or (args[0] is String and (args[0] as String).is_valid_float()):
+		_fisica.imposta_bumper(nome, quale, float(args[0]))
 
 ## Molla comandata dallo script: PullBack, Fire, Position e proprietà vive, come VUPIICS (parts/plunger.cpp 938-1376).
 ## Senza molla nella fisica si scende nel comportamento di sempre (null).

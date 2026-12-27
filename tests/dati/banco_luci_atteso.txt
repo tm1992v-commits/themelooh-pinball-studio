@@ -1,0 +1,8 @@
+numeri 0 - 260
+posto 5: gruppo di 2 L1 L3
+posto 12: gruppo di 4 L2 L5 L6 L7
+posto 40: sola L4
+posto 6: vuoto True
+L4 1
+L6 2 L5 0
+ERRORI: 0

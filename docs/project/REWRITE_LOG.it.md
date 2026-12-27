@@ -32,10 +32,11 @@ comportamento e controlla il risultato, un altro (DeepSeek) scrive il codice nuo
 | Data | File da togliere | Che cosa è cambiato |
 |---|---|---|
 | 27/12/2026 | 457 | partenza di questo progetto pubblico, dopo un esame file per file |
+| 27/12/2026 | 371 | `core.vbs` sostituito dal nostro codice; tolti gli script di macchine e PinMAME |
 
 Il numero viene da un controllo automatico. Comprende anche file da cui non vogliamo dipendere e plugin interi che toglieremo, non solo file con problemi di licenza. Deve arrivare a 0.
 
-## Parte 1.1: timer comune (prove al banco superate, manca il tavolo vero)
+## Parte 1.1: timer comune (in uso)
 | Versione | Esito | Motivo |
 |---|---|---|
 | 1 | scartata | superava la prova conosciuta, non 3 prove nascoste: la nostra descrizione era incompleta |
@@ -48,7 +49,38 @@ che gli script dei tavoli devono chiamare e parole di base del linguaggio.
 
 **Somiglianza dichiarata:** la regola dei tempi per gli impulsi ripetuti sullo stesso interruttore dà gli stessi ritardi del vecchio timer, e l'abbiamo indicata noi in modo esplicito a chi scriveva. Il controllo indipendente della versione 4 l'ha
 giudicata «diversa», con questa sola regola ripresa dalla vecchia. Ha trovato anche quattro differenze in casi limite: una richiesta fatta mentre un interruttore si spegne, o con la fila piena, può superare i limiti di 5 e 50;
-«31» scritto come testo e 31 come numero ora sono lo stesso interruttore; un ritardo che non è un numero dà errore più tardi. Non abbiamo trovato questi casi negli script dei tavoli in cui abbiamo cercato. Il timer nuovo non è ancora in questo progetto: arriverà dopo la prova su un tavolo vero.
+«31» scritto come testo e 31 come numero ora sono lo stesso interruttore; un ritardo che non è un numero dà errore più tardi. Non abbiamo trovato questi casi negli script dei tavoli in cui abbiamo cercato.
+
+## Parti da 1.2 a 1.6: il resto di `core.vbs` (in uso dal 27 dicembre 2026)
+| Parte | Banco contro il vecchio file | Somiglianza della forma (1 = identico) |
+|---|---|---|
+| Magneti | 5 banchi; 2 righe su 405 diverse di 0,03 unità | 0,08 |
+| Piatto rotante | 4 banchi, 2.800 righe, nessuna differenza | 0,13 |
+| Magneti e piatto insieme | 4 banchi, 2.656 righe, nessuna differenza | – |
+| Pallina prigioniera | 7 banchi, 878 righe, nessuna differenza | 0,19 |
+| Lancio a impulso | 5 banchi, 498 righe, 1 diversa (arrotondamento, con un tempo di carica che nessun nostro tavolo usa) | 0,10 |
+| Collegamento luci | 2 banchi, 19 righe, nessuna differenza | 0,16 |
+
+Una versione dei magneti è stata scartata perché la nostra descrizione era sbagliata: nella vecchia libreria tutti i pezzi hanno un ritmo unico. Un controllo
+successivo ha trovato il piatto a metà velocità insieme a un lanciatore; è stato corretto e ora c'è un banco apposta.
+
+**Tavoli veri.** I nostri cinque tavoli partono e girano coi soli file nuovi, senza errori di script. L'autore ne ha giocati due (uno col piatto, uno coi
+magneti) e li ha trovati uguali. Gli altri tre sono stati confrontati dal computer: 40 tiri su una pallina prigioniera (38 identici, 2 diversi di 0,1 su circa 80),
+196 tiri su due magneti, e le stesse 20 luci collegate. **Questi tre non li ha ancora giocati nessuno a mano.**
+
+**Somiglianze dichiarate** (numeri e regole che decidono come si gioca, tenuti apposta):
+- magneti: la nostra tabella di punti è un campionamento della vecchia curva; stessa perdita dell'1,5% a battito, stesse soglie (1, 14 e 20);
+- piatto: stessa regola di trascinamento (velocità × distanza / 8000) e stessi valori predefiniti;
+- lanciatore: stessa regola del tiro automatico e stesso mezzo battito a caso; nove righe che ricordano i nomi dei suoni hanno la stessa forma;
+- pallina prigioniera: scritta con gli angoli, ma il risultato è matematicamente lo stesso.
+
+**Differenze note:** i valori scritti prima della chiamata `Init…` di magnete, piatto o lanciatore si perdono; le raccolte di VPX non sono accettate come
+sensori (gli array sì); mancano `Solenoid` e `Range`. Nessun nostro tavolo ne ha bisogno. Un controllore indipendente ha letto vecchio e nuovo codice affiancati: nessuna copia.
+
+Il banco si lancia con `tests/prova_meccanismi.sh`.
+
+## Che cosa c'è ancora di non nostro
+`scripts/controller.vbs` (il prossimo), i plugin di VPX FlexDMD, B2S, PUP, WMP e altri, e alcuni valori e nomi presi da file di VPX.
 
 ## Limiti dichiarati
 - Un modello di intelligenza artificiale può ricordare codice pubblico dal suo addestramento. Non possiamo escluderlo; possiamo solo confrontare i risultati, e lo facciamo.

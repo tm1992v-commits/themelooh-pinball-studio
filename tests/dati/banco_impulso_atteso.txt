@@ -1,0 +1,54 @@
+0 suono [con]
+0 auto seme 1 -> 1.5 -45
+0 suono [con]
+0 carica seme 1 -> 1.5 0
+0 caso 0.33358
+0 caso 0.58284
+0 caso 0.70748
+0 suono [con]
+0 auto seme 1 -> 1.5 -44.49964
+0 suono [con]
+0 auto seme 2 -> 1.5 -44.12574
+0 suono [con]
+0 auto seme 3 -> 1.5 -43.93878
+0 suono [con]
+0 auto seme 1 -> 1.5 -19.49964
+105 suono [tira]
+105 tira
+208 suono [con]
+208 carica seme 1 -> 1.5 -7.5
+505 suono [tira]
+505 tira
+808 suono [con]
+808 carica seme 1 -> 1.5 -22.5
+1005 suono [tira]
+1005 tira
+1608 suono [con]
+1608 carica seme 1 -> 1.5 -45
+1905 suono [tira]
+1905 tira
+2905 suono [tira]
+2905 tira
+2908 suono [con]
+2908 carica seme 1 -> 1.5 0
+3700 suono [con]
+3700 carica seme 1 -> 1.5 0
+3700 suono [con]
+3700 carica seme 1 -> 1.5 0
+3905 suono [tira]
+3905 tira
+4208 suono [con]
+4208 carica seme 1 -> 1.5 -22.31277
+4305 suono [tira]
+4608 suono [con]
+4608 carica seme 2 -> 1.5 -22.5932
+4705 suono [tira]
+4808 suono [tira]
+4908 suono [con]
+4908 carica seme 3 -> 1.5 -7.73341
+5005 suono [tira]
+5108 suono [con]
+5108 auto seme 3 -> 1.5 -43.93878
+5208 suono [con]
+5208 carica seme 3 -> 1.5 -0.23341
+ERRORI: 0

@@ -150,7 +150,7 @@ func _ready() -> void:
 			palle = []
 			s.avanza(0.0)
 			_prova("pallina lontana: nessun buco", int(m.get_shader_parameter("quante")) == 0)
-		# 26/12: pezzi che conosce solo lo script (cancelletti delle rampe di un tavolo): la scena ascolta la Sub chiamata dal motore
+		# 26/12: pezzi che conosce solo lo script (cancelletti delle rampe dell'Egizio): la scena ascolta la Sub chiamata dal motore
 		var conta := {"GateRampL_Hit": 4}
 		var porta: Sprite2D = s.nodo("porta")
 		s.conta_script(func(): return conta)

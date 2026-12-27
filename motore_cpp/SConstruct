@@ -130,7 +130,6 @@ if env["platform"] == "linux":
     plugin("b2s", "b2s", Glob(P + "b2s/*.cpp") + Glob(P + "b2s/*/*.cpp")
            + [P + "nixie/NixieLayoutFile.cpp", P + "plugins/ResURIResolver.cpp",
               "vpx_originale/plugins_terze/tinyxml2/tinyxml2.cpp"], [P + "b2s", P + "nixie"])
-    plugin("pinmame", "pinmame", Glob(P + "pinmame/*.cpp"), [P + "pinmame"], ["pinmame"])
     Default(plugin_libraries)
 # 18/12 (Opus): libpinball_vpx esporta SOLO pinball_vpx_init (la sua libstdc++ statica resta interna): prima
 # esportava ~5000 simboli (__cxa_*, __once_proxy, std::…) che si mescolavano con quelli dei plugin.

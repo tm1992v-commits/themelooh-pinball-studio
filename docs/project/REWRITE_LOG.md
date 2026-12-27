@@ -32,10 +32,11 @@ one (DeepSeek) writes the new code in an isolated environment where the old file
 | Date | Files to remove | What changed |
 |---|---|---|
 | 2026-12-27 | 457 | starting point of this public repository, after a file-by-file audit |
+| 2026-12-27 | 371 | `core.vbs` replaced by our own code; machine scripts and PinMAME removed |
 
 The number comes from an automatic check. It includes files we do not want to rely on and whole plugins that will go, not only files with licence problems. It must reach 0.
 
-## Part 1.1: common timer (bench tests passed, real table still to do)
+## Part 1.1: common timer (in use)
 | Version | Result | Reason |
 |---|---|---|
 | 1 | discarded | passed the known test, failed 3 hidden ones: our description was incomplete |
@@ -48,7 +49,38 @@ the ones table scripts must call and basic words of the language.
 
 **Declared similarity:** the timing rule for repeated pulses on the same switch gives the same delays as the old timer, and we stated that rule explicitly to the writer. The independent review of version 4 judged it
 "different", with this one rule taken from the old one. It also found four differences in limit cases: a request made while a switch is being turned off, or with the queue full, can exceed the limits of 5 and 50;
-"31" as text and 31 as a number are now the same switch; a delay that is not a number gives its error later. We found none of these cases in the table scripts we searched. The new timer is not in this repository yet: it comes after the check on a real table.
+"31" as text and 31 as a number are now the same switch; a delay that is not a number gives its error later. We found none of these cases in the table scripts we searched.
+
+## Parts 1.2 to 1.6: the rest of `core.vbs` (in use since 27 December 2026)
+| Part | Bench against the old file | Form similarity (1 = identical) |
+|---|---|---|
+| Magnets | 5 benches; 2 rows out of 405 differ by 0.03 units | 0.08 |
+| Spinning disc | 4 benches, 2,800 rows, no difference | 0.13 |
+| Magnets and disc together | 4 benches, 2,656 rows, no difference | – |
+| Captive ball | 7 benches, 878 rows, no difference | 0.19 |
+| Impulse plunger | 5 benches, 498 rows, 1 different (rounding, with a charge time none of our tables uses) | 0.10 |
+| Lamp mapping | 2 benches, 19 rows, no difference | 0.16 |
+
+A magnet version was discarded because our description was wrong: in the old library all parts share one beat. A later review found the disc
+turning at half speed together with a plunger; it was corrected and now has its own bench.
+
+**Real tables.** Our five tables start and run with the new files only, without script errors. The owner played two of them (one with the disc, one with
+magnets) and found them the same. The other three were compared by computer: 40 shots at a captive ball (38 identical, 2 differ by 0.1 on about 80),
+196 shots at two magnets, and the same 20 lamps connected. **Nobody has played these three by hand yet.**
+
+**Declared similarities** (numbers and rules that decide how a table feels, kept on purpose):
+- magnets: our table of points samples the old curve; same 1.5% loss per beat, same thresholds (1, 14 and 20);
+- disc: same drag rule (speed × distance / 8000) and same default values;
+- plunger: same automatic shot rule and same half-beat random offset; nine lines that store sound names have the same shape;
+- captive ball: written with angles, but the result is mathematically the same.
+
+**Known differences:** values written before the `Init…` call of a magnet, disc or plunger are lost; VPX collections are not accepted as sensors
+(arrays are); `Solenoid` and `Range` are missing. None of our tables needs them. An independent reviewer read old and new code side by side: no copies found.
+
+The bench runs with `tests/prova_meccanismi.sh`.
+
+## What is still here and not ours
+`scripts/controller.vbs` (next), the FlexDMD, B2S, PUP, WMP and other VPX plugins, and some values and names taken from VPX files.
 
 ## Known limits
 - An AI model may remember public code from its training. We cannot rule that out; we can only compare the results, and we do.

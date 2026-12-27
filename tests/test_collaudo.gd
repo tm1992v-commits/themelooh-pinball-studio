@@ -17,6 +17,7 @@ var eventi: Array = []
 var _img_prova := ""
 
 const POS := Vector2(300, 520)
+const StiliDiProva := preload("res://tests/stili_di_prova.gd")
 
 ## K5 revisione 2: nodo di prova che disegna dentro _draw (per misurare i pixel veri dei pezzi composti).
 class TelaK5 extends Node2D:

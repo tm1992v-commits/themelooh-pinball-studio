@@ -8,6 +8,22 @@ on:
     branches: ['**']
   workflow_dispatch:
 jobs:
+  mechanisms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.7.2
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP" && sudo mv "$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Import
+        run: godot --headless --path . --import || true
+      - name: Table mechanisms, native fields and sounds
+        run: |
+          tests/prova_meccanismi.sh godot
+          for t in test_campi_nativi test_pezzi_esclusivi; do timeout 300 godot --headless --path . res://tests/$t.tscn 2>&1 | tee suite.log; grep -q " 0 FALLITI" suite.log; done
+          timeout 300 godot --headless --path . --script res://tests/test_suoni_meccanici.gd 2>&1 | tee suite.log; grep -q "FALLITI 0" suite.log
   suite:
     runs-on: ubuntu-latest
     timeout-minutes: 40
