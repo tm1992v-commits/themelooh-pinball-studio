@@ -11,7 +11,7 @@
 
 ## A message to the community
 
-**This work is in progress and not finished yet:** what is done, what is left and what we discarded is in the [rewrite log](docs/project/REWRITE_LOG.md).
+**This work is in progress and not finished yet:** what is done, what is left and what we discarded is in the [rewrite log](docs/project/REWRITE_LOG.md). Our licence audits are public: [VPX](docs/licensing/LICENSE_AUDIT.md), [TPS](docs/licensing/TPS_LICENSE_AUDIT.md), [table editor](docs/licensing/EDITOR_LICENSE_AUDIT.md).
 
 > TPS was born from the code of Visual Pinball X (VPX), the pinball simulator created and grown by its community, which I thank. Its physics comes from there, distributed under the free GPL licence. Along with that code, however, came some parts without a clear licence or under licences that are not free.
 >
@@ -25,7 +25,7 @@
 
 <details><summary>Italiano</summary>
 
-**Il lavoro è in corso, non ancora finito:** che cosa è fatto, che cosa manca e che cosa abbiamo scartato è nel [diario della riscrittura](docs/project/REWRITE_LOG.it.md).
+**Il lavoro è in corso, non ancora finito:** che cosa è fatto, che cosa manca e che cosa abbiamo scartato è nel [diario della riscrittura](docs/project/REWRITE_LOG.it.md). I nostri audit delle licenze sono pubblici: [VPX](docs/licensing/LICENSE_AUDIT.md) (in inglese), [TPS](docs/licensing/TPS_LICENSE_AUDIT.it.md), [editor dei tavoli](docs/licensing/EDITOR_LICENSE_AUDIT.it.md).
 
 > TPS nasce dal codice di Visual Pinball X (VPX), il simulatore di flipper creato e fatto crescere dalla sua community, che ringrazio. Da lì viene la fisica, distribuita con licenza libera GPL. Insieme a quel codice, però, c'erano anche parti senza una licenza chiara o soggette a licenze non libere.
 >

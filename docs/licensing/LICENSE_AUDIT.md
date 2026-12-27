@@ -2,6 +2,8 @@
 
 *Technical record, not legal advice. Rule: **any component whose licence is not verified is BLOCKED**.*
 
+> **Update, 2026-12-27.** This is the audit of VPX. After it was written, some parts it excludes were copied into TPS by mistake: they are listed in the [TPS audit](TPS_LICENSE_AUDIT.md) and are being removed. The [editor audit](EDITOR_LICENSE_AUDIT.md) continues this work file by file and corrects one case (`Settings_properties.inl`).
+
 ## 1. Our project
 Editor and runtime: **GPL-3.0-or-later** (D-017). Creative content of a pinball: CC BY-SA 4.0. Full structure:
 `../LICENSING.md`. GPLv3+ code from VPX is compatible with our GPLv3+ code: a translated file becomes part of
