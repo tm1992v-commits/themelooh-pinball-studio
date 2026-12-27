@@ -4,6 +4,8 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 
 ## Unreleased (0.37-dev)
 
+- **CI tests** (2026-12-27): run all test suites on pushes to every branch, in addition to pull request events; run the
+  window-based acceptance suite at a fixed 60 FPS so frame-timed animation checks are deterministic.
 - **Loading bar** (2026-12-26): while a table opens, a bar under the loading message follows the real loading steps, using the times
   measured the last time that table was opened. Linux desktop, in Godot and in exported games; no change to opening time.
 - Script converter P2 (2026-12-06): sounds played from inside script rule subroutines are hooked to our rules (lock

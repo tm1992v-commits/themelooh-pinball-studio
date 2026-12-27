@@ -2,6 +2,9 @@
 
 Run **all** suites before and after every significant change. Commands: `../testing/TEST_MATRIX.md` §A (the same
 commands as the CI in `.github/workflows/`). Only the last real run is kept here; older runs are in `history/`.
+CI run 52086671579 (2026-12-27) passed 11 suites; `collaudo` reported 276 OK and one failure,
+`immagini: dopo 0,3 s si vede`. Its frame-counted animation check was run without an FPS cap. The window suite now
+runs at fixed 60 FPS; confirmation from a new CI run is pending.
 
 | Suite | Scene | Needs window | Last result | Date | Version |
 |---|---|---|---|---|---|

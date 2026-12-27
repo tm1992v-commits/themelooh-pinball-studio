@@ -8,7 +8,7 @@ official version are proposed here, tested and reviewed, then merged. Project fo
 1. **Open an issue** (bug report or feature proposal) using the templates. For big changes, discuss first.
 2. **Prepare the change** in a fork or a branch. Keep it focused: one topic per pull request.
 3. **Open a pull request** to `main` using the template.
-4. **Automatic tests** run on every pull request (GitHub Actions). They must all pass.
+4. **Automatic tests** run on every branch push and pull request (GitHub Actions). They must all pass.
 5. **Code review** by a maintainer.
 6. **Approval** by a maintainer (the final approval belongs to the lead maintainer).
 7. **Merge** into the official version and entry in `CHANGELOG.md`.

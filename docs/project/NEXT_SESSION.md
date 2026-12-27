@@ -34,6 +34,10 @@ Done and verified on the PC with photos saved by the game, FPS and unit tests:
 - Round menu/camera buttons placed under the top band when the bake has one.
 - Plugins working with the host: FlexDMD, PUP, B2S, PinMAME (no ROMs are ever distributed).
 
+## CI update (2026-12-27)
+GitHub Actions runs the test suites on pushes to every branch, as well as pull request events. The window-based
+acceptance suite is capped at 60 FPS to keep frame-counted animation checks deterministic; rerun CI to confirm.
+
 ## Next actions (in order)
 1. Photo comparison of the studio against the VUPIICS 2D player on the same tables (`PLAY2D_FOTO_TAVOLO`).
 2. Lighter HUD (about 6 ms per frame today).
