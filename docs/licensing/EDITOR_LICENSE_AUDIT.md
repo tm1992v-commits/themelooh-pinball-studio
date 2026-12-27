@@ -6,7 +6,7 @@ We want TPS to have every tool needed to build a complete table, made only of co
 ## Result
 | | A keep | B keep with conditions | C rewrite | D replace | E to verify | Total |
 |---|---|---|---|---|---|---|
-| VPX editor code we would import | 272 | 20 | 15 | 61 | 56 | 424 |
+| VPX editor code we would import | 273 | 20 | 14 | 61 | 56 | 424 |
 | TPS files in this repository | 238 | 8 | 8 | 241 | 10 | 505 |
 
 The code that defines all 21 kinds of table element is free (GPLv3+), and so are its physics, its geometry and the 3D models in code form. The problems are around it: collections, script engine, icons, textures and the property panels.
@@ -69,7 +69,7 @@ The code that defines all 21 kinds of table element is free (GPLv3+), and so are
 | Physics and collisions | 22 | – | – | – | – | 22 |
 | Properties and default values | 4 | 1 | – | – | – | 5 |
 | Script engine and API | 4 | – | 9 | – | – | 13 |
-| Utilities | 24 | – | 2 | – | 2 | 28 |
+| Utilities | 25 | – | 1 | – | 2 | 28 |
 
 ### Script mechanisms
 | Component | A | B | C | D | E | Files |
@@ -112,7 +112,8 @@ The code that defines all 21 kinds of table element is free (GPLv3+), and so are
 | Collections (groups of parts) | `src/parts/Collection.*` | C | split in February 2026 from `ui/codeview`, which has no GPL line: 90-98% of the lines come from there | rewrite: a name and a list of parts |
 | Script engine | `src/core/Scriptable.*`, `ScriptInterpreter.*` | C | same origin, 45-100% of the lines | rewrite; TPS already has its own script code, to be checked (class E below) |
 | Script interface list | `src/core/vpinball.idl`, `src/core/generated/*` | C | no GPL line; the generated files come from it | write our own list from the GPL code of the elements |
-| Small helpers | `src/utils/eventproxy.h`, `hash.h` | C | old files without GPL line | rewrite (207 lines in all) |
+| Small helpers | `src/utils/eventproxy.h` | C | old file without GPL line | rewrite (113 lines) |
+| Small helpers | `src/utils/hash.h` | A | VPX added the GPLv3+ line on 2026-11-30 ([commit](https://github.com/vpinball/vpinball/commit/0c707860adc7f2cd4efed0244fa0711ad443addb)); it was in class C before | keep, using the version with the line |
 | Magnets, turntable, timer, captive ball | `src/scripts/core.vbs`, `controller.vbs` | C | no GPL line | rewrite in progress: see the [rewrite log](../project/REWRITE_LOG.md) |
 | Property panels | `src/ui/live/editor/parts/*`, `PropertyPane.*`, `EditorTheme.h`, `ImGuiHelpers.h` | E | see the next section | ask the VPX team for the missing line, or rewrite |
 | Script colouring | `textedit/VbsLex.h`, `TextEditorVbs.h`, `TextEditorLanguages.h` | E | added by VPX inside an MIT library, not marked | ask, or rewrite |

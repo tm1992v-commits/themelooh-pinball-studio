@@ -6,7 +6,7 @@ Vogliamo che TPS abbia tutti gli strumenti per costruire un tavolo completo, fat
 ## Risultato
 | | A si tiene | B si tiene con condizioni | C da riscrivere | D da sostituire | E da verificare | Totale |
 |---|---|---|---|---|---|---|
-| Codice dell'editor VPX da importare | 272 | 20 | 15 | 61 | 56 | 424 |
+| Codice dell'editor VPX da importare | 273 | 20 | 14 | 61 | 56 | 424 |
 | File di TPS in questo progetto | 238 | 8 | 8 | 241 | 10 | 505 |
 
 Il codice che definisce tutti i 21 tipi di elemento del tavolo è libero (GPLv3+), e così la fisica, la geometria e i modelli 3D in forma di codice. I problemi stanno intorno: collezioni, motore degli script, icone, texture e pannelli delle proprietà.
@@ -69,7 +69,7 @@ Il codice che definisce tutti i 21 tipi di elemento del tavolo è libero (GPLv3+
 | Fisica e collisioni | 22 | – | – | – | – | 22 |
 | Proprietà e valori predefiniti | 4 | 1 | – | – | – | 5 |
 | Motore degli script | 4 | – | 9 | – | – | 13 |
-| Utilità | 24 | – | 2 | – | 2 | 28 |
+| Utilità | 25 | – | 1 | – | 2 | 28 |
 
 ### Meccanismi degli script
 | Componente | A | B | C | D | E | File |
@@ -112,7 +112,8 @@ Il codice che definisce tutti i 21 tipi di elemento del tavolo è libero (GPLv3+
 | Collezioni (gruppi di pezzi) | `src/parts/Collection.*` | C | separate a febbraio 2026 da `ui/codeview`, senza riga GPL: il 90-98% delle righe viene da lì | riscrivere: un nome e un elenco di pezzi |
 | Motore degli script | `src/core/Scriptable.*`, `ScriptInterpreter.*` | C | stessa origine, 45-100% delle righe | riscrivere; TPS ha già un suo codice per gli script, da controllare (classe E più sotto) |
 | Elenco delle funzioni per gli script | `src/core/vpinball.idl`, `src/core/generated/*` | C | nessuna riga GPL; i file generati vengono da lì | scrivere un elenco nostro dal codice GPL degli elementi |
-| Piccoli aiuti | `src/utils/eventproxy.h`, `hash.h` | C | file vecchi senza riga GPL | riscrivere (207 righe in tutto) |
+| Piccoli aiuti | `src/utils/eventproxy.h` | C | file vecchio senza riga GPL | riscrivere (113 righe) |
+| Piccoli aiuti | `src/utils/hash.h` | A | VPX ha aggiunto la riga GPLv3+ il 30/11/2026 ([modifica](https://github.com/vpinball/vpinball/commit/0c707860adc7f2cd4efed0244fa0711ad443addb)); prima era in classe C | si tiene, usando la versione con la riga |
 | Magneti, piatto rotante, timer, pallina prigioniera | `src/scripts/core.vbs`, `controller.vbs` | C | nessuna riga GPL | riscrittura in corso: vedi il [diario](../project/REWRITE_LOG.it.md) |
 | Pannelli delle proprietà | `src/ui/live/editor/parts/*`, `PropertyPane.*`, `EditorTheme.h`, `ImGuiHelpers.h` | E | vedi la sezione seguente | chiedere al gruppo VPX la riga mancante, o riscrivere |
 | Colori dello script | `textedit/VbsLex.h`, `TextEditorVbs.h`, `TextEditorLanguages.h` | E | aggiunti da VPX dentro una libreria MIT, senza indicazione | chiedere, o riscrivere |

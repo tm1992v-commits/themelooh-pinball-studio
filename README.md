@@ -13,29 +13,33 @@
 
 **This work is in progress and not finished yet:** what is done, what is left and what we discarded is in the [rewrite log](docs/project/REWRITE_LOG.md). Our licence audits are public: [VPX](docs/licensing/LICENSE_AUDIT.md), [TPS](docs/licensing/TPS_LICENSE_AUDIT.md), [table editor](docs/licensing/EDITOR_LICENSE_AUDIT.md).
 
-> TPS was born from the code of Visual Pinball X (VPX), the pinball simulator created and grown by its community, which I thank. Its physics comes from there, distributed under the free GPL licence. Along with that code, however, came some parts without a clear licence or under licences that are not free.
+> TPS was born from the code of Visual Pinball X (VPX), the pinball simulator created and grown by its community, which I thank with all my heart. Its physics comes from there, distributed under the free GPL licence. Along with that code, however, came some parts without a clear licence or under licences that are not free.
 >
-> I have worked very hard to clean up TPS: I checked the code file by file, removed what was not needed and rewrote from scratch the necessary parts that did not have a free licence. The new parts come from observing how a table behaves, not from copying the old code.
+> Behind every line of code there is someone's time and passion. Respecting that work, and the community that made it possible, is a sincere commitment for me, one I carry forward with deep devotion.
 >
-> I am aware that, despite the work done, there may still be some parts that I have not managed to make completely original. That is why I invite anyone in the community who would like to help find and rewrite whatever may be left to do it together with me.
+> **The work is not finished yet: it is in progress.** I have checked the licences file by file and made the results public. Now I am removing what is not needed and rewriting from scratch, one piece at a time, the necessary parts that do not have a free licence. Until then, some of those parts are still present in the project.
 >
-> I apologise if my effort so far has not been enough, but I am truly doing everything I can to reach a goal I deeply believe in: to offer the community a completely free project, open to collaboration and without restrictions imposed by proprietary code or licences.
+> The new parts come from observing how a table behaves, not from copying the old code. For each piece I document what was done, how it was done and what is left to do, so that anyone can verify that the code is genuinely new.
 >
-> I would like TPS to be a resource for everyone: a project that anyone can use, improve and help grow freely.
+> I know I may make mistakes or miss something. If that happens, I apologise in advance: let me know and I will fix it. Anyone who wants to help find and rewrite what is left is welcome.
+>
+> I am truly doing everything I can to reach a goal I deeply believe in: to offer the community a completely free project that anyone can use, improve and help grow.
 
 <details><summary>Italiano</summary>
 
 **Il lavoro è in corso, non ancora finito:** che cosa è fatto, che cosa manca e che cosa abbiamo scartato è nel [diario della riscrittura](docs/project/REWRITE_LOG.it.md). I nostri audit delle licenze sono pubblici: [VPX](docs/licensing/LICENSE_AUDIT.md) (in inglese), [TPS](docs/licensing/TPS_LICENSE_AUDIT.it.md), [editor dei tavoli](docs/licensing/EDITOR_LICENSE_AUDIT.it.md).
 
-> TPS nasce dal codice di Visual Pinball X (VPX), il simulatore di flipper creato e fatto crescere dalla sua community, che ringrazio. Da lì viene la fisica, distribuita con licenza libera GPL. Insieme a quel codice, però, c'erano anche parti senza una licenza chiara o soggette a licenze non libere.
+> TPS nasce dal codice di Visual Pinball X (VPX), il simulatore di flipper creato e fatto crescere dalla sua community, che ringrazio di cuore. Da lì viene la fisica, distribuita con licenza libera GPL. Insieme a quel codice, però, c'erano anche parti senza una licenza chiara o soggette a licenze non libere.
 >
-> Mi sono impegnato tantissimo per ripulire TPS: ho controllato il codice file per file, tolto ciò che non serviva e riscritto da zero le parti necessarie che non avevano una licenza libera. Le nuove parti nascono osservando come si comporta un tavolo, non copiando il vecchio codice.
+> Dietro ogni riga di codice c'è il tempo e la passione di qualcuno. Rispettare quel lavoro, e la community che lo ha reso possibile, per me è un impegno sincero, che porto avanti con profonda devozione.
 >
-> Sono consapevole che, nonostante il lavoro svolto, potrebbero esserci ancora alcune parti che non sono riuscito a rendere completamente originali. Per questo invito chiunque, tra gli appassionati della community, voglia contribuire a individuare e riscrivere ciò che eventualmente è rimasto, a farlo insieme a me.
+> **Il lavoro non è ancora finito: è in corso.** Ho controllato le licenze file per file e reso pubblici i risultati. Ora sto togliendo ciò che non serve e riscrivendo da zero, un pezzo alla volta, le parti necessarie che non hanno una licenza libera. Fino ad allora, alcune di quelle parti sono ancora presenti nel progetto.
 >
-> Mi scuso se il mio impegno finora non è stato sufficiente, ma sto facendo davvero tutto il possibile per raggiungere un obiettivo in cui credo profondamente: offrire alla community un progetto completamente libero, aperto alla collaborazione e senza vincoli imposti da codice o licenze proprietarie.
+> Le parti nuove nascono osservando come si comporta un tavolo, non copiando il vecchio codice. Per ogni pezzo documento che cosa è stato fatto, come è stato fatto e che cosa resta da fare, così che chiunque possa verificare che il codice sia realmente nuovo.
 >
-> Vorrei che TPS fosse una risorsa per tutti: un progetto che chiunque possa utilizzare, migliorare e contribuire a far crescere liberamente.
+> So che potrei sbagliare o non accorgermi di qualcosa. Se succede, chiedo scusa fin da ora: segnalatemelo e lo correggerò. Chi vuole aiutare a trovare e riscrivere ciò che resta è il benvenuto.
+>
+> Sto facendo davvero tutto il possibile per raggiungere un obiettivo in cui credo profondamente: offrire alla community un progetto completamente libero, che chiunque possa usare, migliorare e far crescere.
 
 </details>
 
