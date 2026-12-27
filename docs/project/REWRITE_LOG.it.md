@@ -79,8 +79,14 @@ sensori (gli array sì); mancano `Solenoid` e `Range`. Nessun nostro tavolo ne h
 
 Il banco si lancia con `tests/prova_meccanismi.sh`.
 
+## Parte 2: avvio, fondale e suoni meccanici (27 dicembre 2026)
+Il `scripts/controller.vbs` di altri non c'è più. Il nostro ha solo ciò che i nostri tavoli chiamano. Misurato da fuori con 4 banchi (288 righe): 0 differenze.
+La prima versione ne sbagliava uno (fondale che non si può creare), corretta. Somiglianza di forma 0,19: in comune costanti, nomi pubblici e le tre righe che aprono il fondale.
+Cinque tavoli a confronto, 3.359 suoni: stessi nomi, volumi, posizioni e tono. In tre tavoli il banco non fa suonare le palette dallo script: quel caso è
+coperto solo dalla prova a tabella. **Non ancora ascoltato da una persona né riletto da un revisore indipendente.** Dettagli nella versione inglese.
+
 ## Che cosa c'è ancora di non nostro
-`scripts/controller.vbs` (il prossimo), i plugin di VPX FlexDMD, B2S, PUP, WMP e altri, e alcuni valori e nomi presi da file di VPX.
+I plugin di VPX FlexDMD, B2S, PUP, WMP e altri, e alcuni valori e nomi presi da file di VPX.
 
 ## Limiti dichiarati
 - Un modello di intelligenza artificiale può ricordare codice pubblico dal suo addestramento. Non possiamo escluderlo; possiamo solo confrontare i risultati, e lo facciamo.

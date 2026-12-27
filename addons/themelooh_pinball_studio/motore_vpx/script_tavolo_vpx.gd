@@ -1815,9 +1815,8 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 				return [true, codice_tasto(str(TASTI_VPX[m]))]
 			return [true]
 		# 17/12/2026: versione del programma come VUPIICS (ScriptGlobalTable::get_Version/get_VPBuildVersion/...,
-		# core/vpversion.h 10.9.0 e git_version.h GIT_REVISION 9999 della compilazione). Prima vuote: controller.vbs
-		# (If VPBuildVersion < 10704) prendeva la strada del registro di Windows e non creava B2S.Server, quindi
-		# B2SOn falso e Controller vuoto («Object required» su Controller.B2SSetData, Sub interrotte a metà).
+		# core/vpversion.h 10.9.0 e git_version.h GIT_REVISION 9999 della compilazione). Prima vuote: gli
+		# script comuni che controllano la versione sbagliavano strada e restavano senza fondale.
 		if VERSIONE_VPX.has(m):
 			if modo == 3:
 				return [true]

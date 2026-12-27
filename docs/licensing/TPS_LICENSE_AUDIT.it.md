@@ -8,7 +8,7 @@ Abbiamo controllato TPS file per file, confrontandolo con VPX. La regola: un fil
 ## Da riscrivere, sostituire o togliere
 | Parte | Dove | File sorgente | Perché | Che cosa facciamo |
 |---|---|---|---|---|
-| Script comuni | `scripts/core.vbs`, `controller.vbs` | 2 | copiati da VPX, senza riga GPL | riscrivere le parti usate dai nostri tavoli: timer, magneti, piatto rotante, pallina prigioniera, lancio a impulso, collegamento delle luci, servizi del cabinato |
+| Script comuni | `scripts/core.vbs`, `controller.vbs` | 2 | copiati da VPX, senza riga GPL | **fatto il 27/12/2026, ora sono tutti e due nostri**: riscritte le parti usate dai nostri tavoli: timer, magneti, piatto rotante, pallina prigioniera, lancio a impulso, collegamento delle luci, servizi del cabinato |
 | Script per macchine vere | `scripts/*` (gli altri) | 72 | copiati da VPX, senza riga GPL | togliere |
 | Costanti ed elenchi dei tipi | `motore_vpx/costanti_vpx.gd`, `tipi_vpx.gd` | 2 | valori copiati da `vpinball.idl`, senza riga GPL | riscrivere partendo dal codice GPL degli elementi |
 | Generatore di magneti e campi | `motore_vpx/script_campi.gd`, parte di `traduci_editor.gd` | 2 | codice nostro, ma chiama `core.vbs` e usa una formula presa da lì | riscrivere quella parte partendo dalle misure |

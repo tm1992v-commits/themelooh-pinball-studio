@@ -1,0 +1,11 @@
+categorie 123456789
+stati 012
+prima B2SOn False oggetto False B2SOff False
+prima SoundFX [suono0] [suono1] [suono2] [suono3] [suono4] [suono5] [suono6] [suono7] [suono8] [suono9]
+prima effetti          fine 9
+dopo B2SOn True oggetto True B2SOff False
+dopo SoundFX [] [suono1] [suono2] [suono3] [suono4] [suono5] [suono6] [suono7] [suono8] [suono9]
+dopo effetti 0 0 0 0 0 0 0 0 0 fine 9
+SoundFXDOF [a] [b]
+fine
+ERRORI: 0

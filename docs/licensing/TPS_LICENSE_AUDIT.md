@@ -8,7 +8,7 @@ We checked TPS file by file against VPX. The rule: a file taken from VPX without
 ## To rewrite, replace or remove
 | Part | Where | Source files | Why | What we do |
 |---|---|---|---|---|
-| Common scripts | `scripts/core.vbs`, `controller.vbs` | 2 | copied from VPX, no GPL line | rewrite the parts our tables use: timer, magnets, turntable, captive ball, impulse launcher, lamp mapping, cabinet services |
+| Common scripts | `scripts/core.vbs`, `controller.vbs` | 2 | copied from VPX, no GPL line | **done on 27/12/2026, both are our code now**: rewrote the parts our tables use: timer, magnets, turntable, captive ball, impulse launcher, lamp mapping, cabinet services |
 | Scripts for real machines | `scripts/*` (the others) | 72 | copied from VPX, no GPL line | remove |
 | Constants and type lists | `motore_vpx/costanti_vpx.gd`, `tipi_vpx.gd` | 2 | values copied from `vpinball.idl`, no GPL line | rewrite from the GPL code of the elements |
 | Magnet and field generator | `motore_vpx/script_campi.gd`, part of `traduci_editor.gd` | 2 | our code, but it calls `core.vbs` and uses a formula taken from it | rewrite that part from measurements |

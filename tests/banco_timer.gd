@@ -35,6 +35,7 @@ func _ready() -> void:
 		return
 	_motore = ClassDB.instantiate("MotoreVPX")
 	_st = ScriptTavoloVPX.new()
+	_st.plugin_attivi = not OS.get_cmdline_user_args().has("--senza_plugin")   # il fondale non si puo' creare
 	# due sensori tondi per il banco dei magneti; il banco del timer non li usa
 	var scena := {"nome": "Table1", "pezzi": [{"nome": "PulseTimer", "tipo": "timer"},
 		{"nome": "SensA", "tipo": "trigger"},

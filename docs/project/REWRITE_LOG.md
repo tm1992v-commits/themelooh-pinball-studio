@@ -87,10 +87,24 @@ The bench runs with `tests/prova_meccanismi.sh`.
   but it no longer runs on top of the VPX engine. Test: with no script, a ball on a disc moved 17 mm in half a second before, 0.0 mm now.
   Our five tables start without script errors and none of their fields was left still. **Not played by hand yet.**
 
+## Part 2: start-up, backglass link and mechanical sounds (27 December 2026)
+`scripts/controller.vbs` was written by others and is gone. Ours has only what our tables call: `LoadEM`, `DOF`, `SoundFX`, `SoundFXDOF`,
+`B2SOn`, `B2SOff`, `Controller`, `DOFeffects` and the `DOF…` constants. ROM, PROC and Windows registry functions are not there.
+- **How:** we measured the old file from outside (4 benches, 288 rows: every category, every choice 0-1-2, backglass on, off and impossible to
+  create). The writer model never saw it. First version: 3 benches out of 4. When the backglass could not be created it said it was on, which would
+  have stopped the table start; corrected. Second version: **4 out of 4, no difference**.
+- **Form similarity:** 0.19 (1 = identical). What is in common: the constants with their fixed numbers and order, the public names, and the three lines
+  that open the backglass, because every table and the backglass expect them.
+- **Same sounds:** new bench `tests/banco_suoni.tscn`, 20 seconds of automatic play plus every Sub with mechanical sounds. Five tables, 3,359 sounds: same names,
+  volumes, positions and pitch with the old and the new file. One table sometimes gives 16 different rows, also when the old file is compared with itself.
+- **Limits:** three tables play no flipper sound from the script in this bench; that case is covered only by the measured table. For one table
+  the bench replaces, in memory, a function that seeds chance with the real clock. **Not listened to by a person yet, no independent review yet.**
+
 ## What is still here and not ours
-`scripts/controller.vbs` (next), the FlexDMD, B2S, PUP, WMP and other VPX plugins, and some values and names taken from VPX files.
+The FlexDMD, B2S, PUP, WMP and other VPX plugins, and some values and names taken from VPX files.
 
 ## Known limits
+- `tests/test_plugin_ospite.tscn` has 2 failed checks out of 17 in this public copy (number of registered plugin classes). They failed before part 2 too; still open (27 December 2026).
 - An AI model may remember public code from its training. We cannot rule that out; we can only compare the results, and we do.
   In the log of version 1 the model names the old timer and tries to recall its structure, then notes that it must not copy it. That version was discarded.
 - Old files remain in the git history of this repository, even after they are removed from the current version.
