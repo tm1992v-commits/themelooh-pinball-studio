@@ -555,6 +555,23 @@ func _riquadro_fionda_3d(f: Dictionary) -> Rect2:
 		r = r.merge(Rect2(c - mezza, mezza * 2.0))
 	return r
 
+## MP26: con il risparmio (OS.low_processor_usage_mode, MP14) Godot da fermo non disegna e il segnale
+## RenderingServer.frame_post_draw non arriva mai: chi aspetta un disegno resterebbe bloccato per sempre. Qui il
+## risparmio si spegne per il tempo dell'attesa (contando le attese sovrapposte) e si rimette com'era alla fine.
+static var _attese := 0
+static var _risparmio_prima := false
+
+static func aspetta_disegno(volte := 1) -> void:
+	if _attese == 0:
+		_risparmio_prima = OS.low_processor_usage_mode
+		OS.low_processor_usage_mode = false
+	_attese += 1
+	for i in volte:
+		await RenderingServer.frame_post_draw
+	_attese -= 1
+	if _attese == 0:
+		OS.low_processor_usage_mode = _risparmio_prima
+
 func _rendi(f: Callable, mm: Vector2, k: float, origine: Vector2) -> Image:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(ceili(mm.x * k), ceili(mm.y * k))
@@ -567,8 +584,7 @@ func _rendi(f: Callable, mm: Vector2, k: float, origine: Vector2) -> Image:
 	n.position = -origine * k
 	n.draw.connect(f.bind(n))
 	vp.add_child(n)
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
+	await aspetta_disegno(2)
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
 	return img

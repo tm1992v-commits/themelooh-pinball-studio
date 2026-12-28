@@ -215,3 +215,50 @@ FlexDMD, B2S, PUP, WMP, PinMAME, the other VPX plugins and everything they neede
 - **Old binaries:** the Windows, ARM and Android libraries in `addons/themelooh_pinball_studio/motore_vpx/bin/` were built before this work
   and still contain the removed code. They are not rebuilt, because the project targets Linux only.
 - `addons/themelooh_pinball_studio/editor/elenco_gioco.gd`: ours; lists the files an exported game needs, only names VPX.
+
+## 28/12/2026 - PRO mode: the Visual Pinball X editor inside TPS
+- `motore_cpp/editor_vpx/estratti/`: functions, data classes and built-in part shapes copied **unchanged** from VUPIICS
+  (Visual Pinball X, GPLv3+, commit `be52dd4`), only from files that carry the `license:GPLv3+` line: `src/parts/{ramp,surface,rubber,
+  flipper,bumper,gate,spinner,hittarget,kicker,trigger,primitive,decal,light,plunger,flasher,dispreel,textbox,lightseq,timer,ball}`
+  (`.cpp` and/or `.h`), the 20 files `src/ui/win/parts/*WinUIPart.cpp` (the top view drawing of the parts), `src/math/dragpoint.cpp`,
+  `src/core/ieditable.h` (only `BaseProperty`), `src/renderer/Export2D.cpp` (VUPIICS) and `src/meshes/*.h`. Each extract lists its source lines. `motore_cpp/editor_vpx/estrai.py` makes them, refuses files without the GPL line
+  and, with `--verifica`, proves that they are identical to the source.
+- `motore_cpp/editor_vpx/collegamenti/`, `motore_cpp/editor_vpx/src/`: ours (GPL-3.0-or-later), written from how the GPL extracts use them.
+- `addons/themelooh_pinball_studio/editor_pro/ambiente_pro.gd`: ours (GPL-3.0-or-later), like every file of that folder. They name VPX
+  because they edit its table format. No VPX icon, texture or window is used.
+- `addons/themelooh_pinball_studio/editor_pro/bin/libtps_editor_vpx.linux.template_release.x86_64.so` (GPL-3.0-or-later): our build of the
+  extracts and of our files above; `addons/themelooh_pinball_studio/editor_pro/tps_editor_vpx.gdextension`: ours, loads it.
+- **Not used, on purpose:** the new VPX editor (`src/ui/live/editor/`, `parts/*UIPart.*`, `PropertyPane.*`), whose files have no licence
+  line of their own (upstream issue 4063 is still open).
+- `addons/themelooh_pinball_studio/cottura_pro/camera_pro.gd`, `addons/themelooh_pinball_studio/cottura_pro/materiali_pro.gd`,
+  `addons/themelooh_pinball_studio/cottura_pro/fotografo_pro.gd`: ours (GPL-3.0-or-later): camera, materials and pictures of the 2D bake;
+  they name VPX for its units and its material fields.
+- `addons/themelooh_pinball_studio/cottura_pro/luce_vpx.gdshader`: GPL-3.0-or-later. Translation to the Godot shader language
+  (28/12/2026) of the lighting of Visual Pinball X, files `src/shaders/bgfx/material.sh`, `fs_basic.sc`, `fs_pp_tonemap.sc`, all
+  marked `license:GPLv3+`. `materiali_pro.gd` follows `Shader::SetMaterial` and `Renderer::EnvmapPrecalc` (same licence).
+- `addons/themelooh_pinball_studio/cottura_pro/cuoci_pro.gd`: ours (GPL-3.0-or-later): writes the baked 2D folder.
+- `addons/themelooh_pinball_studio/editor_pro/documento_pro.gd`, `addons/themelooh_pinball_studio/editor_pro/foglio_pro.gd`,
+  `addons/themelooh_pinball_studio/editor_pro/elenco_pro.gd`, `addons/themelooh_pinball_studio/editor_pro/proprieta_pro.gd`,
+  `addons/themelooh_pinball_studio/editor_pro/ponte_pro.gd`, `addons/themelooh_pinball_studio/editor_pro/gestori_pro.gd`,
+  `addons/themelooh_pinball_studio/editor_pro/scheda_collezioni_pro.gd`, `addons/themelooh_pinball_studio/editor_pro/scheda_script_pro.gd`, `tests/test_immagini_esportate.gd`,
+  `addons/themelooh_pinball_studio/editor_pro/anteprima_pro.gd`, `addons/themelooh_pinball_studio/dati/etichette_pro.json`,
+  `tests/test_documento_pro.gd`, `tests/test_foglio_pro.gd`, `tests/test_ambiente_pro.gd`, `tests/test_ponte_pro.gd`,
+  `tests/test_risorse_pro.gd`, `tests/test_gestori_pro.gd`: ours (GPL-3.0-or-later), written from scratch for the PRO editor
+  (28/12/2026); the file format is the VPX table folder, no VPX source code inside.
+- `addons/themelooh_pinball_studio/editor_pro/modello/`: our own new table (shapes, colours and script written by us, 28/12/2026).
+- `addons/themelooh_pinball_studio/cottura_pro/mobili_pro.gd`, `tests/test_mobili_pro.gd`: ours (GPL-3.0-or-later); poses of the
+  moving parts as VUPIICS `Export2D.cpp` (GPLv3+). The ball in `luce_vpx.gdshader` follows `fs_ball.sc` (`license:GPLv3+`).
+- `addons/themelooh_pinball_studio/cottura_pro/script_pro.gd`, `tests/test_script_pro.gd`: ours (GPL-3.0-or-later); which parts the
+  table script changes follows the rules of FindScriptParts in our own `Export2D.cpp` (license:GPLv3+), rewritten in GDScript.
+- `addons/themelooh_pinball_studio/cottura_pro/luci_pro.gd`, `tests/test_luci_pro.gd`: ours (GPL-3.0-or-later); the lights of
+  the baking. The numbers come from `motore_cpp/editor_vpx/src/foto_luci_vpx.cpp` (28/12/2026), a translation to C++ of the
+  GPLv3+ files of Visual Pinball X `src/shaders/bgfx/{fs_light.sc, fs_classic_light.sc, fs_basic.sc, fs_pp_blur.sc}` and of
+  `src/parts/light.cpp`; tone curves and bloom are the unchanged extract `estratti/renderer/bagliore.h` of
+  `src/renderer/Export2D.cpp` (VUPIICS, GPLv3+), made by `motore_cpp/editor_vpx/estrai.py`.
+- `tests/test_cuoci_pro.gd`, `tests/test_cuoci_tavoli_veri.gd`: ours (GPL-3.0-or-later).
+- `addons/themelooh_pinball_studio/cottura_pro/mesh_pro.gd`, `addons/themelooh_pinball_studio/cottura_pro/dati_motore_pro.gd`: ours
+  (GPL-3.0-or-later): meshes of the primitives (same conversion as VUPIICS `src/math/MeshGLTF.cpp`, GPLv3+) and physics data of a pack.
+- `addons/themelooh_pinball_studio/dati/proprieta_vpx.json`: ours (GPL-3.0-or-later): which field of a part gives each script property,
+  found by comparing our own baked tables; the few formulas come from the GPL getters of `src/parts/*.cpp`.
+- `tests/test_modalita.gd`, `tests/test_geometria_vpx.gd`, `tests/test_camera_pro.gd`, `tests/test_fotografo_pro.gd`,
+  `tests/test_forme_tavoli_veri.gd`, `tests/test_esporta_riprova.gd`, `tests/test_mesh_pro.gd`, `tests/test_dati_motore_pro.gd`: ours, only name VPX.

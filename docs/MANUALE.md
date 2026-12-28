@@ -6,6 +6,26 @@
 - Come plugin: copia `addons/themelooh_pinball_studio/` nel tuo progetto, attivalo in Progetto → Impostazioni del progetto → Plugin, apri la scheda «Pinball» in alto. I tavoli si salvano in `res://pinball_tavoli/`.
 - Come programma a sé: `./avvia_editor.sh` oppure `godot --path . res://addons/themelooh_pinball_studio/editor/editor.tscn`; i tavoli vanno nella cartella `progetti/` accanto al progetto.
 
+## 0. LA MODALITÀ PRO
+Il pulsante **Modalità** in alto passa da SEMPLICE (tutto l'editor descritto in questo manuale, invariato) a PRO e viceversa.
+La PRO lavora sui tavoli di Visual Pinball (cartella con `table.json`), visti dall'alto. Il gioco che esce è lo stesso di TPS: tutto 2D, con la fisica di Visual Pinball.
+
+**Strumenti:** a sinistra Freccia e 20 pezzi (muro, rampa, paletta, molla, bumper, luce…): si sceglie il pezzo, si clicca sul foglio.
+**Muoversi:** rotella = ingrandisci; tasto centrale, oppure Spazio e trascina = sposta la vista; `F` = tutto il tavolo.
+**Scegliere:** clic; altro clic nello stesso punto = il pezzo sotto; tasto destro = elenco dei pezzi in quel punto; Maiuscole + clic = aggiungi o togli; trascinando nel vuoto = riquadro. `Esc` lascia tutto.
+**Punti di muri, rampe e gomme:** trascina i pallini; doppio clic su un lato = punto nuovo; tasto destro sul pallino = Liscio, Fionda, Togli punto.
+**Elenco** (sinistra): V = si vede nell'editor, B = bloccato. **Un pezzo bloccato si sceglie ma non si muove**: nei tavoli già fatti lo sono quasi tutti, si sblocca con `Ctrl+L`.
+**Proprietà** (destra): tutti i campi del pezzo; con niente di scelto, quelli del tavolo. Fermando il mouse sul nome compare quello originale di Visual Pinball.
+**Menu Tavolo:** Suoni `F2`, Immagini `F3`, Materiali `F4`, Collezioni `F8`, Script `F9`, Cuoci, Gioca `F5`, Gioca con debug, Esporta per Linux, Esporta progetto Godot. «Cuoci» fotografa il tavolo dall'alto: pochi secondi un tavolo nuovo, circa un minuto Egizio. Se non cambi niente non si rifà.
+**Salvare:** `Ctrl+S`. La versione di prima resta accanto, nella cartella che finisce in `.prima`. Il gioco esportato va nella cartella `esportati` accanto al tavolo.
+
+**Collezioni (`F8`):** gruppi di pezzi che lo script comanda insieme. «Metti» e «Togli» spostano i pezzi dentro e fuori, le frecce cambiano l'ordine.
+**Script (`F9`):** lo script del tavolo, in **VBScript**. In alto si cerca nel testo; a destra c'è l'elenco dei pezzi. Il GDScript in questa finestra non si può ancora usare (è in scaletta).
+**Uscire:** se ci sono modifiche PRO non salvate, chiudendo TPS viene chiesto che cosa fare.
+**Esportazione leggera:** le immagini che il gioco 2D non apre mai restano fuori; l'elenco è in `LEGGIMI_ESPORTAZIONE.md`, accanto al gioco.
+
+**Mancano ancora nella cottura:** decalcomanie, testi, rulli dei punti, opacità animata delle luci aggiunte, tabella dei colori del tavolo.
+
 ## 2. Com'è fatta la finestra
 ```
 ┌ Nuovo Apri Salva «Salva con nome» │ Annulla Ripristina │ Modalità │ Griglia ─────── ▶ GIOCA  ✔ CONTROLLA ┐
@@ -68,7 +88,7 @@ Luce, Muro, **Gomma**, **Isola**, **Rampa**.
 **Sensore** = linea invisibile che conta la pallina che passa (punti, missioni): non la ferma e non la spinge. Va messo
 in mezzo a una corsia. **Corsia** = due guide + sensore + luce già pronti con un clic; **3 corsie** = le tre corsie in
 alto (come nel tavolo Classico).
-In **PRO** in più: Paletto di gomma, Kickback, Pozzo di gravità / magnete.
+Con **Avanzate** acceso, in più: Paletto di gomma, Kickback, Pozzo di gravità / magnete.
 
 **Esempio:** 3 bumper a triangolo in alto: icona Bumper → clic a 250 × 330, clic a 380 × 330, clic a 315 × 430
 (guarda i numeri «mouse» in basso a destra), poi Seleziona.
@@ -87,11 +107,14 @@ In **PRO** in più: Paletto di gomma, Kickback, Pozzo di gravità / magnete.
 | Copiarlo dall'altra parte | **⇋ Copia a specchio** (o **Ctrl+M**): stesso pezzo, simmetrico rispetto al centro tra le palette. Per le palette inverte anche il lato e il tasto |
 | Toglierlo | **Elimina** (o tasto **Canc**) |
 | Annullare un errore | **Annulla** (Ctrl+Z) — fino a 200 passi indietro. **Ripristina** (Ctrl+Y) |
-| Dargli un nome | in **PRO**: campo **Nome (id)** in alto nelle proprietà, poi Invio (servirà per missioni e luci) |
+| Dargli un nome | con **Avanzate** acceso: campo **Nome (id)** in alto nelle proprietà, poi Invio (servirà per missioni e luci) |
 
-**Modalità SEMPLICE / PRO** (pulsante in alto): in SEMPLICE vedi meno pezzi e solo le proprietà principali; in PRO
-tutto (pezzi tecnici, nome/id dei pezzi, direzione d'uscita delle buche, forza del pozzo, senso unico dei muri). Non si
-perde niente cambiando.
+**Avanzate** (interruttore in alto): spento vedi meno pezzi e solo le proprietà principali; acceso vedi tutto (pezzi
+tecnici, nome/id dei pezzi, direzione d'uscita delle buche, forza del pozzo, senso unico dei muri). Non si perde niente:
+le proprietà nascoste restano salvate. **
+
+**Modalità: SEMPLICE / PRO**: SEMPLICE è tutto l'editor di questo manuale. PRO è un
+ambiente separato, con l'editor di Visual Pinball X: **in costruzione**. Tornando in SEMPLICE ritrovi tutto com'era.
 
 ## Come si FINISCE un muro, una rampa o un nastro (importante)
 Mentre disegni compare una barra gialla con tre pulsanti, uno sotto l'altro (**novità 0.28.1**: sta **ferma** nello
@@ -118,7 +141,7 @@ curvi la linea passa morbida, così un'orbita o un arco si fanno con 3-4 punti.
    - **Tutti curvi** / **Tutti ad angolo** per tutta la forma;
    - **doppio clic** sulla linea per aggiungere un punto, **clic destro** su un punto per toglierlo.
 3. Nelle proprietà: **Materiale** (metallo, legno, gomma) e **Forma chiusa** (spunta = blocco/isola chiusa;
-   senza = guida aperta). In PRO anche la **forza dei tratti-fionda**.
+   senza = guida aperta). Con «Avanzate» anche la **forza dei tratti-fionda**.
 
 **Forme pronte** (un clic sul tavolo, poi le modifichi punto per punto):
 - **Fionda**: triangolo di gomma con il lato lungo che spinge. In gioco la **gomma si tende** quando la pallina la
@@ -234,7 +257,7 @@ pezzi scelti**: si cambiano tutti con un solo passo (un Ctrl+Z li rimette come p
 
 **Altezza nel disegno 3D** (0.6): nella sezione ASPETTO di ogni pezzo (bumper 34 mm, bersagli 18, fionde 20…). Più
 alta = il pezzo si vede più alto, con fianchi e ombra più lunghi. Non cambia la fisica, solo il disegno. Per i muri
-c'è «Altezza» in modalità PRO.
+c'è «Altezza» con «Avanzate» acceso.
 
 ## 7g. IMMAGINI TUE sui pezzi (novità 0.6)
 1. Scegli il pezzo (bumper, bersaglio, fionda, paletta, spinner, buca, paletto, muro, kickback).
@@ -274,7 +297,7 @@ sul tavolo dove la vuoi → a destra **Scegli immagine…**. Poi si usa come gli
 - **Novità 0.28:** **maniglie bianche sui lati**: a destra = solo più larga o più stretta, sotto = solo più alta o più
   bassa (proporzioni libere). Bloccata col 🔒 si riprende col clic e si sblocca col pulsante **🔓 Sblocca**;
 - a destra: **Larghezza e altezza**, **Rotazione**, **Trasparenza** (1 = piena), **A specchio**;
-  **Proporzioni dell'immagine** rimette le proporzioni giuste; in PRO **Sopra i pezzi** (altrimenti è dipinta sul piano,
+  **Proporzioni dell'immagine** rimette le proporzioni giuste; con «Avanzate» **Sopra i pezzi** (altrimenti è dipinta sul piano,
   sotto bumper e palline).
 - La pallina ci passa sopra: le immagini non cambiano la fisica.
 
@@ -332,7 +355,7 @@ Nell'editor i viaggi «sotto il tavolo» delle buche si vedono come linee tratte
 Prova pronta: **Apri → Prova_piano_rialzato**.
 
 ## 7m. Rampe collegate e deviatore (novità 0.9.2)
-- Disegna una rampa che **finisce in alto** (in PRO: «uscita sospesa», oppure finisce su un piano rialzato) e poi una
+- Disegna una rampa che **finisce in alto** (con «Avanzate»: «uscita sospesa», oppure finisce su un piano rialzato) e poi una
   seconda rampa che **comincia nello stesso punto** (entro 3 cm): l'editor le collega da solo, la pallina passa
   dalla prima alla seconda senza toccare il tavolo.
 - Se dallo stesso punto partono **due** rampe nasce un **deviatore**: manda la pallina **una volta per strada**.
@@ -346,13 +369,13 @@ Scegli un'**Immagine sul piano** (con la sua immagine) e guarda il pannello:
   lampeggia. «sempre visibile» = come prima.
 - **Giocattolo: si muove quando…** + **come si muove**: due modi nuovi.
   - **ruota di un angolo**: gira di quanto scrivi in «Ruota di un angolo: di quanto» (es. un braccio che si alza);
-    in modalità PRO puoi spostare il **perno** (il punto su cui gira).
+    con «Avanzate» acceso puoi spostare il **perno** (il punto su cui gira).
   - **si sposta**: va avanti di quanto scrivi in «Si sposta: di quanto» (destra, giù, in mm).
   - **Tempo del movimento**: quanto ci mette ad arrivare. **Torna indietro dopo**: dopo quanti secondi torna al suo
     posto; con 0 resta lì e il colpo dopo la riporta indietro.
 Nell'editor l'immagine si vede sempre ferma: prova con ▶ GIOCA.
 Altre scelte nuove: **appare per un momento** (si vede solo per «Tempo del movimento» secondi, dopo «dopo quanto»,
-quando succede la cosa scelta: lampi, pose della fionda); in PRO la **velocità** di «gira piano», **segue la
+quando succede la cosa scelta: lampi, pose della fionda); con «Avanzate» la **velocità** di «gira piano», **segue la
 paletta** (es. la copertura della paletta) e più pezzi separati da virgola in «…solo per il pezzo».
 Quando importi un tavolo di VPX, i pezzi che lo script fa lampeggiare, girare, tremare o seguire le palette diventano
 da soli immagini con queste scelte: le puoi cambiare come le altre.
@@ -627,11 +650,11 @@ pallina.
    tutti gli altri pezzi.
 4. Regoli la collisione a destra, senza toccare l'immagine:
    - **Bumper**: raggio e «raggio in altezza» (cerchio od ovale, es. una zucca larga), **Forza con cui respinge**,
-     Rimbalzo (PRO), rotazione dell'ovale (PRO);
+     Rimbalzo (Avanzate), rotazione dell'ovale (Avanzate);
    - **Paletta**: la tua immagine diventa una paletta: **lunghezza** e **spessore** si prendono dalle
      proporzioni dell'immagine (un'immagine più alta che larga viene girata di 90°). Nasce come paletta **sinistra**:
-     per farla destra si usa **A specchio** (o si cambia «Si muove col tasto» in PRO);
-   - **Bersaglio**: larghezza e spessore, rimbalzo (PRO);
+     per farla destra si usa **A specchio** (o si cambia «Si muove col tasto» con «Avanzate»);
+   - **Bersaglio**: larghezza e spessore, rimbalzo (Avanzate);
    - **Forma libera e Fionda**: la sagoma si disegna trascinando i quadratini gialli, come i muri (anche curvi);
    - **Corsia**: la corsia È la tua immagine (sta sul piano) e intorno nascono da soli **due guide di
      metallo**, il **sensore che accende la corsia** e la sua **luce**, come nella corsia del menu. La corsia segue il
@@ -649,7 +672,7 @@ pallina.
    tavolo tornano tutti i pezzi insieme con **un solo Ctrl+Z** per toglierli.
 6. **Col motore VUPIICS il bumper è ROTONDO**. Con il motore di VUPIICS il
    bumper è un **cerchio col raggio** e l'elasticità è quella fissa di VUPIICS (0,3): il **raggio in altezza**
-   («ovale») e il **Rimbalzo** valgono **solo nel motore dell'editor**. In **modo PRO**, se il bumper è ovale o ha un
+   («ovale») e il **Rimbalzo** valgono **solo nel motore dell'editor**. Con **Avanzate** acceso, se il bumper è ovale o ha un
    rimbalzo, il pannello lo dice con un avviso e offre due pulsanti **Forma libera: gomma** (la stessa sagoma diventa
    un muro chiuso di gomma: in VUPIICS è un *Rubber*, la pallina rimbalza) e **Forma libera: fionda** (la stessa
    sagoma coi tratti-fionda: in VUPIICS è una *Surface* che spara la pallina, con la forza del bumper). Nessuna
@@ -685,7 +708,7 @@ pallina.
   su bumper e fionde cambiano troppo facilmente per contare.
 - **Giocattoli**: scegli un'**Immagine sul piano** (con la sua immagine) e in fondo al pannello:
   **movimento continuo** (gira piano, ondeggia, pulsa) e/o **si muove quando…** (bumper, rampa, missione completata,
-  multiball, cattura…) con **come si muove** (gira, salta, trema, pulsa, lampeggia). In PRO puoi farla reagire a un
+  multiball, cattura…) con **come si muove** (gira, salta, trema, pulsa, lampeggia). Con «Avanzate» puoi farla reagire a un
   solo pezzo (scrivi il suo nome). Si vede con **▶ GIOCA**. È un'immagine pronta che si sposta: leggera anche per il
   Raspberry Pi.
 
@@ -906,7 +929,7 @@ In questa versione i tavoli nuovi hanno **regole semplici**: 3 palline, punti pe
 pallina, tilt. Missioni e luci personalizzate arrivano con i mattoncini.
 
 ## 9. Far controllare il tavolo: ✔ CONTROLLA
-1. Premi **✔ CONTROLLA**. Ci vogliono circa **15-20 secondi** (in PRO circa un minuto: più palline).
+1. Premi **✔ CONTROLLA**. Ci vogliono circa **15-20 secondi** (con «Avanzate» circa un minuto: più palline).
 2. L'editor fa due controlli:
    - **Varchi** (arancio ○): spazi tra due pezzi **tra 20 e 36 mm**, dove la pallina (27 mm) può incastrarsi.
      Regola dei nostri flipper: meglio **sotto 20** (non ci entra) o **sopra 36** (ci passa bene).

@@ -4,6 +4,15 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 
 ## Unreleased (0.37-dev)
 
+- **PRO mode: a Visual Pinball table editor inside TPS** (2026-12-28, first version, Linux only). The new "Modalità" button switches between
+  the simple editor, which keeps all its tools, and PRO. PRO opens or creates a Visual Pinball table folder (`table.json`), shows it from
+  above and edits 20 kinds of parts, materials, images, sounds, collections and the VBScript. It then photographs the parts from above and
+  builds a 2D table that TPS plays and exports with the VPX physics. Not in the pictures yet: decals, text boxes, score reels, animated
+  opacity of additive parts, colour grading. No VPX icon or window is used; sources: `docs/licensing/SOURCE_PROVENANCE.md`.
+- **Editor at rest uses much less power** (2026-12-28): on our PC, idle CPU went from 36% to 8% of one core.
+- **Safer Linux export** (2026-12-28): Godot 4.7.2 can crash while importing many files at once, so the export now imports one file at a
+  time and tries again after a crash. Images that a 2D game never opens are left out and listed in `LEGGIMI_ESPORTAZIONE.md`.
+- **Mesh targets** (2026-12-28): their edges now follow VPX `hittarget.cpp`. This also changes tables made in the simple editor.
 - **Table mechanisms rewritten** (2026-12-27): the VPX script library `core.vbs` is gone. Timer, magnets, spinning disc, captive ball,
   impulse plunger and lamp mapping are now our own code (`scripts/core.vbs`, `scripts/tps_*.vbs`). Log: `docs/project/REWRITE_LOG.md`.
   Check: `tests/prova_meccanismi.sh`.

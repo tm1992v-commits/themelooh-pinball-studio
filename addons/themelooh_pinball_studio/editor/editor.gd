@@ -39,7 +39,10 @@ var _b_ripristina: Button
 var _b_controlla: Button
 var _dialogo: FileDialog
 var _scopo_dialogo := ""
-var pro := false
+var avanzate := false             # MP1: la casella «Avanzate» (tutti i pezzi e tutte le proprietà)
+var _cb_avanzate: CheckButton
+var _schermata_semplice: VBoxContainer   # MP1: tutto l'editor di sempre (la modalità SEMPLICE)
+var _ambiente_pro: Control               # MP1: la schermata PRO (creata la prima volta che si apre)
 var _thread: Thread
 var _ricostruisci_pannello := true
 var _vpx_fisica_aperta := false      # E12: sezione avanzata «Fisica del tavolo (VUPIICS)» nel pannello TAVOLO
@@ -55,6 +58,12 @@ func dentro_godot() -> bool:
 	return Engine.is_editor_hint()
 
 func _ready() -> void:
+	# MP14 (28/12/2026): l'editor è una finestra Godot normale e ridisegnava tutto a ogni fotogramma anche da fermo
+	# (misurato 31-36% di un nucleo e 8-24% di scheda video a vuoto): la modalità di risparmio di Godot ridisegna solo
+	# quando qualcosa cambia. Solo per l'editor: il gioco non deve essere toccato.
+	if not Engine.is_editor_hint():
+		OS.low_processor_usage_mode = true
+		OS.low_processor_usage_mode_sleep_usec = 8000
 	if not dentro_godot():
 		get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	if DisplayServer.get_name() != "headless" and not dentro_godot():
@@ -171,6 +180,10 @@ func _foto(file: String) -> void:
 		while _thread != null and _thread.is_alive():
 			await get_tree().create_timer(0.5).timeout
 		await get_tree().create_timer(0.5).timeout
+	if Parametri.argomenti.has("avanzate"):
+		_cb_avanzate.set_pressed_no_signal(true)
+		_mostra_avanzate(true)
+		await get_tree().process_frame
 	if Parametri.argomenti.has("pro"):
 		_cambia_modalita()
 		await get_tree().process_frame
@@ -188,7 +201,7 @@ func _foto(file: String) -> void:
 		var cc := Parametri.arg("centro").split(",")
 		vista.centra_su(Vector2(float(cc[0]), float(cc[1])) if cc.size() == 2 else Vector2(317, 620))
 		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
+	await Vista2D.aspetta_disegno(1)
 	get_viewport().get_texture().get_image().save_png(file)
 	print("FOTO_EDITOR ", file)
 	# R10I: cosa si vede nella foto (scheda aperta, se il pannello delle battaglie è nello schermo, ultimo avviso): così
@@ -269,6 +282,7 @@ func _costruisci() -> void:
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
 	col.add_theme_constant_override("separation", 4)
 	add_child(col)
+	_schermata_semplice = col
 	# --- barra in alto
 	var barra := HFlowContainer.new()      # v0.21: va a capo se lo schermo è stretto (prima tagliava i pulsanti a destra)
 	col.add_child(barra)
@@ -319,7 +333,13 @@ func _costruisci() -> void:
 	_b_annulla = _bottone(barra, "↶ Annulla", func(): _comando({"comando": "annulla"}), "Annulla l'ultima modifica (Ctrl+Z)")
 	_b_ripristina = _bottone(barra, "↷ Ripristina", func(): _comando({"comando": "ripristina"}), "Ripristina (Ctrl+Y)")
 	barra.add_child(VSeparator.new())
-	_b_modalita = _bottone(barra, "Modalità: SEMPLICE", _cambia_modalita, "SEMPLICE: poche proprietà. PRO: tutte.")
+	_b_modalita = _bottone(barra, "Modalità: SEMPLICE", _cambia_modalita, "Passa alla modalità PRO (editor VPX)")
+	_cb_avanzate = CheckButton.new()
+	_cb_avanzate.text = "Avanzate"
+	_cb_avanzate.tooltip_text = "Mostra tutti i pezzi e tutte le proprietà"
+	_cb_avanzate.button_pressed = false
+	_cb_avanzate.toggled.connect(_mostra_avanzate)
+	barra.add_child(_cb_avanzate)
 	var g := CheckButton.new()
 	g.text = "Griglia e aggancio 5 mm"
 	g.button_pressed = true
@@ -523,8 +543,8 @@ func _bottone(dove: Control, testo: String, f: Callable, aiuto := "") -> Button:
 	dove.add_child(b)
 	return b
 
-## In SEMPLICE i pezzi più tecnici (kickback, pozzo/magnete, paletto) sono nascosti; in PRO ci sono tutti.
-const SOLO_PRO := ["kickback", "campi", "elastici"]
+## Con «Avanzate» spento i pezzi più tecnici (kickback, pozzo/magnete, paletto) sono nascosti; acceso ci sono tutti.
+const SOLO_AVANZATE := ["kickback", "campi", "elastici"]
 ## Forme pronte da muro (stile VPX): si mettono con un clic e poi si modificano punto per punto.
 const PRESET_LIBRERIA := {
 	"preset:fionda": {"nome": "Fionda: triangolo di gomma con il lato che spinge (forma libera)", "breve": "Fionda", "colore": Color(1.0, 0.6, 0.8)},
@@ -581,7 +601,7 @@ func _costruisci_libreria() -> void:
 	g2.columns = 2
 	_libreria.add_child(g2)
 	for k in SchedeEditor.ORDINE:
-		if k in SOLO_PRO and not pro:
+		if k in SOLO_AVANZATE and not avanzate:
 			continue
 		if k == "fionde":
 			k = "preset:fionda"       # la fionda si disegna come forma libera (muro con tratto-fionda)
@@ -2242,11 +2262,11 @@ func _aggiorna_pannello() -> void:
 	var e: Dictionary = progetto.desc[chiave][t[1]]
 	var s := SchedeEditor.scheda(chiave)
 	_titolo_pannello(str(s.get("nome", chiave)).to_upper())
-	if pro:
+	if avanzate:
 		_campo_testo("Nome (id)", str(e["id"]), func(v): _imposta("id", v, true))
 	var cp := SchedeEditor.campo_pos(chiave)
 	for f in SchedeEditor.campi(chiave):
-		if bool(f.get("pro", false)) and not pro:
+		if bool(f.get("pro", false)) and not avanzate:
 			continue
 		# K5: su rampe e nastri il campo «stile» era il tipo (plastica/fili); se ora tiene uno stile della libreria,
 		# quel menu non si mostra (lo stile si sceglie nella sezione STILE GRAFICO qui sotto)
@@ -3656,7 +3676,7 @@ func _pannello_ritorno(id: String, e: Dictionary) -> void:
 	_campo({"k": "ritorno_tempo", "nome": "Ritardo", "tipo": "num", "unita": "s", "min": 0.0, "max": 30.0}, r.get("tempo", 0.9))
 	_campo({"k": "ritorno_forza", "nome": "Forza del calcio", "tipo": "num", "unita": "mm/s", "min": 0.0, "max": 4000.0}, r.get("forza", 650.0))
 	_campo({"k": "ritorno_angolo", "nome": "Angolo del calcio", "tipo": "num", "unita": "°", "min": -360.0, "max": 360.0}, r.get("angolo", 0.0))
-	if pro:
+	if avanzate:
 		_campo({"k": "ritorno_inclinazione", "nome": "Inclinazione del calcio", "tipo": "num", "unita": "°", "min": -90.0, "max": 90.0}, r.get("inclinazione", 0.0))
 	_bottone(_pannello, "Togli il ritorno", func():
 		_comando({"comando": "ritorno", "azione": "togli", "da": id})
@@ -3751,10 +3771,10 @@ func _imposta(campo: String, valore, ricostruisci := false) -> void:
 
 # ================================================================ comandi della barra
 ## EA4 (20/12, decisione del direttore): col motore VUPIICS il bumper è ROTONDO (un cerchio col `raggio`). L'ovale
-## (`raggio_y`, `angolo_coll`) e il `rimbalzo` valgono solo nel motore dell'editor. In modo PRO si avvisa e si offre
-## la FORMA LIBERA (muro chiuso di gomma, oppure con i tratti-fionda) per le sagome non rotonde.
+## (`raggio_y`, `angolo_coll`) e il `rimbalzo` valgono solo nel motore dell'editor. Con «Avanzate» acceso si avvisa e
+## si offre la FORMA LIBERA (muro chiuso di gomma, oppure con i tratti-fionda) per le sagome non rotonde.
 func _sezione_bumper_vpx(id: String, e: Dictionary) -> void:
-	if not pro:
+	if not avanzate:
 		return
 	var nn: Array = TraduciEditor.non_nativi({"bumper": [e]})
 	if nn.is_empty():
@@ -4061,12 +4081,30 @@ func _su_cartella_scelta(dir: String) -> void:
 		_avviso(r2["messaggio"])
 		_ricorda_ultimo()
 
-func _cambia_modalita() -> void:
-	pro = not pro
-	_b_modalita.text = "Modalità: " + ("PRO" if pro else "SEMPLICE")
+## MP1: la casella «Avanzate» (resta nella SEMPLICE): tutti i pezzi e tutte le proprietà.
+func _mostra_avanzate(si: bool) -> void:
+	avanzate = si
 	_costruisci_libreria()
 	_ricostruisci_pannello = true
 	_aggiorna_pannello()
+
+## MP1: si è nella schermata PRO?
+func in_pro() -> bool:
+	return _ambiente_pro != null and is_instance_valid(_ambiente_pro) and _ambiente_pro.visible
+
+## MP1: il pulsante «Modalità» passa da una schermata all'altra: SEMPLICE (l'editor di sempre) e PRO (per ora vuota).
+func _cambia_modalita() -> void:
+	var vai_pro := not in_pro()
+	if vai_pro:
+		if _ambiente_pro == null or not is_instance_valid(_ambiente_pro):
+			var ap: AmbientePro = preload("res://addons/themelooh_pinball_studio/editor_pro/ambiente_pro.gd").new()
+			ap.set_anchors_preset(Control.PRESET_FULL_RECT)
+			add_child(ap)
+			ap.torna_semplice.connect(_cambia_modalita)
+			_ambiente_pro = ap
+		vista.chiudi_disegno()
+	_ambiente_pro.visible = vai_pro
+	_schermata_semplice.visible = not vai_pro
 
 # ================================================================ GIOCA e CONTROLLA
 # ================================================================ RENDERIZZA (v0.6)
@@ -4128,8 +4166,7 @@ func rendi_pezzo(chiave: String, e: Dictionary, desc: Dictionary, px_mm := 6.0) 
 			if chiave == "muri":
 				PittorePezzi.gomme_tratti(n, e, PittorePezzi.piatto(e, desc)))
 	vp.add_child(n)
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
+	await Vista2D.aspetta_disegno(2)
 	var img := vp.get_texture().get_image()
 	vp.queue_free()
 	return img
@@ -4664,7 +4701,7 @@ func _controlla() -> void:
 	_thread.start(_caccia.bind(f, _palline_controllo()))
 
 func _palline_controllo() -> int:
-	return 300 if pro else 100
+	return 300 if avanzate else 100
 
 func _caccia(f: String, n: int) -> void:
 	var out: Array = []
@@ -5032,6 +5069,8 @@ func _ultimo_progetto() -> String:
 func _unhandled_key_input(ev: InputEvent) -> void:
 	if not ev is InputEventKey or not ev.pressed:
 		return
+	if in_pro():
+		return                  # MP1: in PRO i tasti della SEMPLICE non toccano il tavolo
 	if dentro_godot() and not is_visible_in_tree():
 		return                  # plugin: i tasti valgono solo con la scheda «Pinball» aperta
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is SpinBox:
@@ -5097,6 +5136,10 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _exit_tree() -> void:
+	# MP14: chiudendo l'editor si rimette la modalità normale, così il gioco nello stesso processo resta com'era.
+	if not Engine.is_editor_hint():
+		OS.low_processor_usage_mode = false
+		Vista2D._risparmio_prima = false
 	if _thread != null and _thread.is_started():
 		_thread.wait_to_finish()
 	if _thread_traccia != null and _thread_traccia.is_started():

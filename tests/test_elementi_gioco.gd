@@ -468,9 +468,9 @@ func _disegna_fionda(percorso: String) -> String:
 	img.save_png(percorso)
 	return percorso
 
-# ================================================================ pannello del bumper in modo PRO (EA4)
-## Apre l'editor vero, sceglie un bumper ovale e guarda il pannello: in PRO c'è l'avviso del motore VUPIICS e i due
-## pulsanti della forma libera; il pulsante «gomma» trasforma davvero il bumper. In SEMPLICE l'avviso non c'è.
+# ================================================================ pannello del bumper con «Avanzate» (EA4)
+## Apre l'editor vero, sceglie un bumper ovale e guarda il pannello: con «Avanzate» acceso c'è l'avviso del motore
+## VUPIICS e i due pulsanti della forma libera; il pulsante «gomma» trasforma davvero il bumper. Spento, l'avviso non c'è.
 func _pannello_bumper_pro() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -481,13 +481,13 @@ func _pannello_bumper_pro() -> void:
 	var rb := p.esegui({"comando": "aggiungi", "tipo": "bumper", "pos": [300, 400], "valori": {"raggio": 30.0, "raggio_y": 18.0}})
 	var bid := str(rb["id"])
 	ed.progetto.desc = p.desc
-	ed.pro = false
+	ed.avanzate = false
 	ed.vista.seleziona(bid)
 	ed._ricostruisci_pannello = true
 	ed._aggiorna_pannello()
 	await get_tree().process_frame
 	var semplice := _testo_pannello(ed)
-	ed.pro = true
+	ed.avanzate = true
 	ed._ricostruisci_pannello = true
 	ed._aggiorna_pannello()
 	for i in 3:
@@ -501,7 +501,7 @@ func _pannello_bumper_pro() -> void:
 			b_gomma = b
 		elif str(b.text) == "Forma libera: fionda":
 			b_fionda = b
-	_prova("EA4 pannello PRO del bumper ovale: c'è l'avviso del motore VUPIICS e i due pulsanti della forma libera (%s)" % ("trovati" if b_gomma != null and b_fionda != null else "MANCANO"),
+	_prova("EA4 pannello del bumper ovale con Avanzate: c'è l'avviso del motore VUPIICS e i due pulsanti della forma libera (%s)" % ("trovati" if b_gomma != null and b_fionda != null else "MANCANO"),
 		semplice.find("ROTONDO") < 0 and pro_txt.find("ROTONDO") >= 0 and b_gomma != null and b_fionda != null)
 	if b_gomma != null:
 		b_gomma.pressed.emit()

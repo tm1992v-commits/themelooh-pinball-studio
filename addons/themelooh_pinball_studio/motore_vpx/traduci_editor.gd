@@ -3304,7 +3304,7 @@ static func _aggiungi_triangoli(out: Array, nome: String, v: Array, ind: Array, 
 				maxf(A.x, maxf(B.x, C.x)), maxf(A.y, maxf(B.y, C.y)), maxf(A.z, maxf(B.z, C.z))],
 			"elasticita": elast, "caduta_elasticita": calo, "attrito": attr, "dispersione_gradi": disp,
 			"soglia": soglia, "eventi": eventi})
-		for coppia in [[i0, i1, A, B], [i1, i2, B, C], [i2, i0, C, A]]:
+		for coppia in [[i0, i1, A, C], [i1, i2, C, B], [i2, i0, B, A]]:     # A = i0, B = i2, C = i1 (hittarget.cpp 258-260)
 			var ka: int = mini(int(coppia[0]), int(coppia[1]))
 			var kb: int = maxi(int(coppia[0]), int(coppia[1]))
 			var k := "%d|%d" % [ka, kb]

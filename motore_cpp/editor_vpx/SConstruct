@@ -1,0 +1,52 @@
+#!/usr/bin/env python
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Pinball Editor 2D - native PRO editor geometry library (GDExtension, separated from libpinball_vpx).
+# Build from motore_cpp/editor_vpx/:
+#   scons platform=linux target=template_release
+# The library goes to ../../editor/addons/themelooh_pinball_studio/editor_pro/bin/ (TPS_EDITOR_VPX_BIN changes it).
+import os
+
+# the project path is long: with 1024 objects the "ar" command passes the 128 KB limit of one shell argument, so the list
+# of the objects goes through a file (@file, understood by GNU ar)
+env = Environment(tools=["default"], PLATFORM="")
+env["ARCOM"] = "${TEMPFILE('$AR $ARFLAGS $TARGET $SOURCES')}"
+env["MAXLINELENGTH"] = 100000
+# the error messages hold the source file names: written from motore_cpp on, never with the folders of the PC that builds
+env.Append(CCFLAGS=["-ffile-prefix-map=" + Dir("..").abspath + "=motore_cpp"])
+env = SConscript("../godot-cpp-10/SConstruct", {"env": env, "api_version": "4.5"})
+vpx_env = env.Clone()
+vpx_env.Replace(CXXFLAGS=[f for f in env["CXXFLAGS"] if not str(f).startswith("-std=")] + ["-std=c++20", "-fexceptions", "-w"])
+# same floating-point flags as the VUPIICS build (../SConstruct), so the geometry numbers match VPX
+if env["platform"] == "android" or env.get("use_llvm", False):
+    vpx_env.Append(CCFLAGS=["-fdenormal-fp-math=preserve-sign", "-freciprocal-math", "-fassociative-math", "-fapprox-func",
+                            "-fno-math-errno", "-fno-trapping-math", "-ffp-contract=off"])
+else:
+    vpx_env.Append(CCFLAGS=["-ffast-math", "-ffp-contract=off"])
+if env["arch"] == "x86_64":
+    vpx_env.Append(CCFLAGS=["-mssse3"])
+vpx_env.Prepend(CPPPATH=["collegamenti", "estratti", "../vpx_originale/vpx", "../vpx_originale/collegamenti", "../vpx_originale/terze_parti", "src"])
+
+sources = []
+for f in Glob("src/*.cpp"):
+    sources.append(vpx_env.SharedObject("obj/" + str(f)[:-4] + ".os", f))
+# only the pieces that already have their own header in collegamenti/parts
+estratti = [str(f) for f in Glob("estratti/parts/*_mesh.cpp") if os.path.isfile("collegamenti/parts/" + os.path.basename(str(f))[:-9] + ".h")]
+for f in estratti + ["estratti/math/dragpoint_uv.cpp"]:
+    sources.append(vpx_env.SharedObject("obj/" + f[:-4] + ".os", f))
+# the 20 editor drawing extracts (VPX UI parts) read by src/geometria_vpx.cpp
+disegno = ["estratti/disegno/" + nome + "_disegno.cpp" for nome in
+           ["ball", "bumper", "decal", "dispreel", "flasher", "flipper", "gate", "hittarget", "kicker", "light", "lightseq",
+            "plunger", "primitive", "ramp", "rubber", "spinner", "surface", "textbox", "timer", "trigger"]]
+for f in disegno:
+    sources.append(vpx_env.SharedObject("obj/" + f[:-4] + ".os", f))
+for f in ["../vpx_originale/vpx/math/dragpoint.cpp", "../vpx_originale/vpx/math/math.cpp"]:
+    sources.append(vpx_env.SharedObject("obj/" + f.replace("../", "")[:-4] + ".os", f))
+
+dest = os.environ.get("TPS_EDITOR_VPX_BIN", "../../editor/addons/themelooh_pinball_studio/editor_pro/bin")
+# libtps_editor_vpx exports ONLY tps_editor_vpx_init: its static libstdc++ stays internal.
+if env["platform"] == "linux":
+    # --no-undefined: a missing function stops the build instead of the loading of the library
+    env.Append(LINKFLAGS=["-Wl,--no-undefined", "-Wl,--version-script=" + File("esporta_solo_ingresso.map").abspath])
+library = env.SharedLibrary("{}/libtps_editor_vpx{}{}".format(dest, env["suffix"], env["SHLIBSUFFIX"]), source=sources)
+env.NoCache(library)
+Default(library)

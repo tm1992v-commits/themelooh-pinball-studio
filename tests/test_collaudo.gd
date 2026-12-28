@@ -36,8 +36,7 @@ func _render_k5(f: Callable, lato := 200) -> Image:
 	t.lavoro = f
 	vp.add_child(t)
 	t.queue_redraw()
-	for i in 3:
-		await RenderingServer.frame_post_draw
+	await Vista2D.aspetta_disegno(3)
 	var im := vp.get_texture().get_image()
 	vp.queue_free()
 	return im
@@ -214,8 +213,7 @@ func _foto_editor(p: ProgettoEditor) -> Image:
 	vp.add_child(v)
 	v.griglia = false
 	v.adatta()
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
+	await Vista2D.aspetta_disegno(2)
 	var im := vp.get_texture().get_image()
 	vp.queue_free()
 	return im
@@ -239,8 +237,7 @@ func _foto_gioco(p: ProgettoEditor) -> Image:
 	var vista := Vista2D.new()
 	vp.add_child(vista)
 	vista.prepara(d, t, r)
-	for i in 12:
-		await RenderingServer.frame_post_draw
+	await Vista2D.aspetta_disegno(12)
 	var im := vp.get_texture().get_image()
 	vp.queue_free()
 	return im
@@ -1101,16 +1098,14 @@ func _pannello() -> void:
 	v5.griglia = false
 	v5.adatta()
 	p5.cambiato.connect(func(): v5.queue_redraw())   # è quello che fa l'editor in _su_cambiato
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
+	await Vista2D.aspetta_disegno(2)
 	var im_a := vp5.get_texture().get_image()
 	if ha_base:
 		p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})
 	else:
 		p5.desc["stile_grafico"] = "base"           # messo a mano: senza base il comando lo rifiuta
 		p5.cambiato.emit()
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
+	await Vista2D.aspetta_disegno(2)
 	var im_b := vp5.get_texture().get_image()
 	var diff_g := 0
 	var ba := im_a.get_data()
@@ -1170,7 +1165,7 @@ func _prova_dmd_shader() -> void:
 	add_child(nodo)
 	for i in 3:
 		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
+	await Vista2D.aspetta_disegno(1)
 	var img: Image = get_viewport().get_texture().get_image()
 	var log_size := get_viewport().get_visible_rect().size
 	var kx := float(img.get_width()) / log_size.x

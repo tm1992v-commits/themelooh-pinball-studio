@@ -208,6 +208,223 @@ static func _testo_vbs(percorso: String) -> String:
 		return s
 	return b.get_string_from_ascii()
 
+## MP20: tipi di pezzo che nel gioco 2D sono foto (le loro immagini originali non si aprono mai).
+const TIPI_PARTI_3D_ESPORTA := ["primitive", "surface", "ramp", "rubber", "flipper", "bumper", "gate", "spinner", "trigger", "kicker", "plunger", "hittarget"]
+## Elenchi di table.json che non sono «citazioni» di immagini.
+const CHIAVI_ELENCHI_TAVOLO_ESPORTA := ["parts", "materials", "collections", "images", "sounds"]
+
+static func _testi_di(v, fuori: Array) -> void:
+	if v is String:
+		fuori.append((v as String).to_lower())
+	elif v is Dictionary:
+		for k in v:
+			_testi_di((v as Dictionary)[k], fuori)
+	elif v is Array:
+		for x in v:
+			_testi_di(x, fuori)
+
+## Testi tra virgolette di uno script, col carattere (non spazio) prima e dopo.
+static func _virgolette_script(testo: String) -> Array:
+	var res: Array = []
+	var continuazione := ""
+	for riga0 in testo.replace("\r", "").split("\n"):
+		var riga := str(riga0)
+		var n := riga.length()
+		var i := 0
+		var attesa := continuazione
+		while i < n:
+			var c := riga[i]
+			if c == "'":
+				break
+			if c == "R" or c == "r":
+				if i + 3 <= n and riga.substr(i, 3).to_lower() == "rem":
+					var dopo_rem := i + 3
+					if dopo_rem == n or riga[dopo_rem] == " " or riga[dopo_rem] == "\t":
+						var b := i - 1
+						while b >= 0 and (riga[b] == " " or riga[b] == "\t"):
+							b -= 1
+						if b < 0 or riga[b] == ":":
+							break
+			if c == "\"":
+				var q := ""
+				var j := i + 1
+				var chiusa := false
+				while j < n:
+					if riga[j] == "\"":
+						if j + 1 < n and riga[j + 1] == "\"":
+							q += "\""
+							j += 2
+							continue
+						chiusa = true
+						break
+					q += riga[j]
+					j += 1
+				if not chiusa:
+					j = n
+				var prima := ""
+				var k := i - 1
+				while k >= 0 and (riga[k] == " " or riga[k] == "\t"):
+					k -= 1
+				if k >= 0:
+					prima = riga[k]
+				elif attesa != "":
+					prima = attesa
+				var dopo := ""
+				if chiusa:
+					var m := j + 1
+					while m < n and (riga[m] == " " or riga[m] == "\t"):
+						m += 1
+					if m < n:
+						dopo = riga[m]
+				res.append({"q": q, "prima": prima, "dopo": dopo})
+				attesa = ""
+				i = j + (1 if chiusa else 0)
+			else:
+				i += 1
+		continuazione = ""
+		var cod := riga.substr(0, mini(i, n)).rstrip(" \t")
+		if cod.ends_with("_"):
+			var p := cod.length() - 2
+			while p >= 0 and (cod[p] == " " or cod[p] == "\t"):
+				p -= 1
+			if p >= 0:
+				continuazione = cod[p]
+	return res
+
+## MP20: lo script nomina il nome (uguale, o col pezzo tra virgolette attaccato a & o +).
+static func _script_nomina(virg: Array, nome: String) -> bool:
+	for v in virg:
+		var q := str((v as Dictionary)["q"])
+		if q == "":
+			continue
+		if q == nome:
+			return true
+		var dopo := str((v as Dictionary)["dopo"])
+		if (dopo == "&" or dopo == "+") and nome.begins_with(q):
+			return true
+		var prima := str((v as Dictionary)["prima"])
+		if (prima == "&" or prima == "+") and nome.ends_with(q):
+			return true
+	return false
+
+## MP20 (28/12/2026): immagini del pack che nel gioco non servono: nome minuscolo -> motivo. Si tolgono SOLO se le cita
+## almeno un pezzo 3D (i cui originali sono già foto), nessun altro pezzo/tavola/collezioni, e lo script non le nomina.
+## Nel dubbio resta; se script.vbs c'è ma non si legge, o un JSON non si legge, non si toglie niente.
+static func immagini_inutili(pack: String) -> Dictionary:
+	var out := {}
+	var dir_img := pack.path_join("images")
+	if not DirAccess.dir_exists_absolute(dir_img):
+		return out
+	var nomi: Array = []
+	for f in DirAccess.get_files_at(dir_img):
+		var n := str(f)
+		if n.ends_with(".tmp"):
+			continue
+		var b := n.get_basename().to_lower()
+		if not nomi.has(b):
+			nomi.append(b)
+	var candidati := {}
+	var esclusi := {}
+	var dir_parti := pack.path_join("parts")
+	if DirAccess.dir_exists_absolute(dir_parti):
+		for f in DirAccess.get_files_at(dir_parti):
+			if str(f).get_extension().to_lower() != "json":
+				continue
+			var x = JSON.parse_string(FileAccess.get_file_as_string(dir_parti.path_join(str(f))))
+			if not (x is Dictionary):
+				return {}
+			var d: Dictionary = x
+			var t := str(d.get("$type", "")).to_lower()
+			var testi: Array = []
+			_testi_di(d, testi)
+			if TIPI_PARTI_3D_ESPORTA.has(t):
+				for s in testi:
+					candidati[str(s)] = true
+			else:
+				for s in testi:
+					esclusi[str(s)] = true
+	var ft := pack.path_join("table.json")
+	if FileAccess.file_exists(ft):
+		var xt = JSON.parse_string(FileAccess.get_file_as_string(ft))
+		if not (xt is Dictionary):
+			return {}
+		var resto := {}
+		for k in (xt as Dictionary):
+			if not CHIAVI_ELENCHI_TAVOLO_ESPORTA.has(str(k)):
+				resto[k] = (xt as Dictionary)[k]
+		var testi_t: Array = []
+		_testi_di(resto, testi_t)
+		for s in testi_t:
+			esclusi[str(s)] = true
+	var dir_col := pack.path_join("collections")
+	if DirAccess.dir_exists_absolute(dir_col):
+		for f in DirAccess.get_files_at(dir_col):
+			if str(f).get_extension().to_lower() != "json":
+				continue
+			var xc = JSON.parse_string(FileAccess.get_file_as_string(dir_col.path_join(str(f))))
+			if not (xc is Dictionary):
+				return {}
+			var testi_c: Array = []
+			_testi_di(xc, testi_c)
+			for s in testi_c:
+				esclusi[str(s)] = true
+	var testo_script := ""
+	var f_script := pack.path_join("script.vbs")
+	if FileAccess.file_exists(f_script):
+		var fw := FileAccess.open(f_script, FileAccess.READ)
+		if fw == null:
+			return {}
+		fw.close()
+		testo_script = _testo_vbs(f_script)
+		var dir_sc := pack.path_join("scripts")
+		if DirAccess.dir_exists_absolute(dir_sc):
+			var altri: Array = Array(DirAccess.get_files_at(dir_sc))
+			altri.sort()
+			for f in altri:
+				if str(f).get_extension().to_lower() == "vbs":
+					testo_script += "\n" + _testo_vbs(dir_sc.path_join(str(f)))
+	var virg := _virgolette_script(testo_script.to_lower())
+	for b in nomi:
+		var nome := str(b)
+		if not candidati.has(nome) or esclusi.has(nome):
+			continue
+		if _script_nomina(virg, nome):
+			continue
+		out[nome] = "citata solo da pezzi 3D e mai dallo script"
+	return out
+
+static func _copia_immagini_conta(da: String, a: String, inutili: Dictionary, tolte: Dictionary, out: Dictionary) -> float:
+	var mb := 0.0
+	for f in DirAccess.get_files_at(da):
+		var nomef := str(f)
+		if nomef.ends_with(".tmp"):
+			continue
+		var base := nomef.get_basename().to_lower()
+		if inutili.has(base):
+			tolte[base] = true
+			mb += _mb_di_file(da.path_join(nomef))
+			continue
+		_copia_file_conta(da.path_join(nomef), a.path_join(nomef), out)
+	for sub in DirAccess.get_directories_at(da):
+		mb += _copia_immagini_conta(da.path_join(sub), a.path_join(sub), inutili, tolte, out)
+	return mb
+
+## MP20: copia images/ del pack saltando le immagini inutili (file vero e .json) e ne conta numero e MB.
+static func _copia_immagini_pack(src_pack: String, dst_pack: String, out: Dictionary) -> void:
+	var src_dir := src_pack.path_join("images")
+	if not DirAccess.dir_exists_absolute(src_dir):
+		return
+	var inutili := immagini_inutili(src_pack)
+	var tolte := {}
+	var mb := _copia_immagini_conta(src_dir, dst_pack.path_join("images"), inutili, tolte, out)
+	var nomi: Array = tolte.keys()
+	nomi.sort()
+	out["immagini_tolte"] = int(out.get("immagini_tolte", 0)) + nomi.size()
+	out["immagini_tolte_mb"] = float(out.get("immagini_tolte_mb", 0.0)) + mb
+	var elenco: Array = out.get("immagini_tolte_nomi", [])
+	elenco.append_array(nomi)
+	out["immagini_tolte_nomi"] = elenco
+
 ## Un suono del pack: se «tps» e il nome e' un rumore meccanico si mette quello di TPS (col suo .json aggiornato),
 ## altrimenti si copia identico col suo .json.
 static func _copia_un_suono(src_dir: String, dst_dir: String, nomef: String, tps: bool, sm, out: Dictionary) -> void:
@@ -284,7 +501,7 @@ static func _rel_sicura(rel: String) -> bool:
 	return true
 
 static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartella_gioco: String) -> Dictionary:
-	var out := {"file": 0, "mb": 0.0, "cottura": false, "pack": false, "immagini": false, "mancanti": []}
+	var out := {"file": 0, "mb": 0.0, "cottura": false, "pack": false, "immagini": false, "mancanti": [], "immagini_tolte": 0, "immagini_tolte_mb": 0.0, "immagini_tolte_nomi": []}
 	if cartella_gioco == "":
 		return out
 	var src_cot := PercorsiVPX.percorso_vpx(d, "vpx_cottura", cartella_tavolo)
@@ -352,6 +569,8 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 		for sub in CARTELLE_PACK_ESPORTA:
 			if sub == "sounds":
 				_copia_suoni_pack(src_pack, dst_pack, str(d.get("suoni_meccanici", "")) == "tps", out)
+			elif sub == "images":
+				_copia_immagini_pack(src_pack, dst_pack, out)
 			else:
 				_copia_cartella_conta(src_pack.path_join(sub), dst_pack.path_join(sub), out)
 		out["pack"] = true
@@ -524,6 +743,7 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 		DirAccess.remove_absolute(out)
 	var uscita: Array = []
 	var cod := 0
+	var crash := 0
 	var el := {}
 	var cantiere := ProjectSettings.globalize_path("user://cantiere_esportazione")
 	if piattaforma == "linux":
@@ -558,10 +778,26 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 				return {"ok": false, "messaggio": "Esportazione fermata: copia dei dati del tavolo non riuscita"}
 			_svuota(gioco)
 			DirAccess.remove_absolute(gioco)
-		# importazione e poi esportazione dal cantiere
-		OS.execute(OS.get_executable_path(), ["--headless", "--path", cantiere, "--import"], uscita, true)
-		uscita.clear()
-		cod = OS.execute(OS.get_executable_path(), ["--headless", "--path", cantiere, "--export-release", str(pf["preset"]), out], uscita, true)
+		# importazione e poi esportazione dal cantiere (MP27: se Godot va in crash si pulisce e si riprova)
+		var passo := func() -> Dictionary:
+			var usc_imp: Array = []
+			var c_imp := OS.execute(OS.get_executable_path(), ["--headless", "--path", cantiere, "--import"], usc_imp, true)
+			if c_imp < 0 or c_imp >= 128:
+				return {"cod": c_imp, "uscita": usc_imp}
+			var usc_esp: Array = []
+			var c_esp := OS.execute(OS.get_executable_path(), ["--headless", "--path", cantiere, "--export-release", str(pf["preset"]), out], usc_esp, true)
+			return {"cod": c_esp, "uscita": usc_esp}
+		var pulisci := func() -> void:
+			var gd := cantiere.path_join(".godot")
+			if DirAccess.dir_exists_absolute(gd):
+				_svuota(gd)
+				DirAccess.remove_absolute(gd)
+			if FileAccess.file_exists(out):
+				DirAccess.remove_absolute(out)
+		var rr: Dictionary = _con_ripresa(passo, pulisci)
+		cod = int(rr.get("cod", 0))
+		uscita = rr.get("uscita", [])
+		crash = int(rr.get("crash", 0))
 		# il cantiere e la cartella gioco nel progetto non si lasciano in giro
 		_svuota(cantiere)
 		DirAccess.remove_absolute(cantiere)
@@ -578,7 +814,10 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 			_togli_cartella(in_corso)
 		var testo := "\n".join(uscita)
 		var perche := "mancano i «modelli di esportazione» di Godot per questa piattaforma" if testo.contains("template") else "vedi il Diario"
-		return {"ok": false, "messaggio": "Esportazione NON riuscita (%s, codice %d)" % [perche, cod], "dettagli": testo.right(1500)}
+		var msg := "Esportazione NON riuscita (%s, codice %d)" % [perche, cod]
+		if crash >= 3:
+			msg += " Godot si è fermato %d volte: riprova" % crash
+		return {"ok": false, "messaggio": msg, "dettagli": testo.right(1500)}
 	# controllo del pacchetto (Linux): dentro solo i file dell'elenco
 	if piattaforma == "linux":
 		var c := ElencoGioco.controlla(out, el["file"])
@@ -613,13 +852,21 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 			legali_mancanti.append(f)
 	var lg := FileAccess.open(out_dir.path_join("LEGGIMI_ESPORTAZIONE.md"), FileAccess.WRITE)
 	if lg != null:
-		lg.store_string("# %s – gioco esportato da TheMelooh Pinball Studio (%s)\n\n" % [titolo.capitalize(), Time.get_date_string_from_system()]
+		var leg := ("# %s – gioco esportato da TheMelooh Pinball Studio (%s)\n\n" % [titolo.capitalize(), Time.get_date_string_from_system()]
 			+ "- Gioco: `%s` (%s). Si avvia con un doppio clic (su Linux: renderlo eseguibile).\n" % [out.get_file(), pf["nome"]]
 			+ "- Testi legali accanto al gioco: presi dai modelli della cartella `licenze_giochi` dell'editor (con il nome del tavolo): **rileggerli prima di pubblicare**.\n"
 			+ "- `THIRD_PARTY_LICENSES.md`: licenze di terzi del motore e dei suoni (da controllare che siano quelli usati).\n"
 			+ "- `%s`: fonte di ogni immagine e musica del tavolo.\n" % ProgettoEditor.FILE_REGISTRO
 			+ "- Il tavolo è DENTRO il pacchetto in formato binario (`gioco/tavolo.tavolo.bin`): le stesse misure del progetto, salvate in modo compatto perché il gioco si avvii con poca memoria (conta sui telefoni e sul Raspberry). Per riaprirlo e modificarlo serve il tavolo in testo, che si ottiene con ESPORTA → «PROGETTO GODOT completo».\n"
 			+ "- Questa è una BUILD DI PROVA: per distribuire il pinball usa il Rilascio ufficiale (sorgente pubblico). Niente pubblicità, chiavi o ID dentro.\n")
+		var cp: Dictionary = pg.get("cottura_pack", {})
+		var tolte_nomi: Array = cp.get("immagini_tolte_nomi", []) if cp.get("immagini_tolte_nomi") is Array else []
+		if int(cp.get("immagini_tolte", 0)) > 0:
+			leg += "\n## Immagini non incluse\n\n"
+			leg += "%d immagini (%.1f MB) del pack non sono state copiate: nel gioco 2D i pezzi 3D sono già foto, quindi le loro immagini originali non si aprono mai.\n" % [int(cp["immagini_tolte"]), float(cp.get("immagini_tolte_mb", 0.0))]
+			leg += "Si toglie un'immagine solo se la citano esclusivamente pezzi 3D, nessun altro pezzo/tavola/collezioni e nessuno script; nel dubbio resta.\n\n"
+			leg += ", ".join(PackedStringArray(tolte_nomi)) + "\n"
+		lg.store_string(leg)
 		lg.close()
 	p.esegui({"comando": "registro_licenze"}, "editor")
 	var reg := p.cartella.path_join(ProgettoEditor.FILE_REGISTRO)
@@ -633,6 +880,8 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 		frase += ", con i file legali e il registro licenze"
 	else:
 		frase += ", ATTENZIONE: mancano i testi legali %s (il registro licenze c'è)" % ", ".join(PackedStringArray(legali_mancanti))
+	if crash > 0:
+		frase += " (Godot si era fermato, ho riprovato: riuscita)"
 	return {"ok": true, "messaggio": frase, "file": out}
 
 ## PROGETTO GODOT 4.7 completo e indipendente: motore, grafica, menu, il tavolo in res://gioco/tavolo.tavolo (testo
@@ -772,6 +1021,25 @@ static func _sostituisci(nuova: String, vecchia: String) -> bool:
 		elif OS.move_to_trash(vecchia) != OK:
 			return false
 	return DirAccess.rename_absolute(nuova, vecchia) == OK
+
+## MP27: Godot 4.7.2 a volte va in crash (segfault, codice <0 o >=128) mentre importa o esporta; con gli stessi dati
+## la volta dopo riesce. Si chiama `pulisci` e si riprova, al massimo `volte` giri in tutto. Un errore normale
+## (codice 1-127) NON si riprova. Rende l'ultimo esito più "crash": quanti crash sono capitati.
+static func _con_ripresa(passo: Callable, pulisci: Callable, volte := 3) -> Dictionary:
+	var r := {"cod": 0, "uscita": []}
+	var crash := 0
+	for giro in range(volte):
+		r = passo.call()
+		var cod := int(r.get("cod", 0))
+		if not (cod < 0 or cod >= 128):
+			break
+		crash += 1
+		pulisci.call()
+		if giro + 1 >= volte:
+			break
+	var res: Dictionary = (r as Dictionary).duplicate()
+	res["crash"] = crash
+	return res
 
 static func _svuota(dir: String, tieni: Array = []) -> void:
 	# v0.26: anche file e cartelle NASCOSTI (es. .git di un rilascio precedente), tranne quelli in `tieni`

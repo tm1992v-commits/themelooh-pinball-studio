@@ -1,0 +1,824 @@
+{
+ "origine": "28/12/2026, strumenti_privati/modalita_pro/proprieta_vpx.py: ricavata dai tavoli nostri gia' cotti, provata su tutti i loro pezzi",
+ "tipi": {
+  "bumper": {
+   "nome": "bumper",
+   "proprieta": {
+    "BaseMaterial": "base_material",
+    "BaseVisible": "base_visible",
+    "CapMaterial": "material",
+    "CapVisible": "cap_visible",
+    "Collidable": "collidable",
+    "CurrentRingOffset": {
+     "valore": 0.0
+    },
+    "EnableSkirtAnimation": {
+     "valore": true
+    },
+    "Force": "force",
+    "HasHitEvent": "hit_event",
+    "HeightScale": "height_scale",
+    "Orientation": "orientation",
+    "Radius": "radius",
+    "ReflectionEnabled": "reflection_enabled",
+    "RingDropOffset": "ring_drop_offset",
+    "RingMaterial": "ring_material",
+    "RingSpeed": "ring_speed",
+    "RingVisible": "ring_visible",
+    "RotX": {
+     "valore": 0.0
+    },
+    "RotY": {
+     "valore": 0.0
+    },
+    "Scatter": "scatter",
+    "SkirtMaterial": "skirt_material",
+    "SkirtVisible": "skirt_visible",
+    "Surface": "surface",
+    "Threshold": "threshold",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "X": "center.x",
+    "Y": "center.y"
+   }
+  },
+  "decal": {
+   "nome": "decalcomania",
+   "proprieta": {
+    "FontColor": "color",
+    "HasVerticalText": "vertical_text",
+    "Height": "height",
+    "Image": "image",
+    "Material": "material",
+    "Rotation": "rotation",
+    "SizingType": "sizing_type",
+    "Surface": "surface",
+    "Text": "text",
+    "Type": "type",
+    "Width": "width",
+    "X": "center.x",
+    "Y": "center.y"
+   }
+  },
+  "dispreel": {
+   "nome": "rullo",
+   "proprieta": {
+    "BackColor": "back_color",
+    "Height": "height",
+    "Image": "image",
+    "ImagesPerGridRow": "images_per_grid_row",
+    "IsTransparent": "transparent",
+    "Range": "digit_range",
+    "Reels": "reel_count",
+    "Sound": "sound",
+    "Spacing": "reel_spacing",
+    "Steps": "motor_steps",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "UpdateInterval": "update_interval",
+    "UseImageGrid": "use_image_grid",
+    "Visible": "visible",
+    "Width": "width",
+    "X": "v1.x",
+    "Y": "v1.y"
+   }
+  },
+  "flasher": {
+   "nome": "flasher",
+   "proprieta": {
+    "AddBlend": {
+     "campo": "add_blend",
+     "non_zero": true
+    },
+    "AddBlendMode": "add_blend",
+    "Amount": "filter_amount",
+    "Color": "color",
+    "DMD": {
+     "campo": "render_mode",
+     "uguale": 1
+    },
+    "DepthBias": "depth_bias",
+    "DisplayTexture": "ui_show_texture",
+    "Filter": {
+     "campo": "filter_type",
+     "nomi": [
+      "None",
+      "Additive",
+      "Overlay",
+      "Multiply",
+      "Screen"
+     ]
+    },
+    "Height": "height",
+    "ImageA": "image",
+    "ImageAlignment": "alignment",
+    "ImageB": "image_b",
+    "IntensityScale": {
+     "valore": 1.0
+    },
+    "ModulateVsAdd": "modulate_vs_add",
+    "Opacity": "alpha",
+    "RotX": "rotation_x",
+    "RotY": "rotation_y",
+    "RotZ": "rotation_z",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "Visible": "visible",
+    "X": {
+     "centro": "x"
+    },
+    "Y": {
+     "centro": "y"
+    }
+   }
+  },
+  "flipper": {
+   "nome": "paletta",
+   "proprieta": {
+    "BaseRadius": "base_radius",
+    "CurrentAngle": "start_angle",
+    "EOSTorque": "torque_damping",
+    "EOSTorqueAngle": "torque_damping_angle",
+    "Elasticity": "elasticity",
+    "ElasticityFalloff": "elasticity_falloff",
+    "Enabled": "enabled",
+    "EndAngle": "end_angle",
+    "EndRadius": "end_radius",
+    "FlipperRadiusMin": "flipper_radius_min",
+    "Friction": "friction",
+    "Height": "height",
+    "Image": "image",
+    "Length": "flipper_radius_max",
+    "Mass": "mass",
+    "Material": "material",
+    "OverridePhysics": "override_physics",
+    "RampUp": "ramp_up",
+    "ReflectionEnabled": "reflection_enabled",
+    "Return": "return",
+    "RubberHeight": "rubber_height",
+    "RubberMaterial": "rubber_material",
+    "RubberThickness": "rubber_thickness",
+    "RubberWidth": "rubber_width",
+    "Scatter": "scatter",
+    "StartAngle": "start_angle",
+    "Strength": "strength",
+    "Surface": "surface",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "Visible": "visible",
+    "X": "center.x",
+    "Y": "center.y"
+   }
+  },
+  "gate": {
+   "nome": "cancello",
+   "proprieta": {
+    "CloseAngle": {
+     "campo": "angle_min",
+     "fattore": 57.29577951308232
+    },
+    "Collidable": "collidable",
+    "CurrentAngle": {
+     "campo": "angle_min",
+     "fattore": 57.29577951308232
+    },
+    "Damping": "damping",
+    "DrawStyle": "type",
+    "Elasticity": "elasticity",
+    "Friction": "friction",
+    "GravityFactor": "gravity_factor",
+    "Height": "height",
+    "Length": "length",
+    "Material": "material",
+    "Open": {
+     "valore": false
+    },
+    "OpenAngle": {
+     "campo": "angle_max",
+     "fattore": 57.29577951308232
+    },
+    "ReflectionEnabled": "reflection_enabled",
+    "Rotation": "rotation",
+    "ShowBracket": "show_bracket",
+    "Surface": "surface",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "TwoWay": "two_way",
+    "Visible": "visible",
+    "X": "center.x",
+    "Y": "center.y"
+   }
+  },
+  "hittarget": {
+   "nome": "bersaglio",
+   "proprieta": {
+    "BlendDisableLighting": "disable_lighting_top",
+    "BlendDisableLightingFromBelow": "disable_lighting_below",
+    "Collidable": "collidable",
+    "CurrentAnimOffset": {
+     "valore": 0.0
+    },
+    "DepthBias": "depth_bias",
+    "DisableLighting": {
+     "campo": "disable_lighting_top",
+     "non_zero": true
+    },
+    "DrawStyle": "target_type",
+    "DropSpeed": "drop_speed",
+    "Elasticity": "elasticity",
+    "ElasticityFalloff": "elasticity_falloff",
+    "Friction": "friction",
+    "HasHitEvent": "hitEvent",
+    "HitThreshold": {
+     "valore": 0.0
+    },
+    "Image": "image",
+    "IsDropped": "is_dropped",
+    "LegacyMode": "legacy_mode",
+    "Material": "material",
+    "Orientation": "rot_z",
+    "OverwritePhysics": "overwrite_physics",
+    "PhysicsMaterial": "physics_material",
+    "RaiseDelay": "raise_delay",
+    "ReflectionEnabled": "reflection_enabled",
+    "ScaleX": "size.x",
+    "ScaleY": "size.y",
+    "ScaleZ": "size.z",
+    "Scatter": "scatter",
+    "Threshold": "threshold",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "Visible": "visible",
+    "X": "position.x",
+    "Y": "position.y",
+    "Z": "position.z"
+   }
+  },
+  "kicker": {
+   "nome": "kicker",
+   "proprieta": {
+    "DrawStyle": "type",
+    "Enabled": "enabled",
+    "FallThrough": "fall_through",
+    "HitAccuracy": "hit_accuracy",
+    "HitHeight": "hit_height",
+    "Legacy": "legacy_mode",
+    "Material": "material",
+    "Orientation": "orientation",
+    "Radius": "radius",
+    "Scatter": "scatter",
+    "Surface": "surface",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "X": "center.x",
+    "Y": "center.y"
+   }
+  },
+  "light": {
+   "nome": "luce",
+   "proprieta": {
+    "BlinkInterval": "blink_interval",
+    "BlinkPattern": "blink_pattern",
+    "Bulb": "bulb_light",
+    "BulbHaloHeight": "bulb_halo_height",
+    "BulbModulateVsAdd": "modulate_vs_add",
+    "Color": "color",
+    "ColorFull": "color2",
+    "DepthBias": "depth_bias",
+    "FadeSpeedDown": "fade_speed_down",
+    "FadeSpeedUp": "fade_speed_up",
+    "Fader": "fader",
+    "Falloff": "radius",
+    "FalloffPower": "falloff_power",
+    "FilamentTemperature": {
+     "valore": 1500.0
+    },
+    "Image": "image",
+    "ImageMode": "image_mode",
+    "Intensity": "intensity",
+    "IntensityScale": {
+     "valore": 1.0
+    },
+    "ScaleBulbMesh": "mesh_radius",
+    "Shadows": "shadows",
+    "ShowBulbMesh": "show_bulb_mesh",
+    "ShowReflectionOnBall": "show_reflection_on_ball",
+    "State": "state",
+    "StaticBulbMesh": "static_bulb_mesh",
+    "Surface": "surface",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "TransmissionScale": "transmission_scale",
+    "Visible": "visible",
+    "X": "center.x",
+    "Y": "center.y"
+   }
+  },
+  "lightseq": {
+   "nome": "sequenza_luci",
+   "proprieta": {
+    "CenterX": "center_x",
+    "CenterY": "center_y",
+    "Collection": "collection",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "UpdateInterval": "update_interval"
+   }
+  },
+  "partgroup": {
+   "nome": "gruppo",
+   "proprieta": {
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval"
+   }
+  },
+  "plunger": {
+   "nome": "molla",
+   "proprieta": {
+    "AnimFrames": "anim_frames",
+    "AutoPlunger": "auto_plunger",
+    "FireSpeed": "speed_fire",
+    "Image": "image",
+    "Material": "material",
+    "MechPlunger": "mech_plunger",
+    "MechStrength": "mech_strength",
+    "MomentumXfer": "momentum_transfer",
+    "ParkPosition": "park_position",
+    "PullSpeed": "speed_pull",
+    "ReflectionEnabled": "reflection_enabled",
+    "RingDiam": "ring_diam",
+    "RingGap": "ring_gap",
+    "RingWidth": "ring_width",
+    "RodDiam": "rod_diam",
+    "ScatterVelocity": "scatter_velocity",
+    "SpringDiam": "spring_diam",
+    "SpringEndLoops": "spring_end_loops",
+    "SpringGauge": "spring_gauge",
+    "SpringLoops": "spring_loops",
+    "Stroke": "stroke",
+    "Surface": "surface",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "TipShape": "tip_shape",
+    "Type": "type",
+    "Visible": "visible",
+    "Width": "width",
+    "X": "center.x",
+    "Y": "center.y",
+    "ZAdjust": "z_adjust"
+   }
+  },
+  "primitive": {
+   "nome": "primitiva",
+   "proprieta": {
+    "AddBlend": "add_blend",
+    "BackfacesEnabled": "backfaces_enabled",
+    "BlendDisableLighting": "disable_lighting_top",
+    "BlendDisableLightingFromBelow": "disable_lighting_below",
+    "Collidable": "collidable",
+    "CollisionReductionFactor": "collision_reduction_factor",
+    "Color": "color",
+    "DepthBias": "depth_bias",
+    "DisableLighting": {
+     "campo": "disable_lighting_top",
+     "non_zero": true
+    },
+    "DisplayTexture": "display_texture",
+    "DrawTexturesInside": "draw_textures_inside",
+    "EdgeFactorUI": "ui_edge_factor",
+    "Elasticity": "elasticity",
+    "ElasticityFalloff": "elasticity_falloff",
+    "EnableDepthMask": "use_depth_mask",
+    "EnableStaticRendering": "static_rendering",
+    "Friction": "friction",
+    "HasHitEvent": "hitEvent",
+    "HitThreshold": {
+     "valore": 0.0
+    },
+    "Image": "image",
+    "IsToy": "toy",
+    "Material": "material",
+    "NormalMap": "normal_map",
+    "ObjRotX": "prim_rot2_x",
+    "ObjRotY": "prim_rot2_y",
+    "ObjRotZ": "prim_rot2_z",
+    "ObjectSpaceNormalMap": "object_space_normal_map",
+    "Opacity": "alpha",
+    "OverwritePhysics": "overwrite_physics",
+    "PhysicsMaterial": "physics_material",
+    "ReflectionEnabled": "reflection_enabled",
+    "ReflectionProbe": "reflection_probe",
+    "RefractionProbe": "refraction_probe",
+    "RotAndTra0": "prim_rot1_x",
+    "RotAndTra1": "prim_rot1_y",
+    "RotAndTra2": "prim_rot1_z",
+    "RotAndTra3": "prim_trans_x",
+    "RotAndTra4": "prim_trans_y",
+    "RotAndTra5": "prim_trans_z",
+    "RotAndTra6": "prim_rot2_x",
+    "RotAndTra7": "prim_rot2_y",
+    "RotAndTra8": "prim_rot2_z",
+    "RotX": "prim_rot1_x",
+    "RotY": "prim_rot1_y",
+    "RotZ": "prim_rot1_z",
+    "Scatter": "scatter",
+    "SideColor": "side_color",
+    "Sides": "sides",
+    "Size_X": "size.x",
+    "Size_Y": "size.y",
+    "Size_Z": "size.z",
+    "Threshold": "threshold",
+    "TransX": "prim_trans_x",
+    "TransY": "prim_trans_y",
+    "TransZ": "prim_trans_z",
+    "Visible": "visible",
+    "X": "position.x",
+    "Y": "position.y",
+    "Z": "position.z"
+   }
+  },
+  "ramp": {
+   "nome": "rampa",
+   "proprieta": {
+    "Collidable": "collidable",
+    "DepthBias": "depth_bias",
+    "Elasticity": "elasticity",
+    "Friction": "friction",
+    "HasHitEvent": "hitEvent",
+    "HasWallImage": "image_walls",
+    "HeightBottom": "height_bottom",
+    "HeightTop": "height_top",
+    "Image": "image",
+    "ImageAlignment": "alignment",
+    "LeftWallHeight": "left_wall_height",
+    "Material": "material",
+    "OverwritePhysics": "overwrite_physics",
+    "PhysicsMaterial": "physics_material",
+    "ReflectionEnabled": "reflection_enabled",
+    "RightWallHeight": "right_wall_height",
+    "Scatter": "scatter",
+    "Threshold": "threshold",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "Type": "type",
+    "Visible": "visible",
+    "VisibleLeftWallHeight": "left_wall_height_visible",
+    "VisibleRightWallHeight": "right_wall_height_visible",
+    "WidthBottom": "width_bottom",
+    "WidthTop": "width_top",
+    "WireDiameter": "radius",
+    "WireDistanceX": "wire_distance_x",
+    "WireDistanceY": "wire_distance_y"
+   }
+  },
+  "rubber": {
+   "nome": "gomma",
+   "proprieta": {
+    "Collidable": "collidable",
+    "Elasticity": "elasticity",
+    "ElasticityFalloff": "elasticity_falloff",
+    "EnableShowInEditor": "show_in_editor",
+    "EnableStaticRendering": "static_rendering",
+    "Friction": "friction",
+    "HasHitEvent": "hitEvent",
+    "Height": "height_top",
+    "HitHeight": "hit_height",
+    "Image": "image",
+    "Material": "material",
+    "OverwritePhysics": "overwrite_physics",
+    "PhysicsMaterial": "physics_material",
+    "ReflectionEnabled": "reflection_enabled",
+    "RotX": "rot_x",
+    "RotY": "rot_y",
+    "RotZ": "rot_z",
+    "Scatter": "scatter",
+    "Thickness": "thickness",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "Visible": "visible"
+   }
+  },
+  "spinner": {
+   "nome": "spinner",
+   "proprieta": {
+    "AngleMax": "angle_max",
+    "AngleMin": "angle_min",
+    "CurrentAngle": {
+     "valore": 0.0
+    },
+    "Damping": "damping",
+    "Elasticity": "elasticity",
+    "Height": "height",
+    "Image": "image",
+    "Length": "length",
+    "Material": "material",
+    "ReflectionEnabled": "reflection_enabled",
+    "Rotation": "rotation",
+    "ShowBracket": "show_bracket",
+    "Surface": "surface",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "Visible": "visible",
+    "X": "center.x",
+    "Y": "center.y"
+   }
+  },
+  "surface": {
+   "nome": "muro",
+   "proprieta": {
+    "BlendDisableLighting": "disable_lighting_top",
+    "BlendDisableLightingFromBelow": "disable_lighting_below",
+    "CanDrop": "droppable",
+    "Collidable": "collidable",
+    "DisableLighting": {
+     "campo": "disable_lighting_top",
+     "non_zero": true
+    },
+    "Disabled": {
+     "valore": false
+    },
+    "DisplayTexture": "ui_show_texture",
+    "Elasticity": "elasticity",
+    "ElasticityFalloff": "elasticity_falloff",
+    "FlipbookAnimation": "flipbook",
+    "Friction": "friction",
+    "HasHitEvent": "hitEvent",
+    "HeightBottom": "height_bottom",
+    "HeightTop": "height_top",
+    "Image": "image",
+    "ImageAlignment": {
+     "valore": 2
+    },
+    "IsBottomSolid": "is_bottom_solid",
+    "IsDropped": {
+     "valore": false
+    },
+    "OverwritePhysics": "overwrite_physics",
+    "PhysicsMaterial": "physics_material",
+    "ReflectionEnabled": "reflection_enabled",
+    "Scatter": "scatter",
+    "SideImage": "side_image",
+    "SideMaterial": "side_material",
+    "SideVisible": "side_visible",
+    "SlingshotAnimation": "slingshot_animation",
+    "SlingshotMaterial": "sling_shot_material",
+    "SlingshotStrength": {
+     "campo": "slingshot_force",
+     "fattore": 0.1
+    },
+    "SlingshotThreshold": "slingshot_threshold",
+    "Threshold": "threshold",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "TopMaterial": "top_material",
+    "Visible": "visible"
+   }
+  },
+  "table": {
+   "nome": "tavolo",
+   "proprieta": {
+    "AOScale": "AO_scale",
+    "AccelNormalMount": {
+     "valore": true
+    },
+    "Accelerometer": {
+     "valore": false
+    },
+    "AccelerometerAngle": {
+     "valore": 0.0
+    },
+    "BackdropColor": "color_backdrop",
+    "BackdropImageApplyNightDay": "image_backdrop_night_day",
+    "BackdropImage_DT": "backdrop_image_0",
+    "BackdropImage_FS": "backdrop_image_1",
+    "BackdropImage_FSS": "backdrop_image_2",
+    "BackglassMode": {
+     "valore": 110
+    },
+    "BallDecalMode": "ball_decal_mode",
+    "BallFrontDecal": "ball_image_decal",
+    "BallImage": "ball_image",
+    "BallPlayfieldReflectionScale": "ball_playfield_reflection_strength",
+    "BallReflection": {
+     "valore": 1
+    },
+    "BallTrail": {
+     "valore": 0
+    },
+    "BloomStrength": "bloom_strength",
+    "ColorGradeImage": "image_color_grade",
+    "DeadZone": {
+     "valore": 0
+    },
+    "DefaultBulbIntensityScale": "default_bulb_intensity_scale_on_ball",
+    "DefaultScatter": "default_scatter",
+    "DetailLevel": {
+     "valore": 10
+    },
+    "Elasticity": "elasticity",
+    "ElasticityFalloff": "elasticity_falloff",
+    "EnableAO": "enable_AO",
+    "EnableAntialiasing": {
+     "valore": -1
+    },
+    "EnableDecals": "render_decals",
+    "EnableEMReels": "render_EM_reels",
+    "EnableFXAA": {
+     "valore": -1
+    },
+    "EnableSSR": "enable_SSR",
+    "EnvironmentEmissionScale": "env_emission_scale",
+    "EnvironmentImage": "env_image",
+    "FieldOfView": "desktop_view.fov",
+    "FileName": "table_name",
+    "Friction": "friction",
+    "GlassHeight": "glass_top_height",
+    "GlobalAlphaAcc": {
+     "valore": true
+    },
+    "GlobalDayNight": {
+     "valore": false
+    },
+    "GlobalDifficulty": {
+     "campo": "difficulty",
+     "fattore": 100.0
+    },
+    "GlobalStereo3D": {
+     "valore": false
+    },
+    "Gravity": {
+     "campo": "gravity",
+     "fattore": 0.5502033001193941
+    },
+    "Height": "bottom",
+    "Image": "image",
+    "Inclination": "desktop_view.inclination",
+    "Layback": {
+     "valore": 0.0
+    },
+    "Light0Emission": "light_emission",
+    "LightAmbient": "light_ambient",
+    "LightEmissionScale": "light_emission_scale",
+    "LightHeight": "light_height",
+    "LightRange": "light_range",
+    "MaxSeparation": {
+     "valore": 0.0
+    },
+    "NightDay": {
+     "campo": "global_emission_scale",
+     "fattore": 100.0,
+     "intero": true
+    },
+    "NudgeTime": "nudge_time",
+    "Offset": {
+     "valore": 0.0
+    },
+    "OverridePhysics": "override_physics",
+    "OverridePhysicsFlippers": "override_physics_flipper",
+    "PhysicsLoopTime": "physics_max_loops",
+    "PlayfieldMaterial": "playfield_material",
+    "PlayfieldReflectionStrength": {
+     "campo": "playfield_reflection_strength",
+     "fattore": 0.39215686274509803,
+     "intero": true
+    },
+    "PlungerFilter": {
+     "valore": false
+    },
+    "PlungerNormalize": {
+     "valore": 100
+    },
+    "ReflectElementsOnPlayfield": {
+     "valore": true
+    },
+    "Rotation": {
+     "valore": 0.0
+    },
+    "SSRScale": "SSR_scale",
+    "Scalex": {
+     "valore": 1.0
+    },
+    "Scaley": {
+     "valore": 1.0
+    },
+    "Scalez": {
+     "valore": 1.0
+    },
+    "Scatter": "scatter",
+    "ShowDT": {
+     "valore": false
+    },
+    "ShowFSS": {
+     "valore": false
+    },
+    "SlopeMax": "angle_tilt_max",
+    "SlopeMin": "angle_tilt_min",
+    "TableAdaptiveVSync": {
+     "valore": -1
+    },
+    "TableHeight": {
+     "valore": 0.0
+    },
+    "TableMusicVolume": {
+     "campo": "table_music_volume",
+     "fattore": 100.0,
+     "intero": true
+    },
+    "TableSoundVolume": {
+     "campo": "table_sound_volume",
+     "fattore": 100.0,
+     "intero": true
+    },
+    "TrailStrength": {
+     "valore": 50
+    },
+    "VPBuildVersion": {
+     "valore": 10900.9999
+    },
+    "Version": {
+     "valore": 10900
+    },
+    "VersionMajor": {
+     "valore": 10
+    },
+    "VersionMinor": {
+     "valore": 9
+    },
+    "VersionRevision": {
+     "valore": 0
+    },
+    "Width": "right",
+    "Xlatex": {
+     "valore": 0.0
+    },
+    "Xlatey": "desktop_view.view_y",
+    "Xlatez": "desktop_view.view_z",
+    "YieldTime": {
+     "valore": 0
+    },
+    "ZPD": {
+     "valore": 0.0
+    }
+   }
+  },
+  "textbox": {
+   "nome": "testo",
+   "proprieta": {
+    "Alignment": "alignment",
+    "BackColor": "back_color",
+    "DMD": "dmd",
+    "FontColor": "font_color",
+    "Height": {
+     "differenza": [
+      "v2.y",
+      "v1.y"
+     ]
+    },
+    "IntensityScale": "intensity_scale",
+    "IsTransparent": "transparent",
+    "Text": "text",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "Visible": "ui_visible",
+    "Width": {
+     "differenza": [
+      "v2.x",
+      "v1.x"
+     ]
+    },
+    "X": "v1.x",
+    "Y": "v1.y"
+   }
+  },
+  "timer": {
+   "nome": "timer",
+   "proprieta": {
+    "Enabled": "timer_enabled",
+    "Interval": "timer_interval"
+   }
+  },
+  "trigger": {
+   "nome": "sensore",
+   "proprieta": {
+    "AnimSpeed": "anim_speed",
+    "CurrentAnimOffset": {
+     "valore": 0.0
+    },
+    "Enabled": "enabled",
+    "HitHeight": "hit_height",
+    "Material": "material",
+    "Radius": "radius",
+    "ReflectionEnabled": "reflection_enabled",
+    "Rotation": "rotation",
+    "Surface": "surface",
+    "TimerEnabled": "timer_enabled",
+    "TimerInterval": "timer_interval",
+    "TriggerShape": "shape",
+    "Visible": "visible",
+    "WireThickness": "wire_thickness",
+    "X": "center.x",
+    "Y": "center.y"
+   }
+  }
+ }
+}

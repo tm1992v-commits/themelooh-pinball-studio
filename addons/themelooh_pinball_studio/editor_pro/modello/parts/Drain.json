@@ -1,0 +1,22 @@
+{
+  "$type": "kicker",
+  "center": {
+    "x": 435.0,
+    "y": 2078.0
+  },
+  "enabled": true,
+  "fall_through": false,
+  "hit_accuracy": 0.5,
+  "hit_height": 35.0,
+  "legacy_mode": true,
+  "material": "Metallo",
+  "orientation": 0.0,
+  "radius": 25.0,
+  "scatter": 0.0,
+  "surface": "",
+  "timer_enabled": false,
+  "timer_interval": 100,
+  "type": 1,
+  "ui_locked": false,
+  "ui_visible": true
+}

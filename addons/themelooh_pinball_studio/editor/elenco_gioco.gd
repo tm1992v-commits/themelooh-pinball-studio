@@ -363,6 +363,33 @@ static func _gdextension_linux(origine: String, destinazione: String) -> bool:
 		fuori.append(riga)
 	return _scrivi_testo(destinazione, "\n".join(fuori))
 
+## Testo di project.godot con l'importazione di un file alla volta (Godot 4.7.2 va in crash con più file insieme).
+static func _un_file_alla_volta(testo: String) -> String:
+	var righe := testo.split("\n")
+	var fuori := PackedStringArray()
+	var riga_nuova := "import/use_multiple_threads=false"
+	var trovato := false
+	var i := 0
+	while i < righe.size():
+		if righe[i].strip_edges() == "[editor]":
+			trovato = true
+			fuori.append(righe[i])
+			fuori.append(riga_nuova)
+			i += 1
+			while i < righe.size() and not righe[i].strip_edges().begins_with("["):
+				if not righe[i].strip_edges().begins_with("import/use_multiple_threads="):
+					fuori.append(righe[i])
+				i += 1
+			continue
+		fuori.append(righe[i])
+		i += 1
+	if not trovato:
+		fuori.append("")
+		fuori.append("[editor]")
+		fuori.append("")
+		fuori.append(riga_nuova)
+	return "\n".join(fuori)
+
 ## project.godot copiato con il solo plugin di esportazione abilitato.
 static func _project_godot(destinazione: String) -> bool:
 	var testo := FileAccess.get_file_as_string("res://project.godot")
@@ -389,7 +416,7 @@ static func _project_godot(destinazione: String) -> bool:
 		fuori.append("[editor_plugins]")
 		fuori.append("")
 		fuori.append("enabled=PackedStringArray(\"res://addons/esporta_gioco/plugin.cfg\")")
-	return _scrivi_testo(destinazione, "\n".join(fuori))
+	return _scrivi_testo(destinazione, _un_file_alla_volta("\n".join(fuori)))
 
 ## export_presets.cfg con il solo preset Linux x86_64 e le esclusioni dei file che servono a esportare.
 static func _export_presets(destinazione: String, esclusi: Array) -> bool:

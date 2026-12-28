@@ -1,0 +1,12 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Pinball Editor 2D - native PRO editor geometry library (GPLv3+). Source: motore_cpp/editor_vpx/ in the repository.
+[configuration]
+
+entry_symbol = "tps_editor_vpx_init"
+compatibility_minimum = "4.5"
+reloadable = false
+
+[libraries]
+
+linux.debug.x86_64 = "bin/libtps_editor_vpx.linux.template_release.x86_64.so"
+linux.release.x86_64 = "bin/libtps_editor_vpx.linux.template_release.x86_64.so"

@@ -4302,7 +4302,7 @@ func _elemento_da_immagine(c: Dictionary) -> Dictionary:
 	var msg := "%s da immagine: «%s» (immagine %.0f × %.0f mm; la collisione azzurra si regola a destra)" % [str(cd["nome"]).get_slice(" (", 0), principale, dimm.x, dimm.y]
 	# EA4 (decisione del direttore): col motore VUPIICS il bumper è rotondo; se l'immagine è ovale lo si dice subito
 	if not TraduciEditor.non_nativi({"bumper": [pezzo(principale)]}).is_empty():
-		msg += " Col motore VUPIICS il bumper è ROTONDO (un cerchio col raggio): per una sagoma ovale, in modo PRO il pannello offre una forma libera (gomma o fionda)."
+		msg += " Col motore VUPIICS il bumper è ROTONDO (un cerchio col raggio): per una sagoma ovale, con «Avanzate» acceso il pannello offre una forma libera (gomma o fionda)."
 	return {"ok": true, "messaggio": msg, "id": principale, "ids": ids}
 
 ## EA2: i pezzi di uno stesso elemento da immagine (hanno tutti `elemento_id` = id del pezzo principale): [[chiave, pezzo]].

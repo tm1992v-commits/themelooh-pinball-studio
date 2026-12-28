@@ -1,0 +1,31 @@
+{
+  "$type": "bumper",
+  "base_material": "Pareti",
+  "base_visible": true,
+  "cap_visible": true,
+  "center": {
+    "x": 300.0,
+    "y": 640.0
+  },
+  "collidable": true,
+  "force": 15.0,
+  "height_scale": 90.0,
+  "hit_event": true,
+  "material": "Paletta",
+  "orientation": 0.0,
+  "radius": 45.0,
+  "reflection_enabled": true,
+  "ring_drop_offset": 0.0,
+  "ring_material": "Metallo",
+  "ring_speed": 0.5,
+  "ring_visible": false,
+  "scatter": 0.0,
+  "skirt_material": "Pareti",
+  "skirt_visible": false,
+  "surface": "",
+  "threshold": 1.0,
+  "timer_enabled": false,
+  "timer_interval": 100,
+  "ui_locked": false,
+  "ui_visible": true
+}
