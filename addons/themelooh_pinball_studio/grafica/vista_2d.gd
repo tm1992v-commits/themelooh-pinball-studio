@@ -32,7 +32,6 @@ const Play2DVista := preload("res://addons/themelooh_pinball_studio/grafica/play
 const LedLaterali := preload("res://addons/themelooh_pinball_studio/grafica/led_laterali.gd")
 const StatiFondo := preload("res://addons/themelooh_pinball_studio/grafica/stati_fondo.gd")
 const SceneVive := preload("res://addons/themelooh_pinball_studio/grafica/scene_vive.gd")
-const TabelloneScript := preload("res://addons/themelooh_pinball_studio/grafica/tabellone_script.gd")
 
 const C_FONDO := Color(0.05, 0.05, 0.07)
 const C_LEGNO := Color(0.45, 0.3, 0.17)
@@ -67,7 +66,6 @@ var _vivi: Array = []                  # F1a: pezzi dello script disegnati dallo
 var _fla_vivi: Array = []               # F1b: flasher vivi (script vero) — vedi _crea_flasher_vivi
 var _fla_img := {}                      # F1b: cache nome immagine del pack -> Texture2D (null se manca)
 var _fla_nodo: Node2D = null            # F1b: contenitore dei Polygon2D dei flasher vivi
-var _dmd_vista = null                    # D1c7: texture del DMD (ImageTexture + frame_id), una sola
 var _script_parti := {}                # nome minuscolo -> voce di desc["pezzi_script"]
 var _sopra: Node2D
 var _lampi_n: Node2D
@@ -107,7 +105,6 @@ var _sfondo_play2d: Sprite2D = null    # sfondo facoltativo (sfondo.png nella co
 var _led_play2d = null                 # LED laterali (led.json nella cottura), null se il tavolo non li ha
 var _stati_play2d = null               # luci del tavolo che cambiano (stati.json nella cottura), null se il tavolo non le ha
 var _scene_play2d = null               # scene animate (scene.json nella cottura), null se il tavolo non le ha
-var _tabellone_play2d = null           # tabellone dello script senza FlexDMD (tabellone.json), null se FlexDMD vero o niente file
 
 func _exit_tree() -> void:
 	LibreriaPezzi.svuota_cache()
@@ -342,13 +339,6 @@ func _prepara_play2d() -> void:
 		_scene_play2d.valuta_script(_valuta_script)
 		if _stati_play2d != null:
 			_stati_play2d.tinge(_scene_play2d.nodo)
-	var percorso_tabellone := str(_play2d_dati_cartella).path_join("tabellone.json")
-	var st_tavolo = tavolo.script_tavolo() if tavolo != null and tavolo.has_method("script_tavolo") else null
-	if FileAccess.file_exists(percorso_tabellone) and st_tavolo != null and st_tavolo.get("flexdmd_muto") == true:
-		_tabellone_play2d = TabelloneScript.new()
-		_tabellone_play2d.z_index = 3001
-		_play2d_strato.add_child(_tabellone_play2d)
-		_tabellone_play2d.prepara(percorso_tabellone, _testo_script, _play2d._texture_flasher)
 	tavolo.evento.connect(_evento)
 	regole.effetto.connect(_effetto)
 	_aggiorna_camera()
@@ -373,9 +363,6 @@ func _adatta_play2d() -> void:
 	if _scene_play2d != null:
 		_scene_play2d.position = _play2d.position
 		_scene_play2d.scale = _play2d.scale
-	if _tabellone_play2d != null:
-		_tabellone_play2d.position = _play2d.position
-		_tabellone_play2d.scale = _play2d.scale
 	if _sfondo_play2d != null:
 		var alt_sfondo := float(_sfondo_play2d.texture.get_height())
 		if alt_sfondo > 0.0:
@@ -422,21 +409,6 @@ static func risposta_script(r):
 	if typeof(r) == TYPE_STRING:
 		return str(r).strip_edges()        # il testo com'e': chi ascolta decide se e' un numero (conteggi) o un vero/falso
 	return null
-
-## Valore dello script come testo per il tabellone senza FlexDMD ("" se non c'e' script).
-func _testo_script(e: String) -> String:
-	if tavolo == null or not tavolo.has_method("script_tavolo"):
-		return ""
-	var st = tavolo.script_tavolo()
-	if st == null or st.get("_motore") == null:
-		return ""
-	var r = st._motore.call("script_valuta", e)
-	if typeof(r) == TYPE_ARRAY:
-		var ar: Array = r
-		if ar.size() >= 2 and ar[0]:
-			return "" if ar[1] == null else str(ar[1])
-		return ""
-	return "" if r == null else str(r)
 
 ## 0.37 (02/12, PERF-006): cronometro dei lavori a ogni fotogramma, acceso solo dalla misura (--misura): ms totali per nome.
 static var cronometro := false
@@ -781,10 +753,8 @@ func _nome_parte_script(de: Dictionary) -> String:
 ## I dati vengono da desc["flasher_vivi"]; l'immagine (ImageA) si carica la prima volta dalla cartella del pack
 ## desc["vpx_immagini"] e resta in cache.
 const SHADER_FLASHER := preload("res://addons/themelooh_pinball_studio/grafica/flasher_vivo.gdshader")
-## D1c7 (18/12/2026): flasher che mostra il DMD (proprietà VPX DMD = FlasherData::RenderMode::DMD, flasher.cpp 607-616):
-## shader DMD copiato da DMDShader.hlsl ps_main_DMD e texture del DMD rifatta solo se cambia frame_id.
-const SHADER_DMD := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vivo.gdshader")
-const DmdVista := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vista.gd")
+## Tabellone dello script di un pezzo piatto del tavolo (stesso shader e stessa texture del tabellone nuovo).
+const SchermoTabellone := preload("res://addons/themelooh_pinball_studio/grafica/tabellone/schermo.gd")
 const EST_IMMAGINI := ["png", "webp", "jpg", "jpeg", "bmp"]
 
 ## F1b: vero se i flasher si disegnano dal vivo (script vero acceso e elenco flasher_vivi salvato nel tavolo). Allora le
@@ -864,7 +834,7 @@ func _aggiorna_flasher_vivi() -> void:
 		var vis = st.valore_pezzo(nm, "Visible", prop.get("Visible", true))
 		var img = st.valore_pezzo(nm, "ImageA", prop.get("ImageA", ""))
 		var col = st.valore_pezzo(nm, "Color", prop.get("Color", 0xFFFFFF))
-		var al := ImportaCottura.flasher_alfa({
+		var al := flasher_alfa({
 			"Opacity": st.valore_pezzo(nm, "Opacity", prop.get("Opacity", 100.0)),
 			"IntensityScale": st.valore_pezzo(nm, "IntensityScale", prop.get("IntensityScale", 1.0)),
 			"Visible": vis,
@@ -873,7 +843,7 @@ func _aggiorna_flasher_vivi() -> void:
 		var alfa_piena := float(al[0])
 		var opacita := float(al[1])
 		if bool(f.get("dmd", false)):
-			if _mostra_dmd_flasher(f, st, nm, prop, al):
+			if _mostra_tabellone_su(f, st, nm, prop, al):
 				continue
 			poly.visible = false
 			continue
@@ -904,6 +874,46 @@ func _aggiorna_flasher_vivi() -> void:
 		var sopra := float(f["altezza"]) >= (cima if cima > -1e29 else sopra_soglia)
 		poly.z_index = 1 if sopra else 0
 		poly.visible = true
+
+## Pezzo piatto del tavolo che fa da tabellone (flasher con la proprietà DMD): mostra il DMD vero del tavolo con lo
+## shader del tabellone. Falso se il DMD non c'è (allora il pezzo sta nascosto).
+func _mostra_tabellone_su(f: Dictionary, st, nm: String, prop: Dictionary, al: Array) -> bool:
+	if st == null or not st.has_method("dammi_dmd"):
+		return false
+	var fot = st.dammi_dmd()
+	if not (fot is Dictionary) or (fot as Dictionary).is_empty():
+		return false
+	var fr: Dictionary = fot
+	var sc = f.get("schermo")
+	if sc == null:
+		sc = SchermoTabellone.new()
+		f["schermo"] = sc
+	var poly: Polygon2D = f["poly"]
+	sc.aggiorna(fr)
+	poly.material = sc.materiale
+	if poly.texture != sc.texture:
+		poly.texture = sc.texture
+		var lar := float(sc.larghezza)
+		var alt := float(sc.altezza)
+		poly.uv = PackedVector2Array([Vector2(0.0, 0.0), Vector2(lar, 0.0), Vector2(lar, alt), Vector2(0.0, alt)])
+	var tinta := Color.WHITE
+	if int(fr.get("formato", 0)) == 1:
+		var c = st.valore_pezzo(nm, "Color", prop.get("Color", 0xFFFFFF))
+		tinta = SchermoTabellone.colore_da_numero(int(c) if c != null else 0xFFFFFF)
+	var forza := float(al[0]) if al.size() > 0 else 0.0
+	var stv = st.valore_pezzo(nm, "RenderStyle", prop.get("RenderStyle", 0))
+	var stile := clampi(int(stv) if stv != null else 0, 0, 6)
+	var mv = st.valore_pezzo(nm, "ModulateVsAdd", prop.get("ModulateVsAdd", 0.9))
+	var m := float(mv) if mv != null else 0.9
+	var ab = st.valore_pezzo(nm, "AddBlendMode", prop.get("AddBlendMode", 0))
+	var modo := int(ab) if ab != null else 0
+	var fusione := 0.0
+	if m < 1.0 and modo != 0:
+		fusione = -m if modo == 2 else m
+	sc.imposta(tinta, forza, stile, fusione)
+	poly.z_index = 1 if float(f.get("altezza", 0.0)) >= 50.0 else 0
+	poly.visible = true
+	return true
 
 # ================================================================ GIOCATTOLI (v0.18.1, Fase 9)
 ## Un'immagine sul piano con «sempre» (gira, ondeggia, pulsa) o «reagisce» (evento) + «anim» (gira, salta, trema,
@@ -2045,58 +2055,12 @@ func _v3(p) -> Vector3:
 		return p
 	return Vector3(p[0], p[1], p[2] if p.size() > 2 else 0.0)
 
-
-## D1c7 (18/12/2026): flasher con DMD = true: mostra il DMD del motore (`MotoreVPX.dammi_dmd()`, lo stesso di
-## VUPIICS FlasherData::DMD -> flasher.cpp 1218-1246 che prende DefaultDmdUri se lo script non dà un frame) con la
-## formula dello shader DMD di VUPIICS (dmd_vivo.gdshader). Colore/riga: flasher.cpp 1105 e 1236-1240:
-##   color = convertColor(Color, alpha * IntensityScale / 100) = (tinta sRGB->lineare, alfa_piena)
-##   dotTint = frame BW_FP32 ? color.rgb : (1,1,1);  brightness = color.w
-##   Renderer.cpp 1113-1117: vColor_Intensity.xyz = dotTint * brightness, .w = 0 (BW) / 2 (sRGB),
-##   vRes_Alpha_time = (larghezza, altezza, alpha, frame % 2048).
-func _mostra_dmd_flasher(f: Dictionary, st, nm: String, prop: Dictionary, al: Array) -> bool:
-	if tavolo == null or not tavolo.has_method("script_tavolo"):
-		return false
-	var st_s = tavolo.script_tavolo()
-	if st_s == null or st_s.get("_motore") == null:
-		return false
-	var d = st_s._motore.call("dammi_dmd")
-	if d == null or not (d is Dictionary) or (d as Dictionary).is_empty():
-		return false
-	if _dmd_vista == null:
-		_dmd_vista = DmdVista.new()
-	_dmd_vista.aggiorna(d)
-	var poly: Polygon2D = f["poly"]
-	var mat: ShaderMaterial = f["mat"]
-	if mat.shader != SHADER_DMD:
-		mat.shader = SHADER_DMD
-	var w := float(_dmd_vista.larghezza)
-	var h := float(_dmd_vista.altezza)
-	# Polygon2D vuole le uv in PIXEL della texture: il quad intero del DMD
-	poly.uv = PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)])
-	poly.texture = _dmd_vista.texture
-	# D1c7c: uniformi come VUPIICS Flasher::Render (flasher.cpp:1236-1241) + SetupDMDRender (Renderer.cpp 1125-1149):
-	var ci = st.valore_pezzo(nm, "Color", prop.get("Color", 0xFFFFFF))
-	if ci == null:
-		ci = 0xFFFFFF
-	var col := DmdVista.coloref_a_rgb(int(ci))  # convertColor: componente/255 (flasher.cpp:1105)
-	var bright := float(al[0])                    # alfa_piena = Opacity * IntensityScale / 100 = color.w
-	var bw: bool = int(d.get("formato", 1)) == 1  # LUM32F (BW_FP32) oppure sRGB
-	var dot_tint := col if bw else Color(1, 1, 1) # flasher.cpp:1238
-	var prof := clampi(int(st.valore_pezzo(nm, "RenderStyle", prop.get("RenderStyle", 0))), 0, 6) # flasher.cpp:1237
-	# SetupDisplayBlend (flasher.cpp:1127-1146): ModulateVsAdd >= 1 -> opaco; AddBlendMode 1 = add (positivo),
-	# 2 = absorb (negativo), 0 = alpha normale (0)
-	var mva = st.valore_pezzo(nm, "ModulateVsAdd", prop.get("ModulateVsAdd", 0.8999999761581421))
-	var mva_v := float(mva) if mva != null else 0.9
-	var add_mod := 0.0
-	if mva_v < 1.0:
-		var ab = st.valore_pezzo(nm, "AddBlendMode", prop.get("AddBlendMode", 0))
-		var ab_v := int(ab) if ab != null else 0
-		if ab_v != 0:
-			var m := clampf(mva_v, 0.0001, 0.9999)
-			add_mod = -m if ab_v == 2 else m
-	# spazio colore d'uscita: 2 = Reinhard sRGB (schermo 2D di Godot e' sRGB; Renderer.h:169-174)
-	DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(prof, bw, dot_tint, bright, _dmd_vista.larghezza,
-		_dmd_vista.altezza, add_mod, 2, Color(1, 1, 1), 0.0, false))
-	poly.z_index = 1 if float(f["altezza"]) >= 50.0 else 0
-	poly.visible = true
-	return true
+## Alfa di un flasher come VUPIICS DrawFlashers: FlasherAlphaFull (Play2D.cpp 3100-3126) = Opacity · IntensityScale / 100,
+## NON limitato a 1 (un tavolo che dichiara Opacity 800 chiede una luce 8 volte il suo colore); FlasherOpacity = lo
+## stesso valore limitato a 1, e 0 quando il flasher è nascosto o senza colore (allora non si disegna).
+## Restituisce [alfa_piena, opacita]. La LightMap (d.m_szLightmap) non è esportata dalla cottura: N.D.
+static func flasher_alfa(prop: Dictionary) -> Array:
+	var alfa_piena := float(prop.get("Opacity", 100.0)) * float(prop.get("IntensityScale", 1.0)) / 100.0
+	if not bool(prop.get("Visible", true)) or int(prop.get("Color", 0xFFFFFF)) == 0:
+		return [alfa_piena, 0.0]
+	return [alfa_piena, maxf(0.0, minf(alfa_piena, 1.0))]

@@ -422,7 +422,6 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
 	var r: Dictionary = st.rapporto()
@@ -453,7 +452,6 @@ func _prova_plugin_non_elenco() -> void:
 		"Sub Tavolo1_Init\n\tSet x = CreateObject(\"Non.Esiste.ProgID\")\nEnd Sub\n")
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin ignoto: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin ignoto: avvia() falso", not st.avvia())
 	var r: Dictionary = st.rapporto()
@@ -479,7 +477,6 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	st.severo = true
 	_prova("plugin severa: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin severa: avvia() falso (membro sconosciuto)", not st.avvia())
@@ -530,7 +527,6 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin catena: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin catena: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
 	var r: Dictionary = st.rapporto()
@@ -579,7 +575,6 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	st.plugin_attivi = false
 	_prova("plugin spenti: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin spenti: avvia() falso", not st.avvia())
@@ -601,7 +596,6 @@ End Sub
 	# Lo stesso pack con plugin_attivi = true (predefinito) prosegue.
 	var motore2 = ClassDB.instantiate("MotoreVPX")
 	var st2 := ScriptTavoloVPX.new()
-	st2.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin attivi: carica() vero", st2.carica(motore2, pack, []), str(st2.rapporto()["errori"]))
 	_prova("plugin attivi: avvia() vero", st2.avvia(), str(st2.rapporto()["errori"]))
 	var r2: Dictionary = st2.rapporto()
@@ -626,7 +620,6 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	st.severo = true
 	_prova("plugin severa catena: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin severa catena: avvia() falso (metodo sconosciuto)", not st.avvia())
@@ -667,7 +660,6 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("versione: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("versione: avvia() vero", st.avvia(), str(st.rapporto()["errori"]))
 	var u: Array = st.rapporto()["uscita"]
@@ -709,7 +701,6 @@ End Sub
 		var etichetta := "severa" if severo else "permissiva"
 		var motore = ClassDB.instantiate("MotoreVPX")
 		var st := ScriptTavoloVPX.new()
-		st.plugin_veri = false
 		st.severo = severo
 		_prova("modalita %s: carica() vero" % etichetta, st.carica(motore, pack, []),
 			str(st.rapporto()["errori"]))
@@ -744,7 +735,6 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin figlio: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin figlio: avvia() vero (nessun limite raggiunto)", st.avvia(), str(st.rapporto()["errori"]))
 	var r: Dictionary = st.rapporto()
@@ -772,7 +762,6 @@ End Sub
 """)
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
-	st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 	_prova("plugin limite: carica() vero", st.carica(motore, pack, []), str(st.rapporto()["errori"]))
 	_prova("plugin limite: avvia() falso (errore annotato)", not st.avvia())
 	var r: Dictionary = st.rapporto()
@@ -794,12 +783,15 @@ End Sub
 ## S2b6: le costanti dell'API di script di VPX (147) sono nomi dell'oggetto globale con il loro valore, in
 ## permissiva e in severa, e NON si contano in uso; una variabile dello script con lo stesso nome ha la precedenza.
 func _prova_costanti_vpx() -> void:
-	if not ResourceLoader.exists(ScriptTavoloVPX.PERCORSO_COSTANTI_VPX):
-		print("SALTATA costanti: file privato costanti_vpx.gd assente (copia pubblica)")
-		return
-	_prova("costanti: costanti_vpx() ha 147 voci",
-		ScriptTavoloVPX.costanti_vpx().size() == 147,
-		str(ScriptTavoloVPX.costanti_vpx().size()))
+	var c: Dictionary = ScriptTavoloVPX.NomiScript.costanti()
+	_prova("costanti: NomiScript.costanti() ha 147 voci", c.size() == 147, str(c.size()))
+	_prova("costanti: seqdiagdownleftoff 16, seqcircleouton 41, seqarctopleftupon 73, seqscrewleftoff 84, seqlastdynamic 85",
+		int(c.get("seqdiagdownleftoff", -99)) == 16 and int(c.get("seqcircleouton", -99)) == 41
+		and int(c.get("seqarctopleftupon", -99)) == 73 and int(c.get("seqscrewleftoff", -99)) == 84
+		and int(c.get("seqlastdynamic", -99)) == 85, str(c.size()))
+	_prova("costanti: seqrandom 1003, hittargetslim 9, default -1",
+		int(c.get("seqrandom", 0)) == 1003 and int(c.get("hittargetslim", 0)) == 9
+		and int(c.get("default", 0)) == -1, str(c.size()))
 	var pack := RADICE.path_join("pack_costanti")
 	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))
 	_scritti(pack.path_join("table.json"), JSON.stringify({"name": "Tavolo1"}))
@@ -814,7 +806,6 @@ End Sub
 		var etichetta := "severa" if severo else "permissiva"
 		var motore = ClassDB.instantiate("MotoreVPX")
 		var st := ScriptTavoloVPX.new()
-		st.plugin_veri = false   # 18/12 (P1d): oggetti MUTI come dove l'ospite non c'è (Android)
 		st.severo = severo
 		_prova("costanti %s: carica() vero" % etichetta, st.carica(motore, pack, []),
 			str(st.rapporto()["errori"]))
@@ -936,22 +927,21 @@ func _traccia_prova(_nome: String, _tipo: String, _membro: String, _modo: int, _
 ## float -> Single (VT_R4), long/int/OLE_COLOR -> Long (VT_I4), VARIANT_BOOL -> Boolean, BSTR -> String; VARIANT e
 ## double restano come oggi. Tabella generata da tools/genera_tipi_idl.py in motore_vpx/tipi_vpx.gd.
 func _prova_tipi_com() -> void:
-	var tabella: Dictionary = ScriptTavoloVPX.tipi_vpx()
-	var conta_r4 := 0
-	var totale := 0
-	for t in tabella:
-		for k in (tabella[t] as Dictionary):
-			totale += 1
-			if str((tabella[t] as Dictionary)[k]) == "r4":
-				conta_r4 += 1
-	print("TIPI COM: tipi pezzo %d, voci %d, di cui r4 %d" % [tabella.size(), totale, conta_r4])
-	_prova("tipi COM: tabella dall'IDL con almeno 277 voci r4 (%d)" % conta_r4, conta_r4 >= 277, str(conta_r4))
+	var ns := ScriptTavoloVPX.NomiScript
+	print("TIPI COM: nomi di membro conosciuti %d" % ns.quanti_membri())
+	_prova("tipi COM: 344 nomi di membro conosciuti (%d)" % ns.quanti_membri(), ns.quanti_membri() == 344,
+		str(ns.quanti_membri()))
 	_prova("tipi COM: ball.velx r4, flipper.currentangle r4, timer.interval i4, ball.visible bool, ball.name str",
-		str((tabella.get("ball", {}) as Dictionary).get("velx", "")) == "r4"
-		and str((tabella.get("flipper", {}) as Dictionary).get("currentangle", "")) == "r4"
-		and str((tabella.get("timer", {}) as Dictionary).get("interval", "")) == "i4"
-		and str((tabella.get("ball", {}) as Dictionary).get("visible", "")) == "bool"
-		and str((tabella.get("ball", {}) as Dictionary).get("name", "")) == "str", str(tabella.keys()))
+		ns.tipo_di("ball", "velx") == "r4" and ns.tipo_di("flipper", "currentangle") == "r4"
+		and ns.tipo_di("timer", "interval") == "i4" and ns.tipo_di("ball", "visible") == "bool"
+		and ns.tipo_di("ball", "name") == "str", "")
+	_prova("tipi COM: eccezioni primitive.opacity r4, hittarget.isdropped i4, pezzo vuoto e membro ignoto vuoti",
+		ns.tipo_di("primitive", "opacity") == "r4" and ns.tipo_di("hittarget", "isdropped") == "i4"
+		and ns.tipo_di("", "velx") == "" and ns.tipo_di("ball", "boh") == "", "")
+	_prova("tipi COM: nomi di classe ball IBall, surface Wall, bumper Bumper, dispreel DispReel, ignoto vuoto",
+		ns.nome_classe("ball") == "IBall" and ns.nome_classe("surface") == "Wall"
+		and ns.nome_classe("bumper") == "Bumper" and ns.nome_classe("dispreel") == "DispReel"
+		and ns.nome_classe("boh") == "", "")
 	var pack := RADICE.path_join("pack_tipi")
 	var cot := RADICE.path_join("cot_tipi")
 	DirAccess.make_dir_recursive_absolute(pack.path_join("parts"))

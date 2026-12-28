@@ -33,10 +33,10 @@
 ## (vedi motore/regole_base.gd).
 class_name TimerScriptVPX
 
-const CHIAVE := "timer_script"
-const CHIAVE_BUCHE := "buche_abilitate"
+const CHIAVE := FileTavolo.CHIAVE_TIMER
+const CHIAVE_BUCHE := FileTavolo.CHIAVE_BUCHE
 ## R11C (09/12/2026): un MECCANISMO a due stati comandato dallo script (es. la rampa che si alza e si abbassa).
-const CHIAVE_MECC := "meccanismi_script"
+const CHIAVE_MECC := FileTavolo.CHIAVE_MECC
 ## Parole che iniziano una riga di VBScript e NON sono una chiamata a una Sub
 const PAROLE := ["if ", "if(", "else", "elseif", "end ", "next", "loop", "wend", "dim ", "redim", "set ", "with ",
 	"select ", "case ", "for ", "do ", "while ", "exit ", "on ", "const ", "sub ", "function ", "stop", "'",

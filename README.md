@@ -211,7 +211,7 @@ addons/themelooh_pinball_studio/   the plugin (copy this folder into your projec
   editor/                   table editor (editor only)
   motore/                   game engine: table, ball, rules, missions, audio, controls (runtime)
   motore_vpx/               VPX physics rewritten in GDScript + native library loader (runtime)
-    bin/                    native libraries (Linux, Windows, Android)
+    bin/                    native libraries (Linux x86_64; the others were removed on 2026-12-28)
   grafica/ audio/ interfaccia/ config/ dati/ scenes/ tavoli/   runtime resources and ready-made tables
 motore_cpp/                 C++ source of the native part (GDExtension) and its build script
 tests/                      automatic test suites (Godot scenes)

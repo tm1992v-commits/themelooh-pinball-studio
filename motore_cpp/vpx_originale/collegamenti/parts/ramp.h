@@ -20,7 +20,7 @@ class HitObject;
 class HitTriangle;
 class PhysicsEngine;
 
-// Ramp kinds of the VPX table format (VUPIICS core/generated/vpinball_standalone_i.h: typedef enum RampType).
+// Ramp kinds of the VPX table format (motore_vpx/nomi_script.gd: typedef enum RampType).
 // The numbers are the ones VPX itself writes in the table data ("type" of the ramp in the exported pack).
 enum RampType
 {

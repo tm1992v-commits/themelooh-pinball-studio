@@ -6,7 +6,7 @@
 #pragma once
 #include "core/collegamenti_vpx.h"
 
-// Trigger shapes of the VPX table format (VUPIICS src/core/generated/vpinball_standalone_i.h 660-669, vpinball.idl 83-94).
+// Trigger shapes of the VPX table format (motore_vpx/nomi_script.gd).
 enum TriggerShape {
    TriggerNone = 0,
    TriggerWireA = 1,

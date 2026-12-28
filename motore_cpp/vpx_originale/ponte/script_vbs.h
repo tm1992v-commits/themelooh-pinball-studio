@@ -12,7 +12,9 @@ extern "C" {
 // Simple value shared between the bridge and the host.
 // tipo: 0 empty, 1 number (numero), 2 boolean (numero 0/1), 3 UTF-8 text (testo),
 // 4 table piece object (numero = parte), 5 foreign object (numero = index in the engine table),
-// 6 single-precision number (numero) -> VT_R4 (S3b: float members of the VUPIICS IDL, as VPX returns them).
+// 6 single-precision number (numero) -> VT_R4 (S3b: float members of the VUPIICS IDL, as VPX returns them),
+// 7 number list (testo = numbers separated by comma, decimal point) -> SAFEARRAY of Variant,
+// 8 no object (Nothing) -> VT_DISPATCH with NULL.
 typedef struct {
 	int tipo;
 	double numero;

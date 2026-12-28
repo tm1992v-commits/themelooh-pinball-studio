@@ -27,7 +27,7 @@
 class_name SequenzeLuci
 extends RefCounted
 
-## SequencerState di VPX (src/core/vpinball.idl): nomi usati dallo script -> numero.
+## SequencerState di VPX (motore_vpx/nomi_script.gd): nomi usati dallo script -> numero.
 const ANIM := {
 	"SeqUpOn": 1, "SeqUpOff": 2, "SeqDownOn": 3, "SeqDownOff": 4, "SeqRightOn": 5, "SeqRightOff": 6,
 	"SeqLeftOn": 7, "SeqLeftOff": 8, "SeqDiagUpRightOn": 9, "SeqDiagUpRightOff": 10, "SeqDiagUpLeftOn": 11,
@@ -426,7 +426,7 @@ func _stop_play(s: Dictionary) -> void:
 		_stato.erase(str(id))
 	versione += 1
 
-## SetupTracers di VPX (chiamato «traccia» = _tracer del .h). Gli «Off» sono i «On» + 1 (vpinball.idl): sempre
+## SetupTracers di VPX (chiamato «traccia» = _tracer del .h). Gli «Off» sono i «On» + 1 (motore_vpx/nomi_script.gd): sempre
 ## due traccianti, quello della coda che spegne in ritardo.
 func _prepara_tracce(s: Dictionary, anim: int, coda: int, ripeti: int, pausa: int) -> void:
 	var inverso := false

@@ -11,27 +11,12 @@ reloadable = false
 
 linux.debug.x86_64 = "bin/libpinball_vpx.linux.template_release.x86_64.so"
 linux.release.x86_64 = "bin/libpinball_vpx.linux.template_release.x86_64.so"
-linux.debug.arm64 = "bin/libpinball_vpx.linux.template_release.arm64.so"
-linux.release.arm64 = "bin/libpinball_vpx.linux.template_release.arm64.so"
-windows.debug.x86_64 = "bin/libpinball_vpx.windows.template_release.x86_64.dll"
-windows.release.x86_64 = "bin/libpinball_vpx.windows.template_release.x86_64.dll"
-android.debug.arm64 = "bin/libpinball_vpx.android.template_release.arm64.so"
-android.release.arm64 = "bin/libpinball_vpx.android.template_release.arm64.so"
 
 ; Runtime native dependencies copied next to the exported game: the engine loads libwinevbs.so.0
-; and the plugins/ folder next to its own library, and the plugins find libSDL3*/libpupdmd there.
+; next to its own library.
 [dependencies]
 
 linux.x86_64 = {
-"bin/libwinevbs.so.0" : "",
-"bin/libpupdmd.so.0.4.1" : "",
-"bin/libSDL3.so.0" : "",
-"bin/libSDL3_image.so.0" : "",
-"bin/libSDL3_ttf.so.0" : "",
-"bin/plugins" : ""
+"bin/libwinevbs.so.0" : ""
 }
 
-; 25/12/2026: the VBScript engine inside the APK (lib/arm64-v8a), loaded by name.
-android.arm64 = {
-"bin/android/libwinevbs.so" : ""
-}

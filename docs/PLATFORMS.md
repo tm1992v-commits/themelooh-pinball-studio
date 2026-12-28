@@ -1,5 +1,8 @@
 # Platforms
 
+**28 December 2026:** the project is now developed and tested on **Linux x86_64 only**. The native library and the table scripts work there;
+the old Windows, ARM and Android libraries were removed. The other systems below are kept as history and are not tested any more.
+
 ## The editor (ready-to-use packages)
 | System | Package | How to start |
 |---|---|---|

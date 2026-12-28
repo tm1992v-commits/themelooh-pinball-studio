@@ -19,8 +19,7 @@ const CARTELLA_MODELLI := "res://addons/themelooh_pinball_studio/tavoli/modelli/
 ## Liste del tavolo che contengono pezzi con un id (quelle che l'editor conosce).
 ## ultimo risultato del tracciatore (v0.9.5): la vista lo disegna
 var ultima_traccia: Dictionary = {}
-const LISTE := ["muri", "palette", "fionde", "bumper", "bersagli", "buche", "spinner", "sensori", "elastici",
-	"kickback", "campi", "inserti", "porte", "rampe", "captive", "passaggi", "nastri", "decorazioni", "cancelli", "piani", "lame", "territori", "torrette"]
+const LISTE := FileTavolo.LISTE
 ## R9E5 (06/12): le tre regole del tavolo che lo script di VPX scrive con le sue routine (desc["regole_vpx"]), col nome
 ## che si legge nell'editor. La chiave è quella salvata nel tavolo (vedi editor/regole_script_vpx.gd).
 const NOMI_REGOLE_VPX := {"ball_save": "salva-pallina", "skill_shot": "tiro abilità", "extra_ball": "pallina extra"}
@@ -1233,12 +1232,18 @@ func _imposta_tavolo(campo: String, v) -> Dictionary:
 	if campo == "stile_grafico":
 		# K5 (20/12/2026): stile grafico dei pezzi del tavolo: "godot" (disegno semplice, predefinito), "base"
 		# (libreria di serie) oppure un tavolo-stile trovato in grafica/libreria_pezzi/stili/<tavolo>/stile.json.
+		# 28/12/2026: «base» si accetta solo se la libreria base c'è (LibreriaPezzi.ha_base()).
 		var sg := str(v).strip_edges()
 		if sg == "":
 			sg = "godot"
-		if not sg in ["godot", "base"] and not sg in LibreriaPezzi.tavoli_stile():
-			return {"ok": false, "messaggio": "Stile grafico non trovato: «%s» (ci sono: Godot, Base%s)" % [sg,
-				(", " + ", ".join(PackedStringArray(LibreriaPezzi.tavoli_stile()))) if not LibreriaPezzi.tavoli_stile().is_empty() else ""]}
+		var sg_ha_base := LibreriaPezzi.ha_base()
+		var sg_tav := LibreriaPezzi.tavoli_stile()
+		if sg != "godot" and not (sg == "base" and sg_ha_base) and not sg in sg_tav:
+			var ci_sono: Array = ["Godot"]
+			if sg_ha_base:
+				ci_sono.append("Base")
+			ci_sono.append_array(sg_tav)
+			return {"ok": false, "messaggio": "Stile grafico non trovato: «%s» (ci sono: %s)" % [sg, ", ".join(PackedStringArray(ci_sono))]}
 		_ricorda()
 		desc["stile_grafico"] = sg
 		_fatto()
@@ -1697,26 +1702,11 @@ func pezzo(id: String) -> Dictionary:
 
 ## Centro di un pezzo (mm): la sua posizione, o il centro dei suoi punti.
 static func centro(chiave: String, e: Dictionary) -> Vector2:
-	var cp := SchedeEditor.campo_pos(chiave)
-	if cp != "" and e.has(cp):
-		return e[cp]
-	var pts := punti_2d(chiave, e)
-	if pts.is_empty():
-		return Vector2.ZERO
-	var s := Vector2.ZERO
-	for p in pts:
-		s += p
-	return s / pts.size()
+	return FileTavolo.centro(chiave, e)
 
 ## Punti (x, y) di un pezzo fatto di punti (le rampe hanno x, y, altezza).
 static func punti_2d(chiave: String, e: Dictionary) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	var k := SchedeEditor.campo_punti(chiave)
-	if k == "" or not e.has(k):
-		return out
-	for p in e[k]:
-		out.append(Vector2(p.x, p.y))
-	return out
+	return FileTavolo.punti_2d(chiave, e)
 
 ## v0.31: valori arrivati dal JSON dei comandi: le liste di colori («#rrggbb» o [r, g, b, a]) diventano Color.
 static func colori_da_json(v, sono_colori := false):
@@ -2017,12 +2007,7 @@ static func punti_tratto(m: Dictionary, i: int) -> PackedVector2Array:
 
 ## Punto a distanza «s» (mm, lungo la linea) su una linea spezzata.
 static func _punto_a(pts: PackedVector2Array, s: float) -> Vector2:
-	for k in pts.size() - 1:
-		var l := pts[k].distance_to(pts[k + 1])
-		if s <= l:
-			return pts[k].lerp(pts[k + 1], s / maxf(l, 0.0001))
-		s -= l
-	return pts[pts.size() - 1]
+	return FileTavolo.punto_a(pts, s)
 
 ## Dove cadrebbe il varco: {"tratto": i, "dist": distanza dal muro, "a", "b": estremi, "s1", "s2", "lung": lunghezza del
 ## tratto, "linea": punti del muro tolti (per l'anteprima)} oppure {} se il muro non ha tratti.

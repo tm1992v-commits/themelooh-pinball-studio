@@ -300,8 +300,9 @@ int sv_estraneo_aggiungi(void *handle, void *disp)
 	return estraneo_aggiungi(m, (IDispatch *)disp);
 }
 
-// VARIANT -> sv_valore. Text is malloc'ed (caller frees when tipo == 3).
+// VARIANT -> sv_valore. Text is malloc'ed (caller frees when tipo == 3 or tipo == 7).
 // Tipo 4 = our piece (numero = parte); tipo 5 = foreign object (numero = index in m->estranei).
+// Tipo 7 = elenco di numeri (testo = numeri separati da virgola, separatore decimale il punto).
 static void variante_a_valore(Motore *m, const VARIANT *v, sv_valore *out)
 {
 	out->tipo = 0;
@@ -309,6 +310,56 @@ static void variante_a_valore(Motore *m, const VARIANT *v, sv_valore *out)
 	out->testo = NULL;
 	if (!v)
 		return;
+	if (v->vt & VT_ARRAY) {
+		// Elenco a una dimensione di Variant (VBScript Array): vale prima del blocco VT_BYREF.
+		SAFEARRAY *sa = (v->vt & VT_BYREF) ? *(SAFEARRAY **)v->byref : v->parray;
+		if (!sa || sa->cDims != 1 || (sa->fFeatures & FADF_VARIANT) == 0 || sa->cbElements != sizeof(VARIANT))
+			return;
+		ULONG n = sa->rgsabound[0].cElements;
+		if (n > 4096)
+			return;
+		if (n == 0) {
+			// Elenco vuoto = testo vuoto.
+			char *vuoto = (char *)malloc(1);
+			if (!vuoto)
+				return;
+			vuoto[0] = '\0';
+			out->tipo = 7;
+			out->testo = vuoto;
+			return;
+		}
+		const VARIANT *el = (const VARIANT *)sa->pvData;
+		if (!el)
+			return;
+		char *buf = (char *)malloc((size_t)n * 32 + 1);
+		if (!buf)
+			return;
+		size_t len = 0;
+		for (ULONG i = 0; i < n; i++) {
+			sv_valore ev;
+			variante_a_valore(m, &el[i], &ev);
+			double d = 0.0;
+			if (ev.tipo == 1 || ev.tipo == 2 || ev.tipo == 6)
+				d = ev.numero;
+			else if ((ev.tipo == 3 || ev.tipo == 7) && ev.testo)
+				free((void *)ev.testo);
+			// Testo e oggetti contano 0.
+			if (i > 0)
+				buf[len++] = ',';
+			if (d >= -9007199254740992.0 && d <= 9007199254740992.0 && d == (double)(long long)d)
+				len += (size_t)snprintf(buf + len, 32, "%lld", (long long)d);
+			else {
+				char num[32];
+				snprintf(num, sizeof(num), "%.17g", d);
+				for (char *q = num; *q; q++)
+					buf[len++] = (*q == ',') ? '.' : *q;
+			}
+		}
+		buf[len] = '\0';
+		out->tipo = 7;
+		out->testo = buf;
+		return;
+	}
 	if (v->vt & VT_BYREF) {
 		VARTYPE base = (VARTYPE)(v->vt & ~VT_BYREF);
 		if (!v->byref)
@@ -441,6 +492,11 @@ static int valore_a_variante(Motore *m, const sv_valore *v, VARIANT *out)
 		}
 		return 1;
 	}
+	case 8:
+		// Nessun oggetto (Nothing): VT_DISPATCH con puntatore NULL.
+		out->vt = VT_DISPATCH;
+		out->pdispVal = NULL;
+		return 1;
 	case 6:
 		// Single (VT_R4): proprietà e metodi float dell'IDL di VUPIICS (S3b), come li dà VPX.
 		out->vt = VT_R4;
@@ -1121,7 +1177,7 @@ static HRESULT WINAPI pezzo_invoke(IDispatch *iface, DISPID id, REFIID riid, LCI
 	ris.testo = NULL;
 	int esiste = m->chiamata_fn(m->chiamata_utente, p->parte, membro, modo, nargs, args, &ris);
 	for (int i = 0; i < nargs; i++) {
-		if (args[i].tipo == 3)
+		if (args[i].tipo == 3 || args[i].tipo == 7)
 			free((void *)args[i].testo);
 	}
 	free(args);

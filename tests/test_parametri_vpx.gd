@@ -2026,7 +2026,7 @@ func _prova_lancio(tav: Dictionary, tira_ms := 200, dopo_ms := 100) -> Dictionar
 
 func _passo7_molla() -> void:
 	numeri["passo7"] = {}
-	_prova("Passo 7 Molla: predefiniti di VUPIICS (Settings_properties.inl 1152-1183: Width 25, Height 20, Stroke 80, PullSpeed 5, ReleaseSpeed 80, MechStrength 85, ParkPosition 0,5/3, ScatterVelocity 0, MomentumXfer 1, MechPlunger e AutoPlunger falsi, Type moderno 1)",
+	_prova("Passo 7 Molla: predefiniti di VUPIICS (dati/predefiniti_vpx.json: Width 25, Height 20, Stroke 80, PullSpeed 5, ReleaseSpeed 80, MechStrength 85, ParkPosition 0,5/3, ScatterVelocity 0, MomentumXfer 1, MechPlunger e AutoPlunger falsi, Type moderno 1)",
 		_vicino(P.MOLLA_WIDTH, 25.0) and _vicino(P.MOLLA_HEIGHT, 20.0) and _vicino(P.MOLLA_STROKE, 80.0)
 		and _vicino(P.MOLLA_PULL_SPEED, 5.0) and _vicino(P.MOLLA_RELEASE_SPEED, 80.0)
 		and _vicino(P.MOLLA_MECH_STRENGTH, 85.0) and _vicino(P.MOLLA_PARK_POSITION, 0.5 / 3.0)

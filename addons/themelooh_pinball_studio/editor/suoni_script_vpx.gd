@@ -20,7 +20,7 @@
 class_name SuoniScriptVPX
 
 ## Lista dell'editor → {evento VPX: evento dell'editor}. "" = l'editor non manda quell'evento per quel pezzo.
-## Gli eventi VPX vengono da src/core/vpinball.idl: Wall(surface) Hit/Slingshot, Rubber Hit, Bumper Hit, HitTarget
+## Gli eventi VPX vengono da motore_vpx/nomi_script.gd: Wall(surface) Hit/Slingshot, Rubber Hit, Bumper Hit, HitTarget
 ## Hit/Dropped/Raised, Trigger Hit/Unhit, Kicker Hit/Unhit, Gate Hit/LimitEOS/LimitBOS, Spinner Spin, Ramp (solo Init).
 const EVENTI_LISTA := {
 	"muri": {"slingshot": "fionda", "hit": ""},
@@ -39,7 +39,7 @@ const EVENTI_FUORI := {"unhit": "il motore dell'editor non manda l'evento «esce
 	"dropped": "il motore dell'editor non manda l'evento «bersaglio abbattuto»", "raised": "il motore dell'editor non manda l'evento «bersaglio rialzato»",
 	"limiteos": "il motore dell'editor non manda la fine corsa", "limitbos": "il motore dell'editor non manda l'inizio corsa",
 	"init": "l'avvio del tavolo non è un evento di un pezzo", "animate": "l'animazione del pezzo non è un evento del gioco"}
-## Tutti gli eventi che un pezzo di VPX può avere (src/core/vpinball.idl): servono a distinguere «NOME_Hit» (evento di un
+## Tutti gli eventi che un pezzo di VPX può avere (motore_vpx/nomi_script.gd): servono a distinguere «NOME_Hit» (evento di un
 ## pezzo) da «nome_qualsiasi» (routine di regole).
 const EVENTI_VPX := ["hit", "unhit", "slingshot", "spin", "timer", "init", "dropped", "raised", "limiteos", "limitbos",
 	"animate", "collide", "keydown", "keyup", "paused", "unpaused", "sounddone", "playdone", "musicdone"]
@@ -48,7 +48,7 @@ const PROFONDITA := 3
 const COMANDI_SUONO := ["playsound", "playsoundat", "playsoundatball", "playmusic"]
 ## Volume del tavolo (table_sound_volume, 0…1) usato per il guadagno di tutti i suoni di questa analisi. In VPX il
 ## guadagno lineare è `(volume del suono + volume della chiamata) × table_sound_volume`, e il volume di default della
-## chiamata è 1 (vpinball.idl: `[defaultvalue(1)] float Volume`): qui `1 + volume_offset/100` × volume del tavolo.
+## chiamata è 1 (motore_vpx/nomi_script.gd: `[defaultvalue(1)] float Volume`): qui `1 + volume_offset/100` × volume del tavolo.
 static var _volume := 1.0
 
 ## pack = cartella del tavolo VPX (con script.vbs, parts/, sounds/); pezzi = [{"id","vpx","lista"}]; volume_tavolo =

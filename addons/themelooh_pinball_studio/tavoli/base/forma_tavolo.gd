@@ -158,7 +158,7 @@ static func applica(desc: Dictionary, forma: Dictionary) -> void:
 	var k := float(g["campo"]) / maxf(1.0, float(desc.get("campo", CAMPO_SPACE)))
 	var nuovo_centro := float(g["campo"]) * 0.5
 	if absf(k - 1.0) > 0.001:
-		for lista in ProgettoEditor.LISTE:
+		for lista in FileTavolo.LISTE:
 			if lista in ["palette", "fionde", "porte"]:
 				continue
 			for e in desc.get(lista, []):

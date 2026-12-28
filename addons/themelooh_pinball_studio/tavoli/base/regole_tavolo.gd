@@ -464,7 +464,7 @@ func _prepara_timer_script() -> void:
 	_timer = {}
 	_timer_accesi = {}
 	_buche_script = []
-	var t = tavolo.d.get(TimerScriptVPX.CHIAVE, {})
+	var t = tavolo.d.get(FileTavolo.CHIAVE_TIMER, {})
 	if t is Dictionary:
 		for n in t:
 			if not (t[n] as Dictionary).is_empty():
@@ -485,8 +485,8 @@ func _prepara_timer_script() -> void:
 				ids.append(str(lid))
 		if not ids.is_empty():
 			_timer_luci[str(n)] = ids
-	if tavolo.d.get(TimerScriptVPX.CHIAVE_BUCHE) is Array:
-		_buche_script = (tavolo.d[TimerScriptVPX.CHIAVE_BUCHE] as Array).duplicate(true)
+	if tavolo.d.get(FileTavolo.CHIAVE_BUCHE) is Array:
+		_buche_script = (tavolo.d[FileTavolo.CHIAVE_BUCHE] as Array).duplicate(true)
 		for b in _buche_script:
 			if b is Dictionary and str(b.get("buca", "")) != "":
 				tavolo.abilita_buca(str(b.get("buca", "")), bool(b.get("iniziale", true)))
@@ -590,7 +590,7 @@ func _prepara_meccanismi() -> void:
 	_mecc_stato = {}
 	_mecc_visti = {}
 	_mecc_attesi = []
-	var voci = tavolo.d.get(TimerScriptVPX.CHIAVE_MECC, [])
+	var voci = tavolo.d.get(FileTavolo.CHIAVE_MECC, [])
 	if not voci is Array:
 		return
 	for v in voci:

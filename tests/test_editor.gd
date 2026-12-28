@@ -1651,30 +1651,41 @@ func _ready() -> void:
 			rotti.append(f_scr)
 	_prova("tutti gli script si caricano senza errori %s" % str(rotti), rotti.is_empty())
 	# ================================================================ K5: STILE GRAFICO (tavolo e pezzo)
+	# 28/12/2026: la libreria base non c'è più: con LibreriaPezzi.ha_base() falso le voci «base» non valgono più.
 	var Lib := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
 	var p5 := ProgettoEditor.new()
 	p5.esegui({"comando": "nuovo", "modello": "base", "nome": "Stile"})
 	_prova("K5: imposta_tavolo stile_grafico godot", p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "godot"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "godot")
-	_prova("K5: imposta_tavolo stile_grafico base", p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "base")
-	_prova("K5: imposta_tavolo stile_grafico sconosciuto rifiutato", not p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "non_esiste"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "base")
+	if Lib.ha_base():
+		_prova("K5: imposta_tavolo stile_grafico base", p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "base")
+		_prova("K5: imposta_tavolo stile_grafico sconosciuto rifiutato", not p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "non_esiste"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "base")
+	else:
+		_prova("K5: senza libreria base imposta_tavolo stile_grafico base rifiutato", not p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "godot")
+		_prova("K5: senza libreria base imposta_tavolo stile_grafico sconosciuto rifiutato", not p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "non_esiste"})["ok"] and str(p5.desc.get("stile_grafico", "")) == "godot")
 	var tav_st := Lib.tavoli_stile()
 	if not tav_st.is_empty():
 		var tv0 := str(tav_st[0])
 		_prova("K5: imposta_tavolo stile_grafico %s" % tv0, p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": tv0})["ok"] and str(p5.desc.get("stile_grafico", "")) == tv0)
-		p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})
+		p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base" if Lib.ha_base() else "godot"})
 	var rb5 := p5.esegui({"comando": "aggiungi", "tipo": "bumper", "pos": [300, 300]})
 	var idb5: String = str(rb5.get("id", "bumper_1"))
 	_prova("K5: pezzo stile godot", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": "godot"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "godot")
 	_prova("K5: pezzo stile sconosciuto rifiutato", not p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": "base/non_esiste"})["ok"])
-	_prova("K5: pezzo stile base/blu", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": "base/blu"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "base/blu")
-	_prova("K5: pezzo «come il tavolo» toglie il campo", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": ""})["ok"] and not p5.pezzo(idb5).has("stile"))
-	_prova("K5: annulla riporta lo stile di prima", p5.esegui({"comando": "annulla"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "base/blu")
+	if Lib.ha_base():
+		_prova("K5: pezzo stile base/blu", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": "base/blu"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "base/blu")
+		_prova("K5: pezzo «come il tavolo» toglie il campo", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": ""})["ok"] and not p5.pezzo(idb5).has("stile"))
+		_prova("K5: annulla riporta lo stile di prima", p5.esegui({"comando": "annulla"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "base/blu")
+	else:
+		_prova("K5: senza libreria base pezzo stile base/blu rifiutato", not p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": "base/blu"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "godot")
+		_prova("K5: pezzo «come il tavolo» toglie il campo", p5.esegui({"comando": "imposta", "id": idb5, "campo": "stile_grafico_pezzo", "valore": ""})["ok"] and not p5.pezzo(idb5).has("stile"))
+		_prova("K5: annulla riporta lo stile di prima", p5.esegui({"comando": "annulla"})["ok"] and str(p5.pezzo(idb5).get("stile", "")) == "godot")
 	# rampa a fili: scegliendo uno stile il tipo «filo» si conserva in e["type"] = 2 (stessa fisica del traduttore VPX)
 	var rr5: Dictionary = p5.esegui({"comando": "aggiungi", "tipo": "rampe", "id": "filo5", "punti": [[320, 900], [320, 700], [320, 330]], "altezza_max": 30})
 	p5.esegui({"comando": "imposta", "id": "filo5", "campo": "stile", "valore": "filo"})
 	_prova("K5: rampa col vecchio stile filo", rr5["ok"] and str(p5.pezzo("filo5").get("stile", "")) == "filo" and Lib.rampa_e_filo(p5.pezzo("filo5")))
-	_prova("K5: rampa a fili con stile base/fili_4", p5.esegui({"comando": "imposta", "id": "filo5", "campo": "stile_grafico_pezzo", "valore": "base/fili_4"})["ok"]
-		and str(p5.pezzo("filo5").get("stile", "")) == "base/fili_4" and int(p5.pezzo("filo5").get("type", -1)) == 2 and Lib.rampa_e_filo(p5.pezzo("filo5")))
+	if Lib.ha_base():
+		_prova("K5: rampa a fili con stile base/fili_4", p5.esegui({"comando": "imposta", "id": "filo5", "campo": "stile_grafico_pezzo", "valore": "base/fili_4"})["ok"]
+			and str(p5.pezzo("filo5").get("stile", "")) == "base/fili_4" and int(p5.pezzo("filo5").get("type", -1)) == 2 and Lib.rampa_e_filo(p5.pezzo("filo5")))
 	_prova("K5: rampa a fili «come il tavolo» resta a fili (type 2)", p5.esegui({"comando": "imposta", "id": "filo5", "campo": "stile_grafico_pezzo", "valore": ""})["ok"]
 		and not p5.pezzo("filo5").has("stile") and int(p5.pezzo("filo5").get("type", -1)) == 2 and Lib.rampa_e_filo(p5.pezzo("filo5")))
 	await _prova_mouse()

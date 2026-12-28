@@ -1007,6 +1007,7 @@ func _pannello() -> void:
 	ed._apri_menu(false)
 	# ================================================================ K5: SCELTA DELLO STILE (pannello e ridisegno)
 	var Lib := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
+	var ha_base := Lib.ha_base()
 	ed.progetto.esegui({"comando": "nuovo", "modello": "base", "nome": "Collaudo"})
 	ed.progetto.esegui({"comando": "aggiungi", "tipo": "bumper", "pos": [317, 300]})
 	ed._cz_aperto = false
@@ -1020,25 +1021,27 @@ func _pannello() -> void:
 	await get_tree().process_frame
 	var ob_sg: OptionButton = null
 	for ob in ed._pannello.find_children("*", "OptionButton", true, false):
-		if is_instance_valid(ob) and ob.item_count >= 2 and ob.get_item_text(0) == "Godot (disegno semplice di oggi)":
+		if is_instance_valid(ob) and ob.item_count >= (2 if ha_base else 1) and ob.get_item_text(0) == "Godot (disegno semplice di oggi)":
 			ob_sg = ob
 			break
 	var tav_st := Lib.tavoli_stile()
-	_prova(is_instance_valid(ob_sg) and ob_sg.get_item_text(1) == "Base (libreria di serie)" and (tav_st.is_empty() or ob_sg.item_count == 2 + tav_st.size()),
-		"K5 tavolo: pannello con menu «Stile grafico» (Godot, Base, %d stili trovati)" % tav_st.size())
+	var sg_voci := (2 if ha_base else 1) + tav_st.size()
+	_prova(is_instance_valid(ob_sg) and (not ha_base or ob_sg.get_item_text(1) == "Base (libreria di serie)") and ob_sg.item_count == sg_voci,
+		"K5 tavolo: pannello con menu «Stile grafico» (Godot%s, %d stili trovati)" % [", Base" if ha_base else "", tav_st.size()])
 	if is_instance_valid(ob_sg):
-		var i_base := 1
-		ob_sg.select(i_base)
-		ob_sg.item_selected.emit(i_base)
-		await get_tree().process_frame
-		await get_tree().process_frame
-		_prova(str(ed.progetto.desc.get("stile_grafico", "")) == "base", "K5 tavolo: scelto Base dal pannello -> desc.stile_grafico = base")
+		if ha_base:
+			var i_base := 1
+			ob_sg.select(i_base)
+			ob_sg.item_selected.emit(i_base)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_prova(str(ed.progetto.desc.get("stile_grafico", "")) == "base", "K5 tavolo: scelto Base dal pannello -> desc.stile_grafico = base")
 		if not tav_st.is_empty():
 			for ob in ed._pannello.find_children("*", "OptionButton", true, false):
-				if is_instance_valid(ob) and ob.item_count >= 2 and ob.get_item_text(0) == "Godot (disegno semplice di oggi)":
+				if is_instance_valid(ob) and ob.item_count >= (2 if ha_base else 1) and ob.get_item_text(0) == "Godot (disegno semplice di oggi)":
 					ob_sg = ob
 					break
-			var i_m := 2
+			var i_m := 2 if ha_base else 1
 			ob_sg.select(i_m)
 			ob_sg.item_selected.emit(i_m)
 			await get_tree().process_frame
@@ -1052,26 +1055,37 @@ func _pannello() -> void:
 	await get_tree().process_frame
 	var ob_pz: OptionButton = null
 	for ob in ed._pannello.find_children("*", "OptionButton", true, false):
-		if is_instance_valid(ob) and ob.item_count > 3 and ob.get_item_text(0) == "come il tavolo":
+		if is_instance_valid(ob) and ob.item_count > 1 and ob.get_item_text(0) == "come il tavolo" and range(ob.item_count).any(func(k): return ob.get_item_text(k) == "Godot (disegno semplice)"):
 			ob_pz = ob
 			break
 	var ha_godot := false
+	var i_godot := -1
 	var i_rosso := -1
 	if is_instance_valid(ob_pz):
 		for i in ob_pz.item_count:
 			if ob_pz.get_item_text(i) == "Godot (disegno semplice)":
 				ha_godot = true
+				i_godot = i
 			if ob_pz.get_item_text(i).ends_with(": rosso"):
 				i_rosso = i
-	_prova(is_instance_valid(ob_pz) and ha_godot and i_rosso >= 0,
+	var st_pz := Lib.stili_per_tipo("bumper")
+	_prova(is_instance_valid(ob_pz) and ha_godot and (not ha_base or i_rosso >= 0) and ob_pz.item_count == 2 + st_pz.size(),
 		"K5 pezzo: menu stile del bumper con «come il tavolo», stili del tipo e Godot (%d voci)" % (ob_pz.item_count if is_instance_valid(ob_pz) else 0))
-	if is_instance_valid(ob_pz) and i_rosso >= 0:
+	if is_instance_valid(ob_pz) and ha_base and i_rosso >= 0:
 		ob_pz.select(i_rosso)
 		ob_pz.item_selected.emit(i_rosso)
 		await get_tree().process_frame
 		await get_tree().process_frame
 		_prova(str(ed.progetto.pezzo("bumper_1").get("stile", "")).begins_with("base/") and str(ed.progetto.pezzo("bumper_1").get("stile", "")).ends_with("rosso"),
 			"K5 pezzo: scelto lo stile rosso dal pannello -> e.stile = %s" % str(ed.progetto.pezzo("bumper_1").get("stile", "")))
+	if is_instance_valid(ob_pz) and ha_godot and i_godot >= 0 and (not ha_base):
+		# 28/12/2026: senza libreria base l'unica voce oltre a «come il tavolo» è Godot: sceglierla scrive «godot» sul pezzo
+		ob_pz.select(i_godot)
+		ob_pz.item_selected.emit(i_godot)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_prova(str(ed.progetto.pezzo("bumper_1").get("stile", "")) == "godot",
+			"K5 pezzo: scelto Godot dal pannello -> e.stile = %s" % str(ed.progetto.pezzo("bumper_1").get("stile", "")))
 	# ridisegno immediato: stessa vista, due fotogrammi dopo il cambio di stile, immagine diversa
 	var p5 := ProgettoEditor.new()
 	p5.esegui({"comando": "nuovo", "modello": "base", "nome": "K5"})
@@ -1090,7 +1104,11 @@ func _pannello() -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var im_a := vp5.get_texture().get_image()
-	p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})
+	if ha_base:
+		p5.esegui({"comando": "imposta_tavolo", "campo": "stile_grafico", "valore": "base"})
+	else:
+		p5.desc["stile_grafico"] = "base"           # messo a mano: senza base il comando lo rifiuta
+		p5.cambiato.emit()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var im_b := vp5.get_texture().get_image()
@@ -1100,38 +1118,55 @@ func _pannello() -> void:
 	for i in range(0, mini(ba.size(), bb.size()), 4):
 		if ba[i] != bb[i] or ba[i + 1] != bb[i + 1] or ba[i + 2] != bb[i + 2]:
 			diff_g += 1
-	_prova(diff_g > 0, "K5: cambiare stile ridisegna subito la vista (%d pixel diversi)" % diff_g)
+	if ha_base:
+		_prova(diff_g > 0, "K5: cambiare stile ridisegna subito la vista (%d pixel diversi)" % diff_g)
+	else:
+		# immagine non vuota: si conta il colore più frequente (fondo) e i pixel che ne differiscono
+		var conta := {}
+		for i in range(0, ba.size(), 4):
+			var k := (ba[i] << 16) | (ba[i + 1] << 8) | ba[i + 2]
+			conta[k] = int(conta.get(k, 0)) + 1
+		var fondo := -1
+		var maxn := -1
+		for k in conta:
+			if int(conta[k]) > maxn:
+				maxn = int(conta[k])
+				fondo = int(k)
+		var non_vuoti := 0
+		for i in range(0, ba.size(), 4):
+			if ((ba[i] << 16) | (ba[i + 1] << 8) | ba[i + 2]) != fondo:
+				non_vuoti += 1
+		_prova(diff_g == 0 and non_vuoti >= 1000,
+			"K5 senza base: «base» messo a mano = Godot (%d pixel diversi, %d pixel disegnati sul fondo)" % [diff_g, non_vuoti])
 	vp5.queue_free()
 	ed.queue_free()
 
 
 # ================================================================ D1c8: lo shader DMD disegna nel renderer vero
 ## D1c8 (18/12/2026): `dmd_vivo.gdshader` COMPILA e DISEGNA (questo collaudo gira con finestra vera: Xvfb + OpenGL/
-## Vulkan su GitHub). Nodo 512x128 con ShaderMaterial e le stesse uniformi del tabellone (profilo 1 Plasma, da
-## `DmdVista.uniformi_dmd` come hud.gd); texture da un fotogramma finto 128x32 LUM32F: metà sinistra accesa (1.0),
+## Vulkan su GitHub). Nodo 512x128 col materiale del tabellone (Schermo, profilo 1 Plasma con `imposta`); texture da un
+## fotogramma finto 128x32 LUM32F: metà sinistra accesa (1.0),
 ## metà destra spenta (0.0). Controlla: (a) metà accesa arancione-plasma (R>G>B e R>0.5); (b) metà spenta molto più
 ## scura; (c) griglia dei punti (variazione di luminosità su una riga di 16 px > 0.05).
 func _prova_dmd_shader() -> void:
-	var DmdVista = load("res://addons/themelooh_pinball_studio/grafica/dmd_vista.gd")
+	var Schermo = load("res://addons/themelooh_pinball_studio/grafica/tabellone/schermo.gd")
 	var b := PackedByteArray()
 	b.resize(128 * 32 * 4)
 	for y in 32:
 		for x in 64:
 			b.encode_float((y * 128 + x) * 4, 1.0)
-	var v = DmdVista.new()
-	v.aggiorna({"larghezza": 128, "altezza": 32, "formato": 1, "frame_id": 77, "dati": b})
+	var s = Schermo.new()
+	s.aggiorna({"larghezza": 128, "altezza": 32, "formato": 1, "frame_id": 77, "dati": b})
+	s.imposta(Color.WHITE, 1.0, 1, 0.0)
 	# Q1b (19/12): lo shader campiona la texture del NODO (TEXTURE, come hud.gd e vista_2d.gd), non più un
 	# `displayTex` che nessuno riempiva: la prova usa un TextureRect come il tabellone vero.
 	var nodo := TextureRect.new()
-	nodo.texture = v.texture
+	nodo.texture = s.texture
 	nodo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	nodo.stretch_mode = TextureRect.STRETCH_SCALE
 	nodo.position = Vector2.ZERO
 	nodo.size = Vector2(512, 128)
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://addons/themelooh_pinball_studio/grafica/dmd_vivo.gdshader")
-	DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(1, true, Color(1, 1, 1), 1.0, 128, 32, 0.0, 2, Color(1, 1, 1), 0.0, false))
-	nodo.material = mat
+	nodo.material = s.materiale
 	add_child(nodo)
 	for i in 3:
 		await get_tree().process_frame

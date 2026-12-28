@@ -575,16 +575,6 @@ static func flasher_quad(prop: Dictionary, punti: Array, vp: PackedFloat64Array,
 			uv.append(Vector2(p.x / maxf(tavolo.size.x, 1e-9), p.y / maxf(tavolo.size.y, 1e-9)))
 	return {"px": px, "uv": uv}
 
-## Alfa di un flasher come VUPIICS DrawFlashers: FlasherAlphaFull (Play2D.cpp 3100-3126) = Opacity · IntensityScale / 100,
-## NON limitato a 1 (un tavolo che dichiara Opacity 800 chiede una luce 8 volte il suo colore); FlasherOpacity = lo
-## stesso valore limitato a 1, e 0 quando il flasher è nascosto o senza colore (allora non si disegna).
-## Restituisce [alfa_piena, opacita]. La LightMap (d.m_szLightmap) non è esportata dalla cottura: N.D.
-static func flasher_alfa(prop: Dictionary) -> Array:
-	var alfa_piena := float(prop.get("Opacity", 100.0)) * float(prop.get("IntensityScale", 1.0)) / 100.0
-	if not bool(prop.get("Visible", true)) or int(prop.get("Color", 0xFFFFFF)) == 0:
-		return [alfa_piena, 0.0]
-	return [alfa_piena, maxf(0.0, minf(alfa_piena, 1.0))]
-
 ## F1b: elenco dei FLASHER VIVI del tavolo (quelli che con lo script vero si disegnano dal vivo come in VUPIICS
 ## DrawFlashers): per ogni elemento «flasher» di editor2d.json con quadro valido salva nome, copia delle proprietà,
 ## 4 angoli in mm (dai pixel della cottura con la stessa a_mm di tutti gli altri pezzi), uv, altezza (Height, unità VPX)

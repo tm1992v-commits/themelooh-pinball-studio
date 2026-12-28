@@ -24,6 +24,13 @@
 ## Il formato si riconosce dalla firma; la versione 1 (immagini in base64) si legge ancora.
 class_name FileTavolo
 
+## Chiavi del tavolo scritte dall'editor e lette dalle regole del gioco.
+const CHIAVE_TIMER := "timer_script"
+const CHIAVE_BUCHE := "buche_abilitate"
+const CHIAVE_MECC := "meccanismi_script"
+## Tutte le liste di pezzi di un tavolo (usate dal gioco e dall'editor).
+const LISTE := ["muri", "palette", "fionde", "bumper", "bersagli", "buche", "spinner", "sensori", "elastici",
+	"kickback", "campi", "inserti", "porte", "rampe", "captive", "passaggi", "nastri", "decorazioni", "cancelli", "piani", "lame", "territori", "torrette"]
 const VERSIONE_FORMATO := 1
 const REGOLE_BASE := "res://addons/themelooh_pinball_studio/tavoli/base/regole_tavolo.gd"
 const LUCI_BASE := "res://addons/themelooh_pinball_studio/tavoli/base/luci_tavolo.gd"
@@ -200,3 +207,32 @@ static func _sostituisci(tmp: String, percorso: String) -> Error:
 		if dir != null:
 			dir.copy(percorso, percorso + ".prima")
 	return DirAccess.rename_absolute(tmp, percorso)
+
+static func centro(chiave: String, e: Dictionary) -> Vector2:
+	var cp := SchedeEditor.campo_pos(chiave)
+	if cp != "" and e.has(cp):
+		return e[cp]
+	var pts := punti_2d(chiave, e)
+	if pts.is_empty():
+		return Vector2.ZERO
+	var s := Vector2.ZERO
+	for p in pts:
+		s += p
+	return s / pts.size()
+
+static func punti_2d(chiave: String, e: Dictionary) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var k := SchedeEditor.campo_punti(chiave)
+	if k == "" or not e.has(k):
+		return out
+	for p in e[k]:
+		out.append(Vector2(p.x, p.y))
+	return out
+
+static func punto_a(pts: PackedVector2Array, s: float) -> Vector2:
+	for k in pts.size() - 1:
+		var l := pts[k].distance_to(pts[k + 1])
+		if s <= l:
+			return pts[k].lerp(pts[k + 1], s / maxf(l, 0.0001))
+		s -= l
+	return pts[pts.size() - 1]

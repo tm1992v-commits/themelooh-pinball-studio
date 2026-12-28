@@ -221,7 +221,7 @@ public:
 	bool script_aggiungi_pezzo(const String &nome, int parte, const String &classe = String());
 	// Global object (SCRIPTITEM_GLOBALMEMBERS): its members are called without prefix (PlaySound, GameTime...).
 	bool script_aggiungi_globale(const String &nome, int parte, const String &classe = String());
-	// Class name of a part created at runtime (balls, plugin objects): TypeName() of the script object it becomes.
+	// Class name of a part created at runtime (balls): TypeName() of the script object it becomes.
 	bool script_imposta_classe(int parte, const String &classe);
 	// Callback for every piece member: returns [true, valore] if the member exists, [false] if not.
 	void script_imposta_chiamata(const Callable &c);
@@ -241,31 +241,7 @@ public:
 	PackedStringArray script_uscita();
 	String script_errore();
 	bool script_disponibile();
-	// D1c1: plugin host of VUPIICS (MsgPluginManager + FlexDMDPluginLoad). Returns the number of script classes
-	// registered by the plugin (0 on platforms without the plugin host).
-	int avvia_plugin();
-	void imposta_tavolo_plugin(const String &percorso);
-	int plugin_classi = 0;
-	bool plugin_avviato = false;
-	// D1c6: the DMD frame of the default display source (FlexDMD) as VUPIICS reads it; empty if no source.
-	// {larghezza, altezza, formato (CTLPI_DISPLAY_FORMAT_xxx), frame_id, dati: PackedByteArray}
-	Dictionary dammi_dmd();
-	// D1c3: creates a plugin COM object (VUPIICS CreateCOMPluginObject). Empty Dictionary if the class is not
-	// registered by a loaded plugin, otherwise {"estraneo": index} (the bridge type 5, a real IDispatch).
-	Dictionary crea_plugin(const String &classe);
 	void scossa(double angolo, double forza); // Nudge of the table script
-	// Q2 (18/12/2026): the ancillary renderer of the Backglass window (B2S plugin), as VUPIICS collects them
-	// (Player::OnAuxRendererChanged, core/player.cpp 2941-2981). True if a plugin announced one AND a frame would be
-	// asked for it: the game calls rendi_backglass only when this is true.
-	bool ha_backglass() const;
-	// Q2: draws the Backglass window into an RGBA8 CPU image of the given size, like VUPIICS
-	// Renderer::RenderAncillaryWindow (renderer/Renderer.cpp 2239-2330). Dictionary:
-	// {reso (bool, the return value of AncillaryRendererDef::Render), cambiato (bool, image differs from the previous
-	// call of the same size), larghezza, altezza, dati (PackedByteArray RGBA8, row 0 at the top; only when cambiato,
-	// H1: when the image is the same as the previous call the bytes are not copied nor sent)}. Empty if the plugin
-	// host is not there or the size is not valid.
-	Dictionary rendi_backglass(int larghezza, int altezza);
-	std::vector<unsigned char> _backglass_pixel; // H1: buffer riusato da rendi_backglass (nessuna allocazione a ogni fotogramma)
 };
 
 } // namespace godot

@@ -59,6 +59,7 @@ Copyright (C) 2000-2026 Visual Pinball development team and contributors – GPL
   `motore_cpp/vpx_originale/collegamenti/` and `ponte/`.
 - **libwinevbs** (https://github.com/vpinball/libwinevbs): VBScript engine, code from the Wine project (LGPL-2.1-or-later) and headers from
   ReactOS (GPL-2.0), loaded as a separate library. Source, our changes and build: `motore_cpp/terze_parti/libwinevbs/NOTICE_TPS.md`.
+- **Progressive Mesh** (`motore_cpp/vpx_originale/terze_parti/progmesh*`, as shipped with VPX): Stan Melax, 1998; permission written in the file.
 - **sse2neon** (`motore_cpp/vpx_originale/terze_parti/sse2neon.h`, as shipped with VPX): Copyright (c) 2015-2025
   SSE2NEON Contributors, MIT licence (notice inside the file); used unchanged for ARM builds.
 

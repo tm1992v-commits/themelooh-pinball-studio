@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 ## CARICA LO SCRIPT VERO DI UN TAVOLO VPX (pack) E AVVIA GLI EVENTI Init/Animate COME VUPIICS (S2b2 + S2b3 + S2b4 + S2b5, 16/12/2026).
-## Come VUPIICS (src/core/ScriptInterpreter.cpp, ScriptInterpreter::Start): registra il tavolo (parte 1, col nome di
+## Come VUPIICS (avvio dello script): registra il tavolo (parte 1, col nome di
 ## table.json), l'oggetto globale con GLOBALMEMBERS («GlobalTable», parte 0), le raccolte e tutti i pezzi
 ## nell'ordine di table.json (parts / collections), POI esegue script.vbs e, anche se ha dato errore, chiama
 ## <nome tavolo>_Init e per ogni pezzo <Nome>_Init (+ <Nome>_Animate per TIPI_ANIMATE), come player.cpp 1001-1013.
@@ -30,59 +30,16 @@ signal sequenza_comandata(nome: String, metodo: String, args: Array)
 signal suono_script(dati: Dictionary)
 signal suono_fermato(nome: String)
 
-## S2b6: costanti dell'API di script di VPX (nome in minuscolo -> valore), vedi costanti_vpx.gd.
-## 16/12 sera: il file viene da `vpinball.idl`, che in VPX NON ha intestazione GPL (VUPIICS
-## docs/vpx/VPX_NON_GPL_COMPONENTS.md): resta SOLO privato (escluso dalla copia pubblica) e si carica se c'è.
-const PERCORSO_COSTANTI_VPX := "res://addons/themelooh_pinball_studio/motore_vpx/costanti_vpx.gd"
-static var _costanti_vpx = null
-
-
-static func costanti_vpx() -> Dictionary:
-	if _costanti_vpx == null:
-		_costanti_vpx = {}
-		if ResourceLoader.exists(PERCORSO_COSTANTI_VPX):
-			var sc = load(PERCORSO_COSTANTI_VPX)
-			if sc != null:
-				_costanti_vpx = sc.VALORI
-	return _costanti_vpx
-
-## S3b: tipi COM del valore di ritorno dei membri dei pezzi (tipo del pezzo TPS + membro -> "r4"|"i4"|"bool"|"str"),
-## generati dall'IDL di VUPIICS in tipi_vpx.gd (tools/genera_tipi_idl.py). Si carica come le costanti: se il file
-## non c'è, tutti i membri restano con i tipi di sempre.
-const PERCORSO_TIPI_VPX := "res://addons/themelooh_pinball_studio/motore_vpx/tipi_vpx.gd"
-static var _tipi_vpx = null
-static var _nomi_classe = null
-
-
-static func tipi_vpx() -> Dictionary:
-	if _tipi_vpx == null:
-		_tipi_vpx = {}
-		if ResourceLoader.exists(PERCORSO_TIPI_VPX):
-			var sc = load(PERCORSO_TIPI_VPX)
-			if sc != null:
-				_tipi_vpx = sc.VALORI
-	return _tipi_vpx
-
-## F1a2: tipo pezzo TPS -> nome della classe che VBScript TypeName() restituisce (coclass dell'IDL di VUPIICS,
-## generata in tipi_vpx.gd da tools/genera_tipi_idl.py: es. flasher -> «Flasher», wall/surface -> «Wall»).
-static func nomi_classe() -> Dictionary:
-	if _nomi_classe == null:
-		_nomi_classe = {}
-		if ResourceLoader.exists(PERCORSO_TIPI_VPX):
-			var sc = load(PERCORSO_TIPI_VPX)
-			if sc != null:
-				_nomi_classe = sc.NOMI_CLASSE
-	return _nomi_classe
-
-static func nome_classe(tipo: String) -> String:
-	return str(nomi_classe().get(tipo.to_lower(), ""))
+## TC1: nomi e tipi dell'API di script di VPX (costanti dell'oggetto globale, tipo COM del valore dei membri
+## dei pezzi, nome della classe di ogni pezzo), composti da regole in nomi_script.gd.
+const NomiScript := preload("res://addons/themelooh_pinball_studio/motore_vpx/nomi_script.gd")
 
 ## Versione di VUPIICS letta dagli script (ScriptGlobalTable.cpp 1158-1186: 10.9.0, GIT_REVISION 9999).
 const VERSIONE_VPX := {
 	"version": 10900, "versionmajor": 10, "versionminor": 9, "versionrevision": 0, "vpbuildversion": 10900.9999,
 }
 
-## Membri di ITableGlobal (VUPIICS src/core/vpinball.idl), in minuscolo.
+## Membri di ITableGlobal (motore_vpx/nomi_script.gd), in minuscolo.
 const GLOBALI := [
 	"activeball", "activetable", "addcreditkey", "addobject", "beginmodal", "candrop", "centertiltkey", "closeserial",
 	"creatpluginobject", "createpluginobject", "disablestaticprerendering", "displaytexture", "dmdcoloredpixels",
@@ -145,7 +102,7 @@ var severo := false:
 ## CreateObject("classe di plugin") → CreatePluginObject("classe") (comportamento S2b3). Default true per TPS.
 var plugin_attivi := true
 
-## D1c3: path relativo (senza .vpx) del file .vpx originale del tavolo, per Table1.Filename -> FlexDMD.TableFile.
+## Nome stabile del tabellone per Table1.Filename (FlexDMD): il tabellone legge le immagini dalla cartella «images» del pack.
 var _file_vpx_tavolo := ""
 var _motore = null
 var _pack := ""
@@ -165,6 +122,8 @@ var _valori_avvisato := false
 var _globali_set := {}
 ## S2c2a2: valori delle proprietà dalla cottura di VUPIICS (editor2d.json, cartella data a carica()).
 var _cottura := ""
+const TabelloneComandi := preload("res://addons/themelooh_pinball_studio/motore_vpx/tabellone_comandi.gd")
+var _tabellone = null
 var _valori_tavolo := {}    # nome proprietà minuscolo -> valore (tavolo.proprieta)
 var _valori_pezzi := {}     # nome pezzo minuscolo -> {nome proprietà minuscolo: valore}
 var _nomi_elementi := {}    # nome minuscolo -> nome come scritto nella cottura
@@ -322,7 +281,7 @@ func _sincronizza_palline() -> void:
 			_palline_parte[b] = p2
 			_parte_palline[p2] = b
 			if _motore != null:
-				_motore.script_imposta_classe(p2, nome_classe("ball"))
+				_motore.script_imposta_classe(p2, NomiScript.nome_classe("ball"))
 	if _palla_attiva != null and not vive.has(_palla_attiva):
 		_palla_attiva = vive[0] if vive.size() > 0 else null
 
@@ -367,6 +326,7 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_pezzi.clear()
 	_raccolte.clear()
 	_plugin.clear()
+	_tabellone = null
 	_figli_plugin.clear()
 	_oggetti_plugin.clear()
 	_per_nome.clear()
@@ -440,18 +400,11 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	if _motore == null:
 		_errore("motore mancante")
 		return false
-	# D1c3 (18/12/2026): path del .vpx originale (senza estensione) per FlexDMD.TableFile (risorse VPX.* del
-	# plugin, lette col file .vpx: Table1.Filename in VUPIICS). Cercato per nome tavolo in pack/cottura e superiori.
-	_file_vpx_tavolo = _trova_vpx_tavolo()
+	# nome stabile del tabellone per Table1.Filename: il tabellone legge le immagini dalla cartella «images» del pack
+	_file_vpx_tavolo = _percorso_tavolo()
 	if not _motore.script_carica(""):
 		_errore("libreria VBScript non disponibile")
 		return false
-	# D1c2 (18/12/2026): l'ospite dei plugin (MsgPluginManager di VUPIICS + FlexDMD) parte una volta quando si carica
-	# lo script del tavolo; avvia_plugin e' idempotente (stesso numero di classi alle chiamate successive).
-	# P1b: GetTableInfo dei plugin vuole il file .vpx del tavolo (VUPIICS: m_ptable->m_filename)
-	if _file_vpx_tavolo != "":
-		_motore.imposta_tavolo_plugin(_file_vpx_tavolo + ".vpx")
-	_motore.avvia_plugin()
 	_motore.script_imposta_chiamata(Callable(self, "_chiamata_ponte"))
 	if _pack == "" or not DirAccess.dir_exists_absolute(_pack):
 		_errore("cartella del pack non trovata: %s" % _pack)
@@ -502,12 +455,12 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	_nome_tavolo = str(dati_tavolo.get("name", ""))
 	if _nome_tavolo == "":
 		_nome_tavolo = "Table1"
-	if not _motore.script_aggiungi_pezzo(_nome_tavolo, 1, nome_classe(str(dati_tavolo.get("$type", "table")))):
+	if not _motore.script_aggiungi_pezzo(_nome_tavolo, 1, NomiScript.nome_classe(str(dati_tavolo.get("$type", "table")))):
 		_errore("script_aggiungi_pezzo del tavolo fallita")
 		return false
 	_registra_parte(1, _nome_tavolo, dati_tavolo)
 	# ---- oggetto globale (parte 0), con GLOBALMEMBERS
-	if not _motore.script_aggiungi_globale("GlobalTable", 0, nome_classe("globale")):
+	if not _motore.script_aggiungi_globale("GlobalTable", 0, NomiScript.nome_classe("globale")):
 		_errore("script_aggiungi_globale fallita")
 		return false
 	# ---- raccolte (prima dei pezzi, come ScriptInterpreter::Start), nell'ordine di table.json["collections"]
@@ -523,7 +476,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 			var tipo_r := str((d as Dictionary).get("$type", "collection"))
 			var parte_r := _prossima_parte
 			_prossima_parte += 1
-			if not _motore.script_aggiungi_pezzo(nome_r, parte_r, nome_classe(tipo_r)):
+			if not _motore.script_aggiungi_pezzo(nome_r, parte_r, NomiScript.nome_classe(tipo_r)):
 				_errore("script_aggiungi_pezzo della raccolta %s fallita" % nome_r)
 				continue
 			var nomi_parti: Array = []
@@ -549,7 +502,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 		var nome_p: String = str(f).get_basename()
 		var parte_p := _prossima_parte
 		_prossima_parte += 1
-		if not _motore.script_aggiungi_pezzo(nome_p, parte_p, nome_classe(str((d as Dictionary).get("$type", "")))):
+		if not _motore.script_aggiungi_pezzo(nome_p, parte_p, NomiScript.nome_classe(str((d as Dictionary).get("$type", "")))):
 			_errore("script_aggiungi_pezzo di %s fallita" % nome_p)
 			continue
 		_registra_parte(parte_p, nome_p, d as Dictionary)
@@ -631,7 +584,6 @@ func carica_scena(motore, scena: Dictionary, testo_script: String, cartelle_scri
 	if not _motore.script_carica(""):
 		_errore("libreria VBScript non disponibile")
 		return false
-	_motore.avvia_plugin()
 	_motore.script_imposta_chiamata(Callable(self, "_chiamata_ponte"))
 	_suoni_pack.clear()
 	_suoni_mancanti.clear()
@@ -641,11 +593,11 @@ func carica_scena(motore, scena: Dictionary, testo_script: String, cartelle_scri
 	_nome_tavolo = str(scena.get("nome", ""))
 	if _nome_tavolo == "":
 		_nome_tavolo = "Table1"
-	if not _motore.script_aggiungi_pezzo(_nome_tavolo, 1, nome_classe("table")):
+	if not _motore.script_aggiungi_pezzo(_nome_tavolo, 1, NomiScript.nome_classe("table")):
 		_errore("script_aggiungi_pezzo del tavolo fallita")
 		return false
 	_registra_parte(1, _nome_tavolo, {"$type": "table"})
-	if not _motore.script_aggiungi_globale("GlobalTable", 0, nome_classe("globale")):
+	if not _motore.script_aggiungi_globale("GlobalTable", 0, NomiScript.nome_classe("globale")):
 		_errore("script_aggiungi_globale fallita")
 		return false
 	# ---- pezzi della scena, nello stesso ordine in cui TraduciEditor li ha tradotti
@@ -664,7 +616,7 @@ func carica_scena(motore, scena: Dictionary, testo_script: String, cartelle_scri
 			var tipo_p := str((pz as Dictionary).get("tipo", ""))
 			var parte_p := _prossima_parte
 			_prossima_parte += 1
-			if not _motore.script_aggiungi_pezzo(nome_p, parte_p, nome_classe(tipo_p)):
+			if not _motore.script_aggiungi_pezzo(nome_p, parte_p, NomiScript.nome_classe(tipo_p)):
 				_errore("script_aggiungi_pezzo di %s fallita" % nome_p)
 				continue
 			_registra_parte(parte_p, nome_p, {"$type": tipo_p})
@@ -1024,7 +976,7 @@ func chiama_evento(nome_pezzo: String, evento: String, args: Array = []) -> void
 
 ## S2c3 (17/12/2026): un tasto del giocatore → <NomeTavolo>_KeyDown(keycode) / _KeyUp(keycode), come VUPIICS
 ## (InputManager.cpp 835-840/859-862/876-878 → FireDispID(DISPID_GameEvents_KeyDown/KeyUp) → <tavolo>_KeyDown/_KeyUp:
-## vpinball_standalone_i_proxy.cpp 6063-6064, dispid.h 54-55). Il keycode è quello di VPX: `0x10000 | id azione` per
+## motore_vpx/nomi_script.gd, dispid.h 54-55). Il keycode è quello di VPX: `0x10000 | id azione` per
 ## le azioni (codice_tasto) oppure il codice DirectInput del tasto fisico. Una Sub che il tavolo non ha non è un errore.
 func tasto(chiave: int, premuto: bool) -> void:
 	if _motore == null or _nome_tavolo == "":
@@ -1324,7 +1276,7 @@ func _solo_memoria(parte: int) -> bool:
 	return r
 
 ## S3b: risposta al motore VBScript con il TIPO COM che l'IDL di VUPIICS dichiara per quel membro del pezzo
-## (tipi_vpx.gd), come fa VPX: float -> {"r4": float(valore)} (il ponte C++ lo dà come Single, VT_R4);
+## (NomiScript.tipo_di), come fa VPX: float -> {"r4": float(valore)} (il ponte C++ lo dà come Single, VT_R4);
 ## long/int/OLE_COLOR -> int (Long); VARIANT_BOOL -> bool; BSTR -> String. Quello che non è in tabella (VARIANT,
 ## double, oggetti, metodi senza [out, retval]) resta come prima. `_chiamata()` (sotto) resta il valore semplice:
 ## la traccia e chi chiama _chiamata in GDScript continuano a vederlo.
@@ -1629,7 +1581,7 @@ static func _numero(v, def: float) -> float:
 		return (v as String).to_float()
 	return def
 
-## Argomento numerico con il default dell'IDL (vpinball.idl 711 / 806): l'engine VBScript passa solo gli argomenti dati.
+## Argomento numerico con il default dell'IDL (motore_vpx/nomi_script.gd): l'engine VBScript passa solo gli argomenti dati.
 static func _arg_num(args: Array, i: int, def: float) -> float:
 	if i >= args.size():
 		return def
@@ -1646,7 +1598,7 @@ static func _arg_bool(args: Array, i: int, def: bool) -> bool:
 ## - pan: pan del suono + pan della chiamata (AudioPlayer.cpp 696), clamp e de-curva ^0.1 (SoundPlayer.cpp 345-346);
 ##   con PlaySoundAt (ha_pos): nx = clamp(x/larghezza*2-1,-1,1), localPan = segno*|nx|^10 (338-341), la de-curva
 ##   riporta a nx;
-## - fade: 0 col modo 3D predefinito SNDCFG_SND3D2CH (Settings_properties.inl 22-23) che azzera rearFrontFade
+## - fade: 0 col modo 3D predefinito SNDCFG_SND3D2CH (dati/predefiniti_vpx.json) che azzera rearFrontFade
 ##   (SoundPlayer.cpp 350-354); per output_target backglass non si applica (riga 347);
 ## - ripetizioni: loopcount < 0 → -1 (infinito), <= 1 → 1 (una volta), n → n volte (SoundPlayer.cpp 374-376);
 ## - tono: (freq + pitch) / freq (SoundPlayer.cpp 383-391); se randompitch > 0:
@@ -1708,7 +1660,7 @@ func _dati_suono(nome: String) -> Dictionary:
 	return dati
 
 ## PlaySound(Sound, LoopCount=1, Volume=1, pan=0, randompitch=0, pitch=0, usesame=0, restart=1, front_rear_fade=0)
-## (vpinball.idl 711; ScriptGlobalTable.cpp 92; PinTable::PlaySound pintable.cpp 4935).
+## (motore_vpx/nomi_script.gd; ScriptGlobalTable.cpp 92; PinTable::PlaySound pintable.cpp 4935).
 func _suona_script(args: Array) -> void:
 	var nome := str(args[0]) if args.size() > 0 and args[0] != null else ""
 	var dati := _dati_suono(nome)
@@ -1724,7 +1676,7 @@ func _suona_script(args: Array) -> void:
 	suono_script.emit(v)
 
 ## PlaySoundAt(Sound, x, y, z=0, LoopCount=1, Volume=1, randompitch=0, pitch=0, usesame=0, restart=1)
-## (vpinball.idl 806; ScriptGlobalTable.cpp 98; PinTable::PlaySoundAt pintable.cpp 4955; AudioPlayer.cpp 686-691).
+## (motore_vpx/nomi_script.gd; ScriptGlobalTable.cpp 98; PinTable::PlaySoundAt pintable.cpp 4955; AudioPlayer.cpp 686-691).
 ## La z non entra nel suono stereo (SoundPlayer.cpp 338-341 usa solo x e y).
 func _suona_script_at(args: Array) -> void:
 	var nome := str(args[0]) if args.size() > 0 and args[0] != null else ""
@@ -1768,10 +1720,9 @@ func _tipo_com(parte: int, membro: String) -> String:
 		tipo = "ball"
 	if tipo == "":
 		return ""
-	var tabella: Dictionary = tipi_vpx().get(tipo, {})
-	return str(tabella.get(membro.to_lower(), ""))
+	return NomiScript.tipo_di(tipo, membro)
 
-## S3b: valore semplice -> valore del tipo COM del membro (vedi tipi_vpx.gd). null resta null.
+## S3b: valore semplice -> valore del tipo COM del membro (vedi NomiScript). null resta null.
 func _valore_com(tipo_com: String, valore):
 	if valore == null:
 		return valore
@@ -1802,10 +1753,10 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		# (in VUPIICS GetIDsOfNames di ScriptGlobalTable). Esistenza e lettura rispondono col valore, in permissiva e
 		# in severa, e NON si contano in uso. Una variabile dello script con lo stesso nome ha la precedenza (VBScript
 		# la trova prima e non chiede nulla all'oggetto globale).
-		if (modo == 3 or modo == 0) and costanti_vpx().has(m):
+		if (modo == 3 or modo == 0) and NomiScript.costanti().has(m):
 			if modo == 3:
 				return [true]
-			return [true, int(costanti_vpx()[m])]
+			return [true, int(NomiScript.costanti()[m])]
 		# S2c3: i tasti del giocatore (LeftFlipperKey, PlungerKey, LeftTiltKey…), come i getter di ScriptGlobalTable:
 		# 0x10000 | id dell'azione (tabella TASTI_VPX qui sopra). Si scrivono mai: in permissiva si ignora.
 		if TASTI_VPX.has(m):
@@ -1969,7 +1920,7 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		_conta(str(p["tipo"]), m, modo)
 		# S2c1a: TimerInterval/TimerEnabled come IEditable (ieditable.cpp 175-197): TimerInterval si scrive
 		# grezzo e chiama SEMPRE SetInterval; TimerEnabled chiama TimerStateChange solo se il valore cambia.
-		# S2c2b2b: i pezzi di tipo Timer di VPX hanno SOLO gli alias Enabled/Interval (vpinball.idl ITimer 1062-1072;
+		# S2c2b2b: i pezzi di tipo Timer di VPX hanno SOLO gli alias Enabled/Interval (motore_vpx/nomi_script.gd;
 		# timer.h 78-81 get_/put_Enabled → TimerEnabled, get_/put_Interval → TimerInterval; nel proxy standalone
 		# Timer::GetIDsOfNames 8481-8494 espone Enabled/Interval e non TimerEnabled/TimerInterval). Lo script dei
 		# tavoli scrive quasi sempre «Timer.Enabled = …»: senza l'alias il timer non partiva.
@@ -2067,6 +2018,12 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		if severo:
 			return [false]
 		return [true, null]
+	# ---- tabellone FlexDMD nostro (tabellone_comandi.gd)
+	if _tabellone != null and _tabellone.ha(parte):
+		var rtab: Array = _tabellone.chiama(parte, membro, modo, args)
+		if modo != 3 and rtab == [false]:
+			_errore("tabellone: membro sconosciuto " + m)
+		return rtab
 	# ---- oggetti muti dei plugin (S2b4 + S2b5): parte nuova, tipo «plugin:<classe>», uso
 	# «plugin.<classe>.<membro>» sempre con la classe d'origine (anche per gli oggetti figli).
 	if _plugin.has(parte):
@@ -2252,33 +2209,40 @@ func _nuovo_oggetto_muto(classe: String) -> int:
 	return parte
 
 
-## CreatePluginObject("classe"): come VPXPluginAPIImpl::CreateCOMPluginObject, crea (una volta per chiamata) una parte
-## nuova muta per una classe registrata; classe non registrata → [false] (nessun oggetto). Restituisce l'oggetto
-## come {"parte": n}, come fanno le raccolte. Oltre il limite degli oggetti muti → vuoto.
-## 18/12 (P1d): falso = non chiedere l'oggetto vero all'ospite dei plugin (dove l'ospite non c'è, es. Android, o nelle
-## prove degli oggetti muti): tutte le classi di CLASSI_PLUGIN diventano oggetti muti come prima di D1c3.
-var plugin_veri := true
-## 25/12/2026: vero quando lo script ha chiesto FlexDMD e ha avuto l'oggetto muto (telefono, senza ospite dei plugin)
-var flexdmd_muto := false
+func _nuova_parte_tabellone() -> int:
+	var p := _prossima_parte
+	_prossima_parte += 1
+	return p
 
 
+func dammi_dmd() -> Dictionary:
+	return _tabellone.immagine() if _tabellone != null else {}
+
+
+func avanza_tabellone(secondi: float) -> void:
+	if _tabellone != null:
+		_tabellone.avanza(secondi)
+
+
+## CreatePluginObject("classe"): classe non registrata in CLASSI_PLUGIN → [false] (nessun oggetto).
+## Oggi: le classi flexdmd* creano una parte nuova nel nostro tabellone (TabelloneComandi); tutte le altre classi
+## diventano una parte nuova muta. Restituisce {"parte": n}. Oltre il limite degli oggetti muti → vuoto.
 func _crea_oggetto_plugin(args: Array) -> Array:
 	var classe := ""
 	if args.size() >= 1 and args[0] != null:
 		classe = str(args[0]).to_lower()
 	if not CLASSI_PLUGIN.has(classe):
 		return [false]
-	# D1c3 (18/12/2026): se l'ospite dei plugin conosce la classe (FlexDMD/UltraDMD, come CreateCOMPluginObject di
-	# VUPIICS) l'oggetto e' quello VERO (DynamicDispatch, tipo 5 del ponte); le altre classi (B2S, PinUP, WMP...)
-	# restano oggetti muti come prima.
-	if plugin_veri and _motore != null:
-		var vero = _motore.crea_plugin(classe)
-		if vero is Dictionary and (vero as Dictionary).has("estraneo"):
-			if not _oggetti_plugin.has(classe):
-				_oggetti_plugin.append(classe)
-			return [true, vero]
 	if classe.begins_with("flexdmd"):
-		flexdmd_muto = true
+		if _tabellone == null:
+			_tabellone = TabelloneComandi.new()
+			var dir_immagini := ""
+			if _pack != "":
+				dir_immagini = _pack.path_join("images")
+			_tabellone.prepara(_nuova_parte_tabellone, dir_immagini)
+		if not _oggetti_plugin.has(classe):
+			_oggetti_plugin.append(classe)
+		return [true, {"parte": _tabellone.crea()}]
 	var parte := _nuovo_oggetto_muto(classe)
 	if parte < 0:
 		return [true, null]
@@ -2834,110 +2798,17 @@ func _paletta_di(nome: String):
 	return null
 
 
-## D1c3: cerca il file .vpx originale del tavolo (risorse incorporate VPX.* che FlexDMD legge col file .vpx) nelle
-## cartelle del pack e della cottura e nelle loro superiori, confrontando i nomi senza separatori e minuscoli.
-## E2 (19/12/2026): il percorso assoluto lo dà `trova_vpx_file` (lo usa anche l'esportazione, per copiare il .vpx nel
-## gioco quando c'è); qui si restituisce il percorso relativo alla cartella di lavoro, senza estensione
-## (carica() fa imposta_tavolo_plugin(_file_vpx_tavolo + ".vpx")).
-func _trova_vpx_tavolo() -> String:
-	var ass := trova_vpx_file(_pack, _cottura, _nome_tavolo)
-	if ass == "":
+## Nome stabile del tabellone per Table1.Filename (FlexDMD.TableFile): è il nome del pack (o `_nome_tavolo`) unito
+## alla cartella del pack, relativo alla cartella di lavoro. Non si cerca nessun file .vpx: il tabellone legge le
+## immagini dalla cartella «images» del pack.
+func _percorso_tavolo() -> String:
+	if _pack == "":
 		return ""
-	return _relativo_a_cwd(ass.get_basename())
+	var nome := _nome_tavolo if _nome_tavolo != "" else _pack.get_file()
+	return _relativo_a_cwd(_pack.path_join(nome))
 
 
-## E2 (19/12/2026): il file .vpx originale del tavolo (percorso assoluto, CON estensione), cercato come lo cerca il
-## gioco (nomi da editor2d.json «FileName», pacchetto.json «origine.tavolo», table.json, nomi del pack e della
-## cottura; nelle cartelle del pack e della cottura e fino a 4 superiori, scendendo fino a 2 livelli). "" se non c'è.
-## È il file che FlexDMD legge per le immagini VPX.* (d_border, d_empty…): senza, il suo script va in errore.
-static func trova_vpx_file(pack: String, cottura: String, nome_tavolo := "") -> String:
-	var nomi: Array = []
-	# 18/12 (Opus): prima il FileName che la cottura di VUPIICS esporta (PinTable::get_FileName = m_title, cioè il
-	# nome del file .vpx): i nomi di cartella non bastano (es. pacchetti con nome corto diverso dal file).
-	var f_cot := cottura.path_join("editor2d.json")
-	if cottura != "" and FileAccess.file_exists(f_cot):
-		var e = LetturaCottura.leggera(f_cot)
-		if e is Dictionary and e.get("tavolo") is Dictionary and (e["tavolo"] as Dictionary).get("proprieta") is Dictionary:
-			var fn := str(e["tavolo"]["proprieta"].get("FileName", ""))
-			if fn != "":
-				nomi.append(_normalizza_nome(fn))
-	# P1e-b: pacchetto.json (accanto al pack: <cartella>/pacchetto.json) porta il nome del .vpx d'origine.
-	for pac in [pack.path_join("pacchetto.json"), pack.path_join("..").path_join("pacchetto.json"),
-			cottura.path_join("pacchetto.json") if cottura != "" else ""]:
-		if str(pac) == "" or not FileAccess.file_exists(str(pac)):
-			continue
-		var pj = JSON.parse_string(_leggi_testo(str(pac)))
-		if pj is Dictionary and (pj as Dictionary).get("origine") is Dictionary:
-			var ot := str((pj["origine"] as Dictionary).get("tavolo", ""))
-			if ot != "":
-				nomi.append(_normalizza_nome(str(ot).get_file().get_basename()))
-	var t_json := pack.path_join("table.json")
-	if FileAccess.file_exists(t_json):
-		var j = JSON.parse_string(_leggi_testo(t_json))
-		if j is Dictionary:
-			for k in ["table_name", "name"]:
-				if (j as Dictionary).has(k):
-					nomi.append(_normalizza_nome(str(j[k])))
-	for n in [nome_tavolo, pack.get_file(), cottura.get_file()]:
-		if str(n) != "":
-			nomi.append(_normalizza_nome(str(n)))
-	var basi: Array = []
-	for b in [pack, cottura]:
-		if str(b) == "":
-			continue
-		var d := str(b).simplify_path()
-		for i in 4:
-			if not basi.has(d):
-				basi.append(d)
-			var su := d.path_join("..").simplify_path()
-			if su == d:
-				break
-			d = su
-	for b in basi:
-		var da := DirAccess.open(str(b))
-		if da == null:
-			continue
-		for f in da.get_files():
-			if f.get_extension().to_lower() == "vpx" and nomi.has(_normalizza_nome(f.get_basename())):
-				return str(b).path_join(f)
-	# P1e-b: il .vpx puo' stare in una sottocartella di una base (es. afm_linux e rom_afm/Attack from Mars (Bally 1995)/
-	# accanto): si scende fino a 2 livelli (PinMAME cerca i rom in pinmame/roms accanto al .vpx).
-	for b in basi:
-		var sotto := _cerca_vpx_sotto(str(b), nomi, 2)
-		if sotto != "":
-			return sotto
-	return ""
-
-
-static func _cerca_vpx_sotto(dir: String, nomi: Array, liv: int) -> String:
-	var da := DirAccess.open(dir)
-	if da == null:
-		return ""
-	for sub in da.get_directories():
-		if sub.begins_with("."):
-			continue
-		var d2 := dir.path_join(sub)
-		var dentro := DirAccess.open(d2)
-		if dentro == null:
-			continue
-		for f in dentro.get_files():
-			if f.get_extension().to_lower() == "vpx" and nomi.has(_normalizza_nome(f.get_basename())):
-				return d2.path_join(f)
-		if liv > 0:
-			var r := _cerca_vpx_sotto(d2, nomi, liv - 1)
-			if r != "":
-				return r
-	return ""
-
-static func _normalizza_nome(s: String) -> String:
-	var out := ""
-	for c in s.to_lower():
-		if (c >= "a" and c <= "z") or (c >= "0" and c <= "9"):
-			out += c
-	return out
-
-
-## D1c3: path relativo alla cartella di lavoro (dove gira Godot: FlexDMD lo antepone a "./"): un path assoluto
+## Percorso relativo alla cartella di lavoro (dove gira Godot: FlexDMD lo antepone a "./"): un path assoluto
 static func _relativo_a_cwd(p: String) -> String:
 	# E5 (19/12/2026): nel gioco esportato la cartella del tavolo è «res://gioco/»: il motore C++ e FlexDMD non
 	# sanno aprire «res://»/«user://», quindi si converte PRIMA in percorso di disco (es. /…/x/y) e poi si fa il resto.

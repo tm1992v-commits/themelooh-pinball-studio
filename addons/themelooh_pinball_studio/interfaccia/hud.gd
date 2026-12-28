@@ -14,31 +14,9 @@
 class_name Hud
 extends CanvasLayer
 
-## D1c7b (18/12/2026): il DMD del plugin nel tabellone in alto. VUPIICS lo mostra nella finestra DMD a parte con
-## `Renderer::RenderBuiltInDisplay` (renderer/Renderer.cpp 1668-1699): `ResURIResolver::GetDisplayState(DefaultDmdUri)`,
-## il quad tiene le proporzioni del DMD ed è centrato nella fascia (1678-1685), stile `VPXDMDStyle_Plasma` con
-## dispTint=(1,1,1), brightness=1, alpha=1 (1694). Qui si usa la stessa `DmdVista` (texture rifatta solo se cambia
-## frame_id) e lo stesso `dmd_vivo.gdshader` dei flasher.
-## Valori di stile di VPXDMDStyle_Plasma (= 1, VPXPlugin.h:75-76): il profilo 1 e' «Classic Neon plasma DMD»
-## (Settings_properties.inl:783-790): DotTint 0x2D52FF (COLORREF -> R=FF,G=52,B=2D), UnlitDotColor 0x404040,
-## DotBrightness 25, DotSize 0.6, DotSharpness 0.90, DiffuseGlow 0.1.
-const DMD_SHADER := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vivo.gdshader")
-const DmdVista := preload("res://addons/themelooh_pinball_studio/grafica/dmd_vista.gd")
-const DMD_PLASMA_TINTA := 0x2D52FF   # Settings_properties.inl:785 (Profile2DotTint, VPXDMDStyle_Plasma)
-var _dmd_nodo: TextureRect = null
-var _dmd_vista = null
-var _dmd_base_pos := Vector2.ZERO
-var _dmd_base_dim := Vector2(720.0, 150.0)
-## H1 (19/12/2026): chiave delle uniformi già messe nel materiale del DMD (profilo, bw, misure): si rimette solo
-## quando cambia (prima si ricreavano dizionario e uniformi a ogni fotogramma).
-var _dmd_uniformi := ""
-## H1: dati del tavolo che non cambiano in partita, letti una volta sola per tavolo (prima si scorrevano i flasher
-var _dmd_tav = null
-var _dmd_flasher_dmd := false
-var _dmd_st = null
-var _dmd_motore = null
 const TABELLONE_LARGO := 720.0
 const TABELLONE_ALTO := 150.0
+const Schermi := preload("res://addons/themelooh_pinball_studio/interfaccia/schermi.gd")
 
 ## R12A: cornice dello stile, disegnata una volta sola (quando il controllo entra nell'albero).
 class Cornice extends Control:
@@ -53,10 +31,10 @@ class Cornice extends Control:
 			draw_rect(Rect2(dentro, size - dentro * 2.0), Color(colore.r, colore.g, colore.b, 0.6), false, float(interno))
 
 var regole: RegoleBase
-## Q1 (18/12/2026): la Vista2D del gioco (main.gd la collega con `collega_vista` dopo `prepara`). Serve a sapere se il
-## tavolo si disegna con Play2D (`vista.play2d_vista() != null`): in quel caso la striscia del tabellone non si disegna
-## e il DMD del plugin va nel riquadro «schermo.punteggio» della cottura, con la formula «place» di Play2D.cpp 4146-4160.
+## La Vista2D del gioco, collegata con `collega_vista` dopo `prepara`: dice se il tavolo si disegna in Play2D.
+## In quel caso la striscia del tabellone non si disegna e il tabellone dello script sta nel suo riquadro.
 var vista = null
+var schermi = null
 var _play2d := false
 var _punti: Label
 var _info: Label
@@ -77,9 +55,6 @@ var _mis_fotogrammi := 0
 var _mis_us := {}
 var _mis_max := {}
 var _mis_cont := {}
-var _mis_rendi := 0
-var _mis_retro_cambi := 0
-var _mis_dmd_visibile := 0
 ## v0.21: tabellone regolabile dall'editor (desc["tabellone"]["altezza"], px su 720 di larghezza) e sempre
 ## CENTRATO sopra il tavolo, anche in una finestra larga del PC. _barra = [nodo, posizione voluta, è_della_barra_alta].
 var _barra: Array = []
@@ -195,8 +170,9 @@ func prepara(r: RegoleBase) -> void:
 		velo.color = Color(0, 0, 0, velo_immagine)
 		velo.size = Vector2(720, 150)
 	add_child(fondo)
-	prepara_dmd()
-	prepara_retro()
+	if schermi == null:
+		schermi = Schermi.new()
+		schermi.prepara(self)
 	_velo = velo
 	if velo:
 		add_child(velo)
@@ -290,13 +266,8 @@ func _sistema() -> void:
 			n.position = voluta * k + Vector2((largo - 720.0 * k) * 0.5, 0)
 		else:
 			n.position = voluta + Vector2((largo - 720.0) * 0.5, 0)
-	if _dmd_nodo != null:
-		if _play2d:
-			_metti_dmd_play2d()
-		else:
-			_dmd_nodo.scale = Vector2(k, k)
-			_dmd_nodo.position = _dmd_base_pos * k + Vector2((largo - 720.0 * k) * 0.5, 0)
-			_dmd_nodo.size = _dmd_base_dim
+	if schermi != null and not _play2d:
+		schermi.scala_striscia(k, largo)
 
 ## R13A: dove comincia la zona dei due pulsanti rotondi (in px della fascia da 720), con le stesse distanze del menu
 ## (`MenuComune.riserva_pulsanti`). Se i pulsanti cadono fuori dalla fascia, la fascia è tutta libera (720).
@@ -626,19 +597,13 @@ func _mis_chiudi(us_process: int) -> void:
 		if c is CanvasItem and (c as CanvasItem).visible:
 			n_vis += 1
 			visibili.append(c.name if c.name != "" else str(c.get_class()))
-	var dmd_agg: int = int(_dmd_vista.aggiornamenti) if _dmd_vista != null else 0
-	var dmd_sul_posto: int = int(_dmd_vista.aggiornamenti_sul_posto) if _dmd_vista != null else 0
-	var rect_dmd := Rect2(_dmd_nodo.position, _dmd_nodo.size) if _dmd_nodo != null else Rect2()
 	var finestra := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
-	print("MISURA_HUD fotogrammi=%d [ms/fotogramma media/max] %s | dmd_aggiornamenti=%d (sul_posto=%d) retro_aggiornamenti=%d impaginazioni=%d rendi_backglass=%d retro_cambi=%d dmd_visibile=%d/%d | nodi_visibili=%d/%d [%s] | dmd_riquadro=%s finestra=%s" % [
-		MISURA_FOTOGRAMMI, " ".join(parti), dmd_agg, dmd_sul_posto, aggiornamenti_retro, impaginazioni, _mis_rendi, _mis_retro_cambi,
-		_mis_dmd_visibile, MISURA_FOTOGRAMMI, n_vis, get_child_count(), ", ".join(visibili), str(rect_dmd), str(finestra)])
+	print("MISURA_HUD fotogrammi=%d [ms/fotogramma media/max] %s | impaginazioni=%d | nodi_visibili=%d/%d [%s] | %s finestra=%s" % [
+		MISURA_FOTOGRAMMI, " ".join(parti), impaginazioni, n_vis, get_child_count(), ", ".join(visibili),
+		schermi.riassunto() if schermi != null else "", str(finestra)])
 	_mis_us.clear()
 	_mis_max.clear()
 	_mis_cont.clear()
-	_mis_rendi = 0
-	_mis_retro_cambi = 0
-	_mis_dmd_visibile = 0
 
 func _process(delta: float) -> void:
 	var us_process := Time.get_ticks_usec() if _misura else 0
@@ -648,14 +613,11 @@ func _process(delta: float) -> void:
 	if _misura:
 		_mis_add("hud.play2d", Time.get_ticks_usec() - t)
 		t = Time.get_ticks_usec()
-	_process_dmd()
-	if _misura:
-		_mis_add("hud.dmd", Time.get_ticks_usec() - t)
-		t = Time.get_ticks_usec()
-	_process_retro()
-	if _misura:
-		_mis_add("hud.retro", Time.get_ticks_usec() - t)
-		t = Time.get_ticks_usec()
+	if schermi != null and not Engine.is_editor_hint() and regole != null and regole.tavolo != null:
+		schermi.passo(regole.tavolo, vista)
+		if _misura:
+			_mis_add("hud.schermi", Time.get_ticks_usec() - t)
+			t = Time.get_ticks_usec()
 	var mostra_fps := bool(Parametri.valore("sistema", "mostra_fps", false))
 	if _fps.visible != mostra_fps:
 		_fps.visible = mostra_fps
@@ -755,21 +717,6 @@ func _process(delta: float) -> void:
 		_mis_chiudi(Time.get_ticks_usec() - us_process)
 
 
-## D1c7b: quando il tabellone mostra il DMD del plugin. Vero se il tavolo ha lo script vero acceso, c'è un fotogramma
-## (dammi_dmd() non vuoto) e NESSUN flasher DMD del tavolo lo mostra gia' (in VUPIICS un flasher DMD prende
-## DefaultDmdUri, flasher.cpp:1230).
-static func mostra_dmd_in_tabellone(fotogramma, flasher_dmd: bool, script_vero: bool) -> bool:
-	return script_vero and not flasher_dmd and fotogramma is Dictionary and not (fotogramma as Dictionary).is_empty()
-
-## D1c7b: riquadro del DMD nella fascia, stesse proporzioni e centro di Renderer.cpp:1678-1683.
-static func riquadro_dmd(w_dmd: float, h_dmd: float, largo: float, alto: float) -> Rect2:
-	var qw := largo
-	var qh := qw * h_dmd / w_dmd
-	if qh > alto:
-		qh = alto
-		qw = qh * w_dmd / h_dmd
-	return Rect2(0.5 * (largo - qw), 0.5 * (alto - qh), qw, qh)
-
 # ================================================================ Q1 (18/12/2026): Play2D a tutta finestra
 ## Collega la Vista2D del gioco (main.gd la chiama dopo `prepara`). Da qui l'HUD sa se il tavolo si disegna con Play2D.
 func collega_vista(v) -> void:
@@ -787,20 +734,16 @@ func _aggiorna_play2d() -> void:
 	_play2d = ora
 	_applica_play2d()
 
-## Q1: in Play2D la striscia del tabellone di TPS (sfondo, velo, punteggio, nome, messaggi, cornice, cifre) non si
-## disegna: il disegno occupa tutta la finestra e il DMD sta nel riquadro della cottura. I pulsanti (visuale, menu) e i
-## menu stanno fuori dall'HUD e restano. Fuori da Play2D tutto come prima.
+## In Play2D la striscia del tabellone (sfondo, velo, punteggio, nome, messaggi, cornice, cifre) non si disegna:
+## il disegno occupa tutta la finestra. I pulsanti (visuale, menu) e i menu stanno fuori dall'HUD e restano.
 func _applica_play2d() -> void:
 	for b in _barra:
 		var n: Control = b[0]
 		n.visible = not _play2d
 	if _record != null:
 		_record.visible = (not _play2d) and _record.text != ""
-	# Q2: fuori da Play2D il backglass del plugin non ha riquadro (in VUPIICS le finestre ancillari esistono solo lì)
-	if _retro_nodo != null and not _play2d:
-		_retro_nodo.visible = false
 
-## Q1: riquadro del DMD in Play2D, stessa formula «place» di Play2D.cpp 4146-4160:
+## Q1: riquadro del tabellone in Play2D dalle parti dello schermo (0..1) e dalla finestra:
 ##   left = (1 - fit_x) * 0,5;  top = (1 - fit_y) * 0,5;
 ##   pos  = ((left + rc[0] * fit_x) * cw, (top + rc[1] * fit_y) * ch);
 ##   size = (rc[2] * fit_x * cw, rc[3] * fit_y * ch);
@@ -811,272 +754,3 @@ static func riquadro_play2d(rc: Array, fit_x: float, fit_y: float, finestra: Vec
 	return Rect2(Vector2((left + float(rc[0]) * fit_x) * finestra.x,
 		(top + float(rc[1]) * fit_y) * finestra.y),
 		Vector2(float(rc[2]) * fit_x * finestra.x, float(rc[3]) * fit_y * finestra.y))
-
-## Q1: il riquadro della cottura (vuoto se il tavolo non è in Play2D o la cottura non ha schermo.punteggio).
-func riquadro_dmd_play2d() -> Rect2:
-	if vista == null or not is_inside_tree():
-		return Rect2()
-	var pv = vista.play2d_vista()
-	if pv == null or pv.dati == null or not bool(pv.dati.ha_schermo_punteggio):
-		return Rect2()
-	return Hud.riquadro_play2d(pv.dati.schermo_punteggio, float(pv.fit_x), float(pv.fit_y),
-		get_viewport().get_visible_rect().size)
-
-func _ha_riquadro_punteggio() -> bool:
-	if vista == null:
-		return false
-	var pv = vista.play2d_vista()
-	return pv != null and pv.dati != null and bool(pv.dati.ha_schermo_punteggio)
-
-## Q1: mette il DMD nel riquadro della cottura (posizione e misura in pixel della finestra, nessun k del tabellone).
-func _metti_dmd_play2d() -> void:
-	if _dmd_nodo == null:
-		return
-	var r := riquadro_dmd_play2d()
-	_dmd_base_pos = r.position
-	_dmd_base_dim = r.size
-	_dmd_nodo.position = r.position
-	_dmd_nodo.size = r.size
-	_dmd_nodo.scale = Vector2.ONE
-
-func prepara_dmd() -> void:
-	if _dmd_nodo != null:
-		return
-	_dmd_nodo = TextureRect.new()
-	_dmd_nodo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_dmd_nodo.stretch_mode = TextureRect.STRETCH_SCALE
-	_dmd_nodo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_dmd_nodo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = DMD_SHADER
-	_dmd_nodo.material = mat
-	_dmd_nodo.visible = false
-	add_child(_dmd_nodo)
-	move_child(_dmd_nodo, 0)
-	if _dmd_nodo.get_parent() == self:
-		move_child(_dmd_nodo, 1 if get_child_count() > 1 else 0)
-	_dmd_nodo.size = _dmd_base_dim
-
-## D1c7b: mostra (o nasconde) il fotogramma nel tabellone. true se lo sta mostrando.
-func aggiorna_dmd(fotogramma: Dictionary, mostra: bool) -> bool:
-	if _dmd_nodo == null:
-		prepara_dmd()
-	if not mostra or fotogramma.is_empty():
-		_dmd_nodo.visible = false
-		return false
-	if _dmd_vista == null:
-		_dmd_vista = DmdVista.new()
-	var t := Time.get_ticks_usec() if _misura else 0
-	var aggiornata: bool = _dmd_vista.aggiorna(fotogramma)
-	if _misura:
-		_mis_add("dmd.texture", Time.get_ticks_usec() - t)
-		t = Time.get_ticks_usec()
-	if not aggiornata and _dmd_vista.texture == null:
-		_dmd_nodo.visible = false
-		return false
-	if _play2d:
-		_metti_dmd_play2d()
-		if _dmd_base_dim.x <= 0.0 or _dmd_base_dim.y <= 0.0:
-			_dmd_nodo.visible = false
-			return false
-	else:
-		var r := riquadro_dmd(float(_dmd_vista.larghezza), float(_dmd_vista.altezza), TABELLONE_LARGO, TABELLONE_ALTO)
-		_dmd_base_pos = r.position
-		_dmd_base_dim = r.size
-		_dmd_nodo.position = r.position
-		_dmd_nodo.size = r.size
-		_dmd_nodo.scale = Vector2.ONE
-	if _misura:
-		_mis_add("dmd.riquadro", Time.get_ticks_usec() - t)
-		t = Time.get_ticks_usec()
-	if _dmd_nodo.texture != _dmd_vista.texture:
-		_dmd_nodo.texture = _dmd_vista.texture
-	var mat: ShaderMaterial = _dmd_nodo.material
-	var bw: bool = _dmd_vista.formato == 1
-	# H1: le uniformi dipendono solo da (profilo, bw, misure): si rimettono solo quando cambia la chiave
-	var chiave := "%s|%d|%d" % [str(bw), _dmd_vista.larghezza, _dmd_vista.altezza]
-	if chiave != _dmd_uniformi:
-		_dmd_uniformi = chiave
-		# D1c7c: uniformi come Renderer::RenderBuiltInDisplay (Renderer.cpp:1694: VPXDMDStyle_Plasma = profilo 1,
-		# dispTint=(1,1,1), brightness=1, alpha=1, niente vetro) -> SetupDMDRender (Renderer.cpp:1125-1149).
-		# Profilo 1 = Profile2 «Classic Neon plasma DMD» (Settings_properties.inl:783-790): vedi DmdVista.PROFILI_DMD.
-		DmdVista.imposta_material_dmd(mat, DmdVista.uniformi_dmd(1, bw, Color(1, 1, 1), 1.0,
-			_dmd_vista.larghezza, _dmd_vista.altezza, 0.0, 2, Color(1, 1, 1), 0.0, false))
-	if _misura:
-		_mis_add("dmd.uniformi", Time.get_ticks_usec() - t)
-	_dmd_nodo.visible = true
-	return true
-
-## D1c7b: ogni fotogramma legge il DMD del motore (se il tavolo ha lo script vero) e decide se il tabellone lo mostra.
-func _process_dmd() -> void:
-	if Engine.is_editor_hint() or regole == null:
-		return
-	var tm := Time.get_ticks_usec() if _misura else 0
-	var tav = regole.tavolo
-	if tav == null:
-		aggiorna_dmd({}, false)
-		return
-	if tav != _dmd_tav:
-		# tavolo nuovo (o primo fotogramma): si legge una volta sola quali flasher vivi mostrano il DMD
-		_dmd_tav = tav
-		_dmd_st = null
-		_dmd_motore = null
-		_dmd_flasher_dmd = false
-		var desc: Dictionary = tav.d if tav.get("d") is Dictionary else {}
-		if desc.get("flasher_vivi") is Array:
-			for f in desc["flasher_vivi"]:
-				if f is Dictionary and (f.get("proprieta", {}) as Dictionary).get("DMD", false):
-					_dmd_flasher_dmd = true
-					break
-	var script_vero: bool = tav.has_method("script_vero_acceso") and tav.script_vero_acceso()
-	if _dmd_motore == null and script_vero and tav.has_method("script_tavolo"):
-		var st0 = tav.script_tavolo()
-		if st0 != null:
-			var m0 = st0.get("_motore")
-			if m0 != null:
-				_dmd_st = st0
-				_dmd_motore = m0
-	var fot: Dictionary = {}
-	if _dmd_motore != null:
-		var d = _dmd_motore.call("dammi_dmd")
-		if d is Dictionary:
-			fot = d
-	if _misura:
-		_mis_add("dmd.motore", Time.get_ticks_usec() - tm)
-		tm = Time.get_ticks_usec()
-	var mostra := mostra_dmd_in_tabellone(fot, _dmd_flasher_dmd, script_vero)
-	# Q1: in Play2D il DMD va solo nel riquadro schermo.punteggio della cottura (come VUPIICS: senza fascia/riquadro
-	# nessun DMD embedded)
-	if _play2d and not _ha_riquadro_punteggio():
-		mostra = false
-	aggiorna_dmd(fot, mostra)
-	if _misura:
-		_mis_add("dmd.aggiorna", Time.get_ticks_usec() - tm)
-		if _dmd_nodo != null and _dmd_nodo.visible:
-			_mis_dmd_visibile += 1
-
-# ================================================================ Q2 (18/12/2026): backglass del plugin B2S
-## In VUPIICS il backglass è la finestra Backglass, disegnata dal plugin B2S con il suo renderer ancillare
-## (VPXPI_MSG_GET_AUX_RENDERER, plugins/b2s/B2SServer.cpp 578-591) e messa in Play2D nel riquadro schermo.backglass
-## della cottura (Play2D.cpp 4146-4160, stessa formula «place» del DMD). Qui il motore disegna quella finestra in
-## un'immagine RGBA8 (MotoreVPX.rendi_backglass) e questo nodo la mostra nel riquadro; la texture si rifà SOLO quando
-## l'immagine cambia (come DmdVista fa con il frame_id del DMD).
-var _retro_nodo: TextureRect = null
-var _retro_tex: ImageTexture = null
-var _retro_img: Image = null
-var _retro_dim := Vector2i.ZERO
-## Q2: quante volte la texture del backglass è stata rifatta (per le prove: non deve crescere a ogni fotogramma).
-var aggiornamenti_retro := 0
-
-## Q2: riquadro del backglass in Play2D (vuoto se non c'è vista, non è Play2D o la cottura non ha schermo.backglass).
-func riquadro_retro_play2d() -> Rect2:
-	if vista == null or not is_inside_tree():
-		return Rect2()
-	var pv = vista.play2d_vista()
-	if pv == null or pv.dati == null or not bool(pv.dati.ha_schermo_retro):
-		return Rect2()
-	return Hud.riquadro_play2d(pv.dati.schermo_retro, float(pv.fit_x), float(pv.fit_y),
-		get_viewport().get_visible_rect().size)
-
-func _ha_riquadro_retro() -> bool:
-	if vista == null:
-		return false
-	var pv = vista.play2d_vista()
-	return pv != null and pv.dati != null and bool(pv.dati.ha_schermo_retro)
-
-func prepara_retro() -> void:
-	if _retro_nodo != null:
-		return
-	_retro_nodo = TextureRect.new()
-	_retro_nodo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_retro_nodo.stretch_mode = TextureRect.STRETCH_SCALE
-	_retro_nodo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_retro_nodo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_retro_nodo.visible = false
-	add_child(_retro_nodo)
-	# sotto il DMD (che sta in un altro riquadro della cottura) e sopra lo sfondo della striscia
-	if _retro_nodo.get_parent() == self:
-		move_child(_retro_nodo, 1 if get_child_count() > 1 else 0)
-
-## Q2: mostra il backglass reso dal motore (d = MotoreVPX.rendi_backglass, con «reso», «cambiato», «larghezza»,
-## «altezza», «dati» RGBA8). true se il nodo è visibile con l'immagine. Con mostra falso, d vuoto o «reso» falso il
-## nodo si nasconde: in VUPIICS quando nessun renderer disegna la finestra resta vuota (Renderer.cpp 2296-2300).
-func aggiorna_retro(d: Dictionary, mostra: bool) -> bool:
-	if _retro_nodo == null:
-		prepara_retro()
-	if not mostra or d.is_empty() or not bool(d.get("reso", false)):
-		_retro_nodo.visible = false
-		return false
-	var w := int(d.get("larghezza", 0))
-	var h := int(d.get("altezza", 0))
-	if w <= 0 or h <= 0:
-		_retro_nodo.visible = false
-		return false
-	if bool(d.get("cambiato", false)) or _retro_tex == null or _retro_dim != Vector2i(w, h):
-		var t := Time.get_ticks_usec() if _misura else 0
-		var b = d.get("dati", PackedByteArray())
-		if not (b is PackedByteArray) or (b as PackedByteArray).size() < w * h * 4:
-			_retro_nodo.visible = false
-			return false
-		var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, b)
-		if img == null:
-			_retro_nodo.visible = false
-			return false
-		_retro_img = img
-		_retro_tex = ImageTexture.create_from_image(img)
-		_retro_dim = Vector2i(w, h)
-		aggiornamenti_retro += 1
-		if _misura:
-			_mis_add("retro.texture", Time.get_ticks_usec() - t)
-	var tr := Time.get_ticks_usec() if _misura else 0
-	var r := riquadro_retro_play2d()
-	if r.size.x <= 0.0 or r.size.y <= 0.0:
-		_retro_nodo.visible = false
-		return false
-	_retro_nodo.texture = _retro_tex
-	_retro_nodo.position = r.position
-	_retro_nodo.size = r.size
-	_retro_nodo.scale = Vector2.ONE
-	_retro_nodo.visible = true
-	if _misura:
-		_mis_add("retro.riquadro", Time.get_ticks_usec() - tr)
-	return true
-
-## Q2: ogni fotogramma, solo in Play2D con il riquadro schermo.backglass e solo se un plugin ha annunciato il renderer
-## della finestra Backglass (MotoreVPX.ha_backglass): chiede il fotogramma al motore alla misura del riquadro.
-func _process_retro() -> void:
-	if Engine.is_editor_hint() or regole == null:
-		return
-	var tm := Time.get_ticks_usec() if _misura else 0
-	if not _play2d or not _ha_riquadro_retro():
-		aggiorna_retro({}, false)
-		return
-	var tav = regole.tavolo
-	if tav == null or not (tav.has_method("script_vero_acceso") and tav.script_vero_acceso()):
-		aggiorna_retro({}, false)
-		return
-	var st = tav.script_tavolo() if tav.has_method("script_tavolo") else null
-	if st == null or st.get("_motore") == null:
-		aggiorna_retro({}, false)
-		return
-	var motore = st.get("_motore")
-	if not bool(motore.call("ha_backglass")):
-		aggiorna_retro({}, false)
-		return
-	if _misura:
-		_mis_add("retro.stato", Time.get_ticks_usec() - tm)
-		tm = Time.get_ticks_usec()
-	var r := riquadro_retro_play2d()
-	var w := maxi(1, int(round(r.size.x)))
-	var h := maxi(1, int(round(r.size.y)))
-	var d = motore.call("rendi_backglass", w, h)
-	if _misura:
-		_mis_rendi += 1
-		_mis_add("retro.rendi", Time.get_ticks_usec() - tm)
-		tm = Time.get_ticks_usec()
-		if d is Dictionary and bool((d as Dictionary).get("cambiato", false)):
-			_mis_retro_cambi += 1
-	if d is Dictionary:
-		aggiorna_retro(d, true)
-	if _misura:
-		_mis_add("retro.aggiorna", Time.get_ticks_usec() - tm)

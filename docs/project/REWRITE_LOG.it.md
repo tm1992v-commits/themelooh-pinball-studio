@@ -33,6 +33,7 @@ comportamento e controlla il risultato, un altro (DeepSeek) scrive il codice nuo
 |---|---|---|
 | 27/12/2026 | 457 | partenza di questo progetto pubblico, dopo un esame file per file |
 | 27/12/2026 | 371 | `core.vbs` sostituito dal nostro codice; tolti gli script di macchine e PinMAME |
+| 28/12/2026 | 0 | `controller.vbs`, tabellone e scossa sostituiti dal nostro codice; tolti FlexDMD, B2S, PUP, WMP e tutti gli altri plugin |
 
 Il numero viene da un controllo automatico. Comprende anche file da cui non vogliamo dipendere e plugin interi che toglieremo, non solo file con problemi di licenza. Deve arrivare a 0.
 
@@ -85,8 +86,33 @@ La prima versione ne sbagliava uno (fondale che non si può creare), corretta. S
 Cinque tavoli a confronto, 3.359 suoni: stessi nomi, volumi, posizioni e tono. In tre tavoli il banco non fa suonare le palette dallo script: quel caso è
 coperto solo dalla prova a tabella. **Non ancora ascoltato da una persona né riletto da un revisore indipendente.** Dettagli nella versione inglese.
 
+## Parte 3: tabellone (28 dicembre 2026)
+Scena, caratteri, comandi e disegno dei punti sono nostri e sostituiscono il plugin FlexDMD. I nomi chiamati dagli script restano.
+**Differenze note:** caratteri nostri; altezza piccola sempre di 7 punti; punte delle barrette; cornice di 1 punto sui tabelloni 1×32;
+mancano `Alignment` e `AutoPack`; niente luci del fondale B2S; un limite nel riuso di `NewImage("")`; sfondo più uniforme.
+**Somiglianza dichiarata:** 43 dei nostri 94 caratteri di 3×5 punti hanno la stessa forma del vecchio carattere piccolo. Un controllore indipendente ha confrontato vecchio e nuovo codice: nessuna riga copiata trovata.
+
+## Parte 4: valori, nomi e scossa (28 dicembre 2026)
+- I valori predefiniti ora vengono dal file che VPX stesso scrive convertendo pezzi vuoti: 211 nomi su 211, 209 valori identici, 2 diversi oltre la settima cifra.
+- Nomi, numeri e tipi degli script: scritti con regole, non con un elenco copiato. **Dichiarato:** la nostra prima versione li aveva letti da un file di VPX senza licenza chiara.
+- Scossa: riscritta; la pallina arriva negli stessi punti fino all'ultima cifra. **Dichiarato:** le sei funzioni chiamate dal motore hanno gli stessi nomi e lo stesso ordine.
+
+## Parte 5: che cosa contiene un gioco esportato (28 dicembre 2026)
+Prima un gioco si portava dietro tutta la cartella dell'editor. Ora nasce in una cartella vuota da un elenco calcolato, e l'esportazione si ferma se un file manca o non è previsto.
+| Tavolo | Prima | Ora |
+|---|---|---|
+| Tavolo 1 | 425 MB | 360 MB |
+| Tavolo 2 | 338 MB | 183 MB |
+| Tavolo 3 | 313 MB | 234 MB |
+| Tavolo 4 | 298 MB | 192 MB |
+| Tavolo 5 | 275 MB | 188 MB |
+
+I cinque giochi partono senza errori negli script e nelle foto salvate dal gioco sono uguali a prima. **Non ancora giocati a mano.**
+
 ## Che cosa c'è ancora di non nostro
-I plugin di VPX FlexDMD, B2S, PUP, WMP e altri, e alcuni valori e nomi presi da file di VPX.
+Nessun file dell'elenco degli esclusi (28/12/2026). I nomi e i numeri dell'interfaccia degli script sono gli stessi di VPX, perché gli script dei tavoli li usano:
+vedi la sezione sopra. Le vecchie librerie per Windows, ARM e Android contenevano ancora il codice tolto: **tolte il 28 dicembre 2026**, non si ricompilano, perché
+il progetto ora è solo per Linux.
 
 ## Limiti dichiarati
 - Un modello di intelligenza artificiale può ricordare codice pubblico dal suo addestramento. Non possiamo escluderlo; possiamo solo confrontare i risultati, e lo facciamo.

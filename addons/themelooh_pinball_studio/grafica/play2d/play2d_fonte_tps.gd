@@ -21,7 +21,7 @@ const TIPI_VPX := ["bumper", "hittarget", "trigger", "plunger", "flipper", "spin
 ## senza lo script vero. MM = unità VPX -> millimetri (stessa costante di TavoloVPX.MM); l'abbassamento di un bersaglio
 ## abbattuto nel motore TPS è DROP_TARGET_LIMIT di VUPIICS (motore_vpx/bersagli_vpx.gd 16).
 const DROP_BERSAGLIO := 52.0
-const PARK_PREDEFINITO := 0.5 / 3.0      # VUPIICS core/Settings_properties.inl 1177 (ParkPosition)
+const PARK_PREDEFINITO := 0.5 / 3.0      # dati/predefiniti_vpx.json (ParkPosition)
 var _tavolo = null
 var _dati = null
 var _fisica = null
@@ -1563,7 +1563,7 @@ static func _flasher_ruota(p: Vector2, cx: float, cy: float, rot: Vector3, altez
     return Vector3(x2 + cx, y3 + cy, z3 + altezza)
 
 ## parts/flasher.cpp 906-926 (RenderSetup): tu/tv dei 4 punti del flasher, nello stesso ordine di flasher_quadro.
-## ImageAlignment 1 (ImageModeWrap, il predefinito: Settings_properties.inl 1016): sul riquadro dei punti,
+## ImageAlignment 1 (ImageModeWrap, il predefinito: dati/predefiniti_vpx.json): sul riquadro dei punti,
 ## (p - min) / (max - min) con 0 se il riquadro e' piatto (910-911); 0 (ImageModeWorld): sul tavolo intero,
 ## x / (right - left), y / (bottom - top) (912-913, 923-924) con i bordi del tavolo di editor2d.json («tavolo.bordi»),
 ## le stesse formule di importa_cottura.flasher_quad (F1b, 903-940). [] se il flasher non ha 4 punti senza curve.

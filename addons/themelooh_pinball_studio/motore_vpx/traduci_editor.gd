@@ -27,7 +27,7 @@
 ##    diventa un rubber con i suoi punti; una gomma APERTA diventa un anello sottile chiuso attorno alla linea (due
 ##    tratte parallele a ±0,1 mm): il tubo del rubber (spessore 8 VPU) la ricopre e la pallina trova la stessa gomma;
 ##  - `passa_pallina` = vero → nessun pezzo (come oggi);
-##  - predefiniti fisici = quelli di VUPIICS (`core/Settings_properties.inl`, DefaultPropsWall e DefaultPropsRubber):
+##  - predefiniti fisici = quelli di VUPIICS (dati/predefiniti_vpx.json, DefaultPropsWall e DefaultPropsRubber):
 ##    muro 0.3 / 0.0 / 0.3 / 0°, soglia 2, alto 50 VPU; gomma 0.8 / 0.3 / 0.6 / 5°, spessore 8, alta e colpita a 25 VPU.
 ## F4b (18/12/2026, 19/12/2026): anche i PEZZI CHE SI MUOVONO diventano pezzi di VUPIICS (palette → flipper, bumper,
 ## fionde → surface con «slingshot», lancio → plunger, buche e kickback → kicker, spinner, cancelli e muri
@@ -36,7 +36,7 @@
 ## bumper, fionde e molle, `tavolo.bordi`, `elementi`) così che `CaricaVPX` costruisca il mondo come per un tavolo cotto.
 ## F4c (19/12/2026): anche le RAMPE diventano pezzi «ramp» di VUPIICS (dragpoints con position_z, height_bottom/top,
 ## width_bottom/top, type piatta/fili, pareti, filo: stessi campi del JSON dei pezzi e predefiniti di
-## core/Settings_properties.inl 1230-1256; le forme le dà `MotoreVPX.forme_rampa`, codice originale di VUPIICS), i NASTRI
+## dati/predefiniti_vpx.json; le forme le dà `MotoreVPX.forme_rampa`, codice originale di VUPIICS), i NASTRI
 ## danno i loro muri/rampa (CurveEditor.genera_nastri), e la CORSIA DI LANCIO aggiunge il cancelletto a senso unico del
 ## canale curvo (`tavolo["cancello"]` → gate) e la forza giusta della molla (l'editor lancia a `lancio_max` mm/s, non ai
 ## 1036 mm/s dei predefiniti del pistone di VUPIICS; E12 Passo 7: se `lancio["speed_fire"]` è scritta, vince lei).
@@ -51,7 +51,7 @@ const P = preload("res://addons/themelooh_pinball_studio/motore_vpx/predefiniti_
 const VPU_PER_MM := 50.0 / 26.9875
 
 # --- E12 (20/12/2026, Passi 2-7): i predefiniti dei PEZZI di VUPIICS stanno tutti in predefiniti_vpx.gd (P.*),
-# copiati per script da core/Settings_properties.inl e dagli enum di vpinball_standalone_i.h: un solo posto (regola 16/12).
+# copiati per script da dati/predefiniti_vpx.json e dagli enum di motore_vpx/nomi_script.gd: un solo posto (regola 16/12).
 # Qui restano solo le costanti che NON vengono da lì:
 #  - bumper: elasticità e attrito sono i predefiniti di HitObject (physics/collide.h 141-144: 0.3 / 0.0 / 0.3 / 0)
 #    perché Bumper::PhysicSetup non li cambia;
@@ -80,7 +80,7 @@ const BERSAGLIO_MOBILE_PASSO_MIN := 0.5
 const BERSAGLIO_MOBILE_N_MIN := 2
 const BERSAGLIO_MOBILE_N_MAX := 64
 # E11a (19/12/2026): CAMPI dell'editor con un equivalente NATIVO in VUPIICS. Il campo va su un pezzo Trigger CERCHIO
-# (TriggerShape 4 = TriggerButton, core/vpinball.idl 83-95: in VUPIICS parts/trigger.cpp 152-166 crea un
+# (TriggerShape 4 = TriggerButton, motore_vpx/nomi_script.gd: in VUPIICS parts/trigger.cpp 152-166 crea un
 # TriggerHitCircle dal centro al raggio, in z dal piano fino a piano + hit_height) e la fisica la fa la classe di
 # core.vbs: «attira»/«pozzo»/«magnete» -> cvpmMagnet (core.vbs), «gira» -> cvpmTurntable.
 # E11b: anche «pozzo» (cvpmMagnet senza GrabCenter) e «magnete» (cvpmMagnet con GrabCenter) sono Trigger + core.vbs.
@@ -88,10 +88,10 @@ const BERSAGLIO_MOBILE_N_MAX := 64
 # il timer vero lo accende core.vbs quando serve, a 10 ms).
 const CAMPO_TIPI_NATIVI := ["attira", "gira", "pozzo", "magnete"]
 const CAMPO_TRIGGER_PREFISSO := "tps_campo_"
-const CAMPO_TRIGGER_FORMA := 4            # TriggerShape::TriggerButton (core/vpinball.idl 83-95)
+const CAMPO_TRIGGER_FORMA := 4            # TriggerShape::TriggerButton (motore_vpx/nomi_script.gd)
 const CAMPO_TRIGGER_ALTEZZA := 50.0
 const CAMPO_TRIGGER_INTERVALLO := 100
-const CAMPO_RAGGIO_PREDEFINITO := 60.0    # editor/schede.gd 98: predefinito del campo
+const CAMPO_RAGGIO_PREDEFINITO := 60.0    # motore/schede.gd 98: predefinito del campo
 # E11a: il timer lento che serve a vpmTimer.AddTimer (accensione «acceso_per» di un campo da un sensore). In ogni tavolo
 # VPX c'è un pezzo Timer chiamato «PulseTimer»: il nostro core.vbs lo prepara a 40 ms
 # e a ogni scatto fa partire gli AddTimer. Come
@@ -100,9 +100,9 @@ const CAMPO_TIMER_PULSE_INTERVALLO := 100
 # spessore della "pelle" di VPX (physics/physconst.h riga 57: PHYS_SKIN = 25, il raggio della pallina)
 const PELLE := 25.0
 
-# --- F4c (19/12/2026): predefiniti della RAMPA (core/Settings_properties.inl 1230-1256, DefaultPropsRamp) ---
+# --- F4c (19/12/2026): predefiniti della RAMPA (dati/predefiniti_vpx.json, DefaultPropsRamp) ---
 # Valori copiati dal testo di VUPIICS con uno script (nessun numero scritto a mano).
-# tipi di rampa di VPX (core/generated/vpinball_standalone_i.h righe 671-676, enum RampType), copiati con script
+# tipi di rampa di VPX (motore_vpx/nomi_script.gd, enum RampType), copiati con script
 # E8 (19/12/2026): la rampa dell'editor è SOLIDA dove è bassa (`motore/tavolo_fisico.gd` 815-907: `_crea_solido_rampa` /
 # `_pareti_rampa`): sotto `libero_sotto_rampa` mm dal piano del livello due pareti laterali a ±mezza larghezza dal piano
 # fino a oltre la pallina, con invito svasato all'imbocco a terra e chiusure inclinate ai capi del tratto basso. Il pezzo
@@ -148,10 +148,10 @@ const ROTOLAMENTO_SFERA := 5.0 / 7.0       # hitball.cpp / fisica_vpx.gd 193 (sf
 
 # --- F4c (19/12/2026): rampa, nastri e corsia di lancio ---
 # larghezza predefinita di una rampa disegnata senza `larghezza`: 38 mm = 2 x MEZZA_RAMPA (motore/tavolo_fisico.gd
-# riga 820 `MEZZA_RAMPA := 19.0`; editor/schede.gd riga 253 `larghezza`, pred 38)
+# riga 820 `MEZZA_RAMPA := 19.0`; motore/schede.gd riga 253 `larghezza`, pred 38)
 const RAMPA_LARGHEZZA_PREDEFINITA := 38.0
 # vecchiaia del nastro sollevato: `pareti_sx`/`pareti_dx` dicono se le pareti ci sono, `altezza_pareti` quanto sono alte
-# (editor/schede.gd righe 199-207; un nastro senza questi campi usa 25 mm)
+# (motore/schede.gd righe 199-207; un nastro senza questi campi usa 25 mm)
 const NASTRO_ALTEZZA_PARETI := 25.0
 # il cancelletto della corsia di lancio (tavolo["cancello"]: i due capi del varco fra i due archi del canale) diventa un
 # gate a senso unico con questo nome
@@ -483,7 +483,7 @@ static func forme(tavolo: Dictionary) -> Array:
 
 ## EA4 (20/12/2026, decisione del direttore): i campi del pezzo dell'editor che il motore di VUPIICS NON sa fare, con
 ## la spiegazione in italiano semplice. Oggi solo il BUMPER: in VUPIICS è un CERCHIO col solo `raggio`
-## (`Bumper::PhysicSetup`, parts/bumper.cpp 124-128: HitCircle col Radius; Settings_properties.inl 946-962); l'ovale
+## (`Bumper::PhysicSetup`, parts/bumper.cpp 124-128: HitCircle col Radius; dati/predefiniti_vpx.json); l'ovale
 ## dell'editor (`raggio_y`, `angolo_coll`) e il `rimbalzo` (elasticità propria del vecchio motore) restano solo nel
 ## motore dell'editor (l'elasticità del bumper di VUPIICS è quella fissa di HitObject, 0,3: collide.h 141-144).
 ## NESSUNA fisica inventata: qui si dice soltanto cosa si perde col motore di VUPIICS.
@@ -539,7 +539,7 @@ static func ordina_per_parti(forme: Array, parti: Array) -> Array:
 
 # ================================================================================================================
 # F4b (18/12/2026): I PEZZI CHE SI MUOVONO dell'editor diventano pezzi di VUPIICS.
-# Stessi campi del JSON dei pezzi di VUPIICS (tavolo/parts/*.json) e stessi predefiniti di core/Settings_properties.inl.
+# Stessi campi del JSON dei pezzi di VUPIICS (tavolo/parts/*.json) e stessi predefiniti di dati/predefiniti_vpx.json.
 # Le unità sono sempre le VPU (mm × VPU_PER_MM, assi uguali all'editor: y verso il basso); gli angoli sono in GRADI
 # come in VUPIICS (0° = in su, senso orario: `vp = (0, -R)` ruotato di m_angleCur, physics/hitflipper.cpp).
 
@@ -650,7 +650,7 @@ static func fionde(tavolo: Dictionary) -> Array:
 
 
 ## E12 (Passo 7): i campi del Plunger (lanciatore/molla) di VUPIICS che stanno in `tavolo["lancio"]`: nomi del pezzo
-## JSON di VUPIICS (tavolo/parts/Plunger.json) e predefiniti di DefaultPropsPlunger (Settings_properties.inl 1152-1183,
+## JSON di VUPIICS (tavolo/parts/Plunger.json) e predefiniti di DefaultPropsPlunger (dati/predefiniti_vpx.json,
 ## copiati per script in predefiniti_vpx.gd, P.MOLLA_*). Valori in vigore (VPU, VPU/VPT, booleani, testo per la superficie).
 ## Due convenzioni dell'editor, come prima di E12:
 ##  - `width` (VPU) non scritta: si ricava da `corsia_x` (inverso di importa_vpx.gd 891-898: corsia_x = center.x − width·MM − 6),
@@ -973,7 +973,7 @@ static func _nastro_da_id(tavolo: Dictionary, id: String) -> Dictionary:
 ##    del disegno in grafica/vista_2d.gd 1557). L'importatore perde QUALE dei 5 tipi di VPX fosse (1, 2, 3, 4 o 5 fili).
 ##  - pareti: per un nastro sollevato (`da_nastro`) `pareti_sx/dx` e `altezza_pareti` dell'editor (schede.gd 199-207)
 ##    → left/right_wall_height in VPU (zero = nessuna parete: Ramp::PhysicSetup riga 303); per una rampa disegnata i
-##    predefiniti di VUPIICS (62/62, Settings_properties.inl 1240-1241).
+##    predefiniti di VUPIICS (62/62, dati/predefiniti_vpx.json).
 ##  - fisica: se c'è `fisica_vpx` (importa_vpx.gd 383-403 `fisica_pezzo`: elasticita, calo, attrito, dispersione_gradi,
 ##    soglia) si rimettono `elasticity` / `friction` / `scatter` / `threshold` (il calo `elasticity_falloff` non esiste
 ##    nel pezzo rampa di VUPIICS). Senza `fisica_vpx`: predefiniti di VUPIICS (0.3 / 0.3 / 0° / 2, righe 1251-1253) e
@@ -1223,7 +1223,7 @@ static func _zone_pareti_rampe(tavolo: Dictionary) -> Dictionary:
 			var gb: Dictionary = geo[j]
 			if gb.is_empty() or not _box_si_toccano(ga["box"], gb["box"]):
 				continue
-			# stesse regole di `Incroci.trova` (editor/incroci.gd 72 e 91): due rampe che si proseguono
+			# stesse regole di `Incroci.trova` (motore/incroci.gd 72 e 91): due rampe che si proseguono
 			# (`prosegue_in`) non sono un incrocio, e un incontro vicino alle punte di tutte e due è un collegamento
 			if str(ga["prosegue"]) != "" and str(ga["prosegue"]) == str(gb["id"]):
 				continue
@@ -1257,7 +1257,7 @@ static func _zone_pareti_rampe(tavolo: Dictionary) -> Dictionary:
 
 
 ## E11c: un incontro è un incrocio vero e non un collegamento vicino alle punte di tutte e due le rampe (regola di
-## `Incroci.trova`, editor/incroci.gd 91 e 21: `VICINO_ESTREMO` = 30 mm).
+## `Incroci.trova`, motore/incroci.gd 91 e 21: `VICINO_ESTREMO` = 30 mm).
 static func _incrocio_vero(x: Vector2, pa: PackedVector2Array, pb: PackedVector2Array) -> bool:
 	var vicino_a := x.distance_to(pa[0]) < Incroci.VICINO_ESTREMO or x.distance_to(pa[pa.size() - 1]) < Incroci.VICINO_ESTREMO
 	if not vicino_a:
@@ -2247,7 +2247,7 @@ static func spinner(tavolo: Dictionary) -> Array:
 		if nome == "":
 			nome = "spinner%d" % i
 		var pos := _v2(e.get("pos", Vector2.ZERO))
-		# E12 (Passo 5): campi dello Spinner di VUPIICS (Settings_properties.inl 1279-1293), letti dal pezzo.
+		# E12 (Passo 5): campi dello Spinner di VUPIICS (dati/predefiniti_vpx.json), letti dal pezzo.
 		out.append({
 			"$type": "spinner",
 			"name": nome,
@@ -2458,7 +2458,7 @@ static func sensori(tavolo: Dictionary) -> Array:
 		var dim := _v2(e.get("dim", Vector2(36, 8)))
 		var hx := absf(dim.x) * 0.5
 		var hy := absf(dim.y) * 0.5
-		# E12 (Passo 5): campi del Trigger di VUPIICS (Settings_properties.inl 1375-1390). La forma predefinita è
+		# E12 (Passo 5): campi del Trigger di VUPIICS (dati/predefiniti_vpx.json). La forma predefinita è
 		# TriggerWireA (1): un poligono coi 4 punti del rettangolo; con TriggerStar (2) o TriggerButton (4) il trigger
 		# e' un cerchio di raggio `radius` (VPU), come Trigger::PhysicSetup (parts/trigger.cpp 149-166).
 		var forma := int(e.get("shape", P.SENSORE_TIPO))
@@ -2949,7 +2949,7 @@ static func _pezzo_kicker(tavolo: Dictionary, e: Dictionary, indice: int, prefis
 	var r := raggio_mm * VPU_PER_MM
 	# orientamento del calcio: inverso di importa_vpx.gd 669 (`uscita_dir = (sin a, −cos a)`)
 	var orient := rad_to_deg(atan2(dir.x, -dir.y)) if dir != Vector2.ZERO else 0.0
-	# E12 (Passo 5): campi del Kicker di VUPIICS (Settings_properties.inl 1099-1112). FallThrough lo decide il tipo
+	# E12 (Passo 5): campi del Kicker di VUPIICS (dati/predefiniti_vpx.json). FallThrough lo decide il tipo
 	# «scarico» dell'editor (o il campo del pezzo); il raggio d'urto si riduce come parts/kicker.cpp 100-101 solo col
 	# modo legacy (0,6; 0,75 se fall_through), altrimenti resta il raggio pieno.
 	var cade := bool(e.get("fall_through", scarico))
@@ -3026,7 +3026,7 @@ static func _pezzo_bersaglio(tavolo: Dictionary, e: Dictionary, indice: int) -> 
 	var abbattibile := bool(e.get("abbattibile", false))
 	var sx := maxf(absf(dim.x), 1.0) * VPU_PER_MM
 	var ang := rad_to_deg(float(e.get("angolo", 0.0)))
-	# E12 (Passo 5): campi dell'HitTarget di VUPIICS (Settings_properties.inl 1072-1097), letti dal pezzo. TargetType:
+	# E12 (Passo 5): campi dell'HitTarget di VUPIICS (dati/predefiniti_vpx.json), letti dal pezzo. TargetType:
 	# il campo `target_type` (1..9) vince su `abbattibile` (falso = HitTargetRectangle 4, vero = DropTargetSimple 2).
 	var tt := int(e.get("target_type", -1))
 	if tt < 1 or tt > 9:
@@ -3389,9 +3389,9 @@ static func _pezzo_paletta(tavolo: Dictionary, e: Dictionary, indice: int) -> Di
 	# spessore del perno = base_radius: campo VUPIICS in VPU, oppure `spessore` in mm (importa_vpx.gd 639)
 	var rb := float(e.get("base_radius", float(e.get("spessore", P.FLIPPER_BASE_RADIUS * MM)) * VPU_PER_MM))
 	var ang := _angoli_paletta(tavolo, e, verso)
-	# E12 (Passo 4): campi fisici del Flipper di VUPIICS (Settings_properties.inl 1022-1046), letti dal pezzo. Se mancano
+	# E12 (Passo 4): campi fisici del Flipper di VUPIICS (dati/predefiniti_vpx.json), letti dal pezzo. Se mancano
 	# restano i predefiniti di VUPIICS. Con OverridePhysics (del pezzo, oppure del tavolo con OverridePhysicsFlipper)
-	# valgono i valori dell'insieme globale di VUPIICS (Settings_properties.inl 296-454: per N=1..8 uguali ai predefiniti).
+	# valgono i valori dell'insieme globale di VUPIICS (dati/predefiniti_vpx.json: per N=1..8 uguali ai predefiniti).
 	var tp := tavola_fisica_vpx(tavolo)
 	var ov_p := int(e.get("override_physics", 0))
 	var ov := ov_p != 0 or (bool(tp.get("override_physics_flipper", false)) and int(tp.get("override_physics", 0)) != 0)
@@ -3532,7 +3532,7 @@ static func _pezzo_bumper(tavolo: Dictionary, e: Dictionary, indice: int) -> Dic
 	#    (asse x); `raggio_y` e `angolo_coll` non hanno equivalente e si perdono;
 	#  - E12 (Passo 5, difetto 6): `rimbalzo` dell'editor NON è un campo di VUPIICS: il Bumper non ha elasticità propria
 	#    (HitObject 0,3 di collide.h 141-144) e spinge con Force. Resta per il motore vecchio, qui non entra.
-	#  - i campi del Bumper di VUPIICS (Settings_properties.inl 945-962): threshold, scatter (gradi), height_scale,
+	#  - i campi del Bumper di VUPIICS (dati/predefiniti_vpx.json): threshold, scatter (gradi), height_scale,
 	#    collidable, hitEvent; il pezzo puo' avere la stessa chiave del JSON di VUPIICS piu' `hit_event` di TPS.
 	var r := float(e.get("raggio", 26.0)) * VPU_PER_MM
 	return {
@@ -3563,7 +3563,7 @@ static func _pezzo_bumper(tavolo: Dictionary, e: Dictionary, indice: int) -> Dic
 ## (è l'unità di `importa_cottura.gd` 582, `forza = k[1] * 0.53975 * 100`, al contrario).
 static func _forza_bumper(tavolo: Dictionary, e: Dictionary) -> float:
 	# E12 (Passo 5): se il pezzo non ha `forza` e il tavolo non ha la spinta del motore dell'editor (`spinta_bumper`),
-	# vale il predefinito di VUPIICS Force = 15 VPU/VPT (Settings_properties.inl 958).
+	# vale il predefinito di VUPIICS Force = 15 VPU/VPT (dati/predefiniti_vpx.json).
 	var f = tavolo.get("fisica", {})
 	if e.has("forza"):
 		return maxf(float(e["forza"]), 0.0) * VPT / MM
@@ -3573,7 +3573,7 @@ static func _forza_bumper(tavolo: Dictionary, e: Dictionary) -> float:
 
 
 ## La riga di `fisica.bumper` (Export2D.cpp 6158: parte, forza, soglia, dispersione_gradi). F13 (19/12/2026): la
-## soglia è Bumper::m_d.m_threshold (predefinito 1.0, Settings_properties.inl 950), la stessa del pezzo; prima qui
+## soglia è Bumper::m_d.m_threshold (predefinito 1.0, dati/predefiniti_vpx.json), la stessa del pezzo; prima qui
 ## c'era 0.0 (il vecchio Export2D esportava per sbaglio ho->m_threshold, sempre 0: Export2D.cpp 6155-6157).
 static func _fisica_bumper(p: Dictionary) -> Dictionary:
 	return {"parte": str(p["name"]), "forza": float(p["force"]), "soglia": float(p.get("threshold", P.BUMPER_THRESHOLD)),

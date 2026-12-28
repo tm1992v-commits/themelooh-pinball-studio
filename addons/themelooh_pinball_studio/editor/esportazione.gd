@@ -7,6 +7,7 @@
 class_name Esportazione
 
 const DatiAndroid := preload("res://addons/themelooh_pinball_studio/motore/dati_android.gd")
+const LetturaCottura := preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
 const PIATTAFORME := {
 	"linux": {"nome": "PC (Linux)", "preset": "Linux x86_64", "est": ".x86_64"},
 	"windows": {"nome": "PC (Windows)", "preset": "Windows x86_64", "est": ".exe"},
@@ -283,7 +284,7 @@ static func _rel_sicura(rel: String) -> bool:
 	return true
 
 static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartella_gioco: String) -> Dictionary:
-	var out := {"file": 0, "mb": 0.0, "cottura": false, "pack": false, "immagini": false, "vpx": false, "mancanti": []}
+	var out := {"file": 0, "mb": 0.0, "cottura": false, "pack": false, "immagini": false, "mancanti": []}
 	if cartella_gioco == "":
 		return out
 	var src_cot := PercorsiVPX.percorso_vpx(d, "vpx_cottura", cartella_tavolo)
@@ -333,7 +334,7 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 						if pf != "":
 							elenco[pf] = true
 		# sfondo e LED della cottura sono facoltativi: se ci sono vanno nel gioco
-		for fac in ["sfondo.png", "led.json", "tabellone.json", "scene.json", "stati.json"]:
+		for fac in ["sfondo.png", "led.json", "scene.json", "stati.json"]:
 			if FileAccess.file_exists(src_cot.path_join(fac)):
 				elenco[fac] = true
 		for rel in elenco:
@@ -354,16 +355,6 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 			else:
 				_copia_cartella_conta(src_pack.path_join(sub), dst_pack.path_join(sub), out)
 		out["pack"] = true
-		# il .vpx originale, se il gioco lo trova (FlexDMD legge da lì le immagini VPX.* d_border/d_empty… come in
-		# VUPIICS): si copia nel pack, dove la stessa ricerca per nome (`ScriptTavoloVPX.trova_vpx_file`) lo ritrova
-		var vpx := ScriptTavoloVPX.trova_vpx_file(src_pack, src_cot if cot_ok else "")
-		if vpx != "" and FileAccess.file_exists(vpx):
-			if _copia_file_conta(vpx, dst_pack.path_join(vpx.get_file()), out):
-				out["vpx"] = true
-				# riconosciuto solo dal nome della cartella d'origine: qui le cartelle si chiamano «cottura» e «pack», quindi
-				# prende il nome del pack, che la stessa ricerca conosce (senza, FlexDMD non apre il tabellone)
-				if ScriptTavoloVPX.trova_vpx_file(dst_pack, dst_cot if cot_ok else "") == "":
-					DirAccess.rename_absolute(_assoluto(dst_pack.path_join(vpx.get_file())), _assoluto(dst_pack.path_join(CARTELLA_PACK_ESPORTA + ".vpx")))
 		d.erase("suoni_meccanici")
 	# vpx_fisica: file singolo (di solito editor2d.json della cottura)
 	var fis_dest := ""
@@ -404,15 +395,39 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 			d["vpx_fisica"] = fis_dest
 		else:
 			d.erase("vpx_fisica")
+	_alleggerisci_cottura(d, dst_cot.path_join("editor2d.json"), out)
 	return out
+
+## 28/12/2026: nel gioco esportato editor2d.json non porta i dati pesanti che il gioco non legge (urti_tutti,
+## urti): con il motore VPX (vpx_motore Dictionary) le forme d'urto le legge il motore; senza motore servono e il file
+## copiato resta com'è. Il file di partenza nella cartella del tavolo non si tocca: qui si riscrive solo la copia.
+static func _alleggerisci_cottura(d: Dictionary, file: String, out: Dictionary) -> void:
+	if not FileAccess.file_exists(file):
+		return
+	if not (d.get("vpx_motore") is Dictionary):
+		return
+	var js = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if not (js is Dictionary):
+		out["mancanti"].append(file.get_file())
+		return
+	var dati: Dictionary = js
+	for k in LetturaCottura.PESANTI:
+		dati.erase(k)
+	var prima := _mb_di_file(file)
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	if f == null:
+		out["mancanti"].append(file.get_file())
+		return
+	f.store_string(JSON.stringify(dati, "", false, true))
+	f.close()
+	out["mb"] = maxf(0.0, float(out["mb"]) - maxf(0.0, prima - _mb_di_file(file)))
 
 ## Pezzo di frase per il messaggio dell'esportazione: cosa è stato copiato di cottura e pack. "" se niente.
 static func riga_cottura_pack(r: Dictionary) -> String:
 	if not bool(r.get("cottura", false)) and not bool(r.get("pack", false)):
 		return ""
 	var manc: Array = r.get("mancanti", []) if r.get("mancanti") is Array else []
-	var s := ", con cottura e pack nel gioco (%d file, %.1f MB%s)" % [int(r.get("file", 0)), float(r.get("mb", 0.0)),
-		", compreso il .vpx originale" if bool(r.get("vpx", false)) else ""]
+	var s := ", con cottura e pack nel gioco (%d file, %.1f MB)" % [int(r.get("file", 0)), float(r.get("mb", 0.0))]
 	if not manc.is_empty():
 		s += "; non trovati nella cottura: " + ", ".join(manc.slice(0, 6))
 	return s
@@ -429,6 +444,23 @@ static func prepara_gioco(p: ProgettoEditor, in_cartella := "") -> Dictionary:
 	var d := p.desc.duplicate(false)
 	d.erase("cartella_musica")
 	d.erase("tiri_riferimento")
+	# EX4 (28/12/2026): le regole e le luci del tavolo scritte in file FUORI da res:// viaggiano dentro il gioco: si
+	# copiano accanto al tavolo esportato e il tavolo esportato le nomina in res://gioco/. d è una copia di p.desc: il
+	# tavolo aperto resta com'è (il suo percorso assoluto sul disco dell'autore non cambia).
+	var esterni := {}
+	for chiave in ["regole", "luci"]:
+		var percorso := str(d.get(chiave, ""))
+		if percorso == "" or percorso.begins_with("res://"):
+			continue
+		var nome_tavolo := percorso.get_file()
+		if esterni.has(nome_tavolo) and esterni[nome_tavolo] != percorso:
+			return {"ok": false, "messaggio": "I file delle regole e delle luci del tavolo sono diversi ma hanno lo stesso nome (%s): rinominane uno" % nome_tavolo}
+		esterni[nome_tavolo] = percorso
+		if not FileAccess.file_exists(percorso):
+			return {"ok": false, "messaggio": "Il file delle %s del tavolo non c'è: %s" % [chiave, percorso]}
+		if DirAccess.copy_absolute(percorso, gioco.path_join(nome_tavolo)) != OK:
+			return {"ok": false, "messaggio": "Non riesco a copiare nel gioco il file delle %s del tavolo: %s" % [chiave, percorso]}
+		d[chiave] = "res://gioco/" + nome_tavolo
 	# E2: cottura e pack nel gioco (file usati davvero) e percorsi relativi nel tavolo esportato
 	var cp := copia_cottura_e_pack(d, p.cartella, gioco)
 	# R14A: nel pacchetto il tavolo è BINARIO: all'avvio il gioco lo legge a pezzi, senza il picco di memoria del testo
@@ -456,6 +488,7 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 	# 1) il tavolo e le musiche dentro il gioco (R14A: il tavolo in BINARIO dentro il pacchetto)
 	var pg := prepara_gioco(p)
 	if not pg.get("ok", false):
+		_togli_cartella(cartella_gioco())
 		return pg
 	var gioco: String = pg["cartella"]
 	var su: Dictionary = pg["su"]
@@ -476,22 +509,96 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 		if not FileAccess.file_exists(gioco.path_join(DatiAndroid.ARCHIVIO)):
 			return {"ok": false, "messaggio": "L'archivio dei dati del tavolo non è rimasto nella cartella del gioco"}
 	# 2) esportazione con Godot
-	var out_dir := p.cartella.path_join("esportati").path_join(piattaforma)
-	DirAccess.make_dir_recursive_absolute(out_dir)
+	var esportati := p.cartella.path_join("esportati")
+	var in_corso := esportati.path_join("linux_in_corso")
+	var out_dir := esportati.path_join(piattaforma)
+	if piattaforma == "linux":
+		if DirAccess.dir_exists_absolute(in_corso):
+			_svuota(in_corso)
+		DirAccess.make_dir_recursive_absolute(in_corso)
+		out_dir = in_corso
+	else:
+		DirAccess.make_dir_recursive_absolute(out_dir)
 	var out := out_dir.path_join(nome_file(p) + str(pf["est"]))
 	if FileAccess.file_exists(out):
 		DirAccess.remove_absolute(out)
 	var uscita: Array = []
-	var cod := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
-		"--export-release" if piattaforma != "android" else "--export-debug", str(pf["preset"]), out], uscita, true)
-	_svuota(gioco)
-	DirAccess.remove_absolute(gioco)
+	var cod := 0
+	var el := {}
+	var cantiere := ProjectSettings.globalize_path("user://cantiere_esportazione")
+	if piattaforma == "linux":
+		# elenco dei file del gioco e cantiere (progetto Godot con solo quei file): si esporta dal cantiere
+		el = ElencoGioco.calcola(p.desc)
+		var manc: Array = el.get("mancanti", [])
+		if not manc.is_empty():
+			_togli_cartella(in_corso)
+			_svuota(gioco)
+			DirAccess.remove_absolute(gioco)
+			return {"ok": false, "messaggio": "Esportazione fermata: mancano file del gioco: " + ", ".join(PackedStringArray(manc.slice(0, 6)))}
+		if DirAccess.dir_exists_absolute(cantiere):
+			_svuota(cantiere)
+		var cr: Dictionary = ElencoGioco.cantiere(el["file"], cantiere)
+		if not cr.get("ok", false):
+			_togli_cartella(in_corso)
+			_svuota(gioco)
+			DirAccess.remove_absolute(gioco)
+			if DirAccess.dir_exists_absolute(cantiere):
+				_svuota(cantiere)
+				DirAccess.remove_absolute(cantiere)
+			return {"ok": false, "messaggio": "Esportazione fermata: cantiere non pronto: " + str(cr.get("messaggio", ""))}
+		var nel_cantiere := cantiere.path_join("gioco")
+		if DirAccess.rename_absolute(gioco, nel_cantiere) != OK:
+			if not _copia_cartella(gioco, nel_cantiere):
+				_togli_cartella(in_corso)
+				_svuota(gioco)
+				DirAccess.remove_absolute(gioco)
+				if DirAccess.dir_exists_absolute(cantiere):
+					_svuota(cantiere)
+					DirAccess.remove_absolute(cantiere)
+				return {"ok": false, "messaggio": "Esportazione fermata: copia dei dati del tavolo non riuscita"}
+			_svuota(gioco)
+			DirAccess.remove_absolute(gioco)
+		# importazione e poi esportazione dal cantiere
+		OS.execute(OS.get_executable_path(), ["--headless", "--path", cantiere, "--import"], uscita, true)
+		uscita.clear()
+		cod = OS.execute(OS.get_executable_path(), ["--headless", "--path", cantiere, "--export-release", str(pf["preset"]), out], uscita, true)
+		# il cantiere e la cartella gioco nel progetto non si lasciano in giro
+		_svuota(cantiere)
+		DirAccess.remove_absolute(cantiere)
+		if DirAccess.dir_exists_absolute(gioco):
+			_svuota(gioco)
+			DirAccess.remove_absolute(gioco)
+	else:
+		cod = OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+			"--export-release" if piattaforma != "android" else "--export-debug", str(pf["preset"]), out], uscita, true)
+		_svuota(gioco)
+		DirAccess.remove_absolute(gioco)
 	if not FileAccess.file_exists(out):
+		if piattaforma == "linux":
+			_togli_cartella(in_corso)
 		var testo := "\n".join(uscita)
 		var perche := "mancano i «modelli di esportazione» di Godot per questa piattaforma" if testo.contains("template") else "vedi il Diario"
 		return {"ok": false, "messaggio": "Esportazione NON riuscita (%s, codice %d)" % [perche, cod], "dettagli": testo.right(1500)}
+	# controllo del pacchetto (Linux): dentro solo i file dell'elenco
+	if piattaforma == "linux":
+		var c := ElencoGioco.controlla(out, el["file"])
+		if bool(c.get("illeggibile", false)):
+			_togli_cartella(in_corso)
+			return {"ok": false, "messaggio": "Esportazione fermata: il pacchetto non si legge"}
+		var est: Array = c.get("estranei", [])
+		var ass: Array = c.get("assenti", [])
+		if not est.is_empty() or not ass.is_empty():
+			_togli_cartella(in_corso)
+			return {"ok": false, "messaggio": "Esportazione fermata: nel gioco ci sono file non previsti: %s / mancano: %s" % [", ".join(PackedStringArray(est.slice(0, 6))), ", ".join(PackedStringArray(ass.slice(0, 6)))]}
+		# il gioco nuovo prende il posto di quello vecchio solo ora (quello vecchio va nel cestino)
+		var vecchia := esportati.path_join("linux")
+		if not _sostituisci(in_corso, vecchia):
+			return {"ok": false, "messaggio": "Il gioco nuovo è pronto in esportati/linux_in_corso, ma non riesco a mettere da parte quello vecchio"}
+		out = vecchia.path_join(out.get_file())
+		out_dir = vecchia
 	# 3) file legali (closed source) col NOME DEL TAVOLO al posto di quello del modello, e registro licenze
 	var titolo := str(p.desc.get("titolo", p.desc.get("nome", "tavolo"))).strip_edges()
+	var legali_mancanti: Array = []
 	for f in FILE_LEGALI:
 		var src := ProjectSettings.globalize_path(CARTELLA_MODELLI_LEGALI).path_join(f)
 		if FileAccess.file_exists(src):
@@ -500,6 +607,10 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 			if fw != null:
 				fw.store_string(testo)
 				fw.close()
+			else:
+				legali_mancanti.append(f)
+		else:
+			legali_mancanti.append(f)
 	var lg := FileAccess.open(out_dir.path_join("LEGGIMI_ESPORTAZIONE.md"), FileAccess.WRITE)
 	if lg != null:
 		lg.store_string("# %s – gioco esportato da TheMelooh Pinball Studio (%s)\n\n" % [titolo.capitalize(), Time.get_date_string_from_system()]
@@ -515,7 +626,14 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 	if FileAccess.file_exists(reg):
 		DirAccess.copy_absolute(reg, out_dir.path_join(ProgettoEditor.FILE_REGISTRO))
 	var mb := float(FileAccess.open(out, FileAccess.READ).get_length()) / 1048576.0
-	return {"ok": true, "messaggio": "Gioco %s pronto: %s (%.0f MB)%s%s, con i file legali e il registro licenze" % [pf["nome"], out.get_file(), mb, riga_suoni_tavolo(su), riga_cottura_pack(pg.get("cottura_pack", {}))], "file": out}
+	var frase := "Gioco %s pronto: %s (%.0f MB)%s%s" % [pf["nome"], out.get_file(), mb, riga_suoni_tavolo(su), riga_cottura_pack(pg.get("cottura_pack", {}))]
+	if piattaforma == "linux":
+		frase += ", %d file dell'elenco" % (el.get("file", []) as Array).size()
+	if legali_mancanti.is_empty():
+		frase += ", con i file legali e il registro licenze"
+	else:
+		frase += ", ATTENZIONE: mancano i testi legali %s (il registro licenze c'è)" % ", ".join(PackedStringArray(legali_mancanti))
+	return {"ok": true, "messaggio": frase, "file": out}
 
 ## PROGETTO GODOT 4.7 completo e indipendente: motore, grafica, menu, il tavolo in res://gioco/tavolo.tavolo (testo
 ## leggibile), le immagini come file PNG in res://gioco/immagini/, le musiche, i file legali e un LEGGIMI in italiano.
@@ -584,15 +702,21 @@ static func esporta_progetto(p: ProgettoEditor, cartella_out := "") -> Dictionar
 	return {"ok": true, "messaggio": "Progetto Godot pronto (%d immagini come PNG)%s%s: cartella «esportati/progetto_godot/%s». Aprilo in Godot con «Apri in Godot» o da Godot → Importa → project.godot" % [n_img, riga_suoni_tavolo(su), riga_cottura_pack(cp), nome_file(p)], "file": out, "cottura_pack": cp}
 
 ## Copia ricorsiva (senza le cartelle di FUORI_DAL_PROGETTO al primo livello e senza i file .tmp).
-static func _copia_cartella(da: String, a: String, radice := false) -> void:
-	DirAccess.make_dir_recursive_absolute(a)
+## Ritorna falso se una cartella non si crea o una copia non riesce (continua comunque con gli altri file).
+static func _copia_cartella(da: String, a: String, radice := false) -> bool:
+	var riuscita := true
+	if DirAccess.make_dir_recursive_absolute(a) != OK:
+		riuscita = false
 	for f in DirAccess.get_files_at(da):
 		if not f.ends_with(".tmp"):
-			DirAccess.copy_absolute(da.path_join(f), a.path_join(f))
+			if DirAccess.copy_absolute(da.path_join(f), a.path_join(f)) != OK:
+				riuscita = false
 	for sub in DirAccess.get_directories_at(da):
 		if radice and sub in FUORI_DAL_PROGETTO:
 			continue
-		_copia_cartella(da.path_join(sub), a.path_join(sub))
+		if not _copia_cartella(da.path_join(sub), a.path_join(sub)):
+			riuscita = false
+	return riuscita
 
 const LEGGIMI_GODOT := """# {TITOLO} – progetto Godot (esportato da TheMelooh Pinball Studio il {DATA})
 
@@ -627,6 +751,27 @@ esportazione di Godot. **Chiavi, keystore e ID della pubblicità non sono qui e 
 - `LICENZE_GRAFICA_E_MUSICA.md`: da dove viene ogni immagine e musica.
 - `THIRD_PARTY_LICENSES.md`: licenze del motore Godot e dei suoni.
 """
+
+## Svuota e toglie una cartella (se c'è): per la pulizia delle cartelle di lavoro.
+static func _togli_cartella(dir: String) -> void:
+	if DirAccess.dir_exists_absolute(dir):
+		_svuota(dir)
+		DirAccess.remove_absolute(dir)
+
+## Mette al posto della cartella `vecchia` quella `nuova` appena preparata: se `vecchia` contiene qualcosa va nel
+## cestino (se il cestino non riesce non si cancella niente e ritorna falso); se è vuota si toglie; poi si rinomina.
+static func _sostituisci(nuova: String, vecchia: String) -> bool:
+	if DirAccess.dir_exists_absolute(vecchia):
+		var da := DirAccess.open(vecchia)
+		var vuota := false
+		if da != null:
+			da.include_hidden = true
+			vuota = da.get_files().is_empty() and da.get_directories().is_empty()
+		if vuota:
+			DirAccess.remove_absolute(vecchia)
+		elif OS.move_to_trash(vecchia) != OK:
+			return false
+	return DirAccess.rename_absolute(nuova, vecchia) == OK
 
 static func _svuota(dir: String, tieni: Array = []) -> void:
 	# v0.26: anche file e cartelle NASCOSTI (es. .git di un rilascio precedente), tranne quelli in `tieni`

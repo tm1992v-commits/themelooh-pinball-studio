@@ -47,6 +47,11 @@ static func indice() -> Dictionary:
 			_indice = j
 	return _indice
 
+## 28/12/2026: vero se la libreria base c'è (indice.json con delle voci). Senza, i pezzi usano il disegno di Godot.
+static func ha_base() -> bool:
+	var v = indice().get("voci", {})
+	return v is Dictionary and not (v as Dictionary).is_empty()
+
 static func texture(rel: String) -> Texture2D:
 	if _tex.has(rel):
 		return _tex[rel]
@@ -262,12 +267,16 @@ static func _voci_tipo(tipo: String) -> Dictionary:
 	var tt = v.get(tipo, {})
 	return tt if tt is Dictionary else {}
 
+## 28/12/2026: tipi di pezzo riconosciuti senza indice (la libreria base puo' mancare).
+const TIPI := ["rampa", "bumper", "palette", "spinner", "cancelli", "bersagli", "sensori", "molla", "inserti", "buche", "elastici", "fionde", "pallina", "nastro", "muri"]
+
 static func _tipo_di(chiave: String) -> String:
-	var v = indice().get("voci", {})
-	if not v is Dictionary: return ""
-	if v.has(chiave): return chiave
-	if chiave == "rampe" and v.has("rampa"): return "rampa"
-	if chiave == "nastri" and v.has("nastro"): return "nastro"
+	if chiave == "rampe":
+		return "rampa"
+	if chiave == "nastri":
+		return "nastro"
+	if chiave in TIPI:
+		return chiave
 	return ""
 
 static func _stile_predefinito(tipo: String) -> String:

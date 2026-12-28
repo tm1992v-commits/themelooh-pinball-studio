@@ -1,49 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Pinball Editor 2D - OUR OWN minimal stand-in for the VPX nudge handler (physics/cabinet/NudgeHandler.h of VUPIICS, GPLv3+).
-// 25/12/2026: keyboard nudge of the table script (Nudge angle, force) with the ORIGINAL VUPIICS model, copied unchanged in
-// vpx/physics/cabinet (KeyboardNudge, CabinetPhysics). Mode and strength are the VUPIICS defaults (Settings_properties.inl:
-// KeyboardNudgeMode 2 = VPX_CAB_MODEL, KeyboardNudgeStrength 1). No accelerometer/gamepad: without a nudge the acceleration is zero.
+// Contratto della scossa del mobile (tastiera) e classe NudgeHandler usata dal motore:
+// una scossa alla volta, azzerabile a tavolo nuovo, accelerazione del mobile risultante.
+
 #pragma once
+
 #include <memory>
 #include "math/vector.h"
 
-namespace VPX::Physics
-{
-class NudgeSource
-{
-public:
-   virtual ~NudgeSource() = default;
-   virtual void StepOneMillisecond() = 0;
-   virtual bool IsActive() const = 0;
-   virtual float GetStrengthScale() const = 0;
-   virtual void SetStrengthScale(float scale) = 0;
-   virtual const Vertex2D &GetCabinetAcceleration() const = 0; // m/s^2
-   virtual const Vertex2D &GetCabinetOffset() const = 0; // m
+namespace VPX::Physics {
+
+struct NudgeSensor {
+	static constexpr float StrongNudgeAcceleration = 0.7f * 9.80665f;
 };
 
-class NudgeSensor : public NudgeSource
-{
+class KeyboardNudge {
 public:
-   static constexpr float StrongNudgeAcceleration = 0.7f * 9.80665f; // same value as VUPIICS
+	virtual ~KeyboardNudge() = default;
+	virtual float GetStrengthScale() const = 0;
+	virtual void SetStrengthScale(float) = 0;
+	virtual void Nudge(float, float) = 0;
+	virtual void StepOneMillisecond() = 0;
+	virtual const Vertex2D& GetCabinetAcceleration() const = 0;
+	virtual const Vertex2D& GetCabinetOffset() const = 0;
+	virtual bool IsActive() const = 0;
 };
 
-class KeyboardNudge : public NudgeSource
-{
-public:
-   virtual void Nudge(float angle, float force) = 0;
-};
-}
+} // namespace VPX::Physics
 
-class NudgeHandler
-{
+class NudgeHandler {
 public:
-   NudgeHandler();
-   ~NudgeHandler();
-   void Azzera(); // new table: cabinet still
-   void ApplyKeyboardImpulse(float angle, float force);
-   void StepOneMillisecond();
-   Vertex2D GetCabinetAcceleration() const; // m/s^2 in the horizontal cabinet plane
+	NudgeHandler();
+	~NudgeHandler();
+	void Azzera();
+	void ApplyKeyboardImpulse(float angolo, float forza);
+	void StepOneMillisecond();
+	Vertex2D GetCabinetAcceleration() const;
 
 private:
-   std::unique_ptr<VPX::Physics::KeyboardNudge> m_keyboardNudge;
+	std::unique_ptr<VPX::Physics::KeyboardNudge> m_nudge;
 };

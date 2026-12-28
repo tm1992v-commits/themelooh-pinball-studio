@@ -337,7 +337,7 @@ struct DatiTavolo {
 	float elasticity_falloff = 0.f, scatter = 0.f;     // table scatter in DEGREES
 	int override_physics = 0; // 0 = the table values; 1..n = override set (as VUPIICS m_overridePhysics)
 	float override_min_slope = 6.f, override_max_slope = 6.f, override_gravity_constant = 0.97f * 1.81751f;
-	float override_contact_friction = 0.075f, override_elasticity = 0.25f; // Settings_properties.inl: DEFAULT_TABLE_ELASTICITY 0.25
+	float override_contact_friction = 0.075f, override_elasticity = 0.25f; // dati/predefiniti_vpx.json: DEFAULT_TABLE_ELASTICITY 0.25
 	float override_elasticity_falloff = 0.f, override_scatter_angle = 0.f; // degrees
 	// E12 (20/12/2026): m_defaultScatter, nudge time and physics max loops of the table (pintable.h 708-717);
 	// default_scatter is in DEGREES, the override set contact scatter angle is DEGREE 0.5 (DEFAULT_TABLE_SCATTERANGLE)

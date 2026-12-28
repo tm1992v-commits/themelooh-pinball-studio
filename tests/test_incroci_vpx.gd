@@ -3,7 +3,7 @@
 ## Due rampe che si incrociano a metà (A verticale, B orizzontale), tradotte da TraduciEditor come in gioco
 ## (dati_motore → CaricaVPX → mondo C++). Pallina lanciata lungo A a -1500 mm/s; si registra se prosegue su A,
 ## si ferma, rimbalza o passa su B.
-## Casi: (1) stessa quota, (2) A 32 mm sopra B (margine LIBERO di editor/incroci.gd), (3) A 62 mm sopra B,
+## Casi: (1) stessa quota, (2) A 32 mm sopra B (margine LIBERO di motore/incroci.gd), (3) A 62 mm sopra B,
 ## (4) stessa quota con pareti a 0 (altezza_pareti 0 del nastro da cui TraduciEditor prende le pareti).
 ## E11c (20/12/2026): le PARETI che fermano la pallina dell'altra rampa si tolgono nella zona dell'incrocio
 ## (`TraduciEditor._zone_pareti_rampe`): i casi (1) e (5) ora passano come il (4); i casi (2) e (3) restano com'erano

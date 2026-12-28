@@ -7,7 +7,7 @@
 ## nessuna formula. «Territori» e «torrette» sono pezzi nativi (Trigger, Bumper): NON accendono questo script.
 extends RefCounted
 
-## Forza predefinita di un campo «attira» in unita' VPX: editor/schede.gd 95 (forza_vpx, pred 3.0).
+## Forza predefinita di un campo «attira» in unita' VPX: motore/schede.gd 95 (forza_vpx, pred 3.0).
 const FORZA_VPX_PREDEFINITA := 3.0
 ## Velocita' massima predefinita del piatto rotante quando il campo non la scrive (motore/tavolo_fisico.gd 2296).
 const VELOCITA_PREDEFINITA := 10.0

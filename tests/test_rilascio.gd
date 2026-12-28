@@ -83,8 +83,8 @@ func _ready() -> void:
 	var tag_rimasto: bool = Rilascio._git(src, ["rev-parse", "-q", "--verify", "refs/tags/v1.0.0"])["ok"]
 	_prova("pubblicazione fallita: rilascio NON ufficiale e tag tolto", not r2["ok"] and str(r2["messaggio"]).contains("NON ufficiale") and not tag_rimasto)
 	# 5) rilascio completo
-	# tutte e 4 le versioni chieste, ma Android SENZA conferma: deve saltarlo e dirlo
-	var r := Rilascio.rilascia(p, {"consenso": true, "dest": dest, "note": "Prima versione", "piattaforme": ["linux", "windows", "pi", "android"]})
+	# 28/12/2026: TPS si fa solo per Linux (PC e mini PC). Android è chiesto SENZA conferma: deve saltarlo e dirlo
+	var r := Rilascio.rilascia(p, {"consenso": true, "dest": dest, "note": "Prima versione", "piattaforme": ["linux", "android"]})
 	for ps in r.get("passi", []):
 		print("   ", "✔" if ps[1] else "✖", " ", ps[0], " – ", ps[2])
 	_prova("rilascio ufficiale completo", r["ok"])
@@ -97,7 +97,7 @@ func _ready() -> void:
 	OS.execute("git", ["ls-remote", remoto, "refs/tags/v1.0.0"], out, true)
 	_prova("il tag pubblicato punta al commit del rilascio", "".join(out).begins_with(str(r["commit"])))
 	var ri = JSON.parse_string(FileAccess.get_file_as_string(pk.path_join("RELEASE_INFO.json")))
-	_prova("RELEASE_INFO: versione, commit, URL, hash e runtime", ri["versione"] == "1.0.0" and ri["commit"] == r["commit"] and ri["repository"] == remoto and ri["giochi"].size() == 3 and ri["giochi"].all(func(g): return str(g["sha256"]).length() == 64) and str(ri["runtime"]).contains("Godot"))
+	_prova("RELEASE_INFO: versione, commit, URL, hash e runtime", ri["versione"] == "1.0.0" and ri["commit"] == r["commit"] and ri["repository"] == remoto and ri["giochi"].size() == 1 and ri["giochi"].all(func(g): return str(g["sha256"]).length() == 64) and str(ri["runtime"]).contains("Godot"))
 	var mf = JSON.parse_string(FileAccess.get_file_as_string(pk.path_join("LICENSE_MANIFEST.json")))
 	_prova("manifest: codice GPL, contenuti CC BY-SA, immagine con autore", mf["licenza_codice"] == "GPL-3.0-or-later" and mf["licenza_contenuti"] == "CC-BY-SA-4.0" and mf["componenti"].any(func(c): return str(c.get("componente", "")) == "fondo_tavolo" and c["titolari"] == ["Pinco Pallino"]))
 	_prova("crediti: autore del pinball e dell'editor, distinti", FileAccess.get_file_as_string(pk.path_join("CREDITS.md")).contains("Pinco Pallino") and FileAccess.get_file_as_string(pk.path_join("CREDITS.md")).contains("Created by " + LicenzeProgetto.AUTORE_EDITOR))
@@ -106,7 +106,7 @@ func _ready() -> void:
 	_prova("sorgente senza prove, strumenti né modelli legali privati", not DirAccess.dir_exists_absolute(pk.path_join("SOURCE/tests")) and not DirAccess.dir_exists_absolute(pk.path_join("SOURCE/licenze_giochi")) and FileAccess.get_file_as_string(pk.path_join("SOURCE/LICENSE")).contains("GNU GENERAL PUBLIC LICENSE"))
 	_prova("immagine originale nella cartella ASSETS", FileAccess.file_exists(pk.path_join("ASSETS/immagini/fondo_tavolo.png")))
 	# il gioco compilato parte
-	_prova("tre versioni: PC Linux, PC Windows, Raspberry Pi (Android solo con conferma)", FileAccess.file_exists(pk.path_join("GAME/linux/prova-rilascio.x86_64")) and FileAccess.file_exists(pk.path_join("GAME/windows/prova-rilascio.exe")) and FileAccess.file_exists(pk.path_join("GAME/raspberry_pi/prova-rilascio.arm64")) and not DirAccess.dir_exists_absolute(pk.path_join("GAME/android")))
+	_prova("una versione sola: PC Linux (Android solo con conferma)", FileAccess.file_exists(pk.path_join("GAME/linux/prova-rilascio.x86_64")) and Array(DirAccess.get_directories_at(pk.path_join("GAME"))) == ["linux"], str(DirAccess.get_directories_at(pk.path_join("GAME"))))
 	_prova("passo Android: non creato senza conferma", r["passi"].any(func(x): return str(x[0]).contains("Android") and str(x[2]).contains("conferma")))
 	var gioco := pk.path_join("GAME/linux/prova-rilascio.x86_64")
 	var codice := OS.execute(gioco, ["--headless", "--quit-after", "120"], [], true)

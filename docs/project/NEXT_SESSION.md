@@ -27,12 +27,10 @@ State: `PROJECT_STATE.md` · decisions: `PROJECT_DECISIONS.md` · tasks: `TASK_B
 Done and verified on the PC with photos saved by the game, FPS and unit tests:
 - Bakes for the 7" portrait screen made by VUPIICS (screen profile tool, framing under the top band).
 - Tables drawn with the translated VUPIICS 2D player over the whole window; final alpha 1.
-- Score display (FlexDMD) in its bake area, colour DMD fixed (the shader read an unbound texture).
-- Backglass of the B2S plugin drawn by the plugin host (ancillary renderer, `Renderer::DrawImage` in C++), in its
-  bake area; table path fix so B2S finds the `.directb2s`; mip filter overflow fixed.
+- Score display (our own since 2026-12-28) in its bake area, colour DMD fixed (the shader read an unbound texture).
 - 2D drawing moved to C++ (lights, flashers, sorted parts): about 89-95 FPS on the study tables (was 46).
 - Round menu/camera buttons placed under the top band when the bake has one.
-- Plugins working with the host: FlexDMD, PUP, B2S (PinMAME was removed on 2026-12-27: no ROM tables).
+- VPX plugins (FlexDMD, PUP, B2S, WMP, PinMAME) were removed on 2026-12-27 and 2026-12-28.
 
 ## CI update (2026-12-27)
 GitHub Actions runs the test suites on pushes to every branch, as well as pull request events. The window-based

@@ -375,7 +375,6 @@ func _accendi_script_vero() -> void:
 		return
 	var st = ScriptGioco.new()
 	st.suoni_tps = str(d.get("suoni_meccanici", "")) == "tps"
-	if Parametri.senza("plugin"): st.plugin_veri = false
 	if not st.carica(motore, pack, _cartelle_script_vpx(pack), cottura, dati_cottura):
 		var r0: Dictionary = st.rapporto()
 		push_warning("TavoloVPX: script del tavolo non caricato: %s" % str(r0.get("errori", [])))
@@ -843,6 +842,7 @@ func _physics_process(delta: float) -> void:
 	if fisica.mondo != null and ms_anima > 0:
 		fisica.mondo.anima_fotogramma(float(ms_anima))
 	if _script_tavolo != null:
+		_script_tavolo.avanza_tabellone(delta)
 		_script_tavolo.scatta_timer_fotogramma(-1)
 	if OS.has_environment("TAVOLO_VPX_LENTO") and Time.get_ticks_usec() - t0 > 20000:
 		for vb in fisica.palline:

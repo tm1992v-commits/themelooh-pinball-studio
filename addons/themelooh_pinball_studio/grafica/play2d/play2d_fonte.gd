@@ -181,7 +181,7 @@ func luce_colore(_nome: String) -> int:
 
 
 ## Play2D.cpp:2934,3108,3123 (light->m_d.m_intensity): intensità della luce nel .vpx (quella piena). Predefinito 10.0, il
-## predefinito di Intensity (core/Settings_properties.inl:1123).
+## predefinito di Intensity (dati/predefiniti_vpx.json).
 func luce_intensita(_nome: String) -> float:
 	return 10.0
 
@@ -204,7 +204,7 @@ func luce_centro(_nome: String) -> Vector2:
 
 
 ## Play2D.cpp:2986,3031 (light->m_d.m_bulbHaloHeight): quota dell'alone della luce sopra il piano. Predefinito 28.0, il
-## predefinito di BulbHaloHeight (core/Settings_properties.inl:1135).
+## predefinito di BulbHaloHeight (dati/predefiniti_vpx.json).
 func luce_altezza_alone(_nome: String) -> float:
 	return 28.0
 
@@ -245,13 +245,13 @@ func flasher_modo_render(_nome: String) -> int:
 
 
 ## Play2D.cpp:3103,3133,3180,3261 (FlasherData::m_color, COLORREF = 0x00BBGGRR). Predefinito RGB(50, 200, 50) = 0x32C832,
-## il predefinito di Color (core/Settings_properties.inl:1006).
+## il predefinito di Color (dati/predefiniti_vpx.json).
 func flasher_colore(_nome: String) -> int:
 	return 0x32C832
 
 
 ## Play2D.cpp:3105,3120,3135 ((float)FlasherData::m_alpha: in C++ è un intero). Predefinito 100.0, il predefinito di
-## Opacity (core/Settings_properties.inl:1009).
+## Opacity (dati/predefiniti_vpx.json).
 func flasher_alpha(_nome: String) -> float:
 	return 100.0
 
@@ -268,25 +268,25 @@ func flasher_scala_intensita(_nome: String) -> float:
 
 
 ## Play2D.cpp:3182,3240 (FlasherData::m_height: quota del flasher, unità VPX). Predefinito 50.0, il predefinito di Height
-## (core/Settings_properties.inl:1002).
+## (dati/predefiniti_vpx.json).
 func flasher_altezza(_nome: String) -> float:
 	return 50.0
 
 
 ## Play2D.cpp:3262 (FlasherData::m_modulate_vs_add). Predefinito 0.9, il predefinito di ModulateVsAdd
-## (core/Settings_properties.inl:1010).
+## (dati/predefiniti_vpx.json).
 func flasher_modula_vs_add(_nome: String) -> float:
 	return 0.9
 
 
 ## Play2D.cpp:3282,3302-3310 (FlasherData::m_addBlend): 0 = AB_NONE (alpha semplice), 1 = AB_ADD, 2 = AB_ABSORB
-## (flasher.h:59-64). Predefinito 0 = AB_NONE, il predefinito di AddBlend (core/Settings_properties.inl:1013).
+## (flasher.h:59-64). Predefinito 0 = AB_NONE, il predefinito di AddBlend (dati/predefiniti_vpx.json).
 func flasher_add_blend(_nome: String) -> int:
 	return 0
 
 
 ## Play2D.cpp:3211 (FlasherData::m_szImageA): nome dell'immagine del flasher. Predefinito "", il predefinito di ImageA
-## (core/Settings_properties.inl:1007).
+## (dati/predefiniti_vpx.json).
 func flasher_immagine(_nome: String) -> String:
 	return ""
 

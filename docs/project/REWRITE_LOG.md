@@ -33,6 +33,7 @@ one (DeepSeek) writes the new code in an isolated environment where the old file
 |---|---|---|
 | 2026-12-27 | 457 | starting point of this public repository, after a file-by-file audit |
 | 2026-12-27 | 371 | `core.vbs` replaced by our own code; machine scripts and PinMAME removed |
+| 2026-12-28 | 0 | `controller.vbs`, score display and nudge replaced by our own code; FlexDMD, B2S, PUP, WMP and all other plugins removed |
 
 The number comes from an automatic check. It includes files we do not want to rely on and whole plugins that will go, not only files with licence problems. It must reach 0.
 
@@ -100,11 +101,35 @@ The bench runs with `tests/prova_meccanismi.sh`.
 - **Limits:** three tables play no flipper sound from the script in this bench; that case is covered only by the measured table. For one table
   the bench replaces, in memory, a function that seeds chance with the real clock. **Not listened to by a person yet, no independent review yet.**
 
+## Part 3: score display (28 December 2026)
+Our own scene, characters, commands and dot shader replace the FlexDMD plugin. The names called by scripts are kept.
+**Known differences:** our own characters; the small height is always 7 dots; the ends of the segment bars; a 1-dot frame on 1×32 displays;
+`Alignment` and `AutoPack` are missing; no B2S backglass lights; a limit on reusing `NewImage("")`; the background is more even.
+**Declared similar:** 43 of our 94 characters of 3×5 dots have the same shape as the old small font. An independent reviewer compared old and new code: no copied line found.
+
+## Part 4: values, names and nudge (28 December 2026)
+- Default values now come from the file VPX itself writes when it converts empty parts: 211 names out of 211, 209 identical values, 2 differ after the seventh digit.
+- Script names, numbers and types: written by rules instead of a copied list. **Declared:** our first version read them from a VPX file without a clear licence.
+- Nudge: rewritten; the ball reaches the same points to the last digit. **Declared:** the six functions the engine calls keep names and order.
+
+## Part 5: what an exported game contains (28 December 2026)
+Before, a game carried the whole editor folder. Now it is built in an empty folder from a computed list, and the export stops if a file is missing or unexpected.
+| Table | Before | Now |
+|---|---|---|
+| Table 1 | 425 MB | 360 MB |
+| Table 2 | 338 MB | 183 MB |
+| Table 3 | 313 MB | 234 MB |
+| Table 4 | 298 MB | 192 MB |
+| Table 5 | 275 MB | 188 MB |
+
+The five games start with no script errors and look the same as before in the photos taken by the game. **Not played by hand yet.**
+
 ## What is still here and not ours
-The FlexDMD, B2S, PUP, WMP and other VPX plugins, and some values and names taken from VPX files.
+No file of the excluded list (2026-12-28). The names and numbers of the script interface are the same as in VPX, because table scripts use them:
+see the section above. The old Windows, ARM and Android libraries still contained the removed code: **removed on 28 December 2026**, not rebuilt, because the
+project now targets Linux only.
 
 ## Known limits
-- `tests/test_plugin_ospite.tscn` has 2 failed checks out of 17 in this public copy (number of registered plugin classes). They failed before part 2 too; still open (27 December 2026).
 - An AI model may remember public code from its training. We cannot rule that out; we can only compare the results, and we do.
   In the log of version 1 the model names the old timer and tries to recall its structure, then notes that it must not copy it. That version was discarded.
 - Old files remain in the git history of this repository, even after they are removed from the current version.

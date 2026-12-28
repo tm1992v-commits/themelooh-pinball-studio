@@ -18,7 +18,7 @@ VUPIICS_PREDEFINITO = os.path.normpath(os.path.join(QUI, "..", "..", "..", "VPC_
 USCITA_PREDEFINITA = os.path.normpath(os.path.join(QUI, "..", "addons", "themelooh_pinball_studio", "motore_vpx",
                                                    "bersagli_mesh_vpx.gd"))
 
-# TargetType 1..9 (vpinball_standalone_i.h 710-720): (file, nome mesh, nome indici)
+# TargetType 1..9 (motore_vpx/nomi_script.gd): (file, nome mesh, nome indici)
 MESH = [
     (1, "dropTargetT2Mesh.h", "hitTargetT2Mesh", "hitTargetT2Indices"),
     (2, "dropTargetT3Mesh.h", "hitTargetT3Mesh", "hitTargetT3Indices"),

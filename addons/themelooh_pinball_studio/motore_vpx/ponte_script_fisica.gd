@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 ## PONTE FRA GLI EVENTI DELLA FISICA (FisicaVPX) E LE Sub DELLO SCRIPT (ScriptTavoloVPX), come VUPIICS (S2c1a,
-## 16/12/2026). I nomi degli eventi e i loro parametri sono quelli dell'API di script di VPX (src/core/vpinball.idl
-## e src/core/generated/vpinball_standalone_i_proxy.cpp, GPLv3+): Hit(), Unhit(), Slingshot(), Spin(), Dropped(),
+## 16/12/2026). I nomi degli eventi e i loro parametri sono quelli dell'API di script di VPX (eventi osservati nei
+## tavoli, vedi motore_vpx/nomi_script.gd): Hit(), Unhit(), Slingshot(), Spin(), Dropped(),
 ## Raised(), LimitEOS(parm), LimitBOS(parm), Collide(parm).
 ## entra/colpito → Hit, esce → Unhit, fionda → Slingshot, giro → Spin, abbattuto → Dropped, rialzato → Raised,
 ## fine_corsa → LimitEOS(velocità), a_riposo → LimitBOS(velocità), paletta → Collide(velocità dell'urto).

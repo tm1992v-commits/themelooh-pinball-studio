@@ -2945,13 +2945,17 @@ func _pannello_tavolo() -> void:
 		_avviso(progetto.esegui({"comando": "imposta_tavolo", "campo": "aspetto_tutti", "valore": str(progetto.desc.get("aspetto", "3d"))})["messaggio"]), "Anche i pezzi con un aspetto proprio tornano come il tavolo")
 	# K5 (20/12/2026): STILE GRAFICO DEI PEZZI: Godot (disegno semplice, predefinito), Base (libreria di serie)
 	# oppure uno stile di un tavolo (pezzi cotti da VUPIICS coi materiali originali di quel tavolo).
+	# 28/12/2026: la libreria base non c'è più: la voce Base si offre solo se LibreriaPezzi.ha_base().
+	var sg_ha_base := LibreriaPezzi.ha_base()
 	_pannello.add_child(HSeparator.new())
 	_titolo_pannello("STILE GRAFICO DEI PEZZI")
 	_etichetta("Stile grafico")
 	var ob_sg := OptionButton.new()
-	var sg_valori: Array = ["godot", "base"]
+	var sg_valori: Array = ["godot"]
 	ob_sg.add_item("Godot (disegno semplice di oggi)")
-	ob_sg.add_item("Base (libreria di serie)")
+	if sg_ha_base:
+		sg_valori.append("base")
+		ob_sg.add_item("Base (libreria di serie)")
 	for tv in LibreriaPezzi.tavoli_stile():
 		sg_valori.append(str(tv))
 		ob_sg.add_item(str(tv).capitalize() + " (stile realistico del tavolo)")
@@ -2959,7 +2963,7 @@ func _pannello_tavolo() -> void:
 	if sg_ora == "":
 		sg_ora = "godot"
 	if not sg_ora in sg_valori:
-		ob_sg.add_item(sg_ora + " (non trovato: si usa la base)")
+		ob_sg.add_item(sg_ora + (" (non trovato: si usa la base)" if sg_ha_base else " (non trovato: disegno semplice)"))
 		sg_valori.append(sg_ora)
 	ob_sg.selected = sg_valori.find(sg_ora)
 	ob_sg.tooltip_text = "Stile di tutti i pezzi del tavolo; il singolo pezzo può avere il suo (pannello del pezzo). Si ridisegna subito."
@@ -2968,7 +2972,7 @@ func _pannello_tavolo() -> void:
 		_avviso(r["messaggio"]))
 	_pannello.add_child(ob_sg)
 	if LibreriaPezzi.tavoli_stile().is_empty():
-		_etichetta("Nessuno stile di tavolo trovato (la cartella stili/ sta solo sul PC): restano Godot e la libreria Base.")
+		_etichetta("Nessuno stile installato: i pezzi usano il disegno semplice di Godot." if not sg_ha_base else "Nessuno stile di tavolo trovato (la cartella stili/ sta solo sul PC): restano Godot e la libreria Base.")
 	var cc = progetto.desc.get("colori", {})
 	for voce in [["colore_primario", "primario", "Colore 1 (palette, paletti, fionde)"], ["colore_secondario", "secondario", "Colore 2 (bumper, gomme)"], ["colore_piano", "piano", "Colore del piano"]]:
 		_etichetta(voce[2])

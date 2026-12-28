@@ -7,6 +7,13 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 - **Table mechanisms rewritten** (2026-12-27): the VPX script library `core.vbs` is gone. Timer, magnets, spinning disc, captive ball,
   impulse plunger and lamp mapping are now our own code (`scripts/core.vbs`, `scripts/tps_*.vbs`). Log: `docs/project/REWRITE_LOG.md`.
   Check: `tests/prova_meccanismi.sh`.
+- **Only our own or freely licensed code left** (2026-12-28): FlexDMD, B2S, PUP, WMP and every other VPX plugin removed. Our own score
+  display, `controller.vbs`, default values and nudge take their place. Differences: `docs/project/REWRITE_LOG.md`.
+- **Smaller exported games** (2026-12-28): a Linux game is built in an empty folder from the list of files it needs; the editor no longer
+  ends up inside. The export stops if a file is missing or unexpected.
+- **Built-in part images removed** (2026-12-28): parts use the simple Godot drawing.
+- **Linux only for the native library** (2026-12-28): the old Windows, ARM and Android libraries were removed, because they were built before
+  the rewrite and still contained the removed code. They stay only in the git history.
 - **Start-up script rewritten** (2026-12-27): `scripts/controller.vbs` is now our own code, only what new tables need (`LoadEM`, `DOF`,
   `SoundFX`, `SoundFXDOF`). No ROM, PROC or registry functions. Same sounds on our five tables (`tests/banco_suoni.tscn`).
 - **Two physics engines, never mixed** (2026-12-27): each table uses either the VPX engine or the editor's own engine, chosen in the

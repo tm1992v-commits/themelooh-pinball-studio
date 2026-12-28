@@ -436,7 +436,7 @@ End Sub
 	_prova("timer ritmo: nessun errore", (rp["errori"] as Array).is_empty(), str(rp["errori"]))
 
 
-## S2c2b2b: i pezzi di tipo Timer si guidano con gli alias Enabled/Interval (timer.h 78-81, vpinball.idl ITimer):
+## S2c2b2b: i pezzi di tipo Timer si guidano con gli alias Enabled/Interval (timer.h 78-81, motore_vpx/nomi_script.gd):
 func _prova_timer_alias() -> void:
 	var script := """Option Explicit
 Dim n

@@ -5,7 +5,6 @@
 #define _GNU_SOURCE
 #endif
 #include "script_vbs.h"
-#include "plugin_ospite.h"
 #include <cstring>
 #include <dlfcn.h>
 #endif
@@ -93,11 +92,7 @@ MotoreVPX::~MotoreVPX()
 		mondo_vpx::distruggi(mondo);
 #if defined(__linux__)
 	if (script)
-		sv_distruggi(script); // prima lo script (rilascia gli oggetti dei plugin), poi l'ospite
-	if (plugin_avviato) {
-		plugin_ospite_processa();
-		plugin_ospite_ferma();
-	}
+		sv_distruggi(script);
 #endif
 }
 
@@ -143,6 +138,12 @@ int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int m
 			Dictionary d;
 			d["estraneo"] = (int)v.numero;
 			a.append(d);
+		} else if (v.tipo == 7) {
+			// Elenco di numeri separati da virgola -> PackedFloat64Array.
+			PackedFloat64Array arr;
+			if (v.testo && v.testo[0] != '\0')
+				arr = String::utf8(v.testo).split_floats(",");
+			a.append(arr);
 		} else
 			a.append(Variant());
 	}
@@ -184,6 +185,9 @@ int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int m
 				// S3b: numero a virgola singola (VT_R4), per i membri float dell'IDL di VUPIICS.
 				risultato->tipo = 6;
 				risultato->numero = (double)d["r4"];
+			} else if (d.has("niente")) {
+				// Nessun oggetto (Nothing): tipo 8 -> VT_DISPATCH con puntatore NULL.
+				risultato->tipo = 8;
 			}
 			break;
 		}
@@ -339,113 +343,7 @@ bool MotoreVPX::script_disponibile()
 #endif
 }
 
-void MotoreVPX::imposta_tavolo_plugin(const String &percorso)
-{
-#if defined(__linux__)
-	plugin_ospite_imposta_tavolo(percorso.utf8().get_data());
-#else
-	(void)percorso;
-#endif
-}
-
-int MotoreVPX::avvia_plugin()
-{
-#if defined(__linux__)
-	if (plugin_avviato)
-		return plugin_classi;
-	plugin_avviato = true;
-	plugin_classi = plugin_ospite_avvia();
-	return plugin_classi;
-#else
-	return 0;
-#endif
-}
-
 void MotoreVPX::scossa(double angolo, double forza) { mondo_vpx::scossa((float)angolo, (float)forza); }
-
-Dictionary MotoreVPX::crea_plugin(const String &classe)
-{
-	Dictionary r;
-#if defined(__linux__)
-	void *m = motore_script();
-	if (!m)
-		return r;
-	plugin_avviato = true; // l'ospite parte dentro plugin_ospite_crea (assicura_ospite)
-	void *oggetto = plugin_ospite_crea(classe.utf8().get_data());
-	if (!oggetto)
-		return r;
-	const int idx = sv_estraneo_aggiungi(m, oggetto);
-	plugin_ospite_rilascia(oggetto); // la tabella del ponte tiene il suo riferimento (come VUPIICS: l'oggetto e' dello script)
-	if (idx < 0)
-		return r;
-	r["estraneo"] = idx;
-#else
-	(void)classe;
-#endif
-	return r;
-}
-
-bool MotoreVPX::ha_backglass() const
-{
-#if defined(__linux__)
-	return plugin_ospite_ha_backglass() != 0;
-#else
-	return false;
-#endif
-}
-
-Dictionary MotoreVPX::rendi_backglass(int larghezza, int altezza)
-{
-	Dictionary r;
-#if defined(__linux__)
-	if (larghezza <= 0 || altezza <= 0 || !plugin_ospite_ha_backglass())
-		return r;
-	// H1: il buffer si riusa fra i fotogrammi; i byte tornano al gioco solo quando l'immagine è cambiata (quando non
-	// cambia, il plugin non lo tocca e il gioco non rifà la texture: non serve copiare 128 KB a ogni fotogramma).
-	const int64_t byte = (int64_t)larghezza * (int64_t)altezza * 4;
-	if ((int64_t)_backglass_pixel.size() != byte)
-		_backglass_pixel.assign((size_t)byte, 0);
-	int cambiato = 0;
-	const int reso = plugin_ospite_disegna_backglass(larghezza, altezza, _backglass_pixel.data(), &cambiato);
-	r["reso"] = reso != 0;
-	r["cambiato"] = cambiato != 0;
-	r["larghezza"] = larghezza;
-	r["altezza"] = altezza;
-	if (cambiato != 0)
-	{
-		PackedByteArray b;
-		b.resize(byte);
-		memcpy(b.ptrw(), _backglass_pixel.data(), (size_t)byte);
-		r["dati"] = b;
-	}
-#else
-	(void)larghezza;
-	(void)altezza;
-#endif
-	return r;
-}
-
-Dictionary MotoreVPX::dammi_dmd()
-{
-	Dictionary r;
-#if defined(__linux__)
-	int w = 0, h = 0, formato = 0, bytes = 0;
-	unsigned int frame_id = 0;
-	const void *dati = nullptr;
-	if (!plugin_ospite_dmd(&w, &h, &formato, &frame_id, &dati, &bytes))
-		return r;
-	r["larghezza"] = w;
-	r["altezza"] = h;
-	r["formato"] = formato;
-	r["frame_id"] = (int64_t)frame_id;
-	PackedByteArray b;
-	b.resize(bytes);
-	if (dati != nullptr && bytes > 0)
-		memcpy(b.ptrw(), dati, (size_t)bytes);
-	r["dati"] = b;
-#endif
-	return r;
-}
 
 void *MotoreVPX::motore_script()
 {
@@ -1248,17 +1146,7 @@ void MotoreVPX::solido(int p, bool v) { mondo_vpx::solido(mondo, p, v); }
 void MotoreVPX::avanza_ms(int n)
 {
 	if (mondo)
-	{
 		mondo_vpx::avanza_ms(mondo, n);
-#if defined(__linux__)
-		// E14b (20/12/2026): il tempo di gioco per i plugin (VPXPluginAPI::GetGameTime = g_pplayer->m_time_sec in
-		// VUPIICS, secondi di gioco) invece dell'orologio del PC: i plugin seguono il gioco, non il tempo vero.
-		plugin_ospite_imposta_tempo_gioco((double)mondo_vpx::tempo_ms(mondo) * 0.001);
-#endif
-	}
-#if defined(__linux__)
-	plugin_ospite_processa(); // D1c5: callback differiti dei plugin, una volta per passo (VUPIICS: una per frame)
-#endif
 }
 int MotoreVPX::tempo_ms() const { return (int)mondo_vpx::tempo_ms(mondo); }
 int64_t MotoreVPX::giri() const { return (int64_t)mondo_vpx::giri(mondo); }
@@ -1783,13 +1671,7 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_uscita"), &MotoreVPX::script_uscita);
 	ClassDB::bind_method(D_METHOD("script_errore"), &MotoreVPX::script_errore);
 	ClassDB::bind_method(D_METHOD("script_disponibile"), &MotoreVPX::script_disponibile);
-	ClassDB::bind_method(D_METHOD("avvia_plugin"), &MotoreVPX::avvia_plugin);
-	ClassDB::bind_method(D_METHOD("imposta_tavolo_plugin", "percorso"), &MotoreVPX::imposta_tavolo_plugin);
 	ClassDB::bind_method(D_METHOD("scossa", "angolo", "forza"), &MotoreVPX::scossa);
-	ClassDB::bind_method(D_METHOD("crea_plugin", "classe"), &MotoreVPX::crea_plugin);
-	ClassDB::bind_method(D_METHOD("dammi_dmd"), &MotoreVPX::dammi_dmd);
-	ClassDB::bind_method(D_METHOD("ha_backglass"), &MotoreVPX::ha_backglass);
-	ClassDB::bind_method(D_METHOD("rendi_backglass", "larghezza", "altezza"), &MotoreVPX::rendi_backglass);
 	ClassDB::bind_method(D_METHOD("piano", "n", "d", "mat"), &MotoreVPX::piano);
 	ClassDB::bind_method(D_METHOD("vetro", "n", "d", "mat"), &MotoreVPX::vetro);
 	ClassDB::bind_method(D_METHOD("limite_velocita", "massimo", "ogni_ms"), &MotoreVPX::limite_velocita);
