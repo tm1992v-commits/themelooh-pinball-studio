@@ -82,10 +82,18 @@ func _init() -> void:
 
 func _filtra(q: String) -> void:
 	_indice.clear()
+	# 29/12: prima i capitoli con la parola nel titolo, poi quelli che la nominano solo nel testo
+	var parola := q.to_lower()
+	var nel_titolo: Array[int] = []
+	var nel_testo: Array[int] = []
 	for i in _capitoli.size():
-		if q.strip_edges() == "" or str(_capitoli[i][0]).to_lower().contains(q.to_lower()) or str(_capitoli[i][1]).to_lower().contains(q.to_lower()):
-			var k := _indice.add_item(str(_capitoli[i][0]))
-			_indice.set_item_metadata(k, i)
+		if q.strip_edges() == "" or str(_capitoli[i][0]).to_lower().contains(parola):
+			nel_titolo.append(i)
+		elif str(_capitoli[i][1]).to_lower().contains(parola):
+			nel_testo.append(i)
+	for i in nel_titolo + nel_testo:
+		var k := _indice.add_item(str(_capitoli[i][0]))
+		_indice.set_item_metadata(k, i)
 	if _indice.item_count > 0:
 		_indice.select(0)
 		_mostra(0)
