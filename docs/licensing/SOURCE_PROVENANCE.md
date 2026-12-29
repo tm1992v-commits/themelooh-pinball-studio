@@ -275,3 +275,6 @@ FlexDMD, B2S, PUP, WMP, PinMAME, the other VPX plugins and everything they neede
   example table through VUPIICS. Only these numbers are here: the example table, its pictures, sounds and script are not in this repository.
 - `tests/test_classi_gd.gd`, `tests/test_costanti_gd.gd`, `tests/test_fondo_vpx.gd`, `tests/test_gettoni_nuovo.gd`,
   `tests/test_scelte_pro.gd`: ours (GPL-3.0-or-later), only name VPX.
+- `addons/themelooh_pinball_studio/motore_vpx/classifica_script.gd`: ours (GPL-3.0-or-later); it only recognises the usual names of the
+  high-score routines in table scripts (`CheckHighscore`, `HighScore`). No code taken.
+- `tests/test_fabbrica_script.gd`, `tests/test_licenze_pro.gd`, `tests/test_nuovo_gd.gd`: ours (GPL-3.0-or-later), only name VPX.

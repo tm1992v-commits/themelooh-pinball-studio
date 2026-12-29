@@ -83,6 +83,10 @@ func _init() -> void:
 			var adesso := Time.get_ticks_msec()
 			var f := min(float(adesso) / totale_rif, float(passi_rif.get("scena", 0.0)) / totale_rif)
 			f = max(f, f_attuale)
+			# la finestra nasce piccola e diventa a schermo intero mentre si aspetta: senza leggere gli eventi
+			# window_get_size() resta quella vecchia e la pagina si vede spostata (mini PC, 29/12/2026).
+			# Solo qui, prima che la scena esista: dopo, gli eventi li legge il motore.
+			DisplayServer.process_events()
 			_disegna(f)
 			OS.delay_msec(12)
 		elif stato == ResourceLoader.THREAD_LOAD_LOADED:

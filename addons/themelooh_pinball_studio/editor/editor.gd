@@ -1834,11 +1834,33 @@ func _sezione_segreti() -> void:
 func _sezione_classifica() -> void:
 	_lista_missioni.add_child(HSeparator.new())
 	var cb := CheckBox.new()
-	cb.text = "🏆 Classifica dei 10 migliori: a fine partita il giocatore scrive le sue iniziali (palette = lettera, START = conferma). Nel menu c'è la pagina CLASSIFICA."
+	cb.text = "🏆 Classifica degli 11 migliori: a fine partita il giocatore scrive il suo nome, fino a 10 caratteri (palette = lettera, START = conferma). Nel menu c'è la pagina CLASSIFICA."
 	cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cb.button_pressed = bool(progetto.desc.get("classifica", true))
 	cb.toggled.connect(func(v): _comando_missione({"comando": "classifica", "attiva": v}))
 	_lista_missioni.add_child(cb)
+	# CL8: versione delle regole e codice fisso del tavolo
+	var riga := HBoxContainer.new()
+	_lista_missioni.add_child(riga)
+	var et := Label.new()
+	et.text = "Versione delle regole:"
+	riga.add_child(et)
+	var ver := _numero(riga, float(int(progetto.desc.get("versione_regole", 1))), 1, 999, 1)
+	ver.tooltip_text = "Aumentala solo se cambi i punteggi del tavolo: i record vecchi non sono più confrontabili"
+	ver.value_changed.connect(func(v): _comando_missione({"comando": "identita", "versione_regole": int(v)}))
+	_bottone(riga, "Nuovo codice", _chiedi_nuovo_codice, "Da usare solo se hai copiato un tavolo per farne uno diverso: la classifica riparte da zero")
+
+## CL8: conferma prima di dare un codice nuovo al tavolo (la classifica riparte da zero)
+func _chiedi_nuovo_codice() -> void:
+	var dlg := ConfirmationDialog.new()
+	dlg.title = "Nuovo codice del tavolo"
+	dlg.dialog_text = "Vuoi dare un codice nuovo a questo tavolo? La classifica riparte da zero: i record vecchi non sono più confrontabili."
+	dlg.ok_button_text = "Sì, nuovo codice"
+	dlg.cancel_button_text = "Annulla"
+	dlg.confirmed.connect(func(): dlg.queue_free(); _comando_missione({"comando": "identita", "nuovo_codice": true}))
+	dlg.canceled.connect(func(): dlg.queue_free())
+	add_child(dlg)
+	dlg.popup_centered()
 
 func _premio_corsia(g: String, punti: int, attivo: bool) -> void:
 	if attivo:
@@ -4372,7 +4394,7 @@ func _procedura_guidata() -> void:
 			3:
 				t.text = "4 di 5 · MISSIONI e SFIDE"
 				spieg.text = "Le missioni pronte usano i pezzi che hai scelto. Tutto si cambia dopo dalla scheda Missioni."
-				for v in [["missioni", "Missioni pronte (una dopo l'altra, con la modalità finale)"], ["segreti", "Obiettivi segreti (si scoprono giocando)"], ["classifica", "Classifica dei 10 migliori con le iniziali"]]:
+				for v in [["missioni", "Missioni pronte (una dopo l'altra, con la modalità finale)"], ["segreti", "Obiettivi segreti (si scoprono giocando)"], ["classifica", "Classifica degli 11 migliori col nome"]]:
 					var cb2 := CheckBox.new()
 					cb2.text = v[1]
 					cb2.button_pressed = bool(scelta[v[0]])

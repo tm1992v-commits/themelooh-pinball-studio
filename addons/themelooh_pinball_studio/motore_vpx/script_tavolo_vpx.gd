@@ -18,6 +18,8 @@ const LetturaCottura = preload("res://addons/themelooh_pinball_studio/motore_vpx
 const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 ## Motore degli script scritti in GDScript (script.gd nel pack).
 const MotoreScriptGD := preload("res://addons/themelooh_pinball_studio/motore_vpx/motore_script_gd.gd")
+## CL3: convenzione HighScore/HighScoreName/CheckHighscore dei tavoli con lo script (riscrittura e istruzioni record).
+const ClassificaScript := preload("res://addons/themelooh_pinball_studio/motore_vpx/classifica_script.gd")
 
 ## L1 (17/12/2026): lo script ha SCRITTO State, BlinkPattern o BlinkInterval di una parte di tipo luce
 ## (tipo dalla cottura / table.json, non dal nome). nome = nome del pezzo, membro = come lo scrive lo script,
@@ -25,6 +27,8 @@ const MotoreScriptGD := preload("res://addons/themelooh_pinball_studio/motore_vp
 signal luce_scritta(nome: String, membro: String, valore)
 ## LightSeq.Play / StopPlay chiamati dallo script: nome del pezzo, metodo ("play"/"stopplay"), argomenti.
 signal sequenza_comandata(nome: String, metodo: String, args: Array)
+## CL3: fine partita di un tavolo con lo script: il punteggio va alla classifica di TPS (il nome lo chiede TPS).
+signal partita_finita(punti: int)
 
 ## A1a (18/12/2026): lo script ha chiamato PlaySound/PlaySoundAt (dati già calcolati con le formule di VUPIICS:
 ## guadagno lineare, pan, fade, ripetizioni, tono, restart, usesame, più nome/file/output_target) e StopSound.
@@ -103,6 +107,13 @@ var severo := false:
 ## S2b5: come i plugin di VUPIICS (player.cpp 210-224, «Enable» predefinito false), se false NON si riscrive
 ## CreateObject("classe di plugin") → CreatePluginObject("classe") (comportamento S2b3). Default true per TPS.
 var plugin_attivi := true
+## CL3: classifica di TPS anche nei tavoli con lo script. Si imposta PRIMA di carica(); NON si azzera in _azzera_stato:
+## con false niente riscrittura, nessun partita_finita, _convenzione_record resta false (lo script scrive il nome come sempre).
+var classifica_accesa := true
+var _convenzione_record := false
+var _classifica_da_script := false
+## CL3b: vero quando il giocatore ha premuto Start: il ripiego di _salva_valore manda i record solo dopo.
+var _start_premuto := false
 
 ## Nome stabile del tabellone per Table1.Filename (FlexDMD): il tabellone legge le immagini dalla cartella «images» del pack.
 var _file_vpx_tavolo := ""
@@ -146,7 +157,17 @@ var _memoria := {}          # "parte:membro" -> valore scritto dallo script
 var _memoria_n := {}
 var _versione_parte := {}   # parte -> _versione_memoria dell'ultima scrittura: chi disegna rilegge solo i pezzi cambiati
 var _solo_memoria_noti := {}        # parte -> true se il pezzo è flasher/primitive (solo da disegnare)
+var _tipi_minuscoli := {}            # parte -> tipo del pezzo in minuscolo
+var _luci_note := {}                 # parte -> bool (risultato di _e_luce)
 var _veloci := false                # V2: risposte veloci del C++ attive
+var _rinvia := false                # F5: il C++ rinvia le scritture ai pezzi solo-memoria
+var _letture_accese := false        # F5: letture veloci accese (timer in corso)
+var _bersagli_registrati := 0       # F5: quanti bersagli del mondo il C++ conosce
+var _ricorda_valori := false        # F1: il C++ ricorda valori letti, orologio e suoni accesi
+var _ricorda_tab := false           # F7: il C++ ricorda le risposte del tabellone
+var _struttura_tab := -1            # F7: struttura totale del tabellone all'ultimo controllo
+var _dalla_memoria := false         # F1: l'ultima lettura del pezzo viene da _memoria/_memoria_n
+var _ricordabili := {}              # F1: parte -> true se light/flasher/primitive
 var toccato := true                 # V3: nell'ultimo scatta_timer lo script può aver cambiato la fisica
 var _specchi_pigri := false         # V3: specchi non ancora copiati: li copia la prima lettura che passa da qui
 var _parti_fisiche := {}            # V2: parte -> bool (il pezzo può toccare la fisica)
@@ -221,6 +242,7 @@ var _changed_timer: Array = []      # m_changed_vht: [[parte, abilitato], ...]
 ## S2c1a: eventi (come VUPIICS EventProxy::FireVoidGroupEvent + IEditable::TimerSetup):
 ## parte (int) -> {"raccolte": [{"nome", "indice"}], "singolo": bool}
 var _eventi_pezzo := {}
+var _sub_timer := {}                 # parte (int) -> [[nome_sub, args]] per l'evento Timer (F2)
 var _eventi_chiamati := {}          # nome Sub -> quante volte chiamata
 var _opzioni := {}                   # chiave normalizzata -> valore (Table1.Option di VUPIICS, pintable.cpp 6965-7117)
 var timer_scattati := 0
@@ -325,6 +347,7 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_valori_pezzi.clear()
 	_nomi_elementi.clear()
 	_tipi_cottura.clear()
+	_luci_note.clear()
 	_senza_valori.clear()
 	_avvisi.clear()
 	_pezzi.clear()
@@ -339,7 +362,13 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_versione_parte.clear()
 	_parti_senza_specchi.clear()
 	_solo_memoria_noti.clear()
+	_tipi_minuscoli.clear()
+	_luci_note.clear()
+	_ricordabili.clear()
 	_veloci = false
+	_ricorda_valori = false
+	_ricorda_tab = false
+	_struttura_tab = -1
 	_parti_fisiche.clear()
 	_versione_memoria += 1
 	_minuscole.clear()
@@ -363,7 +392,11 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_defer_timer_changes = false
 	_changed_timer.clear()
 	_eventi_pezzo.clear()
+	_sub_timer.clear()
 	_eventi_chiamati.clear()
+	_convenzione_record = false
+	_classifica_da_script = false
+	_start_premuto = false
 	timer_scattati = 0
 
 
@@ -390,6 +423,7 @@ func _valori_elementi(elenco_el) -> void:
 		_valori_pezzi[nl] = pr_el
 		_nomi_elementi[nl] = nome_el
 		_tipi_cottura[nl] = str((el as Dictionary).get("tipo", "")).to_lower()
+		_luci_note.clear()
 
 
 ## Carica il pack: table.json, raccolte, tutti i pezzi (ordinati per nome), script.vbs. Aggiunge TUTTI gli oggetti al
@@ -547,6 +581,7 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	# con fire_events → evento di raccolta con l'indice 0-based in m_parts; con stop_single_events → niente evento
 	# del pezzo (per TUTTE le raccolte del pezzo, anche senza fire_events).
 	_eventi_pezzo = {}
+	_sub_timer = {}
 	for parte_p in _pezzi:
 		_eventi_pezzo[parte_p] = {"raccolte": [], "singolo": true}
 	for parte_r in nomi_raccolte:
@@ -563,6 +598,8 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	# ---- script.vbs (o script.gd: motore in GDScript, nessuna riscrittura né PALLINA_FUNZIONI)
 	if _in_gdscript:
 		_testo_script = _leggi_testo(_pack.path_join("script.gd"))
+		if classifica_accesa:
+			_classifica_da_script = ClassificaScript.chiama_da_solo(_testo_script, true)
 		_caricato = true
 		return true
 	var f_script := _pack.path_join("script.vbs")
@@ -575,6 +612,12 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 	var testo_script := _leggi_testo(f_script)
 	if plugin_attivi:
 		testo_script = _riscrivi_createobject(testo_script)
+	# CL3: la classifica dello script (convenzione HighScore/CheckHighscore) passa a TPS: la Sub si riscrive per
+	# mandare i punti a TpsClassifica invece di scrivere il nome (ClassificaScript).
+	if classifica_accesa:
+		_convenzione_record = ClassificaScript.usa_convenzione(testo_script) and not ClassificaScript.chiama_da_solo(testo_script)
+		_classifica_da_script = ClassificaScript.chiama_da_solo(testo_script)
+		testo_script = ClassificaScript.riscrivi(testo_script)
 	# S2c2a: GetBalls di VUPIICS è un SAFEARRAY; il ponte C++ non passa array, quindi una funzione in coda allo
 	# script costruisce l'array vero chiamando i membri interni TpsBallsCount/TpsBallAt dell'oggetto globale.
 	# Se lo script definisce già un suo GetBalls non si aggiunge niente (resta quello del tavolo).
@@ -639,6 +682,7 @@ func carica_scena(motore, scena: Dictionary, testo_script: String, cartelle_scri
 			_ordine_pezzi.append(parte_p)
 			_n_pezzi += 1
 	# IEditable::TimerSetup: nessuna raccolta, ogni pezzo ha solo i propri eventi (m_singleEvents = true)
+	_sub_timer.clear()
 	for parte_p in _pezzi:
 		_eventi_pezzo[parte_p] = {"raccolte": [], "singolo": true}
 	if testo_script.strip_edges() == "":
@@ -767,7 +811,11 @@ func _aggiorna_veloci() -> void:
 		_motore.script_consenti_veloci(not severo and not traccia.is_valid())
 
 func _prepara_veloci() -> void:
+	_rinvia = false
+	_bersagli_registrati = 0
 	_veloci = _motore != null and _motore.has_method("script_consenti_veloci")
+	_ricorda_valori = _veloci and _motore.has_method("script_ricorda")
+	_ricorda_tab = _ricorda_valori and _motore.has_method("script_ricorda_chiamata")
 	if not _veloci:
 		return
 	_motore.script_azzera_veloci()
@@ -776,6 +824,13 @@ func _prepara_veloci() -> void:
 	for parte in _pezzi:
 		if _solo_memoria(int(parte)):
 			_motore.script_solo_memoria(int(parte), str(_pezzi[parte]["tipo"]))
+	if _motore.has_method("script_rinvia_scritture"):
+		_rinvia = true
+		_motore.script_richiamo_scritture(_porta_scritture)
+		for parte in _pezzi:
+			var tp_uv := str(_pezzi[parte].get("tipo", "")).to_lower()
+			if tp_uv == "surface" or tp_uv == "wall" or tp_uv == "hittarget" or tp_uv == "ramp":
+				_motore.script_solo_uservalue(int(parte), str(_pezzi[parte]["tipo"]))
 	if _fisica != null:
 		for parte in _pezzi:
 			if str(_pezzi[parte].get("tipo", "")).to_lower() == "flipper":
@@ -811,8 +866,23 @@ func _accendi_letture(pigro := false) -> void:
 		terne.append(ids[i])
 		terne.append(int(vive[i].id))
 	_motore.script_letture_veloci(true, _fisica.mondo, terne)
+	_letture_accese = true
+	if _rinvia:
+		_motore.script_rinvia_scritture(true)
+		if _bersagli_registrati != _fisica._bersagli_mondo.size():
+			for e in _fisica._bersagli_mondo:
+				var bp = _per_nome.get(_minuscolo(str(e[0].parte)), -1)
+				if bp == null or int(bp) < 0:
+					continue
+				if str(_pezzi.get(int(bp), {}).get("tipo", "")).to_lower() == "hittarget":
+					_motore.script_bersaglio_veloce(int(bp), int(e[1]))
+			_bersagli_registrati = _fisica._bersagli_mondo.size()
 
 func _spegni_letture() -> void:
+	if _rinvia:
+		_porta_scritture()
+		_motore.script_rinvia_scritture(false)
+	_letture_accese = false
 	_specchi_pigri = false
 	if _veloci:
 		_motore.script_letture_veloci(false, null, PackedInt32Array())
@@ -881,6 +951,43 @@ func esci() -> void:
 	_chiama_se_esiste(_nome_tavolo + "_Exit")
 
 
+## CL3: i primi 4 posti dello script (convenzione HighScore/HighScoreName), [[nome, punti], ...] solo punti > 0.
+func record_dello_script() -> Array:
+	var out: Array = []
+	if not _convenzione_record or _motore == null:
+		return out
+	for i in 4:
+		var punti := int(str(_motore.script_valuta("HighScore(%d)" % i)).to_float())
+		if punti <= 0:
+			continue
+		var nome := str(_motore.script_valuta("HighScoreName(%d)" % i))
+		out.append([nome, punti])
+	return out
+
+
+## CL3: scrive i primi 4 posti dello script (convenzione). Savehs dello script NON si chiama (29/12): ogni tavolo lo scrive a
+## modo suo (Egizio ricopia i record da un elenco vuotato) e non serve, i record li conserva TPS e li ridà a ogni avvio.
+func scrivi_record(primi: Array) -> void:
+	if not _convenzione_record or _motore == null or not _avvio_ok:
+		return
+	var testo := ClassificaScript.istruzioni_record(primi)
+	if testo.strip_edges() == "":
+		return
+	var esito: bool = _motore.script_esegui(testo)
+	_raccogli_uscita()
+	if not esito:
+		var e: String = _motore.script_errore()
+		_n_errore_script()
+		_errore("scrivi_record: %s" % (e if e != "" else "esecuzione fallita"))
+
+
+## CL3: se lo script definisce Sub Tps_NomeScritto la chiama con nome e posto (se manca non e' un errore).
+func nome_scritto(nome: String, posto: int) -> void:
+	if _motore == null or not _script_definisce(_testo_script, "tps_nomescritto"):
+		return
+	_chiama_evento_sub("Tps_NomeScritto", [nome, posto])
+
+
 ## Vero a meno che la chiamata venga dalle prove (--script/-s, /tests/, --prova...); --salva_valori li vince.
 static func _valori_ammessi_da_args() -> bool:
 	var ua := OS.get_cmdline_user_args()
@@ -915,6 +1022,15 @@ func _cfg_valori() -> ConfigFile:
 	return _valori_cfg
 
 
+## CL3: la chiave e' un nome di record (HighScore, HiScore, BestScore, Record) per intero, maiuscole indifferenti.
+static func _chiave_record(chiave: String) -> bool:
+	var re := RegEx.new()
+	if re.compile("(?i)^(high[ _]?score|hi[ _]?score|best[ _]?score|record)$") != OK:
+		return false
+	var m := re.search(chiave)
+	return m != null and m.get_start() == 0 and m.get_end() == chiave.length()
+
+
 ## Testo del valore come VUPIICS: bool "True"/"False", float intero senza decimali, null "".
 static func _testo_valore(v) -> String:
 	if v == null:
@@ -937,6 +1053,22 @@ func _salva_valore(args: Array) -> void:
 	var sez: String = str(_sezioni_vere.get(sl, a0))
 	var chiave: String = str(_chiavi_vere.get(kid, a1))
 	var testo := _testo_valore(args[2])
+	# CL3: ripiego per gli script senza la convenzione ne' TpsClassifica: un SaveValue su una chiave di classifica
+	# con un punteggio nuovo piu' alto di quello salvato (assente = 0) manda il punteggio alla classifica di TPS.
+	if classifica_accesa and _start_premuto and not _convenzione_record and not _classifica_da_script and _chiave_record(a1):
+		var nuovo := -1.0
+		if args[2] is int or args[2] is float:
+			nuovo = float(args[2])
+		elif args[2] is String and (args[2] as String).is_valid_float():
+			nuovo = (args[2] as String).to_float()
+		if nuovo > 0.0:
+			var vecchio := 0.0
+			if cfg.has_section_key(sez, chiave):
+				var sv := str(cfg.get_value(sez, chiave))
+				if sv.is_valid_float():
+					vecchio = sv.to_float()
+			if nuovo > vecchio:
+				partita_finita.emit.call_deferred(int(nuovo))
 	if cfg.has_section_key(sez, chiave) and str(cfg.get_value(sez, chiave)) == testo:
 		return
 	_sezioni_vere[sl] = sez
@@ -1017,6 +1149,8 @@ func chiama_evento(nome_pezzo: String, evento: String, args: Array = []) -> void
 func tasto(chiave: int, premuto: bool) -> void:
 	if _motore == null or _nome_tavolo == "":
 		return
+	if premuto and chiave == codice_tasto("Start"):
+		_start_premuto = true
 	_chiama_evento_sub(_nome_tavolo + ("_KeyDown" if premuto else "_KeyUp"), [chiave])
 
 
@@ -1063,6 +1197,8 @@ func segna_tempo(tempo_ms: int) -> void:
 func scatta_timer(tempo_ms: int) -> void:
 	toccato = not _veloci or severo or traccia.is_valid()
 	_tempo_ms = int(tempo_ms)
+	if _ricorda_valori:
+		_motore.script_ora(_tempo_ms)
 	_orologio_gioco()
 	_defer_timer_changes = true
 	_accendi_letture(true)
@@ -1126,6 +1262,19 @@ func _scrivi_stato_luce(parte: int, valore) -> void:
 ## 1389-1407), sequenze e lampeggio compresi. Lo dà la regia delle luci (`luci_vive`: nome minuscolo, membro -> valore,
 ## null se non ha quella luce). Senza grafica si ricava da State: lampeggio sull'orologio, senza sequenze né dissolvenza.
 var luci_vive := Callable()
+
+## F8: il C++ risponde da solo a GetInPlayStateBool, leggendo la stessa LuciVPX della regia. `id_luci`: nome -> id.
+func luci_vive_nel_motore(luci, id_luci: Dictionary) -> void:
+	if not _veloci or not _motore.has_method("script_luci_vive"):
+		return
+	var coppie := PackedInt32Array()
+	for parte in _pezzi:
+		var id = id_luci.get(_minuscolo(str(_pezzi[parte].get("nome", ""))))
+		if id != null and str(_pezzi[parte].get("tipo", "")).to_lower() == "light":
+			coppie.append(int(parte))
+			coppie.append(int(id))
+	_motore.script_luci_vive(luci, coppie)
+
 
 func _luce_viva(parte: int, m: String):
 	if luci_vive.is_valid():
@@ -1220,7 +1369,22 @@ func _timer_update(parte: int) -> void:
 ## HitTimer::Fire: FireGroupEvent(Timer) → raccolte _Timer(indice), poi <Pezzo>_Timer.
 func _timer_fire(parte: int) -> void:
 	timer_scattati += 1
-	chiama_evento(str(_pezzi[parte]["nome"]), "Timer", [])
+	if _motore == null or not _pezzi.has(parte):
+		return
+	var subs = _sub_timer.get(parte)
+	if subs == null:
+		# F2: le Sub dell'evento Timer si costruiscono una volta sola, con la stessa regola di chiama_evento
+		subs = []
+		var parte_n: int = int(_per_nome.get(str(_pezzi[parte]["nome"]).to_lower(), -1))
+		if parte_n >= 0 and _pezzi.has(parte_n):
+			var info: Dictionary = _eventi_pezzo.get(parte_n, {})
+			for r in (info.get("raccolte", []) as Array):
+				(subs as Array).append(["%s_%s" % [str(r["nome"]), "Timer"], [int(r["indice"])]])
+			if bool(info.get("singolo", true)):
+				(subs as Array).append(["%s_%s" % [str(_pezzi[parte_n]["nome"]), "Timer"], []])
+		_sub_timer[parte] = subs
+	for voce in subs:
+		_chiama_evento_sub(voce[0], (voce[1] as Array).duplicate())
 
 
 ## HitTimer::SetInterval (hittimer.cpp 19-23): 0 o più → almeno 1 ms; negativo → almeno -2; m_nextfire = ora + m_interval.
@@ -1318,6 +1482,21 @@ func _solo_memoria(parte: int) -> bool:
 ## la traccia e chi chiama _chiamata in GDScript continuano a vederlo.
 const TIPI_FISICI := {"kicker": true, "hittarget": true, "surface": true, "wall": true, "ramp": true, "flipper": true, "spinner": true, "gate": true,
 	"plunger": true, "trigger": true, "bumper": true}
+## F3: membri che vivono solo nella memoria dello script (tutti tranne quelli gestiti da _azione_superficie e
+## _azione_bersaglio).
+const MEMBRI_FISICI := {"ramp": {"collidable": true}, "surface": {"collidable": true, "isdropped": true}, "wall": {"collidable": true, "isdropped": true}, "hittarget": {"collidable": true, "isdropped": true}}
+func _membro_solo_memoria(parte: int, membro: String) -> bool:
+	if not _pezzi.has(parte):
+		return false
+	var t = _tipi_minuscoli.get(parte)
+	if t == null:
+		t = str(_pezzi[parte].get("tipo", "")).to_lower()
+		_tipi_minuscoli[parte] = t
+	var m = MEMBRI_FISICI.get(t)
+	if m == null:
+		return false
+	return not bool(m.get(_minuscolo(membro), false))
+
 func _puo_toccare_fisica(parte: int, membro: String, modo: int) -> bool:
 	if modo == 3:
 		return false
@@ -1325,6 +1504,8 @@ func _puo_toccare_fisica(parte: int, membro: String, modo: int) -> bool:
 		return modo == 2 and _minuscolo(membro) == "nudge"
 	if _parte_palline.has(parte):
 		return modo != 0
+	if _membro_solo_memoria(parte, membro):
+		return false
 	var f = _parti_fisiche.get(parte)
 	if f == null:
 		f = _pezzi.has(parte) and TIPI_FISICI.has(str(_pezzi[parte].get("tipo", "")).to_lower())
@@ -1344,14 +1525,54 @@ var _parti_senza_specchi := {}
 func _serve_specchi(parte: int, membro: String) -> bool:
 	if parte == 0:
 		return not SENZA_SPECCHI.has(_minuscolo(membro))
+	if _membro_solo_memoria(parte, membro):
+		return false
+	if _pezzi.has(parte) and _minuscolo(membro) == "isdropped":
+		var t = _tipi_minuscoli.get(parte)
+		if t == null:
+			t = str(_pezzi[parte].get("tipo", "")).to_lower()
+			_tipi_minuscoli[parte] = t
+		if t == "surface" or t == "wall":
+			return false       # la risposta sta in _stati_pezzi
 	var f = _parti_senza_specchi.get(parte)
 	if f == null:
-		f = _pezzi.has(parte) and TIPI_SENZA_SPECCHI.has(str(_pezzi[parte].get("tipo", "")).to_lower())
+		# F2: raccolte, plugin e tabellone non guardano la fisica; plugin e tabellone nascono durante il gioco,
+		# quindi non si ricordano in _parti_senza_specchi
+		if _plugin.has(parte) or (_tabellone != null and _tabellone.ha(parte)):
+			return false
+		f = _raccolte.has(parte) or (_pezzi.has(parte) and TIPI_SENZA_SPECCHI.has(str(_pezzi[parte].get("tipo", "")).to_lower()))
 		_parti_senza_specchi[parte] = f
 	return not bool(f)
 
 func _chiamata_ponte(parte: int, membro: String, modo: int, args: Array) -> Array:
 	if not traccia.is_valid():
+		# F2: il tabellone risponde qui, senza passare dai controlli dei pezzi e dagli specchi
+		if _tabellone != null and modo != 3 and _tabellone.ha(parte):
+			var rt: Array = _tabellone.chiama(parte, membro, modo, args)
+			if _ricorda_tab:
+				if _tabellone.solo_questo:
+					_motore.script_dimentica_chiamate_di(parte)
+				if _tabellone.ricordabile:
+					_motore.script_ricorda_chiamata(parte, _minuscolo(membro), modo, args, rt[1] if rt.size() > 1 else null)
+				elif not _tabellone.neutro:
+					_motore.script_dimentica_chiamate()
+			if rt != [false]:
+				return rt
+			_errore("tabellone: membro sconosciuto " + membro.to_lower())
+			return rt
+		# F3: GetInPlay* delle luci risponde qui, senza copiare la fisica
+		if parte > 1 and (modo == 0 or modo == 2) and _pezzi.has(parte):
+			var mg := _minuscolo(membro)
+			if mg.begins_with("getinplay") and _e_luce(parte):
+				_conta(str(_pezzi[parte]["tipo"]), mg, modo)
+				var vl = _luce_viva(parte, mg)
+				var tipo_com_l := _tipo_com(parte, membro)
+				if tipo_com_l == "":
+					return [true, vl]
+				var valore_l = _valore_com(tipo_com_l, vl)
+				if typeof(valore_l) != typeof(vl) or valore_l != vl:
+					return [true, valore_l]
+				return [true, vl]
 		if modo == 0:
 			var palla = _parte_palline.get(parte)
 			if palla != null:
@@ -1391,28 +1612,52 @@ func _chiamata_ponte(parte: int, membro: String, modo: int, args: Array) -> Arra
 	if _veloci and _puo_toccare_fisica(parte, membro, modo):
 		toccato = true
 		_motore.script_specchi_sporchi()
+	_dalla_memoria = false
 	var r: Array = _chiamata(parte, membro, modo, args)
 	if (modo != 0 and modo != 2) or r.size() < 2 or not bool(r[0]):
 		return r
 	var tipo_com := _tipo_com(parte, membro)
 	if tipo_com == "":
+		if _ricorda_valori and modo == 0 and _dalla_memoria and args.is_empty() and _ricordabile(parte):
+			_motore.script_ricorda(parte, _minuscolo(membro), r[1])
 		return r
 	var valore = _valore_com(tipo_com, r[1])
+	if _ricorda_valori and modo == 0 and _dalla_memoria and args.is_empty() and _ricordabile(parte):
+		_motore.script_ricorda(parte, _minuscolo(membro), valore)
+	if _ricorda_valori and modo == 0 and args.is_empty() and _minuscolo(membro) == "isdropped":
+		var tp_is := str(_pezzi.get(parte, {}).get("tipo", "")).to_lower()
+		if tp_is == "surface" or tp_is == "wall":
+			_motore.script_ricorda(parte, "isdropped", valore)
 	if typeof(valore) != typeof(r[1]) or valore != r[1]:
 		return [r[0], valore]
 	return r
+
+## F1: pezzi il cui valore letto si ricorda nel C++ (luce, flasher, primitive); cache parte -> bool.
+func _ricordabile(parte: int) -> bool:
+	var r = _ricordabili.get(parte)
+	if r == null:
+		var t := ""
+		if _pezzi.has(parte):
+			t = str(_pezzi[parte].get("tipo", "")).to_lower()
+		r = t == "light" or t == "flasher" or t == "primitive"
+		_ricordabili[parte] = r
+	return bool(r)
 
 ## L1: la parte è una LUCE? Tipo dalla cottura (elementi[].tipo, es. «luce») o da table.json ($type, es. «light»),
 ## MAI dal nome del pezzo.
 func _e_luce(parte: int) -> bool:
 	if not _pezzi.has(parte):
 		return false
+	if _luci_note.has(parte):
+		return bool(_luci_note[parte])
 	var p: Dictionary = _pezzi[parte]
 	var t := str(p.get("tipo", "")).to_lower()
-	if t == "light" or t == "luce":
-		return true
-	var tc := str(_tipi_cottura.get(str(p.get("nome", "")).to_lower(), ""))
-	return tc == "luce" or tc == "light"
+	var r := t == "light" or t == "luce"
+	if not r:
+		var tc := str(_tipi_cottura.get(str(p.get("nome", "")).to_lower(), ""))
+		r = tc == "luce" or tc == "light"
+	_luci_note[parte] = r
+	return r
 
 ## L1: le scritture di State/BlinkPattern/BlinkInterval delle luci, in ordine (per la regia che nasce dopo le Init).
 func scritture_luci() -> Array:
@@ -1434,10 +1679,23 @@ func _minuscolo(s: String) -> String:
 	return r
 
 
+## F5: porta in _memoria le scritture che il C++ ha rinviato.
+func _porta_scritture() -> void:
+	if _motore == null:
+		return
+	var a: Array = _motore.script_scritture_attesa()
+	var i := 0
+	while i + 2 < a.size():
+		_memoria_scrivi(int(a[i]), str(a[i + 1]), a[i + 2])
+		i += 3
+
+
 func _memoria_scrivi(parte: int, m: String, valore) -> void:
 	var vecchia = _memoria_n.get(parte)
 	if vecchia != null and (vecchia as Dictionary).has(m) and typeof((vecchia as Dictionary)[m]) == typeof(valore) and (vecchia as Dictionary)[m] == valore:
 		return
+	if _ricorda_valori:
+		_motore.script_dimentica(parte, m)
 	_versione_memoria += 1
 	_versione_parte[parte] = _versione_memoria
 	_memoria["%d:%s" % [parte, m]] = valore
@@ -1449,6 +1707,8 @@ func _memoria_scrivi(parte: int, m: String, valore) -> void:
 
 
 func valore_pezzo(nome: String, membro: String, predefinito):
+	if _rinvia and _letture_accese:
+		_porta_scritture()
 	var nl := _minuscolo(str(nome))
 	var m := _minuscolo(str(membro))
 	if _per_nome.has(nl):
@@ -1709,6 +1969,8 @@ func _suona_script(args: Array) -> void:
 	v["nome"] = str(dati["nome"])
 	v["file"] = str(dati["file"])
 	v["output_target"] = str(dati["target"])
+	if _ricorda_valori:
+		_motore.script_suono_acceso(nome.to_lower())
 	suono_script.emit(v)
 
 ## PlaySoundAt(Sound, x, y, z=0, LoopCount=1, Volume=1, randompitch=0, pitch=0, usesame=0, restart=1)
@@ -1726,6 +1988,8 @@ func _suona_script_at(args: Array) -> void:
 	v["nome"] = str(dati["nome"])
 	v["file"] = str(dati["file"])
 	v["output_target"] = str(dati["target"])
+	if _ricorda_valori:
+		_motore.script_suono_acceso(nome.to_lower())
 	suono_script.emit(v)
 
 ## StopSound(Sound) (ScriptGlobalTable.cpp 110; PinTable::StopSound pintable.cpp 4975; AudioPlayer.cpp 752-759):
@@ -1741,6 +2005,8 @@ func _ferma_suono(args: Array) -> void:
 	if dati.is_empty():
 		return
 	suono_fermato.emit(str(dati["nome"]))
+	if _ricorda_valori:
+		_motore.script_suono_mancante(nl)
 
 ## S3b: tipo COM del membro del pezzo ("" se non è in tabella). Il tipo TPS è lo $type del pack; parte 0 = oggetto
 ## globale (ITableGlobal), palline = «ball», raccolte = «collection».
@@ -1847,6 +2113,21 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 			if i < 0 or i >= vive.size():
 				return [false]
 			return [true, {"parte": int(_palline_parte[vive[i]])}]
+		# CL3: TpsClassifica <punti> (o TpsClassifica(punti) in una condizione): il punteggio va alla classifica di
+		# TPS (segnale partita_finita, differito). Ritorna False come funzione, cosi' lo script prende il ramo Else.
+		if m == "tpsclassifica":
+			if modo == 3:
+				return [true]
+			if classifica_accesa:
+				var v := 0.0
+				if args.size() > 0 and args[0] != null:
+					if args[0] is int or args[0] is float:
+						v = float(args[0])
+					elif args[0] is String:
+						v = (args[0] as String).to_float()
+				if v > 0.0:
+					partita_finita.emit.call_deferred(int(v))
+			return [true, false]
 		if m == "activeball":
 			if modo == 3:
 				return [true]
@@ -2046,9 +2327,11 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 		if modo == 0:
 			var chiave := "%d:%s" % [parte, m]
 			if _memoria.has(chiave):
+				_dalla_memoria = true
 				return [true, _memoria[chiave]]
 			var vals: Dictionary = p.get("valori", {})
 			if vals.has(m):
+				_dalla_memoria = true
 				return [true, vals[m]]
 		# metodi, proprietà sconosciute: permissivo o severo
 		if severo:
@@ -2057,6 +2340,8 @@ func _chiamata_vera(parte: int, membro: String, modo: int, args: Array) -> Array
 	# ---- tabellone FlexDMD nostro (tabellone_comandi.gd)
 	if _tabellone != null and _tabellone.ha(parte):
 		var rtab: Array = _tabellone.chiama(parte, membro, modo, args)
+		if _ricorda_tab and not _tabellone.neutro:
+			_motore.script_dimentica_chiamate()
 		if modo != 3 and rtab == [false]:
 			_errore("tabellone: membro sconosciuto " + m)
 		return rtab
@@ -2258,6 +2543,11 @@ func dammi_dmd() -> Dictionary:
 func avanza_tabellone(secondi: float) -> void:
 	if _tabellone != null:
 		_tabellone.avanza(secondi)
+		if _ricorda_tab:
+			var st: int = _tabellone.struttura_totale()
+			if st != _struttura_tab:
+				_struttura_tab = st
+				_motore.script_dimentica_chiamate()
 
 
 ## CreatePluginObject("classe"): classe non registrata in CLASSI_PLUGIN → [false] (nessun oggetto).
@@ -2272,13 +2562,20 @@ func _crea_oggetto_plugin(args: Array) -> Array:
 	if classe.begins_with("flexdmd"):
 		if _tabellone == null:
 			_tabellone = TabelloneComandi.new()
+			if _ricorda_tab:
+				_struttura_tab = -1
+				_motore.script_dimentica_chiamate()
 			var dir_immagini := ""
 			if _pack != "":
 				dir_immagini = _pack.path_join("images")
 			_tabellone.prepara(_nuova_parte_tabellone, dir_immagini)
 		if not _oggetti_plugin.has(classe):
 			_oggetti_plugin.append(classe)
-		return [true, {"parte": _tabellone.crea()}]
+		var ptb: int = _tabellone.crea()
+		if _ricorda_tab:
+			_struttura_tab = _tabellone.struttura_totale()
+			_motore.script_dimentica_chiamate()
+		return [true, {"parte": ptb}]
 	var parte := _nuovo_oggetto_muto(classe)
 	if parte < 0:
 		return [true, null]
@@ -2747,6 +3044,8 @@ func _azione_superficie(parte: int, nome: String, m: String, modo: int, args: Ar
 			var v := _vero(args[0] if args.size() > 0 else false)
 			if st["isdropped"] == null or bool(st["isdropped"]) != v:
 				st["isdropped"] = v
+				if _ricorda_valori:
+					_motore.script_dimentica(parte, "isdropped")
 				_fisica.solido(nome, (not v) and bool(st["collidable"]))
 			return [true]
 		return null

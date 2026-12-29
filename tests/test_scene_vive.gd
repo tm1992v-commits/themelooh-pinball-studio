@@ -203,6 +203,33 @@ func _ready() -> void:
 			valori["Vera"] = null
 			gira.call()
 			_prova("quando: nessuna risposta = niente", nq.frame == 0)
+		# palette alzate: lo sprite "sotto" si buca dove passa la paletta (alfa della sua immagine)
+		var palco := {"lis": []}
+		var senza_browser = classe.new()      # fuori dal browser (Linux) le palette non si toccano: comportamento gia' provato
+		add_child(senza_browser)
+		senza_browser.set_process(false)
+		senza_browser.prepara("user://prova_scene/scene.json", _palle, func(): return palco["lis"])
+		senza_browser.avanza(0.0)
+		_prova("fuori dal browser lo shader e' quello di prima", not "palette" in senza_browser.nodo("ali").material.shader.code)
+		Parametri.argomenti["come_browser"] = "1"
+		var pv = classe.new()
+		add_child(pv)
+		pv.set_process(false)
+		var tex_p := ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGBA8))
+		var vicina := {"tex": tex_p, "rett": Rect2(0, 0, 20, 30), "uv": Rect2(0, 0, 0.25, 0.5), "perno": Vector2(120, 210), "seno": 0.6, "coseno": 0.8}
+		var lontana := {"tex": tex_p, "rett": Rect2(0, 0, 20, 30), "uv": Rect2(0, 0, 0.25, 0.5), "perno": Vector2(600, 600), "seno": 0.6, "coseno": 0.8}
+		palco["lis"] = [vicina]
+		pv.prepara("user://prova_scene/scene.json", _palle, func(): return palco["lis"])
+		pv.avanza(0.0)
+		var mp: ShaderMaterial = pv.nodo("ali").material
+		var gp: PackedVector4Array = mp.get_shader_parameter("giro_p") if mp.get_shader_parameter("giro_p") != null else PackedVector4Array()
+		_prova("paletta vicina: quante_palette 1 e giro_p giusto", int(mp.get_shader_parameter("quante_palette")) == 1 and gp.size() >= 1 and gp[0].is_equal_approx(Vector4(120, 210, 0.6, 0.8)), str(gp))
+		palco["lis"] = [lontana]
+		pv.avanza(0.0)
+		_prova("paletta lontana: quante_palette 0", int(mp.get_shader_parameter("quante_palette")) == 0, str(mp.get_shader_parameter("quante_palette")))
+		Parametri.argomenti.erase("come_browser")
+		var qp = m.get_shader_parameter("quante_palette") if m != null else null
+		_prova("senza terzo argomento: nessuna palette", m != null and (qp == null or int(qp) == 0), str(qp))
 		_prova("file che manca = 0 scene", classe.new().prepara("user://non_esiste.json", _palle) == 0)
 	print("==== SCENE VIVE: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)

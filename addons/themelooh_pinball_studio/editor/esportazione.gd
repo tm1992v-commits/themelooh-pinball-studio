@@ -14,6 +14,7 @@ const PIATTAFORME := {
 	"pi": {"nome": "Raspberry Pi 4 (Linux ARM64)", "preset": "Linux ARM64 (Raspberry Pi 4)", "est": ".arm64"},
 	"android": {"nome": "APK Android di PROVA (senza pubblicità)", "preset": "Android (prova telefono)", "est": ".apk"},
 	"godot": {"nome": "PROGETTO GODOT completo (da aprire e modificare in Godot)", "preset": "", "est": ""},
+	"web": {"nome": "Browser (itch.io)", "preset": "Web", "est": ".html"},
 }
 ## Cartelle del motore che NON vanno nel progetto Godot esportato (prove, attrezzi, cache, prove locali).
 const FUORI_DAL_PROGETTO := [".godot", ".git", "tests", "tools", "gioco", "build", "foto"]
@@ -585,7 +586,7 @@ static func _rel_sicura(rel: String) -> bool:
 			return false
 	return true
 
-static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartella_gioco: String) -> Dictionary:
+static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartella_gioco: String, browser := false) -> Dictionary:
 	var out := {"file": 0, "mb": 0.0, "cottura": false, "pack": false, "immagini": false, "mancanti": [], "immagini_tolte": 0, "immagini_tolte_mb": 0.0, "immagini_tolte_nomi": []}
 	if cartella_gioco == "":
 		return out
@@ -636,7 +637,7 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 						if pf != "":
 							elenco[pf] = true
 		# sfondo e LED della cottura sono facoltativi: se ci sono vanno nel gioco
-		for fac in ["sfondo.png", "led.json", "scene.json", "stati.json"]:
+		for fac in ["sfondo.png", "led.json", "scene.json", "stati.json"] + (["menu.json"] if browser else []):
 			if FileAccess.file_exists(src_cot.path_join(fac)):
 				elenco[fac] = true
 		for rel in elenco:
@@ -645,7 +646,7 @@ static func copia_cottura_e_pack(d: Dictionary, cartella_tavolo: String, cartell
 				continue
 			if not _copia_file_conta(src_cot.path_join(r), dst_cot.path_join(r), out):
 				out["mancanti"].append(r)
-		for sub in CARTELLE_COTTURA_ESPORTA:
+		for sub in CARTELLE_COTTURA_ESPORTA + (["crediti"] if browser else []):      # menu e crediti nuovi: solo browser
 			_copia_cartella_conta(src_cot.path_join(sub), dst_cot.path_join(sub), out)
 		out["cottura"] = true
 	if pack_ok:
@@ -741,7 +742,7 @@ static func riga_cottura_pack(r: Dictionary) -> String:
 ## prova del pacchetto (tests/test_pacchetto.gd) la usa senza compilare niente, e perché la compilazione di un Rilascio
 ## ufficiale fa la stessa cosa con il tavolo del sorgente (rilascio.gd).
 ## Ritorna {ok, messaggio, cartella, su, cottura_pack} (su = esito della copia dei suoni/musiche del tavolo).
-static func prepara_gioco(p: ProgettoEditor, in_cartella := "") -> Dictionary:
+static func prepara_gioco(p: ProgettoEditor, in_cartella := "", browser := false) -> Dictionary:
 	var gioco := in_cartella if in_cartella != "" else cartella_gioco()
 	_svuota(gioco)
 	DirAccess.make_dir_recursive_absolute(gioco.path_join("musica"))
@@ -766,7 +767,7 @@ static func prepara_gioco(p: ProgettoEditor, in_cartella := "") -> Dictionary:
 			return {"ok": false, "messaggio": "Non riesco a copiare nel gioco il file delle %s del tavolo: %s" % [chiave, percorso]}
 		d[chiave] = "res://gioco/" + nome_tavolo
 	# E2: cottura e pack nel gioco (file usati davvero) e percorsi relativi nel tavolo esportato
-	var cp := copia_cottura_e_pack(d, p.cartella, gioco)
+	var cp := copia_cottura_e_pack(d, p.cartella, gioco, browser)
 	# R14A: nel pacchetto il tavolo è BINARIO: all'avvio il gioco lo legge a pezzi, senza il picco di memoria del testo
 	if FileTavolo.salva_binario(d, gioco.path_join(FileTavolo.NOME_BINARIO)) != OK:
 		return {"ok": false, "messaggio": "Non riesco a preparare il tavolo per il gioco"}
@@ -790,14 +791,14 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 		return esporta_progetto(p)
 	var pf: Dictionary = PIATTAFORME[piattaforma]
 	# 1) il tavolo e le musiche dentro il gioco (R14A: il tavolo in BINARIO dentro il pacchetto)
-	var pg := prepara_gioco(p)
+	var pg := prepara_gioco(p, "", piattaforma == "web")
 	if not pg.get("ok", false):
 		_togli_cartella(cartella_gioco())
 		return pg
 	var gioco: String = pg["cartella"]
 	var su: Dictionary = pg["su"]
-	# Android: nell'APK res:// non è una cartella vera, quindi i dati del tavolo viaggiano in un unico archivio ZIP
-	if piattaforma == "android":
+	# Android e browser: lì res:// non è una cartella vera, quindi i dati del tavolo viaggiano in un unico archivio ZIP
+	if piattaforma in ["android", "web"]:
 		var nomi: Array = []
 		var dg := DirAccess.open(gioco)
 		if dg == null:
@@ -824,6 +825,8 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 	else:
 		DirAccess.make_dir_recursive_absolute(out_dir)
 	var out := out_dir.path_join(nome_file(p) + str(pf["est"]))
+	if piattaforma == "web":
+		out = out_dir.path_join("index.html")
 	if FileAccess.file_exists(out):
 		DirAccess.remove_absolute(out)
 	var uscita: Array = []
@@ -957,7 +960,15 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 	var reg := p.cartella.path_join(ProgettoEditor.FILE_REGISTRO)
 	if FileAccess.file_exists(reg):
 		DirAccess.copy_absolute(reg, out_dir.path_join(ProgettoEditor.FILE_REGISTRO))
-	var mb := float(FileAccess.open(out, FileAccess.READ).get_length()) / 1048576.0
+	var mb := 0.0
+	if piattaforma == "web":
+		# Nel browser il gioco è fatto di più file (index.html, .js, .wasm, .pck): il peso è la somma di tutti
+		var dw := DirAccess.open(out_dir)
+		if dw != null:
+			for f in dw.get_files():
+				mb += float(FileAccess.open(out_dir.path_join(f), FileAccess.READ).get_length()) / 1048576.0
+	else:
+		mb = float(FileAccess.open(out, FileAccess.READ).get_length()) / 1048576.0
 	var frase := "Gioco %s pronto: %s (%.0f MB)%s%s" % [pf["nome"], out.get_file(), mb, riga_suoni_tavolo(su), riga_cottura_pack(pg.get("cottura_pack", {}))]
 	if piattaforma == "linux":
 		frase += ", %d file dell'elenco" % (el.get("file", []) as Array).size()

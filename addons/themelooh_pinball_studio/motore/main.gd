@@ -8,6 +8,7 @@
 ##   --prova_fionde=N (R14E: N tiri a turno sulla fionda sinistra e destra, foto dei pixel in user://prova_fionde/)
 extends Node
 
+const SCRIPT_GUIDA := preload("res://addons/themelooh_pinball_studio/interfaccia/guida_comandi.gd")      # zone dei comandi sul telefono
 const DatiAndroid := preload("res://addons/themelooh_pinball_studio/motore/dati_android.gd")
 const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
 
@@ -17,6 +18,7 @@ var regole: RegoleBase
 var vista: Vista2D
 var hud: Hud
 var menu: MenuGioco
+var scrivi_nome: ScriviNome
 var pubblicita: Pubblicita
 var _strisce := {}                   # tocco -> [posizione e tempo di partenza] (strisciata = scossa)
 var _gravita := Vector3.ZERO         # accelerometro medio (per riconoscere un colpo secco)
@@ -101,7 +103,8 @@ func _ready() -> void:
 	# Android: i dati del tavolo arrivano in un archivio ZIP dentro l'APK e si scompattano in user:// al primo avvio
 	var da_archivio := false
 	if tavolo_file == "" and FileAccess.file_exists("res://gioco/" + DatiAndroid.ARCHIVIO):
-		var dove := ProjectSettings.globalize_path("user://gioco")
+		# Nel browser user:// è IndexedDB (lento e doppio): i dati si scompattano in memoria (/tmp/gioco).
+		var dove := "/tmp/gioco" if OS.has_feature("web") else ProjectSettings.globalize_path("user://gioco")
 		var quanti := DatiAndroid.scompatta("res://gioco/" + DatiAndroid.ARCHIVIO, dove)
 		print("DATI_ANDROID scompattati %d file in %s" % [quanti, dove])
 		tavolo_file = FileTavolo.file_del_gioco(dove)
@@ -167,6 +170,7 @@ func _ready() -> void:
 	regole.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(regole)
 	regole.collega(tavolo)
+	_collega_classifica_script()
 	Barra.passo("regole")
 	regole.effetto.connect(_suono)
 	tavolo.evento.connect(_suono_tavolo)
@@ -216,6 +220,12 @@ func _ready() -> void:
 		add_child(menu)
 		menu.prepara(vista, regole)
 		menu.ricomincia.connect(_ricomincia)
+		scrivi_nome = ScriviNome.new()
+		scrivi_nome.regole = regole
+		scrivi_nome.stile = {"col_a": menu.col_a, "col_b": menu.col_b, "col_testo": menu.col_testo, "font": menu.font, "font_titolo": menu.font_titolo}
+		add_child(scrivi_nome)
+		regole.nome_da_scrivere.connect(scrivi_nome.apri)
+		scrivi_nome.chiusa.connect(regole.prossimo_nome)
 		Barra.passo("menu")
 		if Parametri.argomenti.has("menu"):
 			# --menu apre il menu; --menu=tour_1 apre direttamente quella pagina (foto e prove sul telefono)
@@ -225,7 +235,12 @@ func _ready() -> void:
 			_prepara_pubblicita()
 		Engine.max_fps = int(Parametri.valore("grafica", "fps_massimi", 60))
 		# 25/12/2026: FPS fissi: se il PC non regge il limite, si scende al valore che regge e si resta lì
-		if Engine.max_fps > 0:
+		# (nel browser no: il ritmo lo dà il browser, e i primi secondi lenti bloccavano il gioco a 30)
+		# Browser: dopo un fotogramma lento Godot rifà fino a 8 passi di fisica in uno solo; lì costano più del ritardo e il calo
+		# si allunga da solo. Al massimo 2: per un attimo il gioco rallenta, ma non va a scatti.
+		if Parametri.nel_browser():
+			Engine.max_physics_steps_per_frame = 2
+		if Engine.max_fps > 0 and not OS.has_feature("web"):
 			add_child(preload("res://addons/themelooh_pinball_studio/motore/fps_fissi.gd").new(Engine.max_fps))
 		if bool(Parametri.valore("sistema", "schermo_intero", false)) and not Parametri.argomenti.has("finestra"):
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -417,11 +432,15 @@ func _ready() -> void:
 	if Parametri.argomenti.has("prova_iniziali"):
 		# foto di controllo (v0.23): fine partita con un punteggio da classifica, iniziali da scrivere
 		regole.salva_record = false
+		if regole.classifica:
+			regole.classifica.salva = false
 		get_tree().create_timer(1.0).timeout.connect(func():
 			regole.punti = 123450
 			regole._fine_partita()
-			regole.iniziali_cambia(2)
-			regole.iniziali_conferma())
+			if regole.scrittura == null:
+				regole.chiedi_nome(regole.punti)
+			if regole.scrittura != null:
+				regole.scrittura.nome = "TPS")
 	if Parametri.argomenti.has("registra") and not headless:
 		_registra.call_deferred(Parametri.arg("registra"), float(Parametri.arg("durata")) if Parametri.arg("durata") != "" else 30.0)
 	if Parametri.argomenti.has("velocita"):
@@ -434,6 +453,18 @@ func _ready() -> void:
 	if Parametri.argomenti.has("misura"):
 		_misura.call_deferred(float(Parametri.arg("misura")))
 	Barra.fine()
+
+## La classifica dei tavoli con lo script vero: i punti di fine partita arrivano da lui, il nome lo chiede TPS.
+func _collega_classifica_script() -> void:
+	if regole.classifica == null or not (tavolo.has_method("script_vero_acceso") and tavolo.script_vero_acceso()):
+		return
+	var st = tavolo.script_tavolo()
+	st.partita_finita.connect(func(p): regole.chiedi_nome(p))
+	regole.classifica.importa_predefinite(st.record_dello_script())
+	st.scrivi_record(regole.classifica.primi(4))
+	regole.nome_registrato.connect(func(nome, posto):
+		st.scrivi_record(regole.classifica.primi(4))
+		st.nome_scritto(nome, posto))
 
 ## Prova sul telefono (21/11, solo APK di sviluppo con user://argomenti.txt): dopo `attesa` s dall'inizio della
 ## partita parte il multiball pieno; ogni secondo scrive FPS, palline e stato della corsia di lancio (adb logcat).
@@ -810,16 +841,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		if regole.metti_gettone():
 			Audio.suona("gettone")
 		return
-	# v0.23: iniziali della classifica: palette = lettera, START o lancio = conferma
-	if regole.scrive_iniziali():
-		if e.is_action_pressed("paletta_sx"):
-			regole.iniziali_cambia(-1)
-		elif e.is_action_pressed("paletta_dx"):
-			regole.iniziali_cambia(1)
-		elif e.is_action_pressed("start") or e.is_action_pressed("lancio"):
-			regole.iniziali_conferma()
-		if not e.is_action_pressed("pausa"):
-			return
 	if e.is_action_pressed("start") and (regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER):
 		if con_script:
 			regole.nuova_partita()
@@ -885,18 +906,13 @@ func _pannello_debug() -> void:
 func _tocco(e: InputEvent) -> void:
 	var dim := get_viewport().get_visible_rect().size
 	var con_script: bool = tavolo.has_method("script_vero_acceso") and tavolo.script_vero_acceso()
+	if con_script and Parametri.nel_browser():      # zone di VUPIICS: solo nel browser
+		_tocco_script(e, dim)
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			if con_script and e.position.y < dim.y * 0.14:
 				_moneta_e_start()
-				return
-			if not con_script and regole.scrive_iniziali():
-				# v0.23: tocco in alto = conferma la lettera; a sinistra / a destra = lettera prima / dopo
-				# (in basso a destra) conferma, come nei suoi flipper
-				if e.position.y < dim.y * 0.3 or (e.position.x > dim.x * 0.5 and e.position.y > dim.y * 0.75):
-					regole.iniziali_conferma()
-				else:
-					regole.iniziali_cambia(-1 if e.position.x < dim.x * 0.5 else 1)
 				return
 			if not con_script and (regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER):
 				# sullo schermo il gettone è compreso nel tocco: qui si parte senza crediti
@@ -943,12 +959,42 @@ func _tocco(e: InputEvent) -> void:
 		elif tempo >= 300:
 			_strisce.erase(e.index)
 
+## Comandi touch dei tavoli con lo script vero: le zone sono quelle di VUPIICS (GuidaComandi.ZONE), le stesse che
+## disegna la guida. La pressione manda l'azione allo script come un tasto vero; il rilascio la lascia (se nessun
+## altro dito tiene la stessa azione). Un dito che scorre non preme altri comandi.
+## Input.action_press non genera eventi: _unhandled_input non fa doppio lavoro.
+func _tocco_script(e: InputEvent, dim: Vector2) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			var azione := SCRIPT_GUIDA.azione_in(e.position, dim)
+			if azione == "":
+				return
+			if azione == "pausa":
+				if menu:
+					menu.apri()
+				return
+			_tocchi[e.index] = azione
+			Input.action_press(azione)
+			if azione == "lancio":
+				tavolo.inizia_carica()
+			elif azione == "spinta":
+				_spinta(Vector2(0, -1))
+			elif azione == "spinta_sx":
+				_spinta(Vector2(1, -0.3))
+			elif azione == "spinta_dx":
+				_spinta(Vector2(-1, -0.3))
+		elif _tocchi.has(e.index):
+			var azione: String = _tocchi[e.index]
+			_tocchi.erase(e.index)
+			if not _tocchi.values().has(azione):
+				Input.action_release(azione)
+			if azione == "lancio":
+				tavolo.rilascia_carica()
+
 ## menu3: NUOVA PARTITA dal menu (tavoli con lo script vero): si fermano le voci dello script, il tavolo si riapre da capo
 ## e il gettone con lo START arrivano da soli appena il tavolo è pronto (_ready).
-## (Audio.ferma_tutto_script non c'è in audio.gd: si fermano tutte le voci dello script con l'API pubblica.)
 func _ricomincia() -> void:
-	for v in Audio.voci_script():
-		Audio.ferma_script(str(v["nome"]))
+	Audio.ferma_tutto_script()
 	Engine.set_meta("tps_ricomincia", true)
 	get_tree().paused = false
 	get_tree().reload_current_scene()

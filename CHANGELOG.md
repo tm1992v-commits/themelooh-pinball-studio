@@ -4,6 +4,10 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 
 ## Unreleased (0.37-dev)
 
+- **Faster tables on small PCs** (2026-12-29): during a game our five tables went from 21-58 to 39-86 average FPS on a mini PC. The physics
+  code is unchanged and test games are the same line by line. Details and switches: `docs/project/REWRITE_LOG.md`, part 7.
+- **High scores** (2026-12-29): each table keeps its own list of 11 places, without internet.
+- **Browser export** (2026-12-29): same code as Linux, only for trying tables. The heaviest table runs at 45 FPS on our laptop.
 - **PRO mode tested by building a whole table** (2026-12-29, Linux only): table scripts in GDScript, coin and START, Check with automatic
   fix (F7), Collision view, Licences tab, game menu, decals, OBJ and GLB import, Godot project export. Subways, placed balls, visible kicker
   holes and lights that start on now work. The VPX C++ engine is unchanged. Existing tables, if prepared again, may look slightly different.

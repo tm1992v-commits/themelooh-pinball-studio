@@ -12,6 +12,8 @@ var pulisci := true
 var sporca := true
 
 var _prossimo := 1
+## F3: aumenta quando cambiano figli, padre, nome o l'elenco dei pezzi (per la ricerca ricordata)
+var struttura := 0
 var _tela: Image = null
 var _immagine: Image = null
 var _con_mosse: Dictionary = {}
@@ -46,6 +48,7 @@ func nuovo(genere: String, nome: String) -> int:
 			p["piena"] = false
 			p["colore_dentro"] = Color.BLACK
 	pezzi[id] = p
+	struttura += 1
 	sporca = true
 	return id
 
@@ -60,6 +63,7 @@ func aggiungi(padre: int, figlio: int) -> void:
 		pezzi[vecchio]["figli"].erase(figlio)
 	pezzi[figlio]["padre"] = padre
 	fp.append(figlio)
+	struttura += 1
 	sporca = true
 
 func togli(padre: int, figlio: int) -> void:
@@ -70,6 +74,7 @@ func togli(padre: int, figlio: int) -> void:
 		return
 	fp.erase(figlio)
 	pezzi[figlio]["padre"] = 0
+	struttura += 1
 	sporca = true
 
 func svuota(padre: int) -> void:
@@ -81,6 +86,7 @@ func svuota(padre: int) -> void:
 	for f in fp:
 		pezzi[f]["padre"] = 0
 	fp.clear()
+	struttura += 1
 	sporca = true
 
 func trova(da: int, nome: String, genere := "") -> int:
@@ -107,6 +113,8 @@ func metti(id: int, campo: String, valore: Variant) -> void:
 	if p.get(campo) == valore:
 		return
 	p[campo] = valore
+	if campo == "nome":
+		struttura += 1
 	sporca = true
 
 func metti_testo(id: int, testo: String) -> void:
@@ -180,6 +188,7 @@ func dimentica(id: int) -> void:
 			pezzi[f]["padre"] = 0
 	pezzi[id]["figli"] = []
 	pezzi.erase(id)
+	struttura += 1
 	_con_mosse.erase(id)
 	sporca = true
 

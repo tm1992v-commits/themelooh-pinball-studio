@@ -39,6 +39,11 @@ func globale(membro: String, args := []):
 	return m._globale(str(membro), args) if m != null else null
 
 
+## A fine partita: manda il punteggio alla classifica di TPS, che chiede il nome da sola.
+func classifica(punti) -> void:
+	globale("TpsClassifica", [int(punti)])
+
+
 func suona(nome: String, ripeti := 0, volume := 1.0):
 	return globale("PlaySound", [nome, ripeti, volume])
 

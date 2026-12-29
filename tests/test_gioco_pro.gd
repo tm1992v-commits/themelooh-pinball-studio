@@ -58,6 +58,11 @@ func _scrivi(p: String, testo: String) -> void:
 	f.store_string(testo)
 	f.close()
 
+## CL8: un tavolo nato qui ha nato_qui e il suo codice, nient'altro
+func _gioco_nato(g: Dictionary) -> bool:
+	return g.size() == 2 and bool(g.get("nato_qui", false)) \
+		and ClassificaTavolo.codice_valido(str(g.get("codice_tavolo", "")))
+
 func _pack_minimo(p: String) -> void:
 	DirAccess.make_dir_recursive_absolute(p)
 	_scrivi(p.path_join("table.json"), JSON.stringify({"parts": [], "materials": [], "collections": []}, "\t"))
@@ -83,10 +88,10 @@ func _ready() -> void:
 	var nuovo = Doc.new()
 	r = nuovo.nuovo(modello)
 	_prova("1 nuovo", r == "", r)
-	_prova("1 nuovo ha solo nato_qui", nuovo.gioco == {"nato_qui": true}, str(nuovo.gioco))
-	_prova("1 nuovo: nato_qui non si imposta", nuovo.imposta_gioco("nato_qui", false) != "" and nuovo.gioco == {"nato_qui": true}, str(nuovo.gioco))
+	_prova("1 nuovo ha nato_qui e un codice valido, nient'altro", _gioco_nato(nuovo.gioco), str(nuovo.gioco))
+	_prova("1 nuovo: nato_qui non si imposta", nuovo.imposta_gioco("nato_qui", false) != "" and _gioco_nato(nuovo.gioco), str(nuovo.gioco))
 	_prova("1 nuovo: vuotare i campi non toglie nato_qui",
-		nuovo.imposta_gioco("titolo", "x") == "" and nuovo.imposta_gioco("titolo", "") == "" and nuovo.gioco == {"nato_qui": true}, str(nuovo.gioco))
+		nuovo.imposta_gioco("titolo", "x") == "" and nuovo.imposta_gioco("titolo", "") == "" and _gioco_nato(nuovo.gioco), str(nuovo.gioco))
 
 	# ---- 2. tutti i campi, salva, riapri: uguali (accenti, virgolette, righe a capo)
 	var doc2 = Doc.new()
@@ -144,7 +149,16 @@ func _ready() -> void:
 	_prova("4 campo svuotato", not d4.gioco.has("crediti"), str(d4.gioco))
 	var r4b: String = d4.salva()
 	_prova("4 salva senza gioco", r4b == "", r4b)
-	_prova("4 gioco_tps.json sparisce", not FileAccess.file_exists(pack4.path_join("gioco_tps.json")), str(_elenca(pack4)))
+	var g4 = JSON.parse_string(_leggi(pack4.path_join("gioco_tps.json")))
+	_prova("4 svuotato: nel file resta solo il codice del tavolo", g4 is Dictionary and g4.keys() == ["codice_tavolo"], str(g4))
+	# salva, cambia, salva, annulla, salva: il codice e' sempre lo stesso
+	var cod4: String = str(d4.gioco["codice_tavolo"])
+	d4.imposta_gioco("crediti", "Altro")
+	d4.salva()
+	while d4.annulla():
+		pass
+	d4.salva()
+	_prova("4 annulla e risalva: stesso codice", ClassificaTavolo.codice_valido(cod4) and str(d4.gioco.get("codice_tavolo", "")) == cod4 and _leggi(pack4.path_join("gioco_tps.json")).contains(cod4), str(d4.gioco))
 
 	# ---- 5. campo sconosciuto e colore sbagliato rifiutati senza passi
 	var d5 = Doc.new()
@@ -361,6 +375,47 @@ func _ready() -> void:
 	_prova("12 tabellone e sfondo insieme: fondale.png e sfondo.png",
 		e12c == "" and FileAccess.file_exists(c12.path_join("fondale.png")) and FileAccess.file_exists(sf12) \
 			and sc12.get("retro") is Array, e12c + " " + str(sc12.keys()))
+
+	# ---- 13. CL8: codice del tavolo e versione delle regole
+	var na13 = Doc.new()
+	na13.nuovo(modello)
+	var nb13 = Doc.new()
+	nb13.nuovo(modello)
+	var ca13 := str(na13.gioco.get("codice_tavolo", ""))
+	var cb13 := str(nb13.gioco.get("codice_tavolo", ""))
+	_prova("13 due nuovi: codici validi e diversi", ClassificaTavolo.codice_valido(ca13) \
+		and ClassificaTavolo.codice_valido(cb13) and ca13 != cb13, ca13 + " / " + cb13)
+	var pack13 := base.path_join("pack13")
+	_pack_minimo(pack13)
+	var d13 = Doc.new()
+	_prova("13 apri pack senza gioco", d13.apri(pack13) == "" and d13.gioco.is_empty(), str(d13.gioco))
+	d13.imposta_gioco("titolo", "Con codice")
+	var r13: String = d13.salva()
+	var cod13 := str(d13.gioco.get("codice_tavolo", ""))
+	_prova("13 salva crea il codice", r13 == "" and ClassificaTavolo.codice_valido(cod13), r13 + " " + str(d13.gioco))
+	var d13b = Doc.new()
+	_prova("13 salva e riapri: stesso codice", d13b.apri(pack13) == "" \
+		and str(d13b.gioco.get("codice_tavolo", "")) == cod13, str(d13b.gioco))
+	var copia13 := base.path_join("copia13")
+	var rc13: String = d13.salva_copia(copia13)
+	var d13c = Doc.new()
+	_prova("13 salva_copia: stesso codice", rc13 == "" and d13c.apri(copia13) == "" \
+		and str(d13c.gioco.get("codice_tavolo", "")) == cod13, rc13 + " " + str(d13c.gioco))
+	var desc13 := {}
+	PontePro.applica_gioco(desc13, {"codice_tavolo": cod13, "versione_regole": 3})
+	_prova("13 applica_gioco porta codice e versione", str(desc13.get("codice_tavolo", "")) == cod13 \
+		and int(desc13.get("versione_regole", 0)) == 3, str(desc13))
+	var desc13b := {"codice_tavolo": "x", "versione_regole": 9}
+	PontePro.applica_gioco(desc13b, {"codice_tavolo": "non-valido", "versione_regole": 2})
+	_prova("13 applica_gioco: codice non valido non tocca13 desc", str(desc13b.get("codice_tavolo", "")) == "x" \
+		and int(desc13b.get("versione_regole", 0)) == 9, str(desc13b))
+	var d13d = Doc.new()
+	d13d.apri(modello)
+	var solo13 := base.path_join("solo13")
+	var rs13: String = d13d.salva(solo13)
+	_prova("13 pack importato senza gioco: dopo salva nessun gioco_tps.json", rs13 == "" \
+		and d13d.gioco.is_empty() and not FileAccess.file_exists(solo13.path_join("gioco_tps.json")),
+		rs13 + " " + str(d13d.gioco))
 
 	print("==== GIOCO PRO: %d OK, %d FALLITI ====" % [ok, falliti])
 	get_tree().quit(0 if falliti == 0 else 1)

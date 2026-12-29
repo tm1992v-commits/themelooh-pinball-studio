@@ -93,6 +93,12 @@ var _nuova_parte: Callable
 var _cartella := ""
 var _oggetti: Dictionary = {}
 var _tabelloni: Array = []
+## F7: questa chiamata si puo' ricordare (stessa risposta finche' la struttura non cambia).
+var ricordabile := false
+## F7: questa chiamata non cambia nessuna risposta (lock/unlock del disegno).
+var neutro := false
+## F7: scritta una figura diversa: cambiano solo le risposte di questo oggetto, e riscrivere la stessa non fa niente.
+var solo_questo := false
 var _figure: Dictionary = {}
 var _avvisate: Dictionary = {}
 var _elenchi: Dictionary = {}
@@ -147,6 +153,9 @@ func ha(parte: int) -> bool:
 	return _oggetti.has(parte)
 
 func chiama(parte: int, membro: String, modo: int, args: Array) -> Array:
+	ricordabile = false
+	neutro = false
+	solo_questo = false
 	if not _oggetti.has(parte):
 		return [false]
 	var obj: Dictionary = _oggetti[parte]
@@ -184,13 +193,25 @@ func chiama(parte: int, membro: String, modo: int, args: Array) -> Array:
 				return [false]
 		_:
 			return [false]
+	var aveva_mem := false
 	if obj["tipo"] == "pezzo" and (modo == 1 or t == "fn"):
+		aveva_mem = str(obj.get("mem_chiave", "")) != ""
 		_sgancia(obj)
-	return call(voce["f"], obj, modo, args, voce)
+	var ris: Array = call(voce["f"], obj, modo, args, voce)
+	if aveva_mem:
+		ricordabile = false
+		solo_questo = false
+	return ris
 
 func avanza(secondi: float) -> void:
 	for tb in _tabelloni:
 		tb["scena"].avanza(secondi)
+
+func struttura_totale() -> int:
+	var s := 0
+	for tb in _tabelloni:
+		s += int(tb["scena"].struttura)
+	return s
 
 func immagine() -> Dictionary:
 	var tb = null
@@ -401,6 +422,7 @@ func _h_tb_stage(obj: Dictionary, _modo: int, _args: Array, _v: Dictionary) -> A
 
 func _h_tb_lock(obj: Dictionary, _modo: int, _args: Array, v: Dictionary) -> Array:
 	obj["blocco"] = max(0, int(obj["blocco"]) + int(v["d"]))
+	neutro = true
 	return [true]
 
 func _h_new(obj: Dictionary, _modo: int, args: Array, v: Dictionary) -> Array:
@@ -442,6 +464,7 @@ func _h_new(obj: Dictionary, _modo: int, args: Array, v: Dictionary) -> Array:
 						var dm0: Dictionary = _oggetti[pm]
 						var sc0 = dm0["tab"]["scena"]
 						if dm0["tipo"] == "pezzo" and sc0.pezzi.has(dm0["sid"]) and int(sc0.pezzi[dm0["sid"]]["padre"]) == 0:
+							ricordabile = true
 							return [true, {"parte": pm}]
 					mem.erase(chiave_mem)
 			var p2 := _crea_pezzo(obj, "immagine", g, nome)
@@ -601,12 +624,27 @@ func _h_gr_haschild(obj: Dictionary, _modo: int, args: Array, _v: Dictionary) ->
 
 func _h_gr_get(obj: Dictionary, _modo: int, args: Array, v: Dictionary) -> Array:
 	var nome := _testo(_arg(args, 0, ""))
-	var sid := _cerca(obj["tab"], obj["sid"], nome, v["g"])
+	var scena = obj["tab"]["scena"]
+	var ric: Dictionary = obj["tab"].get("cerca", {})
+	if int(ric.get("struttura", -1)) != int(scena.struttura):
+		ric = {"struttura": int(scena.struttura), "trovati": {}}
+		obj["tab"]["cerca"] = ric
+	var chiave := "%d|%s|%s" % [obj["sid"], v["g"], nome]
+	var sid := 0
+	if ric["trovati"].has(chiave):
+		sid = int(ric["trovati"][chiave])
+	else:
+		sid = _cerca(obj["tab"], obj["sid"], nome, v["g"])
+		if sid != 0:
+			ric["trovati"][chiave] = sid
 	if sid == 0:
+		ricordabile = true
 		return [true, {"niente": true}]
 	var p: int = obj["tab"]["parti_pezzo"].get(sid, 0)
 	if p == 0:
+		ricordabile = true
 		return [true, {"niente": true}]
+	ricordabile = true
 	return [true, {"parte": p}]
 
 func _cerca(tb: Dictionary, da: int, nome: String, genere: String) -> int:
@@ -675,9 +713,12 @@ func _h_im_bitmap(obj: Dictionary, modo: int, args: Array, _v: Dictionary) -> Ar
 				pf = int(fig["parte"])
 				obj["bitmap"] = a
 		if pf != 0:
+			ricordabile = true
+			solo_questo = int(obj.get("figura", 0)) != pf
 			obj["figura"] = pf
 			scena.metti_figura(sid, _oggetti[pf]["img"], false)
 		return [true]
+	ricordabile = true
 	if int(obj.get("figura", 0)) == 0:
 		return [true, {"niente": true}]
 	return [true, {"parte": obj["figura"]}]

@@ -150,6 +150,33 @@ With PRO we built a whole table, "La Fabbrica dei Temporali" (130 parts, GDScrip
 **Not tested:** listening to the sounds, whole games played by a person, a real gamepad, reopening the table in VUPIICS. Existing tables, if prepared again, may change in their initial lights and in the bottom of the holes.
 **In this repository "New" starts from a small table of ours:** the VPX example table used in our PC tests is not here.
 
+## Part 7: speed on a mini PC, high scores, browser (29 December 2026)
+**Why:** our five tables ran slowly on a mini PC (i3-6100U, HD 520, 600x1024 screen). We looked for general fixes, not one fix per table.
+**Not touched:** the VPX physics code. What changed is our bridge between the table script and the engine (`motore_cpp/src/`) and our drawing code.
+
+| Change | How to switch it off |
+|---|---|
+| Questions the script repeats every millisecond (time, lights, dropped targets, collections, score display) are answered in C++ | `script_consenti_veloci(false)` |
+| Neighbouring quads with the same picture are drawn together | `usa_lotti(false)` |
+| Glows are drawn only where they are lit (in one table 92% of the added area was black) | `--senza_accesi` |
+
+**Average FPS during a game, before and after** (coin, START, automatic player; about 30 seconds per table, one run each):
+
+| Table | Before | After |
+|---|---|---|
+| Table 1 | 58 | 70 |
+| Table 2 | 39 | 57 |
+| Table 3 | 36 | 56 |
+| Table 4 | 52 | 86 |
+| Table 5 | 21 | 39 |
+
+Table 5 is still below 60: the time goes into the rules written in its own script.
+**Check:** 45-second games, 2700 steps, before and after: balls, sounds, script memory and timers are the same line by line on all five tables. One script seeds its random numbers with the clock, so for that table the test fixes the seed.
+**Disclosed:** our first measurements and comparisons ran with the table waiting for a coin, not during a game. We noticed it the same night and repeated all of them. The figures above are the new ones.
+
+**Also new:** high scores kept offline for each table (11 places), and one code base for Linux and the browser. The browser version is only for trying tables: 45 to 60 FPS on our laptop, slower on the mini PC, not measured on a phone yet.
+**Not tested:** whole games played by a person after these changes.
+
 ## What is still here and not ours
 No file of the excluded list (2026-12-28). The names and numbers of the script interface are the same as in VPX, because table scripts use them:
 see the section above. The old Windows, ARM and Android libraries still contained the removed code: **removed on 28 December 2026**, not rebuilt, because the

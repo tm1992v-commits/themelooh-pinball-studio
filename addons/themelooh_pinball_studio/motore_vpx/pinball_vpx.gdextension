@@ -11,6 +11,8 @@ reloadable = false
 
 linux.debug.x86_64 = "bin/libpinball_vpx.linux.template_release.x86_64.so"
 linux.release.x86_64 = "bin/libpinball_vpx.linux.template_release.x86_64.so"
+web.debug.wasm32 = "bin/libpinball_vpx.web.template_release.wasm32.nothreads.wasm"
+web.release.wasm32 = "bin/libpinball_vpx.web.template_release.wasm32.nothreads.wasm"
 
 ; Runtime native dependencies copied next to the exported game: the engine loads libwinevbs.so.0
 ; next to its own library.

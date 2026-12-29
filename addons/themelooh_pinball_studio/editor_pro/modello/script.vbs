@@ -30,6 +30,8 @@ Sub Drain_Hit
 		LeftFlipper.RotateToStart
 		RightFlipper.RotateToStart
 		Plunger.Fire
+		' La classifica di TPS: chiede il nome da sola se il punteggio basta
+		TpsClassifica Punti
 	Else
 		' Si passa alla pallina dopo
 		Pallina = Pallina + 1

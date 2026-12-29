@@ -192,6 +192,7 @@ func nuovo(modello: String) -> String:
 		return r
 	cartella = ""
 	gioco["nato_qui"] = true
+	gioco["codice_tavolo"] = ClassificaTavolo.codice_casuale()
 	modificato = false
 	return ""
 
@@ -340,6 +341,9 @@ func salva(dove := "") -> String:
 		var er2 := _cancella_cartella(tmp)
 		if er2 != "":
 			return er2
+	# CL8: un tavolo con un gioco ha sempre il suo codice; un pack importato senza gioco resta senza
+	if not gioco.is_empty() and not ClassificaTavolo.codice_valido(str(gioco.get("codice_tavolo", ""))):
+		gioco["codice_tavolo"] = ClassificaTavolo.codice_casuale()
 	# si scrive in tmp PRIMA di toccare meta: l'origine resta leggibile per immagini, suoni e mesh
 	var r := _scrivi_pack(tmp)
 	if r != "":
@@ -781,7 +785,11 @@ func _rendi(dopo: Dictionary) -> void:
 			elif che == "lingua_script":
 				lingua_script = str(v)
 			elif che == "gioco":
+				# il codice del tavolo non si annulla: nato al primo salvataggio, se sparisse la classifica ripartirebbe da zero
+				var cod := str(gioco.get("codice_tavolo", ""))
 				gioco = (v as Dictionary).duplicate(true)
+				if cod != "":
+					gioco["codice_tavolo"] = cod
 			elif che.begins_with("materiale:"):
 				var nm := che.substr(10)
 				if v == null:

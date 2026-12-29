@@ -378,6 +378,7 @@ func _accendi_script_vero() -> void:
 		return
 	var st = ScriptGioco.new()
 	st.suoni_tps = str(d.get("suoni_meccanici", "")) == "tps"
+	st.classifica_accesa = bool(d.get("classifica", true))
 	if not st.carica(motore, pack, _cartelle_script_vpx(pack), cottura, dati_cottura):
 		var r0: Dictionary = st.rapporto()
 		push_warning("TavoloVPX: script del tavolo non caricato: %s" % str(r0.get("errori", [])))

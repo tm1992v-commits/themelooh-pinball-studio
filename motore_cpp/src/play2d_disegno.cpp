@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 using namespace godot;
 
@@ -45,6 +46,11 @@ inline int coloreDaDouble(double v) {
 void Play2DDisegnoCpp::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("configura", "cfg"), &Play2DDisegnoCpp::configura);
 	ClassDB::bind_method(D_METHOD("comandi", "stato"), &Play2DDisegnoCpp::comandi);
+	ClassDB::bind_method(D_METHOD("usa_lotti", "si"), &Play2DDisegnoCpp::usa_lotti);
+	ClassDB::bind_method(D_METHOD("usa_accesi", "si"), &Play2DDisegnoCpp::usa_accesi);
+	ClassDB::bind_method(D_METHOD("imposta_griglia", "pagina", "griglia", "w", "h"), &Play2DDisegnoCpp::imposta_griglia);
+	ClassDB::bind_static_method("Play2DDisegnoCpp", D_METHOD("griglia_accesa", "rgba", "w", "h"),
+		&Play2DDisegnoCpp::griglia_accesa);
 	ClassDB::bind_static_method("Play2DDisegnoCpp", D_METHOD("disegna_quad", "rid", "cmds", "da", "a", "pagine"),
 		&Play2DDisegnoCpp::disegna_quad);
 }
@@ -59,6 +65,21 @@ int Play2DDisegnoCpp::disegna_quad(const RID &rid, const Array &cmds, int da, in
 		const std::string tipo = daString(String(cmd.get("tipo", String())));
 		if (tipo == "flasher_vivo" || tipo == "palla_toppa")
 			return k;
+		if (tipo == "lotto") {
+			Texture2D *texl = Object::cast_to<Texture2D>(pagine.get(cmd.get("pagina", Variant()), Variant()).get_validated_object());
+			if (texl == nullptr) {
+				k++;
+				continue;
+			}
+			const PackedVector2Array lp = cmd.get("punti", PackedVector2Array());
+			const PackedVector2Array lu = cmd.get("uv", PackedVector2Array());
+			const PackedColorArray lc = cmd.get("colori", PackedColorArray());
+			const PackedInt32Array li = cmd.get("indici", PackedInt32Array());
+			if (rs != nullptr)
+				rs->canvas_item_add_triangle_array(rid, li, lp, lc, lu, PackedInt32Array(), PackedFloat32Array(), texl->get_rid());
+			k++;
+			continue;
+		}
 		Texture2D *tex = Object::cast_to<Texture2D>(pagine.get(cmd.get("pagina", Variant()), Variant()).get_validated_object());
 		if (tex == nullptr) {
 			k++;
@@ -69,7 +90,7 @@ int Play2DDisegnoCpp::disegna_quad(const RID &rid, const Array &cmds, int da, in
 		while (k2 < a) {
 			const Dictionary c2 = cmds[k2];
 			const std::string t2 = daString(String(c2.get("tipo", String())));
-			if (t2 == "flasher_vivo" || t2 == "palla_toppa")
+			if (t2 == "flasher_vivo" || t2 == "palla_toppa" || t2 == "lotto")
 				break;
 			Texture2D *tex2 = Object::cast_to<Texture2D>(pagine.get(c2.get("pagina", Variant()), Variant()).get_validated_object());
 			if (tex2 == nullptr || !(tex2->get_rid() == trid))
@@ -630,6 +651,338 @@ const Play2DDisegnoCpp::Frame *Play2DDisegnoCpp::scriptPartFrame(Parte &p, int i
 	return best;
 }
 
+void Play2DDisegnoCpp::usa_lotti(bool si) {
+	a_lotti = si;
+}
+
+void Play2DDisegnoCpp::usa_accesi(bool si) {
+	accesi = si;
+}
+
+// F6: 8x8 cell grid of lit pixels (r,g,b > 0) plus the neighbouring cells touched by the linear filter (distance 1,
+// diagonals included).
+PackedByteArray Play2DDisegnoCpp::griglia_accesa(const PackedByteArray &rgba, int w, int h) {
+	PackedByteArray out;
+	if (w <= 0 || h <= 0 || rgba.size() != (int64_t)w * h * 4)
+		return out;
+	const int W = (w + 7) / 8, H = (h + 7) / 8;
+	out.resize((int64_t)W * H);
+	out.fill(0);
+	uint8_t *g = out.ptrw();
+	const uint8_t *src = rgba.ptr();
+	for (int y = 0; y < h; y++) {
+		const uint8_t *row = src + (size_t)y * w * 4;
+		for (int x = 0; x < w; x++) {
+			uint32_t px;
+			memcpy(&px, row + (size_t)x * 4, 4);
+			if ((px & 0x00FFFFFFu) == 0)
+				continue;
+			for (int dy = -1; dy <= 1; dy++) {
+				const int ny = y + dy;
+				if (ny < 0 || ny >= h)
+					continue;
+				const int ncy = ny / 8;
+				for (int dx = -1; dx <= 1; dx++) {
+					const int nx = x + dx;
+					if (nx < 0 || nx >= w)
+						continue;
+					g[(size_t)ncy * W + nx / 8] = 1;
+				}
+			}
+		}
+	}
+	return out;
+}
+
+void Play2DDisegnoCpp::imposta_griglia(int pagina, const PackedByteArray &griglia, int w, int h) {
+	for (auto it = cachePezzi.begin(); it != cachePezzi.end();) {
+		if ((int)it->first[0] == pagina)
+			it = cachePezzi.erase(it);
+		else
+			++it;
+	}
+	if (griglia.size() == 0 || w <= 0 || h <= 0 || griglia.size() != (int64_t)((w + 7) / 8) * ((h + 7) / 8)) {
+		griglie.erase(pagina);
+		return;
+	}
+	Griglia gr;
+	gr.dati = griglia;
+	gr.w = w;
+	gr.h = h;
+	gr.W = (w + 7) / 8;
+	gr.H = (h + 7) / 8;
+	griglie[pagina] = gr;
+}
+
+// F6: lit pieces (fractions 0..1 of the region) of a quad, cached by page and uv rectangle.
+const std::vector<Play2DDisegnoCpp::PezzoAcceso> &Play2DDisegnoCpp::pezziAccesi(int pagina, float u0, float v0, float u1, float v1) {
+	const std::array<float, 5> chiave = { (float)pagina, u0, v0, u1, v1 };
+	auto itc = cachePezzi.find(chiave);
+	if (itc != cachePezzi.end())
+		return itc->second;
+	std::vector<PezzoAcceso> res;
+	auto itg = griglie.find(pagina);
+	if (itg == griglie.end() || !(u0 < u1 && v0 < v1)) {
+		res.push_back(PezzoAcceso{ 0, 0, 1, 1 });
+		return cachePezzi.emplace(chiave, std::move(res)).first->second;
+	}
+	const Griglia &gr = itg->second;
+	const double px0 = (double)u0 * gr.w, py0 = (double)v0 * gr.h;
+	const double px1 = (double)u1 * gr.w, py1 = (double)v1 * gr.h;
+	int c0 = std::max(0, std::min((int)std::floor(px0 / 8.0 + 1e-3), gr.W));
+	int c1 = std::max(0, std::min((int)std::ceil(px1 / 8.0 - 1e-3), gr.W));
+	int rr0 = std::max(0, std::min((int)std::floor(py0 / 8.0 + 1e-3), gr.H));
+	int rr1 = std::max(0, std::min((int)std::ceil(py1 / 8.0 - 1e-3), gr.H));
+	const int nc = c1 - c0, nr = rr1 - rr0;
+	if (nc <= 0 || nr <= 0) {
+		res.push_back(PezzoAcceso{ 0, 0, 1, 1 });
+		return cachePezzi.emplace(chiave, std::move(res)).first->second;
+	}
+	std::vector<uint8_t> g((size_t)nc * nr, 0);
+	const uint8_t *gd = gr.dati.ptr();
+	double areaAccesa = 0;
+	bool qualcuno = false;
+	for (int r = 0; r < nr; r++) {
+		for (int c = 0; c < nc; c++) {
+			if (!gd[(size_t)(rr0 + r) * gr.W + (c0 + c)])
+				continue;
+			g[(size_t)r * nc + c] = 1;
+			qualcuno = true;
+			const double xa = std::max(px0, (double)(c0 + c) * 8.0);
+			const double xb = std::min(px1, (double)(c0 + c + 1) * 8.0);
+			const double ya = std::max(py0, (double)(rr0 + r) * 8.0);
+			const double yb = std::min(py1, (double)(rr0 + r + 1) * 8.0);
+			if (xb > xa && yb > ya)
+				areaAccesa += (xb - xa) * (yb - ya);
+		}
+	}
+	if (!qualcuno)
+		return cachePezzi.emplace(chiave, std::move(res)).first->second;
+	const double areaReg = (px1 - px0) * (py1 - py0);
+	if (areaReg <= 0 || areaAccesa > 0.85 * areaReg) {
+		res.push_back(PezzoAcceso{ 0, 0, 1, 1 });
+		return cachePezzi.emplace(chiave, std::move(res)).first->second;
+	}
+	struct Aperto {
+		int r0, a, b;
+		bool usato;
+	};
+	struct Chiuso {
+		int r0, r1, a, b;
+	};
+	const int GAP = 4, SPRECO = 8;
+	std::vector<Aperto> aperti;
+	std::vector<Chiuso> chiusi;
+	for (int r = 0; r < nr; r++) {
+		std::vector<std::pair<int, int>> runs;
+		for (int x = 0; x < nc; x++) {
+			if (!g[(size_t)r * nc + x])
+				continue;
+			if (!runs.empty() && x - runs.back().second <= GAP)
+				runs.back().second = x + 1;
+			else
+				runs.push_back({ x, x + 1 });
+		}
+		std::vector<Aperto> nuovi;
+		for (size_t ri = 0; ri < runs.size(); ri++) {
+			const int a = runs[ri].first, b = runs[ri].second;
+			int bestIdx = -1, bestNa = 0, bestNb = 0, bestW = 0;
+			for (size_t oi = 0; oi < aperti.size(); oi++) {
+				const Aperto &o = aperti[oi];
+				if (o.usato || !(o.a <= b && o.b >= a))
+					continue;
+				const int na = std::min(a, o.a), nb = std::max(b, o.b);
+				const int w = (nb - na) * (r - o.r0 + 1) - (o.b - o.a) * (r - o.r0) - (b - a);
+				if (w > SPRECO)
+					continue;
+				if (bestIdx >= 0 && w >= bestW)
+					continue;
+				bool libero = true;
+				for (size_t pi = 0; pi < aperti.size() && libero; pi++) {
+					if (pi == oi)
+						continue;
+					if (!(aperti[pi].b <= na || aperti[pi].a >= nb))
+						libero = false;
+				}
+				for (size_t qi = 0; qi < runs.size() && libero; qi++) {
+					if (qi == ri)
+						continue;
+					if (!(runs[qi].second <= na || runs[qi].first >= nb))
+						libero = false;
+				}
+				for (const Aperto &n : nuovi) {
+					if (!libero)
+						break;
+					if (!(n.b <= na || n.a >= nb))
+						libero = false;
+				}
+				for (const Chiuso &cl : chiusi) {
+					if (!libero)
+						break;
+					if (cl.r1 > o.r0 && !(cl.b <= na || cl.a >= nb))
+						libero = false;
+				}
+				if (!libero)
+					continue;
+				bestIdx = (int)oi;
+				bestNa = na;
+				bestNb = nb;
+				bestW = w;
+			}
+			if (bestIdx >= 0) {
+				Aperto o = aperti[bestIdx];
+				o.a = bestNa;
+				o.b = bestNb;
+				o.usato = true;
+				aperti[bestIdx].a = bestNa;
+				aperti[bestIdx].b = bestNb;
+				aperti[bestIdx].usato = true;
+				nuovi.push_back(o);
+			} else {
+				nuovi.push_back(Aperto{ r, a, b, true });
+			}
+		}
+		for (const Aperto &o : aperti) {
+			if (!o.usato)
+				chiusi.push_back(Chiuso{ o.r0, r, o.a, o.b });
+		}
+		aperti = nuovi;
+		for (Aperto &o : aperti)
+			o.usato = false;
+	}
+	for (const Aperto &o : aperti)
+		chiusi.push_back(Chiuso{ o.r0, nr, o.a, o.b });
+	const double largU = px1 - px0, largV = py1 - py0;
+	auto clamp01 = [](double x) { return (float)std::max(0.0, std::min(1.0, x)); };
+	for (const Chiuso &cl : chiusi) {
+		const double xa = (double)(c0 + cl.a) * 8.0, xb = (double)(c0 + cl.b) * 8.0;
+		const double ya = (double)(rr0 + cl.r0) * 8.0, yb = (double)(rr0 + cl.r1) * 8.0;
+		PezzoAcceso pz;
+		pz.a0 = clamp01((xa - px0) / largU);
+		pz.a1 = clamp01((xb - px0) / largU);
+		pz.b0 = clamp01((ya - py0) / largV);
+		pz.b1 = clamp01((yb - py0) / largV);
+		if (pz.a1 <= pz.a0 || pz.b1 <= pz.b0)
+			continue;
+		res.push_back(pz);
+	}
+	return cachePezzi.emplace(chiave, std::move(res)).first->second;
+}
+
+// F4: one quad into the command list. With a_lotti off: the usual Dictionary with two Arrays, via appendCommand.
+// With a_lotti on: the quad goes into the open batch (same fusion and page); chiudiLotto flushes it to out as one
+// "lotto" command with packed arrays, same order and same triangles.
+// F6: with a_lotti on, numeric page and fusion add*, only the lit pieces of the region are added (see pezziAccesi).
+void Play2DDisegnoCpp::appendQuad(Array &out, const char *passo, const char *tipo, const Variant &pagina,
+	const Vector2 p[4], const Vector2 uv[4], const Color &colore, const char *fusione) {
+	if (!a_lotti) {
+		Array angoli;
+		angoli.resize(4);
+		Array uvs;
+		uvs.resize(4);
+		for (int i = 0; i < 4; i++) {
+			angoli[i] = p[i];
+			uvs[i] = uv[i];
+		}
+		appendCommand(out, String(passo), String(tipo), pagina, angoli, uvs, colore, String(fusione));
+		return;
+	}
+	const int ptipo = (pagina.get_type() == Variant::STRING) ? 1 : 0;
+	const int pint = ptipo == 0 ? (int)(int64_t)pagina : 0;
+	const std::string ptesto = ptipo == 1 ? daString(String(pagina)) : std::string();
+	const std::vector<PezzoAcceso> *pezzi = nullptr;
+	// only upright quads: on a rotated one two neighbouring pieces could leave a thin seam
+	const bool dritto = p[0].y == p[1].y && p[2].y == p[3].y && p[0].x == p[2].x && p[1].x == p[3].x;
+	if (accesi && dritto && ptipo == 0 && fusione != nullptr && strncmp(fusione, "add", 3) == 0) {
+		const float ua = uv[1].x, ub = uv[0].x, va = uv[1].y, vb = uv[3].y;
+		const float ru0 = std::min(ua, ub), ru1 = std::max(ua, ub);
+		const float rv0 = std::min(va, vb), rv1 = std::max(va, vb);
+		pezzi = &pezziAccesi(pint, ru0, rv0, ru1, rv1);
+		if (pezzi->empty())
+			return;
+	}
+	if (lotto.aperto) {
+		const bool stessaFusione = lotto.fusione != nullptr && strcmp(lotto.fusione, fusione) == 0;
+		const bool stessaPagina = lotto.paginaTipo == ptipo && (ptipo == 0 ? lotto.paginaInt == pint : lotto.paginaTesto == ptesto);
+		if (!stessaFusione || !stessaPagina)
+			chiudiLotto(out);
+	}
+	if (!lotto.aperto) {
+		lotto.aperto = true;
+		lotto.fusione = fusione;
+		lotto.paginaTipo = ptipo;
+		lotto.paginaInt = pint;
+		lotto.paginaTesto = ptesto;
+	}
+	if (pezzi == nullptr || (pezzi->size() == 1 && (*pezzi)[0].a0 <= 0 && (*pezzi)[0].b0 <= 0 && (*pezzi)[0].a1 >= 1 && (*pezzi)[0].b1 >= 1)) {
+		for (int i = 0; i < 4; i++) {
+			lotto.punti.push_back(p[i]);
+			lotto.uv.push_back(uv[i]);
+			lotto.colori.push_back(colore);
+		}
+		return;
+	}
+	const Vector2 duP = p[0] - p[1], dvP = p[3] - p[1];
+	const Vector2 duU = uv[0] - uv[1], dvU = uv[3] - uv[1];
+	for (const PezzoAcceso &pz : *pezzi) {
+		const float as[4] = { pz.a1, pz.a0, pz.a1, pz.a0 }; // TR, TL, BR, BL
+		const float bs[4] = { pz.b0, pz.b0, pz.b1, pz.b1 };
+		for (int k = 0; k < 4; k++) {
+			lotto.punti.push_back(p[1] + duP * as[k] + dvP * bs[k]);
+			lotto.uv.push_back(uv[1] + duU * as[k] + dvU * bs[k]);
+			lotto.colori.push_back(colore);
+		}
+	}
+}
+
+void Play2DDisegnoCpp::chiudiLotto(Array &out) {
+	if (!lotto.aperto)
+		return;
+	const int q = (int)lotto.punti.size() / 4;
+	if (q > 0) {
+		PackedVector2Array punti;
+		punti.resize(4 * q);
+		PackedVector2Array uvs;
+		uvs.resize(4 * q);
+		PackedColorArray colori;
+		colori.resize(4 * q);
+		PackedInt32Array indici;
+		indici.resize(6 * q);
+		Vector2 *pp = punti.ptrw();
+		Vector2 *pu = uvs.ptrw();
+		Color *pc = colori.ptrw();
+		int32_t *pi = indici.ptrw();
+		for (int i = 0; i < 4 * q; i++) {
+			pp[i] = lotto.punti[(size_t)i];
+			pu[i] = lotto.uv[(size_t)i];
+			pc[i] = lotto.colori[(size_t)i];
+		}
+		for (int b = 0; b < q; b++) {
+			const int v = b * 4;
+			const int ib = b * 6;
+			pi[ib] = v;
+			pi[ib + 1] = v + 1;
+			pi[ib + 2] = v + 2;
+			pi[ib + 3] = v + 2;
+			pi[ib + 4] = v + 1;
+			pi[ib + 5] = v + 3;
+		}
+		Dictionary c;
+		c["tipo"] = String("lotto");
+		c["fusione"] = String(lotto.fusione ? lotto.fusione : "");
+		c["pagina"] = lotto.paginaTipo == 1 ? Variant(String(lotto.paginaTesto.c_str())) : Variant((int64_t)lotto.paginaInt);
+		c["punti"] = punti;
+		c["uv"] = uvs;
+		c["colori"] = colori;
+		c["indici"] = indici;
+		out.push_back(c);
+	}
+	lotto.punti.clear();
+	lotto.uv.clear();
+	lotto.colori.clear();
+	lotto.aperto = false;
+}
+
 void Play2DDisegnoCpp::appendCommand(Array &out, const String &passo, const String &tipo, const Variant &pagina,
 	const Array &angoli, const Array &uv, const Color &colore, const String &fusione, const Dictionary &extra) {
 	Dictionary c;
@@ -662,19 +1015,17 @@ void Play2DDisegnoCpp::appendDrawQuad(Array &out, const char *passo, const char 
 	}
 	if (!ok)
 		return;
-	Array angoli;
-	angoli.resize(4);
-	angoli[0] = clipPixel(x1, y1); // TR (1456)
-	angoli[1] = clipPixel(x0, y1); // TL (1457)
-	angoli[2] = clipPixel(x1, y0); // BR (1458)
-	angoli[3] = clipPixel(x0, y0); // BL (1459)
-	Array uv;
-	uv.resize(4);
+	Vector2 p[4];
+	p[0] = clipPixel(x1, y1); // TR (1456)
+	p[1] = clipPixel(x0, y1); // TL (1457)
+	p[2] = clipPixel(x1, y0); // BR (1458)
+	p[3] = clipPixel(x0, y0); // BL (1459)
+	Vector2 uv[4];
 	uv[0] = Vector2((float)u1, (float)v0);
 	uv[1] = Vector2((float)u0, (float)v0);
 	uv[2] = Vector2((float)u1, (float)v1);
 	uv[3] = Vector2((float)u0, (float)v1);
-	appendCommand(out, String(passo), String(tipo), pagina, angoli, uv, colore, String(fusione));
+	appendQuad(out, passo, tipo, pagina, p, uv, colore, fusione);
 }
 
 // DrawFrame 2523-2528 / DrawRestLayer 2685-2693 / DrawBakedSprite 3144-3150 rectangle of the baked frame
@@ -706,10 +1057,8 @@ void Play2DDisegnoCpp::appendMovedSprite(Array &out, const char *passo, const ch
 		if (fabs(k) < f.smin)
 			k = k < 0.0 ? -f.smin : f.smin;
 	}
-	Array angoli;
-	angoli.resize(4);
-	Array uv;
-	uv.resize(4);
+	Vector2 p[4];
+	Vector2 uv[4];
 	for (int i = 0; i < 4; i++) {
 		const double dx = cx[i] - f.px;
 		const double dy = cy[i] - f.py;
@@ -725,10 +1074,10 @@ void Play2DDisegnoCpp::appendMovedSprite(Array &out, const char *passo, const ch
 		}
 		const double clipX = x / bakedW * 2.0 - 1.0;
 		const double clipY = 1.0 - y / bakedH * 2.0;
-		angoli[i] = clipPixel(clipX, clipY);
+		p[i] = clipPixel(clipX, clipY);
 		uv[i] = Vector2((float)uu[i], (float)vv[i]);
 	}
-	appendCommand(out, String(passo), String(tipo), Variant((int64_t)f.pagina), angoli, uv, Color(1, 1, 1, 1), String("mix"));
+	appendQuad(out, passo, tipo, Variant((int64_t)f.pagina), p, uv, Color(1, 1, 1, 1), "mix");
 }
 
 // Play2D.cpp:2719-2743 DrawMovedFrame
@@ -758,19 +1107,17 @@ bool Play2DDisegnoCpp::appendMovedFrame(Array &out, const char *passo, const Par
 	const double x1 = px1 / bakedW * 2.0 - 1.0;
 	const double yTop = 1.0 - py0 / bakedH * 2.0;
 	const double yBot = 1.0 - py1 / bakedH * 2.0;
-	Array angoli;
-	angoli.resize(4);
-	angoli[0] = clipPixel(x1, yTop);
-	angoli[1] = clipPixel(x0, yTop);
-	angoli[2] = clipPixel(x1, yBot);
-	angoli[3] = clipPixel(x0, yBot);
-	Array uv;
-	uv.resize(4);
+	Vector2 qp[4];
+	qp[0] = clipPixel(x1, yTop);
+	qp[1] = clipPixel(x0, yTop);
+	qp[2] = clipPixel(x1, yBot);
+	qp[3] = clipPixel(x0, yBot);
+	Vector2 uv[4];
 	uv[0] = Vector2((float)f.u1, (float)f.v0);
 	uv[1] = Vector2((float)f.u0, (float)f.v0);
 	uv[2] = Vector2((float)f.u1, (float)f.v1);
 	uv[3] = Vector2((float)f.u0, (float)f.v1);
-	appendCommand(out, String(passo), String("quad"), Variant((int64_t)f.pagina), angoli, uv, Color(1, 1, 1, 1), String("mix"));
+	appendQuad(out, passo, "quad", Variant((int64_t)f.pagina), qp, uv, Color(1, 1, 1, 1), "mix");
 	return true;
 }
 
@@ -927,20 +1274,18 @@ void Play2DDisegnoCpp::disegnaLuci(Array &out, const Stato &sv) {
 			if (!proiettaBakePixel(lv[4], lv[5], lv[6], bxc, byc))
 				continue;
 			const double hw = fr.bagW * 0.5, hh2 = fr.bagH * 0.5;
-			Array angoli;
-			angoli.resize(4);
-			angoli[0] = clipPixel((bxc + hw) / bakedW * 2.0 - 1.0, 1.0 - (byc - hh2) / bakedH * 2.0);
-			angoli[1] = clipPixel((bxc - hw) / bakedW * 2.0 - 1.0, 1.0 - (byc - hh2) / bakedH * 2.0);
-			angoli[2] = clipPixel((bxc + hw) / bakedW * 2.0 - 1.0, 1.0 - (byc + hh2) / bakedH * 2.0);
-			angoli[3] = clipPixel((bxc - hw) / bakedW * 2.0 - 1.0, 1.0 - (byc + hh2) / bakedH * 2.0);
-			Array uv;
-			uv.resize(4);
+			Vector2 p[4];
+			p[0] = clipPixel((bxc + hw) / bakedW * 2.0 - 1.0, 1.0 - (byc - hh2) / bakedH * 2.0);
+			p[1] = clipPixel((bxc - hw) / bakedW * 2.0 - 1.0, 1.0 - (byc - hh2) / bakedH * 2.0);
+			p[2] = clipPixel((bxc + hw) / bakedW * 2.0 - 1.0, 1.0 - (byc + hh2) / bakedH * 2.0);
+			p[3] = clipPixel((bxc - hw) / bakedW * 2.0 - 1.0, 1.0 - (byc + hh2) / bakedH * 2.0);
+			Vector2 uv[4];
 			uv[0] = Vector2((float)fr.bagU1, (float)fr.bagV0);
 			uv[1] = Vector2((float)fr.bagU0, (float)fr.bagV0);
 			uv[2] = Vector2((float)fr.bagU1, (float)fr.bagV1);
 			uv[3] = Vector2((float)fr.bagU0, (float)fr.bagV1);
-			appendCommand(out, String("luci"), String("quad"), Variant((int64_t)fr.bagPagina), angoli, uv,
-				Color(1, 1, 1, (float)f), String(fr.bagPremoltiplicato ? "add_dst_alpha" : "add"));
+			appendQuad(out, "luci", "quad", Variant((int64_t)fr.bagPagina), p, uv, Color(1, 1, 1, (float)f),
+				fr.bagPremoltiplicato ? "add_dst_alpha" : "add");
 			continue;
 		}
 		// 3027-3039: normal light, moved by (dx, dy) when mobile
@@ -1101,6 +1446,7 @@ void Play2DDisegnoCpp::disegnaFlashers(Array &out, const Stato &sv, bool overBal
 		extra["modula"] = modula;
 		extra["add_blend"] = addBlend;
 		extra["punti"] = punti;
+		chiudiLotto(out);
 		appendCommand(out, String(passo), String("flasher_vivo"), Variant((int64_t)-1), angoli, uv, col, String("flasher_vivo"), extra);
 	}
 }
@@ -1153,6 +1499,7 @@ Dictionary Play2DDisegnoCpp::comandi(const Dictionary &statoDict) {
 	disegnaLuci(prima, sv);
 	disegnaFlashers(prima, sv, false);
 	disegnaParts(prima, "palette", sv, false, 2, nullptr);
+	chiudiLotto(prima);
 	Array sopra;
 	if (haDistanza) {
 		disegnaParts(sopra, "sopra_palline", sv, true, 0, nullptr);
@@ -1160,8 +1507,10 @@ Dictionary Play2DDisegnoCpp::comandi(const Dictionary &statoDict) {
 		appendDrawQuad(sopra, "sopra", "quad", Variant(String("sopra")), -1.0, -1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0,
 			Color(1, 1, 1, 1), "mix");
 	}
+	chiudiLotto(sopra);
 	Array dopo;
 	disegnaFlashers(dopo, sv, true);
+	chiudiLotto(dopo);
 	Dictionary out;
 	out["prima"] = prima;
 	out["sopra_palline"] = sopra;

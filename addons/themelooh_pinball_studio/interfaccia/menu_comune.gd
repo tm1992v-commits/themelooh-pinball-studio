@@ -274,9 +274,9 @@ func _ricostruisci() -> void:
 				var pagine := _pagine_crediti()
 				var voci: Array = []
 				if n < pagine.size():
-					voci.append(["AVANTI ▶", func(): _vai("crediti_%d" % (n + 1))])
+					voci.append(["AVANTI" if Parametri.nel_browser() else "AVANTI ▶", func(): _vai("crediti_%d" % (n + 1))])
 				if n > 1:
-					voci.append(["◀ PRIMA", func(): _vai("crediti_%d" % (n - 1))])
+					voci.append(["PRIMA" if Parametri.nel_browser() else "◀ PRIMA", func(): _vai("crediti_%d" % (n - 1))])
 				pagina_testo("CREDITI  %d/%d" % [n, pagine.size()], str(pagine[n - 1]) if n <= pagine.size() else "", voci, false, 15)
 			elif not _pagina_testo_args.is_empty():
 				callv("_pagina_testo_interna", _pagina_testo_args)
@@ -600,7 +600,7 @@ func _regolatore(nome: String, sezione: String, chiave: String, predefinito: flo
 		if dopo.is_valid():
 			dopo.call(n)
 		_ricostruisci()
-	var meno := _pulsante("−", col_b, func(): cambia.call(-passo))
+	var meno := _pulsante("-" if Parametri.nel_browser() else "−", col_b, func(): cambia.call(-passo))
 	meno.custom_minimum_size.x = 56
 	var l := _testo("%s %d%%" % [nome, int(round(v * 100))], 18, col_testo)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL

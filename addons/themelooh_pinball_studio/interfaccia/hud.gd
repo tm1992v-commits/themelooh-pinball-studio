@@ -652,13 +652,10 @@ func _process(delta: float) -> void:
 			_mis_add("hud.punti", Time.get_ticks_usec() - t)
 			t = Time.get_ticks_usec()
 		if regole.scrive_iniziali():
-			# v0.23: iniziali per la classifica (la lettera scelta è tra parentesi)
-			var lt := ""
-			for i in 3:
-				lt += ("[%s]" % regole.iniziali[i]) if i == regole.iniziali_pos else (" %s " % regole.iniziali[i])
+			# il nome si scrive nella finestra ScriviNome: qui solo il titolo
 			_imposta_titolo(Testi.t("CLASSIFICA!"))
-			_sotto.text = lt
-			_info.text = Testi.t("palette = lettera · lancio o START = conferma")
+			_sotto.text = ""
+			_info.text = ""
 			_msg_fino = _t
 		elif regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER:
 			var riga_record := Testi.t("RECORD  %s") % RegoleBase.formatta(regole.record)

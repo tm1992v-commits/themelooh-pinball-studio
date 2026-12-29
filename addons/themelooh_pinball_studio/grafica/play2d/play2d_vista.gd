@@ -47,6 +47,8 @@ extends Node2D
 ## dare (fonte finta delle prove), resta il GDScript di sempre (comandi_gdscript).
 var _cpp = null
 var _cpp_pronto := false
+# F6: --senza_accesi spegne in C++ il taglio dei quad add* alle celle accese (usa_accesi(false))
+var _senza_accesi := false
 # G5d: i quad del fotogramma li prepara e disegna il C++ se la libreria ha disegna_quad
 var _quad_cpp := ClassDB.class_exists("Play2DDisegnoCpp") and ClassDB.class_has_method("Play2DDisegnoCpp", "disegna_quad")
 
@@ -81,6 +83,8 @@ const EST_IMMAGINI := ["png", "webp", "jpg", "jpeg", "bmp"]
 
 ## Cache delle texture per percorso: le pagine si caricano una volta sola (anche fra piu' Play2DVista).
 static var _cache_texture := {}
+## F6: griglie delle celle accese per le pagine atlas (percorso -> [griglia, w, h])
+static var _cache_griglie := {}
 
 ## La cottura (Play2DDati, G0)
 var dati: Play2DDati
@@ -180,6 +184,9 @@ func _init(dati_: Play2DDati, fonte_: Play2DFonte) -> void:
 		for a in OS.get_cmdline_user_args():
 			if str(a) == "--misura_play2d":
 				misura = true
+	for a in OS.get_cmdline_user_args():
+		if str(a) == "--senza_accesi":
+			_senza_accesi = true
 	dati = dati_
 	fonte = fonte_
 	scelte = Play2DScelte.new(dati, fonte)
@@ -255,6 +262,15 @@ static func _texture_file(percorso: String) -> Texture2D:
 	var img := Image.load_from_file(percorso)
 	var tex: Texture2D = null
 	if img != null:
+		if percorso.get_file().begins_with("atlas") and ClassDB.class_has_method("Play2DDisegnoCpp", "griglia_accesa"):
+			var gimg := img
+			if img.get_format() != Image.FORMAT_RGBA8:
+				gimg = Image.new()
+				gimg.copy_from(img)
+				gimg.convert(Image.FORMAT_RGBA8)
+			var griglia: PackedByteArray = ClassDB.class_call_static("Play2DDisegnoCpp", "griglia_accesa",
+				gimg.get_data(), gimg.get_width(), gimg.get_height())
+			_cache_griglie[percorso] = [griglia, gimg.get_width(), gimg.get_height()]
 		tex = ImageTexture.create_from_image(img)
 		Barra.passo("foglio")
 		if misura:
@@ -406,6 +422,15 @@ func _prepara_cpp() -> bool:
 		return false
 	_cpp = c
 	_cpp_pronto = true
+	# F6: passa al C++ le griglie delle celle accese delle pagine atlas (indice = indice in dati.atlas)
+	if ClassDB.class_has_method("Play2DDisegnoCpp", "imposta_griglia"):
+		for i in dati.atlas.size():
+			var pth := str(dati.atlas[i])
+			if _cache_griglie.has(pth):
+				var gr: Array = _cache_griglie[pth]
+				_cpp.call("imposta_griglia", i, gr[0], int(gr[1]), int(gr[2]))
+	if _senza_accesi and ClassDB.class_has_method("Play2DDisegnoCpp", "usa_accesi"):
+		_cpp.call("usa_accesi", false)
 	return true
 
 
@@ -1029,7 +1054,13 @@ func _draw() -> void:
 func _aggiorna_disegno() -> void:
 	if not is_inside_tree():
 		return
+	# F4: dentro il disegno i quad arrivano gia' riuniti in lotti; chi chiama comandi() da fuori riceve l'elenco di prima
+	var con_lotti: bool = _cpp != null and _quad_cpp and _cpp.has_method("usa_lotti")
+	if con_lotti:
+		_cpp.call("usa_lotti", true)
 	var cmds := comandi()
+	if con_lotti:
+		_cpp.call("usa_lotti", false)
 	var t1 := _t_inizio()
 	_inizia_copie()
 	_disegna_comandi(cmds)

@@ -56,6 +56,8 @@ func esegui(c: Dictionary, chi := "utente") -> Dictionary:
 			r = _inserisci_gruppo(c)
 		"gioco_info":
 			r = _gioco_info(c)
+		"identita":
+			r = _identita(c)
 		"verifica_rilascio":
 			var vr := LicenzeProgetto.verifica(self)
 			r = {"ok": vr["ok"], "messaggio": "Pronto per il rilascio" if vr["ok"] else "Da sistemare: " + "; ".join(vr["problemi"]), "problemi": vr["problemi"], "avvisi": vr["avvisi"]}
@@ -75,7 +77,7 @@ func esegui(c: Dictionary, chi := "utente") -> Dictionary:
 			_ricorda()
 			desc["classifica"] = bool(c.get("attiva", true))
 			_fatto()
-			r = {"ok": true, "messaggio": "Classifica dei 10 migliori %s" % ("accesa: a fine partita si scrivono le iniziali" if desc["classifica"] else "spenta: resta solo il record")}
+			r = {"ok": true, "messaggio": "Classifica degli 11 migliori %s" % ("accesa: a fine partita si scrive il nome" if desc["classifica"] else "spenta: resta solo il record")}
 		"nuovo":
 			r = _nuovo(str(c.get("modello", "base")), str(c.get("nome", "nuovo")), c.get("forma", "classica"))
 		"forma":
@@ -337,6 +339,9 @@ func _nuovo(modello: String, nome: String, forma = "classica") -> Dictionary:
 	desc = nuovo
 	desc["titolo"] = nome.to_upper()
 	desc["nome"] = nome.to_lower().replace(" ", "_")
+	# CL7: codice fisso del tavolo e versione delle regole (anche se il modello ne portava uno suo: si sostituisce sempre)
+	desc["codice_tavolo"] = ClassificaTavolo.codice_casuale()
+	desc["versione_regole"] = 1
 	# la grafica del gioco viene disegnata dal motore (niente immagini pronte di un altro tavolo)
 	desc["cartella_grafica"] = "res://addons/themelooh_pinball_studio/grafica/_editor/"
 	if not desc.has("regole"):
@@ -364,6 +369,23 @@ func _gioco_info(c: Dictionary) -> Dictionary:
 	_fatto()
 	var i := LicenzeProgetto.info(desc)
 	return {"ok": true, "messaggio": "Gioco: %s %s di %s" % [i["nome"], i["versione"], i["autore"] if i["autore"] != "" else "(autore da scrivere)"]}
+
+# ================================================================ IDENTITA' DEL TAVOLO (CL7)
+## Codice fisso del tavolo e versione delle regole: {"nuovo_codice": true} da' un codice nuovo, {"versione_regole": n} la imposta.
+func _identita(c: Dictionary) -> Dictionary:
+	_ricorda()
+	var nuovo := bool(c.get("nuovo_codice", false))
+	if nuovo:
+		desc["codice_tavolo"] = ClassificaTavolo.codice_casuale()
+	if c.has("versione_regole"):
+		desc["versione_regole"] = maxi(1, int(c["versione_regole"]))
+	_fatto()
+	var parti: Array = []
+	if nuovo:
+		parti.append("codice nuovo")
+	if c.has("versione_regole"):
+		parti.append("versione regole %d" % int(desc["versione_regole"]))
+	return {"ok": true, "messaggio": "Identità del tavolo: " + (", ".join(parti) if not parti.is_empty() else "nessun cambiamento")}
 
 # ================================================================ PER CHI NON PROGRAMMA (v0.25)
 ## TEMI PRONTI: colori del tavolo, del menu, luce ambientale e font in un clic. Colori NOSTRI (mai quelli di un altro
@@ -1630,6 +1652,16 @@ func salva(dir: String) -> Dictionary:
 	if not dir.ends_with(".pinproj"):
 		dir += ".pinproj"
 	DirAccess.make_dir_recursive_absolute(dir)
+	# CL7: il codice del tavolo non cambia risalvando; se manca si riprende quello gia' salvato nella cartella o se ne fa uno
+	if not ClassificaTavolo.codice_valido(str(desc.get("codice_tavolo", ""))):
+		var esistente := FileTavolo.leggi(dir.path_join(FILE_TAVOLO))
+		var cod := str(esistente.get("codice_tavolo", ""))
+		if ClassificaTavolo.codice_valido(cod):
+			desc["codice_tavolo"] = cod
+			if not desc.has("versione_regole"):
+				desc["versione_regole"] = int(esistente.get("versione_regole", 1))
+		else:
+			desc["codice_tavolo"] = ClassificaTavolo.codice_casuale()
 	var err := FileTavolo.salva(desc, dir.path_join(FILE_TAVOLO))
 	if err != OK:
 		return {"ok": false, "messaggio": "Salvataggio NON riuscito (errore %d): il file di prima è intatto" % err}

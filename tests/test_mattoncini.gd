@@ -272,16 +272,23 @@ func _partita_vera() -> void:
 		for i in 240:
 			await get_tree().physics_frame
 	_prova("partita vera: 3 colpi sul bumper = missione completata, premio dato (punti %d)" % regole.punti, regole.missioni.completate.has(p.desc["missioni"][0]["id"]) and regole.punti >= 70000)
-	# v0.23: fine partita con un punteggio da classifica = si scrivono le iniziali (classifica senza file nei test)
+	# CL1: fine partita con un punteggio da classifica = si scrive il nome (classifica senza file nei test)
 	_prova("classifica: nelle prove non si scrive il file", regole.classifica != null and not regole.classifica.salva)
 	regole._fine_partita()
-	_prova("classifica: a fine partita si scrivono le iniziali", regole.scrive_iniziali() and regole.iniziali == "AAA")
-	regole.iniziali_cambia(1)
+	_prova("classifica: a fine partita si scrive il nome", regole.scrive_iniziali() and regole.scrittura.nome == "")
+	# nome "B A": B, poi A, poi spazio
+	for c in ["B", " ", "A"]:
+		for k in 60:
+			if regole.scrittura.scelto() == c:
+				break
+			regole.iniziali_cambia(1)
+		regole.iniziali_conferma()
+	for k in 60:
+		if regole.scrittura.scelto() == ScritturaNome.FINE:
+			break
+		regole.iniziali_cambia(1)
 	regole.iniziali_conferma()
-	regole.iniziali_cambia(-1)
-	regole.iniziali_conferma()
-	regole.iniziali_conferma()
-	_prova("classifica: iniziali «B A» al primo posto (A indietro = spazio)", not regole.scrive_iniziali() and regole.classifica.voci[0][0] == "B A")
+	_prova("classifica: nome «B A» al primo posto", not regole.scrive_iniziali() and regole.classifica.voci[0][0] == "B A")
 	regole.queue_free()
 	tavolo.queue_free()
 
@@ -749,7 +756,7 @@ func _segreti_e_classifica() -> void:
 	_prova("partita nuova: i segreti si possono riscoprire", sg.scoperti.is_empty())
 	# classifica (senza file)
 	var cl := ClassificaTavolo.new("prova_test", false)
-	_prova("classifica: vuota = 10 posti liberi, 0 punti fuori", cl.voci.size() == 10 and cl.posizione(0) == -1 and cl.posizione(500) == 0)
+	_prova("classifica: vuota = 11 posti liberi, 0 punti fuori", cl.voci.size() == 11 and cl.posizione(0) == -1 and cl.posizione(500) == 0)
 	cl.inserisci("ABC", 5000)
 	cl.inserisci("XYZ", 9000)
 	_prova("classifica: in ordine dal migliore", cl.voci[0][0] == "XYZ" and cl.voci[1][0] == "ABC" and cl.posizione(6000) == 1)

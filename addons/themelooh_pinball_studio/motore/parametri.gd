@@ -63,5 +63,9 @@ func debug_attivo() -> bool:
 func senza(parte: String) -> bool:
 	return parte in arg("senza").split(",")
 
+## comportamento già provato. --come_browser serve alle prove, per vedere sul PC le parti del browser.
+func nel_browser() -> bool:
+	return OS.has_feature("web") or argomenti.has("come_browser")
+
 func arg(nome: String) -> String:
 	return str(argomenti.get(nome, ""))

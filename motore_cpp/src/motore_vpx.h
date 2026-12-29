@@ -8,6 +8,7 @@
 #pragma once
 
 #include "script_vbs.h"
+#include "luci_godot.h"
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/ref.hpp>
@@ -59,6 +60,20 @@ class MotoreVPX : public RefCounted {
 		std::string tipo;
 		std::unordered_map<std::string, UltimoValore> ultimi;
 	};
+	struct ScritturaAttesa {
+		int parte = 0;
+		std::string membro;
+		UltimoValore valore;
+	};
+	bool rinvia_scritture = false;
+	Callable richiamo_scritture;
+	std::vector<ScritturaAttesa> scritture_attesa;
+	std::unordered_map<int, std::unordered_map<std::string, size_t>> attesa_indice;
+	std::unordered_map<int, int> bersagli_parti;
+	std::unordered_map<int, SoloMemoria> solo_uservalue;
+	// F8: live lights (LuciVPX): GetInPlayStateBool answered here. parte -> id in luci_vive
+	Ref<LuciVPX> luci_vive;
+	std::unordered_map<int, int> luci_vive_id;
 	struct PalettaParti {
 		std::string tipo;
 		int indice = 0;
@@ -75,8 +90,16 @@ class MotoreVPX : public RefCounted {
 	std::unordered_map<int, SoloMemoria> solo_memoria;
 	std::unordered_map<int, PalettaParti> palette_parti;
 	std::unordered_set<std::string> suoni_mancanti;
+	// F1: values read by the script from lights/flashers/primitives, remembered for fast answers.
+	struct ValoreNoto { int tipo = 0; double numero = 0.0; std::string testo; };
+	std::unordered_map<int, std::unordered_map<std::string, ValoreNoto>> valori_noti;
+	int ora_ms = -1;
 	std::vector<PallaVeloce> palle_veloci;
 	std::unordered_map<std::string, int64_t> uso_veloce;
+	// F7: repeated calls to the table board (FlexDMD): remembered answers, given back from C++.
+	std::unordered_map<int, std::unordered_map<std::string, ValoreNoto>> chiamate_note; // by part
+	std::unordered_set<int> parti_tabellone;
+	std::string chiave_veloce;
 	int risposta_veloce(int parte, const char *membro, int modo, int nargs, const sv_valore *args, sv_valore *risultato);
 
 	void *motore_script();
@@ -232,6 +255,19 @@ public:
 	void script_solo_memoria(int parte, const String &tipo);
 	void script_paletta_veloce(int parte, const String &tipo, int indice);
 	void script_suono_mancante(const String &nome_minuscolo);
+	void script_suono_acceso(const String &nome_minuscolo);
+	void script_ricorda(int parte, const String &membro_minuscolo, const Variant &valore);
+	void script_dimentica(int parte, const String &membro_minuscolo);
+	void script_ricorda_chiamata(int parte, const String &membro_minuscolo, int modo, const Array &args, const Variant &risultato);
+	void script_dimentica_chiamate();
+	void script_dimentica_chiamate_di(int parte);
+	void script_rinvia_scritture(bool si);
+	Array script_scritture_attesa();
+	void script_richiamo_scritture(const Callable &c);
+	void script_bersaglio_veloce(int parte, int id_mondo);
+	void script_solo_uservalue(int parte, const String &tipo);
+	void script_luci_vive(const Ref<LuciVPX> &luci, const PackedInt32Array &coppie);
+	void script_ora(int ms);
 	void script_letture_veloci(bool attive, Object *fisica, const PackedInt32Array &palle);
 	void script_specchi_sporchi();
 	Dictionary script_uso_veloce() const;

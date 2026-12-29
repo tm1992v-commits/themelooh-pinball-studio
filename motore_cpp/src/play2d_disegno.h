@@ -13,6 +13,7 @@
 #pragma once
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
@@ -22,10 +23,12 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector3.hpp>
+#include <array>
 #include <cstdint>
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace godot {
@@ -113,6 +116,33 @@ class Play2DDisegnoCpp : public RefCounted {
 	bool haFondo = false, haSopra = false, haPalla = false;
 	bool configurato = false;
 
+	// F4: a_lotti groups consecutive quads with the same fusion and page into one "lotto" command (see usa_lotti).
+	// Off by default, so comandi() still returns one Dictionary per quad for the tests and the editor.
+	struct Lotto {
+		bool aperto = false;
+		const char *fusione = nullptr;
+		int paginaTipo = 0; // 0 = number, 1 = text
+		int paginaInt = 0;
+		std::string paginaTesto;
+		std::vector<Vector2> punti, uv;
+		std::vector<Color> colori;
+	};
+	Lotto lotto;
+	bool a_lotti = false;
+
+	// F6: lit-cell grid of an atlas page (8x8 pixel cells) and the lit pieces of a quad region, cached per
+	// page + uv rectangle. Only used for fusion add* quads in batches (see appendQuad).
+	struct Griglia {
+		PackedByteArray dati;
+		int w = 0, h = 0, W = 0, H = 0;
+	};
+	struct PezzoAcceso {
+		float a0 = 0, b0 = 0, a1 = 1, b1 = 1;
+	};
+	std::unordered_map<int, Griglia> griglie;
+	std::map<std::array<float, 5>, std::vector<PezzoAcceso>> cachePezzi;
+	bool accesi = true;
+
 	// Live state of the frame (pointers into the packed arrays of the snapshot)
 	struct Stato {
 		int nBall = 0;
@@ -141,6 +171,12 @@ public:
 	// and palette; "sopra_palline" holds DrawParts over the balls (or the "sopra" layer of old bakes); "dopo" holds
 	// the high flashers. The ball commands (Play2DPallaCpp) are inserted by GDScript between "prima" and "dopo".
 	Dictionary comandi(const Dictionary &stato);
+	// F4: true makes comandi() return the quads already grouped in "lotto" commands (see appendQuad/chiudiLotto).
+	void usa_lotti(bool si);
+	// F6: lit-cell grid of a page (8x8 cells, 1 byte each) and switch (default on) for cutting add* quads to the lit pieces.
+	static PackedByteArray griglia_accesa(const PackedByteArray &rgba, int w, int h);
+	void imposta_griglia(int pagina, const PackedByteArray &griglia, int w, int h);
+	void usa_accesi(bool si);
 	// G5d: prepara e disegna in C++ i quad consecutivi con la stessa texture dei comandi [da, a) sul canvas item rid
 	// (stesso disegno del ciclo GDScript di Play2DVista._disegna_comandi). Si ferma e restituisce k su flasher_vivo /
 	// palla_toppa (li disegna il GDScript); restituisce a quando ha finito.
@@ -166,6 +202,9 @@ private:
 	void disegnaLuci(Array &out, const Stato &sv);
 	void disegnaFlashers(Array &out, const Stato &sv, bool overBalls);
 	void disegnaRestLayer(Array &out);
+	void appendQuad(Array &out, const char *passo, const char *tipo, const Variant &pagina, const Vector2 p[4],
+		const Vector2 uv[4], const Color &colore, const char *fusione);
+	void chiudiLotto(Array &out);
 	void appendDrawQuad(Array &out, const char *passo, const char *tipo, const Variant &pagina, double x0, double y0,
 		double x1, double y1, double u0, double v0, double u1, double v1, const Color &colore, const char *fusione);
 	void appendFrame(Array &out, const char *passo, const char *tipo, int pagina, const Frame &fr, const Color &colore,
@@ -174,6 +213,7 @@ private:
 	bool appendMovedFrame(Array &out, const char *passo, const Parte &p, const Frame &f, const Stato &sv, int idx);
 	void appendCommand(Array &out, const String &passo, const String &tipo, const Variant &pagina, const Array &angoli,
 		const Array &uv, const Color &colore, const String &fusione, const Dictionary &extra = Dictionary());
+	const std::vector<PezzoAcceso> &pezziAccesi(int pagina, float u0, float v0, float u1, float v1);
 };
 
 } // namespace godot

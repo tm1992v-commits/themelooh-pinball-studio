@@ -62,7 +62,7 @@ func _ready() -> void:
 		return                  # plugin: dentro l'editor di Godot niente canali audio né suoni del gioco
 	for c in CANALI:
 		if AudioServer.get_bus_index(c) < 0:
-			AudioServer.add_bus()
+			_nuovo_bus()
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, c)
 			AudioServer.set_bus_send(i, "Master")
@@ -158,6 +158,8 @@ func _applica_volume(canale: String) -> void:
 	var v := float(Parametri.valore("audio", canale, 0.8))
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
 	AudioServer.set_bus_mute(i, v <= 0.001)
+	if canale == "Musica" and _brani_web != null:
+		_brani_web.volume(v if v > 0.001 else 0.0)
 
 ## v0.12 (Pinball Editor 2D): musica presa da un file del progetto ("file:" + percorso completo), es. le canzoni di
 var _file_cache := {}
@@ -353,9 +355,11 @@ func voce_in_corso() -> String:
 ##   volume/pan/tono (AudioPlayer.cpp 734-741; SoundPlayer.cpp 397-398); altrimenti voce nuova;
 ## - `ferma_script(nome)`: ferma tutte le voci di quel suono (StopSound, AudioPlayer.cpp 752-759).
 const SCRIPT_VOCI_MAX := 32
+const BRANO_DA := 15.0                # secondi: da qui in su un suono dello script è un brano
 var _script_voci: Array = []          # [{player, bus, panner, nome, file, restanti, attiva, inizio}]
 var _script_suoni := {}               # chiave ("E:"/"C:" + percorso) -> AudioStream (o null)
 var _script_bus_fatti := 0
+var _brani_web = null                 # solo nel browser: motore/musica_web.gd, che fa suonare i brani al browser
 
 ## Carica (una volta per file e per modo) il suono dello script. Copia la risorsa: ciclo/no ciclo non tocca quella
 ## condivisa (stessa regola di `_carica_suono` per i file importati).
@@ -388,6 +392,9 @@ func _carica_suono_script(percorso: String, ciclo: bool) -> AudioStream:
 func prepara_script(percorsi: Array, tetto_ms := 1500) -> int:
 	if Engine.is_editor_hint() or Parametri.senza("audio"):
 		return 0
+	if OS.has_feature("web"):
+		_da_preparare = percorsi.duplicate()      # nel browser un po' per fotogramma (_prepara_un_poco)
+		return 0
 	var inizio := Time.get_ticks_msec()
 	var fatti := 0
 	for p in percorsi:
@@ -401,6 +408,45 @@ func prepara_script(percorsi: Array, tetto_ms := 1500) -> int:
 		fatti += 1
 	return fatti
 
+## Browser (26/12/2026): il primo uso di un suono in partita faceva saltare dei fotogrammi (decodifica e consegna al browser).
+## Appena il tavolo si apre si preparano tutti, al massimo PREPARA_US microsecondi per fotogramma.
+const PREPARA_US := 6000
+var _da_preparare: Array = []
+var _brani_noti := {}                 # file -> true se è un brano (lo suona il browser), false se è un effetto
+
+func _prepara_un_poco() -> void:
+	var inizio := Time.get_ticks_usec()
+	while not _da_preparare.is_empty() and Time.get_ticks_usec() - inizio < PREPARA_US:
+		var file := str(_da_preparare.pop_front())
+		if _e_un_brano_web(file):
+			_brani_web.prepara(file)
+			continue
+		var s := _carica_suono_script(file, false)
+		if s != null and not AudioServer.is_stream_registered_as_sample(s):
+			AudioServer.register_stream_as_sample(s)
+
+## Vero se il file è un brano e il browser è pronto a suonarlo. La durata si legge una volta sola e il brano non resta in memoria due volte.
+func _e_un_brano_web(file: String) -> bool:
+	if not _brani_noti.has(file):
+		var lungo := false
+		if file.get_extension().to_lower() in ["ogg", "mp3"]:
+			var s := _apri_audio(file)
+			lungo = s != null and s.get_length() >= BRANO_DA
+		_brani_noti[file] = lungo
+	if not bool(_brani_noti[file]):
+		return false
+	if _brani_web == null:
+		_brani_web = load("res://addons/themelooh_pinball_studio/motore/musica_web.gd").new()
+		_applica_volume("Musica")
+	return _brani_web.pronta()
+
+## Canale in fondo all'elenco. Nel browser (Godot 4.7.2) add_bus() lo mette prima di Master e il gioco resta muto.
+func _nuovo_bus() -> void:
+	if Parametri.nel_browser():
+		AudioServer.bus_count += 1
+	else:
+		AudioServer.add_bus()
+
 ## Un bus nuovo per una voce dello script, con il suo AudioEffectPanner, che manda al canale «Effetti».
 func _crea_bus_script() -> int:
 	var nome := ""
@@ -409,7 +455,7 @@ func _crea_bus_script() -> int:
 		nome = "ScriptVoce%d" % _script_bus_fatti
 		if AudioServer.get_bus_index(nome) < 0:
 			break
-	AudioServer.add_bus()
+	_nuovo_bus()
 	var i := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(i, nome)
 	AudioServer.set_bus_send(i, "Effetti" if AudioServer.get_bus_index("Effetti") >= 0 else "Master")
@@ -460,6 +506,8 @@ func suona_script(dati: Dictionary) -> bool:
 	# AudioPlayer.cpp 726-733: con restart si fermano TUTTE le copie di quel suono prima di far partire la nuova
 	if restart:
 		ferma_script(nome)
+	if OS.has_feature("web") and _e_un_brano_web(file):
+		return _brani_web.suona(nome, file, float(dati.get("guadagno", 1.0)), rip, not usesame)
 	# AudioPlayer.cpp 734-741: si riusa la prima voce del suono con useSame || restart || !IsPlaying(); altrimenti nuova
 	var voce: Variant = null
 	for v in _script_voci:
@@ -485,6 +533,9 @@ func suona_script(dati: Dictionary) -> bool:
 		voce["attiva"] = false
 		voce["restanti"] = 0
 		return false
+	# 26/12/2026: i brani (lunghi) seguono il volume «Musica» del menu, gli effetti «Effetti»
+	if Parametri.nel_browser():
+		AudioServer.set_bus_send(int(voce["bus"]), "Musica" if s.get_length() >= BRANO_DA else "Effetti")
 	p.stream = s
 	voce["restanti"] = rip
 	voce["attiva"] = true
@@ -517,9 +568,19 @@ func _ferma_voce_script(voce: Dictionary) -> void:
 ## StopSound: ferma tutte le voci di quel suono (per nome, senza maiuscole).
 func ferma_script(nome: String) -> void:
 	var nl := nome.to_lower()
+	if _brani_web != null:
+		_brani_web.ferma(nl)
 	for v in _script_voci:
 		if str(v["nome"]) == nl and bool(v["attiva"]):
 			_ferma_voce_script(v)
+
+## menu3: zittisce tutte le voci dello script (NUOVA PARTITA riapre il tavolo da capo).
+func ferma_tutto_script() -> void:
+	for v in _script_voci:
+		if bool(v["attiva"]):
+			_ferma_voce_script(v)
+	if _brani_web != null:
+		_brani_web.ferma_tutto()
 
 ## Prove (A1b): le voci dello script ACCESE per quel nome (nome vuoto = tutte). Ogni voce è un dizionario con player,
 ## bus, panner, nome, file, restanti: serve a controllare pan (panner del bus), tono (pitch_scale) e identità della voce.
@@ -706,6 +767,8 @@ var _t_controllo := 0.0
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
+	if not _da_preparare.is_empty():
+		_prepara_un_poco()
 	_t_controllo += delta
 	if _t_controllo < 1.0:
 		return

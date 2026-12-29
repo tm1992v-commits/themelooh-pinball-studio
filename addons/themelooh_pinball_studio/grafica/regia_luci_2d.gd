@@ -181,6 +181,12 @@ func _collega_script() -> void:
 		_vtutte = luci_vpx.tutte()
 		if "luci_vive" in _script_vero:
 			_script_vero.luci_vive = _luce_viva
+			if _script_vero.has_method("luci_vive_nel_motore"):
+				var id_luci := {}
+				for n in _vpx_di_script:
+					if _id_vpx.has(str(_vpx_di_script[n])):
+						id_luci[str(n)] = int((_id_vpx[str(_vpx_di_script[n])] as Array)[0])
+				_script_vero.luci_vive_nel_motore(luci_vpx, id_luci)
 
 ## Light::GetInPlay* dello script (light.cpp 1389-1407): la luce vera, con sequenze, lampeggio e dissolvenza.
 ## null = luce che la regia non ha.

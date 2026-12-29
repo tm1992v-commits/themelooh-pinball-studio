@@ -135,6 +135,33 @@ Abbiamo costruito con la PRO un tavolo intero, «La Fabbrica dei Temporali» (13
 **Non provato:** suoni ascoltati, partite intere giocate da una persona, gamepad vero, tavolo riaperto in VUPIICS. I tavoli già fatti, se ripreparati, possono cambiare nelle luci iniziali e nel fondo delle buche.
 **In questo repository «Nuovo» parte da un nostro tavolo piccolo:** il tavolo d'esempio di VPX, usato nelle prove sul PC, qui non c'è.
 
+## Parte 7: velocità sul mini PC, classifiche, browser (29 dicembre 2026)
+**Perché:** i nostri cinque tavoli andavano piano su un mini PC (i3-6100U, HD 520, schermo 600x1024). Abbiamo cercato correzioni generali, non una per tavolo.
+**Non toccato:** il codice della fisica di VPX. Sono cambiati il nostro ponte fra lo script del tavolo e il motore (`motore_cpp/src/`) e il nostro disegno.
+
+| Modifica | Come si spegne |
+|---|---|
+| Alle domande che lo script ripete ogni millisecondo (ora, luci, bersagli abbassati, raccolte, tabellone) risponde il C++ | `script_consenti_veloci(false)` |
+| I quadri vicini con la stessa immagine si disegnano insieme | `usa_lotti(false)` |
+| I bagliori si disegnano solo dove sono accesi (in un tavolo il 92% della superficie sommata era nero) | `--senza_accesi` |
+
+**FPS medi durante la partita, prima e dopo** (gettone, START, giocatore automatico; circa 30 secondi per tavolo, un giro solo):
+
+| Tavolo | Prima | Dopo |
+|---|---|---|
+| Tavolo 1 | 58 | 70 |
+| Tavolo 2 | 39 | 57 |
+| Tavolo 3 | 36 | 56 |
+| Tavolo 4 | 52 | 86 |
+| Tavolo 5 | 21 | 39 |
+
+Il tavolo 5 resta sotto i 60: il tempo va nelle regole scritte nel suo script.
+**Controllo:** partite di 45 secondi, 2700 passi, prima e dopo: palline, suoni, memoria dello script e timer uguali riga per riga su tutti e cinque i tavoli. Uno script sceglie i numeri a caso con l'orologio: per quel tavolo la prova fissa il caso.
+**Dichiarato:** le prime misure e i primi confronti erano fatti col tavolo in attesa del gettone, non in partita. Ce ne siamo accorti la notte stessa e li abbiamo rifatti tutti. I numeri qui sopra sono quelli nuovi.
+
+**Altre novità:** classifica senza rete per ogni tavolo (11 posti) e un solo codice per Linux e browser. La versione per il browser serve solo a provare i tavoli: 45-60 FPS sul nostro portatile, meno sul mini PC, non ancora misurata su un telefono.
+**Non provato:** partite intere giocate da una persona dopo queste modifiche.
+
 ## Che cosa c'è ancora di non nostro
 Nessun file dell'elenco degli esclusi (28/12/2026). I nomi e i numeri dell'interfaccia degli script sono gli stessi di VPX, perché gli script dei tavoli li usano:
 vedi la sezione sopra. Le vecchie librerie per Windows, ARM e Android contenevano ancora il codice tolto: **tolte il 28 dicembre 2026**, non si ricompilano, perché

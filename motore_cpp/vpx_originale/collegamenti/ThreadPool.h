@@ -4,16 +4,18 @@
 // wait_until_empty and wait_until_nothing_in_flight). Written from that use only; the VPX third-party header has
 // another licence and is never opened or copied.
 #pragma once
-#include <condition_variable>
 #include <exception>
 #include <functional>
 #include <future>
+#include <type_traits>
+#ifndef __EMSCRIPTEN__
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <queue>
 #include <thread>
-#include <type_traits>
 #include <vector>
+#endif
 
 namespace progschj
 {
@@ -25,6 +27,28 @@ public:
    const char *what() const noexcept override { return "thread pool queue full"; }
 };
 
+#ifdef __EMSCRIPTEN__
+// TPS web: the web build has no threads (threads=no): every task runs right away in the caller thread
+// and the returned future is already ready. Same interface as the threaded pool below.
+class ThreadPool
+{
+public:
+   explicit ThreadPool(const size_t) {}
+
+   template <class F, class... Args>
+   auto enqueue(F &&f, Args &&...args) -> std::future<typename std::invoke_result<F, Args...>::type>
+   {
+      using R = typename std::invoke_result<F, Args...>::type;
+      std::packaged_task<R()> task(std::bind(std::forward<F>(f), std::forward<Args>(args)...));
+      std::future<R> res = task.get_future();
+      task(); // run now, on this thread (errors are carried by the future)
+      return res;
+   }
+
+   void wait_until_empty() {}
+   void wait_until_nothing_in_flight() {}
+};
+#else
 class ThreadPool
 {
 public:
@@ -129,5 +153,6 @@ private:
    size_t m_maxQueue;
    bool m_stop = false;
 };
+#endif
 
 } // namespace progschj

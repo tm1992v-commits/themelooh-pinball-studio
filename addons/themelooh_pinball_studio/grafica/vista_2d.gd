@@ -333,7 +333,7 @@ func _prepara_play2d() -> void:
 		_scene_play2d = SceneVive.new()
 		_scene_play2d.z_index = 2900
 		_play2d_strato.add_child(_scene_play2d)
-		_scene_play2d.prepara(percorso_scene, _palline_in_pixel)
+		_scene_play2d.prepara(percorso_scene, _palline_in_pixel, _palette_in_pixel)
 		tavolo.evento.connect(_scene_play2d.evento)
 		_scene_play2d.conta_script(_sub_chiamate)
 		_scene_play2d.valuta_script(_valuta_script)
@@ -384,6 +384,33 @@ func _palline_in_pixel() -> Array:
 		var c: Vector3 = _play2d._project_ball(b["pos"], float(b["raggio"]))
 		var p: Vector2 = _play2d._clip_a_pixel(Vector2(c.x, c.y))
 		out.append(Vector3(p.x, p.y, c.z * 0.5 * _play2d.dati.baked_w))
+	return out
+
+## Palette alzate (flipper) in pixel della cottura: {tex, rett, uv, perno, seno, coseno} per ognuna.
+func _palette_in_pixel() -> Array:
+	var out: Array = []
+	if _play2d == null or _play2d.scelte == null:
+		return out
+	for v in _play2d.scelte.palette():
+		var sp = _play2d._parte_divoce(str(v["parte"]), str(v["tipo"]))
+		if sp == null:
+			continue
+		var fr: Dictionary = sp["fotogrammi"][int(v["fotogramma"])]
+		if int(fr["modo"]) != 1:
+			continue
+		var d := (float(v["valore"]) - float(fr["valore"])) * float(fr["verso"])
+		var tex: Texture2D = _play2d.texture_pagina(int(fr["pagina"]))
+		if tex == null:
+			continue
+		var perno = fr["perno"]
+		out.append({
+			"tex": tex,
+			"rett": Rect2(float(fr["x"]), float(fr["y"]), float(fr["w"]), float(fr["h"])),
+			"uv": Rect2(float(fr["u0"]), float(fr["v0"]), float(fr["u1"]) - float(fr["u0"]), float(fr["v1"]) - float(fr["v0"])),
+			"perno": Vector2(float(perno[0]), float(perno[1])),
+			"seno": sin(d),
+			"coseno": cos(d),
+		})
 	return out
 
 ## Valuta una condizione dello script del tavolo (per i LED laterali).

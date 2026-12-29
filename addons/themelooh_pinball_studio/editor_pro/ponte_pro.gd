@@ -196,6 +196,11 @@ func _prepara_ora(doc: DocumentoPro) -> Dictionary:
 static func applica_gioco(desc: Dictionary, gioco: Dictionary) -> void:
 	if gioco.is_empty():
 		return
+	# CL8: il codice del tavolo e la versione delle regole passano nel desc cotto
+	if ClassificaTavolo.codice_valido(str(gioco.get("codice_tavolo", ""))):
+		desc["codice_tavolo"] = str(gioco["codice_tavolo"])
+		if gioco.has("versione_regole"):
+			desc["versione_regole"] = maxi(1, int(gioco["versione_regole"]))
 	var menu: Dictionary = {}
 	for campo in ["titolo", "missioni", "crediti", "font", "font_titolo"]:
 		if gioco.has(campo) and str(gioco[campo]) != "":

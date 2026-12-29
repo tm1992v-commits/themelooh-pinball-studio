@@ -10,21 +10,23 @@
 #ifndef COBJMACROS
 #define COBJMACROS
 #endif
-#ifndef INITGUID
+#if !defined(INITGUID) && !defined(__EMSCRIPTEN__) // web: libwinevbs is in the same binary and already defines them
 #define INITGUID
 #endif
 
 #include "libwinevbs.h"
 #include "script_vbs.h"
 
+#ifndef __EMSCRIPTEN__
 #include <dlfcn.h>
+#endif
 #include <oleauto.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef __linux__
+#if defined(__linux__) || defined(__EMSCRIPTEN__)
 #include <wchar.h>
 #endif
 
@@ -41,6 +43,11 @@ typedef HRESULT (WINAPI *t_VariantChangeType)(VARIANTARG *, const VARIANTARG *, 
 // TPS (E14b, 20/12/2026): game clock of the script engine (libwinevbs wine.c: VBScript's Randomize seeds Rnd with
 // GetTickCount). Optional: if the library does not export it, the script engine keeps the PC clock.
 typedef void (*t_set_clock_ms)(double);
+#if defined(__EMSCRIPTEN__)
+// libwinevbs src/wine.c: game clock for VBScript Randomize (no header declares it).
+extern void winevbs_set_clock_ms(double);
+#include <objbase.h>
+#endif
 
 static void *g_lib = NULL;
 static int g_caricata = 0;
@@ -107,7 +114,7 @@ static Motore *da_debug(IDispatch *iface) { return (Motore *)((char *)iface - of
 static Motore *da_sito(IActiveScriptSite *iface) { return (Motore *)((char *)iface - offsetof(Motore, sito)); }
 
 // UTF-8 <-> WCHAR (WCHAR is wchar_t, 4 bytes, with WINE_UNICODE_NATIVE). No locale calls: Godot keeps its own.
-#if defined(__linux__)
+#if defined(__linux__) || defined(__EMSCRIPTEN__)
 _Static_assert(sizeof(WCHAR) == 4, "WCHAR must be 32-bit (WINE_UNICODE_NATIVE on Linux)");
 #endif
 
@@ -1462,6 +1469,18 @@ int sv_carica(const char *percorso_so)
 {
 	if (g_caricata)
 		return 1;
+#if defined(__EMSCRIPTEN__)
+	(void)percorso_so; // built into our binary: no dynamic library to look for
+	p_init = libwinevbs_init;
+	p_CoCreateInstance = CoCreateInstance;
+	p_SysAllocString = SysAllocString;
+	p_SysFreeString = SysFreeString;
+	p_VariantInit = VariantInit;
+	p_VariantClear = VariantClear;
+	p_VariantChangeType = VariantChangeType;
+	p_set_clock_ms = winevbs_set_clock_ms;
+	g_lib = NULL;
+#else
 	if (!percorso_so || !percorso_so[0])
 		return 0;
 	void *h = dlopen(percorso_so, RTLD_NOW | RTLD_LOCAL);
@@ -1488,6 +1507,7 @@ int sv_carica(const char *percorso_so)
 		return 0;
 	}
 	g_lib = h;
+#endif
 	libwinevbs_callbacks_t cb;
 	memset(&cb, 0, sizeof(cb));
 	p_init(&cb);

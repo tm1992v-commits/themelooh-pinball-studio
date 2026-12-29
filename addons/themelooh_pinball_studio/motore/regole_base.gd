@@ -61,34 +61,69 @@ func collega(t_: TavoloFisico) -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(FILE_RECORD) == OK:
 		record = int(cfg.get_value("record", "punti", 0))
-	# v0.23: classifica dei 10 migliori con le iniziali (si spegne dal tavolo: desc["classifica"] = false)
+	# v0.23: classifica dei migliori con il nome (si spegne dal tavolo: desc["classifica"] = false)
 	if bool(tavolo.d.get("classifica", true)):
-		classifica = ClassificaTavolo.new(str(tavolo.d.get("nome", "")), salva_record and not Parametri.argomenti.has("prova"))
+		classifica = ClassificaTavolo.new(str(tavolo.d.get("nome", "")), salva_record and not Parametri.argomenti.has("prova"), titolo, str(tavolo.d.get("codice_tavolo", "")), int(tavolo.d.get("versione_regole", 1)))
 
+# ---------------------------------------------------------------- CLASSIFICA e NOME (v0.23, CL1)
 var classifica: ClassificaTavolo
-var iniziali := "AAA"
-var iniziali_pos := -1               # lettera che si sta scegliendo (0-2); -1 = non si scrivono le iniziali
+var scrittura: ScritturaNome = null
+signal nome_da_scrivere(s)
+signal nome_registrato(nome: String, posto: int)
+var _coda_nomi: Array = []
+var _nome_in_corso := false
 
 func scrive_iniziali() -> bool:
-	return iniziali_pos >= 0
+	return scrittura != null and not scrittura.finita
 
-## Palette: lettera precedente (−1) o successiva (+1).
+## Palette: carattere precedente (−1) o successivo (+1).
 func iniziali_cambia(verso: int) -> void:
-	if iniziali_pos < 0:
-		return
-	var L := ClassificaTavolo.LETTERE
-	var c := (L.find(iniziali[iniziali_pos]) + verso + L.length()) % L.length()
-	iniziali = iniziali.substr(0, iniziali_pos) + L[c] + iniziali.substr(iniziali_pos + 1)
+	if scrittura != null:
+		scrittura.cambia(verso)
 
-## START o lancio: conferma la lettera; dopo la terza il punteggio entra in classifica.
+## START o lancio: conferma il carattere; su FINE il punteggio entra in classifica.
 func iniziali_conferma() -> void:
-	if iniziali_pos < 0:
-		return
-	iniziali_pos += 1
-	if iniziali_pos >= 3:
-		iniziali_pos = -1
-		var posto := classifica.inserisci(iniziali, punti) if classifica else -1
-		messaggio.emit(Testi.t("CLASSIFICA"), "%d° posto: %s  %s" % [posto + 1, iniziali, RegoleBase.formatta(punti)], 4.0)
+	if scrittura != null and scrittura.conferma():
+		registra_nome()
+
+## Mette in classifica il nome scelto: ritorna il posto (0 = primo) o -1.
+func registra_nome() -> int:
+	if scrittura == null:
+		return -1
+	var nome := scrittura.nome_finale()
+	var punti_scritti := scrittura.punti
+	scrittura = null
+	var posto := classifica.inserisci(nome, punti_scritti) if classifica else -1
+	messaggio.emit(Testi.t("CLASSIFICA"), "%d° posto: %s  %s" % [posto + 1, nome, RegoleBase.formatta(punti_scritti)], 4.0)
+	nome_registrato.emit(nome, posto)
+	if nome_da_scrivere.get_connections().is_empty():
+		prossimo_nome()
+	return posto
+
+## A fine partita: se il punteggio entra in classifica (e non è autoplay) chiede il nome.
+func chiedi_nome(p: int) -> bool:
+	if classifica == null or p <= 0:
+		return false
+	if tavolo != null and tavolo.autoplay:
+		return false
+	var pos := classifica.posizione(p)
+	if pos < 0:
+		return false
+	if _nome_in_corso:
+		_coda_nomi.append(p)
+		return true
+	_nome_in_corso = true
+	scrittura = ScritturaNome.new(p, pos)
+	nome_da_scrivere.emit(scrittura)
+	return true
+
+## Passa al prossimo punteggio in coda (uno dopo l'altro); salta chi non entra più in classifica.
+func prossimo_nome() -> void:
+	_nome_in_corso = false
+	while not _coda_nomi.is_empty():
+		var p: int = _coda_nomi.pop_front()
+		if chiedi_nome(p):
+			return
 
 ## Un gettone (tasto 5): si conta sempre, anche a partita in corso, fino a CREDITI_MASSIMI. Vero se è entrato.
 func metti_gettone() -> bool:
@@ -111,7 +146,9 @@ func avvia_con_gettone() -> bool:
 	return true
 
 func nuova_partita() -> void:
-	iniziali_pos = -1
+	_coda_nomi.clear()
+	_nome_in_corso = false
+	scrittura = null
 	tavolo.togli_tutte()
 	punti = 0
 	pallina = 0
@@ -415,9 +452,8 @@ func _fine_partita() -> void:
 			cfg.set_value("record", "punti", record)
 			cfg.save(FILE_RECORD)
 	messaggio.emit(Testi.t("GAME OVER"), Testi.t("NUOVO RECORD!") if nuovo else (Testi.t("METTI UN GETTONE (5)") if crediti <= 0 else Testi.t("premi START")), 6.0)
-	if classifica and classifica.posizione(punti) >= 0 and not tavolo.autoplay:
-		iniziali = "AAA"
-		iniziali_pos = 0
+	if not (tavolo.has_method("script_vero_acceso") and tavolo.script_vero_acceso()):
+		chiedi_nome(punti)
 	effetto.emit("game_over", Vector2.ZERO)
 
 ## Persa l'ultima pallina (solo APK con pubblicità, video pronto, una volta per partita): il menu propone «guarda un

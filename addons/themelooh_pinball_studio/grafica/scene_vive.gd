@@ -11,6 +11,7 @@ shader_type canvas_item;
 
 uniform int quante = 0;
 uniform vec3 palline[8];
+//DICHIARA_PALETTE
 varying vec2 p;
 
 void vertex() {
@@ -21,7 +22,28 @@ void fragment() {
 	for (int i = 0; i < quante; i++) {
 		COLOR.a *= smoothstep(palline[i].z - 1.0, palline[i].z + 1.0, distance(p, palline[i].xy));
 	}
+//BUCA_PALETTE
 }
+"""
+
+## Aggiunte allo shader solo nel browser: le palette alzate passano sopra le figure basse.
+const SHADER_PALETTE_DICHIARA := """uniform int quante_palette = 0;
+uniform sampler2D pagina : filter_linear;
+uniform vec4 rett_p[4];
+uniform vec4 uv_p[4];
+uniform vec4 giro_p[4];      // perno x, y, seno, coseno
+uniform vec3 qui;            // centro dello sprite x, y (pixel della cottura) e scala
+"""
+const SHADER_PALETTE_BUCA := """	for (int i = 0; i < quante_palette; i++) {
+		vec2 d = qui.xy + p * qui.z - giro_p[i].xy;
+		float s = giro_p[i].z;
+		float c = giro_p[i].w;
+		vec2 r = giro_p[i].xy + vec2(d.x * c + d.y * s, -d.x * s + d.y * c);
+		vec2 f = (r - rett_p[i].xy) / rett_p[i].zw;
+		if (f.x >= 0.0 && f.x <= 1.0 && f.y >= 0.0 && f.y <= 1.0) {
+			COLOR.a *= 1.0 - textureLod(pagina, uv_p[i].xy + f * uv_p[i].zw, 0.0).a;
+		}
+	}
 """
 
 var _palline: Callable = Callable()
@@ -31,6 +53,9 @@ var _per_tipo := {}
 var _shader: Shader = null
 var _orologio := 0.0
 var _serve_palline := false
+var _browser: bool = Parametri.nel_browser()     # palette sopra le figure e risparmio di conti: solo nel browser
+var _serve_palette := false
+var _palette: Callable = Callable()             # dà le palette alzate (flipper) in pixel della cottura
 var _conta_script: Callable = Callable()        # dà il dizionario "nome Sub -> quante volte chiamata" dello script del tavolo
 var _valuta: Callable = Callable()              # risponde a un'espressione dello script del tavolo
 var _quando := {}                               # espressioni ascoltate -> ultimo valore visto (null = mai letto)
@@ -82,8 +107,9 @@ func _ascolta_script() -> void:
 			evento("script", nome, Vector2.ZERO)
 
 ## Legge scene.json e crea uno Sprite2D per scena. Restituisce quante scene ha creato.
-func prepara(percorso: String, palline: Callable) -> int:
+func prepara(percorso: String, palline: Callable, palette: Callable = Callable()) -> int:
 	_palline = palline
+	_palette = palette if _browser else Callable()
 	_nodi.clear()
 	_scene.clear()
 	_per_tipo.clear()
@@ -91,6 +117,7 @@ func prepara(percorso: String, palline: Callable) -> int:
 	_quando.clear()
 	_orologio = 0.0
 	_serve_palline = false
+	_serve_palette = false
 	_shader = null
 	if not FileAccess.file_exists(percorso):
 		return 0
@@ -158,7 +185,7 @@ func prepara(percorso: String, palline: Callable) -> int:
 		if sotto:
 			if _shader == null:
 				_shader = Shader.new()
-				_shader.code = CODICE_SHADER
+				_shader.code = CODICE_SHADER.replace("//DICHIARA_PALETTE\n", SHADER_PALETTE_DICHIARA if _browser else "").replace("//BUCA_PALETTE\n", SHADER_PALETTE_BUCA if _browser else "")
 			mat = ShaderMaterial.new()
 			mat.shader = _shader
 			sprite.material = mat
@@ -192,11 +219,14 @@ func prepara(percorso: String, palline: Callable) -> int:
 			_quando[valore["id"]] = null
 		if segue != null or sotto or guarda != null:
 			_serve_palline = true
+		if sotto:
+			_serve_palette = true
 		var stato := {
 			"nodo": sprite, "centro": centro, "scala": scala, "riquadro": rq,
 			"serie": serie, "riposo": riposo,
 			"corrente": riposo, "ciclica": riposo != "", "tempo": 0.0,
 			"segue": segue, "guarda": guarda, "valore": valore, "mat": mat, "ultime_palline": 0,
+			"palette_chiave": "", "palette_pos": "",
 			"giro": 0,          # quanti finali già visti
 			"tacca": -1,        # serie "a tacche": fotogramma a cui fermarsi e restare (-1 = serie normale)
 		}
@@ -287,6 +317,7 @@ func avanza(delta: float) -> void:
 		var r = _palline.call()
 		if r is Array:
 			palline_ora = r
+	var palette_ora = null            # si chiedono solo se c'è una figura visibile vicina alle palette
 	for st in _scene:
 		_aggiorna(st, delta)
 		var sprite: Sprite2D = st["nodo"]
@@ -297,15 +328,29 @@ func avanza(delta: float) -> void:
 				_valore(st, sprite)
 		if st["segue"] != null:
 			_segue(st, sprite, palline_ora, delta)
-		if st["mat"] != null:
+		if st["mat"] != null and (sprite.visible or not _browser):
 			_buche(st, sprite, palline_ora)
+			if _serve_palette and st.get("palette_lontane") != sprite.position and _palette.is_valid():
+				if palette_ora == null:
+					palette_ora = _palette.call()
+				if palette_ora is Array:
+					_buche_palette(st, sprite, palette_ora)
 
 func _process(delta: float) -> void:
 	avanza(delta)
 
 func _aggiorna(st: Dictionary, delta: float) -> void:
 	var sprite: Sprite2D = st["nodo"]
-	var corrente := str(st["corrente"])
+	var corrente: String = st["corrente"]
+	# 26/12/2026 (velocità, solo nel browser): figura spenta o ferma su un solo fotogramma = niente da rifare
+	if not _browser:
+		pass
+	elif corrente == "":
+		if not sprite.visible:
+			return
+	elif st.get("fermo_su") == corrente and sprite.visible and bool(st["ciclica"]):
+		return
+	st["fermo_su"] = null
 	var visibile := false
 	var frame := 0
 	if corrente != "":
@@ -319,6 +364,8 @@ func _aggiorna(st: Dictionary, delta: float) -> void:
 		if bool(st["ciclica"]):
 			frame = int(s["primo"]) + (indice % quanti)
 			visibile = true
+			if quanti == 1:
+				st["fermo_su"] = corrente
 		elif indice >= quanti:
 			var riposo := str(st["riposo"])
 			if riposo != "":
@@ -384,6 +431,8 @@ func _valore(st: Dictionary, sprite: Sprite2D) -> void:
 	sprite.frame = int(v["primo"]) + (0 if letto == null else clampi(int(letto), 0, int(v["quanti"]) - 1))
 
 func _buche(st: Dictionary, sprite: Sprite2D, palline_ora: Array) -> void:
+	if palline_ora.is_empty() and int(st["ultime_palline"]) == 0:
+		return
 	var mat: ShaderMaterial = st["mat"]
 	var scala := float(st["scala"])
 	if scala <= 0.0:
@@ -409,3 +458,63 @@ func _buche(st: Dictionary, sprite: Sprite2D, palline_ora: Array) -> void:
 	mat.set_shader_parameter("palline", tutte)
 	mat.set_shader_parameter("quante", n)
 	st["ultime_palline"] = n
+
+## Buca lo sprite "sotto" dove passano le palette alzate (forma vera dall'alfa della loro immagine).
+## Al massimo 4 palette vicine; i parametri si riscrivono solo se numero, angoli o posizione cambiano.
+func _buche_palette(st: Dictionary, sprite: Sprite2D, palette_ora: Array) -> void:
+	if not sprite.visible:
+		return
+	var mat: ShaderMaterial = st["mat"]
+	var scala := float(st["scala"])
+	if scala <= 0.0:
+		scala = 1.0
+	var centro := sprite.position
+	var raggio := (st["riquadro"] as Vector2).length() * scala * 0.5
+	var pagina: Texture2D = null
+	for pal in palette_ora:
+		if typeof(pal) == TYPE_DICTIONARY and pal.get("tex") != null:
+			pagina = pal["tex"]
+			break
+	var rett_p := PackedVector4Array()
+	var uv_p := PackedVector4Array()
+	var giro_p := PackedVector4Array()
+	rett_p.resize(4)
+	uv_p.resize(4)
+	giro_p.resize(4)
+	var n := 0
+	var chiave := "0"
+	if pagina != null:
+		chiave = ""
+		for pal in palette_ora:
+			if typeof(pal) != TYPE_DICTIONARY or n >= 4:
+				continue
+			var tex = pal.get("tex")
+			if tex == null or tex != pagina:
+				continue
+			var rett: Rect2 = pal["rett"]
+			var uv: Rect2 = pal["uv"]
+			var perno: Vector2 = pal["perno"]
+			if centro.distance_to(perno) >= raggio + rett.size.length():
+				continue
+			var seno := float(pal["seno"])
+			var coseno := float(pal["coseno"])
+			rett_p[n] = Vector4(rett.position.x, rett.position.y, rett.size.x, rett.size.y)
+			uv_p[n] = Vector4(uv.position.x, uv.position.y, uv.size.x, uv.size.y)
+			giro_p[n] = Vector4(perno.x, perno.y, seno, coseno)
+			chiave += "%d,%s,%s;" % [n, str(seno), str(coseno)]
+			n += 1
+		if n == 0:
+			chiave = "0"
+			st["palette_lontane"] = centro
+	var pos := "%s,%s,%s" % [str(centro.x), str(centro.y), str(scala)]
+	if chiave == str(st["palette_chiave"]) and pos == str(st["palette_pos"]):
+		return
+	st["palette_chiave"] = chiave
+	st["palette_pos"] = pos
+	if pagina != null:
+		mat.set_shader_parameter("pagina", pagina)
+	mat.set_shader_parameter("rett_p", rett_p)
+	mat.set_shader_parameter("uv_p", uv_p)
+	mat.set_shader_parameter("giro_p", giro_p)
+	mat.set_shader_parameter("qui", Vector3(centro.x, centro.y, scala))
+	mat.set_shader_parameter("quante_palette", n)

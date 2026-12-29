@@ -33,6 +33,11 @@ const EN := {
 	"il bersaglio mobile": "the moving target", "un passaggio": "a passage", "qualsiasi pezzo": "anything",
 	"colpisci tutti: ": "hit all: ", "in ordine: ": "in order: ", "HURRY-UP: presto, ": "HURRY-UP: quick, ",
 	"colpisci %s": "hit %s", "gruppo ": "group ", "combo ×%d su %s (entro %.0f s l'uno dall'altro)": "combo ×%d on %s (within %.0f s)",
+	# CL2: finestra del nome in classifica
+	"SEI IN CLASSIFICA!": "YOU ARE ON THE BOARD!", "%d° POSTO": "PLACE %d",
+	"PALETTE: scegli la lettera     START: conferma": "FLIPPERS: pick a letter     START: confirm",
+	"Per finire: paletta sinistra su FINE, poi START": "To finish: left flipper to END, then START",
+	"FINE": "END", "CANC": "DEL", "CLASSIFICA": "HIGH SCORES",
 }
 
 static func t(testo: String) -> String:
