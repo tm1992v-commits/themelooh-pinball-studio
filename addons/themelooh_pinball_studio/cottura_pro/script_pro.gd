@@ -28,7 +28,7 @@ const CAMPI_MATERIALE := ["wrap_lighting", "roughness", "glossy_image_lerp", "th
 ## "errori": Array}. Se lo script non c'è o si ferma, resta ciò che ha scritto fino a lì.
 static func avvia(pack_dir: String, editor2d: Dictionary) -> Dictionary:
 	var out := {"scritte": {}, "materiali": {}, "errori": []}
-	if not FileAccess.file_exists(pack_dir.path_join("script.vbs")) or not ClassDB.class_exists("MotoreVPX"):
+	if not (FileAccess.file_exists(pack_dir.path_join("script.gd")) or FileAccess.file_exists(pack_dir.path_join("script.vbs"))) or not ClassDB.class_exists("MotoreVPX"):
 		return out
 	var motore = ClassDB.instantiate("MotoreVPX")
 	var st := ScriptTavoloVPX.new()
@@ -38,7 +38,7 @@ static func avvia(pack_dir: String, editor2d: Dictionary) -> Dictionary:
 		return out
 	st.valori_su_disco = false      # i punteggi salvati del giocatore non si toccano
 	var materiali: Dictionary = out["materiali"]
-	motore.script_imposta_chiamata(func(parte: int, membro: String, modo: int, args: Array) -> Array:
+	st._motore.script_imposta_chiamata(func(parte: int, membro: String, modo: int, args: Array) -> Array:
 		if parte == 0:
 			_materiale(materiali, membro.to_lower(), args)
 		return st._chiamata_ponte(parte, membro, modo, args))
@@ -81,7 +81,7 @@ static func avvia(pack_dir: String, editor2d: Dictionary) -> Dictionary:
 				scritte[m] = v
 		out["scritte"][nome] = scritte
 	ponte.scollega()
-	motore.script_imposta_chiamata(Callable())
+	st._motore.script_imposta_chiamata(Callable())
 	return out
 
 

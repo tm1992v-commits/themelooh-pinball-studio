@@ -375,10 +375,33 @@ static func _punto_obj(t: String, nv: int, nt: int, nn: int) -> Array:
 	return [vi, ti, ni]
 
 
+## Normale di una faccia OBJ da usare quando almeno un punto non ha «vn»: (b - a) x (c - a) normalizzato coi primi
+## tre punti non allineati nell'ordine del file; (0, 0, 1) se non ce n'è.
+static func _normale_faccia(punti: Array, vs: PackedVector3Array) -> Vector3:
+	for k in range(punti.size() - 2):
+		var a: Vector3 = vs[int(punti[k][0])]
+		var b: Vector3 = vs[int(punti[k + 1][0])]
+		var c: Vector3 = vs[int(punti[k + 2][0])]
+		var n: Vector3 = (b - a).cross(c - a)
+		if n.length_squared() > 1e-24:
+			return n.normalized()
+	return Vector3(0.0, 0.0, 1.0)
+
+
+## Converte un vettore di un file OBJ destrorso negli assi di VUPIICS: unità VPX -> (x, y, -z);
+## metri con y in alto (Blender) -> (x, z, y). La scala dei «v» in metri la applica da_obj.
+static func _assi_obj(v: Vector3, in_metri: bool) -> Vector3:
+	if in_metri:
+		return Vector3(v.x, v.z, v.y)
+	return Vector3(v.x, v.y, -v.z)
+
+
 ## Legge un file OBJ (v, vt, vn, f con triangoli, quadrati e poligoni a ventaglio, indici negativi, forme «a»,
-## «a/b», «a//c», «a/b/c»): niente materiali, assi lasciati come nel file, uv con v capovolta (1 - v), verso dei
-## triangoli invertito. {} se il file manca o non si legge.
-static func da_obj(per: String) -> Dictionary:
+## «a/b», «a//c», «a/b/c»): niente materiali. Assi come VUPIICS: ogni «v» e «vn» passa da _assi_obj (unità VPX:
+## (x, y, -z); metri con y in alto: (x, z, y), e i soli «v» in metri moltiplicati per VPU_PER_METRO). Le facce
+## senza «vn» prendono la normale della faccia calcolata sui vertici già convertiti, quindi col segno rovesciato
+## (-_normale_faccia). uv con v capovolta (1 - v), verso dei triangoli invertito. {} se il file manca o non si legge.
+static func da_obj(per: String, in_metri := false) -> Dictionary:
 	if not FileAccess.file_exists(per):
 		return {}
 	var f := FileAccess.open(per, FileAccess.READ)
@@ -392,6 +415,7 @@ static func da_obj(per: String) -> Dictionary:
 	var uv := PackedVector2Array()
 	var indici := PackedInt32Array()
 	var per_chiave := {}
+	var num_faccia := 0
 	while not f.eof_reached():
 		var riga := f.get_line().replace("\t", " ").strip_edges()
 		if riga == "" or riga.begins_with("#"):
@@ -402,13 +426,14 @@ static func da_obj(per: String) -> Dictionary:
 		match pezzi[0]:
 			"v":
 				if pezzi.size() >= 4:
-					vs.append(Vector3(float(pezzi[1]), float(pezzi[2]), float(pezzi[3])))
+					var v := _assi_obj(Vector3(float(pezzi[1]), float(pezzi[2]), float(pezzi[3])), in_metri)
+					vs.append(v * (VPU_PER_METRO if in_metri else 1.0))
 			"vt":
 				if pezzi.size() >= 3:
 					ts.append(Vector2(float(pezzi[1]), 1.0 - float(pezzi[2])))
 			"vn":
 				if pezzi.size() >= 4:
-					ns.append(Vector3(float(pezzi[1]), float(pezzi[2]), float(pezzi[3])))
+					ns.append(_assi_obj(Vector3(float(pezzi[1]), float(pezzi[2]), float(pezzi[3])), in_metri))
 			"f":
 				var punti: Array = []
 				for k in range(1, pezzi.size()):
@@ -419,15 +444,25 @@ static func da_obj(per: String) -> Dictionary:
 					punti.append(pt)
 				if punti.size() < 3:
 					continue
+				# un punto senza «vn» prende la normale della faccia e non condivide il vertice con altre facce
+				var n_faccia := Vector3(0.0, 0.0, 1.0)
+				for pt in punti:
+					if pt[2] < 0:
+						# i vertici sono già convertiti (riflessione): il verso della faccia si rovescia
+						n_faccia = -_normale_faccia(punti, vs)
+						break
 				var locali: Array = []
 				for pt in punti:
 					var chiave := "%d/%d/%d" % [pt[0], pt[1], pt[2]]
+					if pt[2] < 0:
+						chiave = "%d/%d/F%d" % [pt[0], pt[1], num_faccia]
 					if not per_chiave.has(chiave):
 						per_chiave[chiave] = vertici.size()
 						vertici.append(vs[pt[0]])
-						normali.append(ns[pt[2]] if pt[2] >= 0 else Vector3(0.0, 0.0, 1.0))
+						normali.append(ns[pt[2]] if pt[2] >= 0 else n_faccia)
 						uv.append(ts[pt[1]] if pt[1] >= 0 else Vector2.ZERO)
 					locali.append(int(per_chiave[chiave]))
+				num_faccia += 1
 				# poligoni a ventaglio, verso dei triangoli invertito (come le mesh di VUPIICS)
 				for k in range(1, locali.size() - 1):
 					indici.append(int(locali[0]))

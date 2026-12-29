@@ -1,6 +1,6 @@
 # Rewrite log: replacing code we cannot license freely
 
-*Italian version: [REWRITE_LOG.it.md](REWRITE_LOG.it.md). Last update: 27 December 2026. This is an engineering record, not legal advice.*
+*Italian version: [REWRITE_LOG.it.md](REWRITE_LOG.it.md). Last update: 29 December 2026. This is an engineering record, not legal advice.*
 
 ## Why this exists
 TPS derives from Visual Pinball X (VPX). Its physics comes from there, under the GPL. Together with that code came some files by other authors
@@ -123,6 +123,32 @@ Before, a game carried the whole editor folder. Now it is built in an empty fold
 | Table 5 | 275 MB | 188 MB |
 
 The five games start with no script errors and look the same as before in the photos taken by the game. **Not played by hand yet.**
+
+## Part 6: testing PRO mode (28-29 December 2026)
+With PRO we built a whole table, "La Fabbrica dei Temporali" (130 parts, GDScript), and three bench tables with the part variants. The goal was to find editor faults, not to publish the tables. **The VPX C++ physics engine was not touched**: only GDScript files around it changed.
+
+**New**
+- **Table scripts in GDScript** next to VBScript. `vpx.magnete`, `vpx.piatto`, `vpx.impulso` and `vpx.prigioniera` (magnet, spinning disc, impulse plunger, captive ball) call the mechanisms rewritten in part 1: no new physics (`motore_vpx/classi_vpx_gd.gd`, switch `classi_vpx_gd` in `gioco.cfg`). Same ball, 500 steps: difference 0.0 between the two languages.
+- **Coin and START** in both simple and PRO mode.
+- **PRO editor:** Check with automatic fix (F7), Collision view, Licences tab, game menu, decals, OBJ and GLB import, delivery of the Godot project. The exported game contains credits, a list of assets and the licence texts.
+- **Technical map** for people working on the code: `MAPPA/INDEX_EN.md`, checked by `tools/mappa.py`.
+
+**Fixed faults that affect the game**
+| What happened | What it does now | Where |
+|---|---|---|
+| Endless floor always on: no subways | off when the table has its own collidable `playfield_mesh` and the model file is really there | `ha_piano_proprio`, `dati_motore_pro.gd` |
+| A ball below the playfield was removed | lower limit when the table has its own floor | `quota_persa`, `tavolo_vpx.gd` |
+| A ball placed in the editor was missing in the game | created at the start, as in `ball.cpp` | `posa_palline`, `script_tavolo_vpx.gd` |
+| The bottom of kicker holes was hidden | photographed above the playfield | `buca_sopra`, `cuoci_pro.gd` |
+| A light switched on in the editor started off | starts with the editor state, then the script rules; old behaviour: `--luci_nascono_spente` | `regia_luci_2d.gd` |
+| Wrong lists for triggers and targets; difficulty above 1 | right lists and limits | `proprieta_pro.gd` |
+| Constants and five methods missing in GDScript | added | `motore_script_gd.gd`, `pezzo_gd.gd` |
+
+**Disclosed:** the first floor fix looked only at the part name. With a table folder without the model file every ball fell. An independent review led us to it the same night; two existing tables now hold 20 balls out of 20. **Lesson:** a fix that changes the physics must be tried on old tables at once.
+
+**Tests:** 488 checks on mechanisms, bridge and scripts, 0 failed. Exported game: 559 average FPS on our PC, 154 on a mini PC (i3-6100U), 0 errors, automatic play of about 10 seconds.
+**Not tested:** listening to the sounds, whole games played by a person, a real gamepad, reopening the table in VUPIICS. Existing tables, if prepared again, may change in their initial lights and in the bottom of the holes.
+**In this repository "New" starts from a small table of ours:** the VPX example table used in our PC tests is not here.
 
 ## What is still here and not ours
 No file of the excluded list (2026-12-28). The names and numbers of the script interface are the same as in VPX, because table scripts use them:

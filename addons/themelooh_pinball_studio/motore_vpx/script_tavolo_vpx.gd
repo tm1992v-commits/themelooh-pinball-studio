@@ -16,6 +16,8 @@ extends RefCounted
 ## W1 (25/12/2026): editor2d.json letto una volta sola, con cache leggera (qui non serve «urti_tutti»).
 const LetturaCottura = preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
 const Barra := preload("res://addons/themelooh_pinball_studio/motore/barra_caricamento.gd")
+## Motore degli script scritti in GDScript (script.gd nel pack).
+const MotoreScriptGD := preload("res://addons/themelooh_pinball_studio/motore_vpx/motore_script_gd.gd")
 
 ## L1 (17/12/2026): lo script ha SCRITTO State, BlinkPattern o BlinkInterval di una parte di tipo luce
 ## (tipo dalla cottura / table.json, non dal nome). nome = nome del pezzo, membro = come lo scrive lo script,
@@ -105,6 +107,8 @@ var plugin_attivi := true
 ## Nome stabile del tabellone per Table1.Filename (FlexDMD): il tabellone legge le immagini dalla cartella «images» del pack.
 var _file_vpx_tavolo := ""
 var _motore = null
+## Vero se lo script del pack è script.gd (motore in GDScript) invece di script.vbs.
+var _in_gdscript := false
 var _pack := ""
 var _cartelle_script: Array = []
 var _nome_tavolo := ""
@@ -394,8 +398,15 @@ func _valori_elementi(elenco_el) -> void:
 ## S2c3: dati_cottura = lo stesso editor2d.json già letto (il contenuto «tavolo»+«elementi» che il tavolo si porta
 ## dentro, CaricaVPX.PARTI_MOTORE): si usa quando la cartella della cottura non c'è (gioco esportato). Se è pieno ha la
 ## precedenza sulla cartella.
+## GD5: vero se lo script del pack è script.gd (motore in GDScript) invece di script.vbs.
+func in_gdscript() -> bool:
+	return _in_gdscript
+
 ## Restituisce true se il pack è pronto.
 func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_cottura: Dictionary = {}) -> bool:
+	_in_gdscript = str(pack) != "" and FileAccess.file_exists(str(pack).path_join("script.gd"))
+	if _in_gdscript:
+		motore = MotoreScriptGD.new()
 	_azzera_stato(motore, pack, cartelle_script, str(cottura))
 	if _motore == null:
 		_errore("motore mancante")
@@ -549,7 +560,11 @@ func carica(motore, pack: String, cartelle_script: Array, cottura := "", dati_co
 				if bool(rc["stop_single_events"]):
 					_eventi_pezzo[ip]["singolo"] = false
 			indice += 1
-	# ---- script.vbs
+	# ---- script.vbs (o script.gd: motore in GDScript, nessuna riscrittura né PALLINA_FUNZIONI)
+	if _in_gdscript:
+		_testo_script = _leggi_testo(_pack.path_join("script.gd"))
+		_caricato = true
+		return true
 	var f_script := _pack.path_join("script.vbs")
 	if not FileAccess.file_exists(f_script):
 		_errore("manca script.vbs in %s" % _pack)
@@ -803,6 +818,26 @@ func _spegni_letture() -> void:
 		_motore.script_letture_veloci(false, null, PackedInt32Array())
 
 
+## D33 (29/12/2026): le palline messe nell'editor sono palline vere fin dall'inizio, prima di ogni _Init, e lo
+## script le chiama per nome (VUPIICS ball.cpp, PhysicSetup). Senza pezzi «ball» non fa niente.
+func posa_palline() -> int:
+	if _fisica == null:
+		return 0
+	var n := 0
+	for parte in _ordine_pezzi:
+		var p: Dictionary = _pezzi.get(parte, {})
+		if str(p.get("tipo", "")).to_lower() != "ball" or _parte_palline.has(parte):
+			continue
+		var dati: Dictionary = p["dati"]
+		var c: Dictionary = dati.get("center", {}) if dati.get("center") is Dictionary else {}
+		var raggio := float(dati.get("radius", 25.0))
+		var b = _fisica.nuova_pallina(Vector3(float(c.get("x", 0.0)), float(c.get("y", 0.0)), float(c.get("z", raggio))),
+			Vector3.ZERO, raggio, float(dati.get("mass", 1.0)))
+		_palline_parte[b] = parte
+		_parte_palline[parte] = b
+		n += 1
+	return n
+
 func avvia() -> bool:
 	_avvio_ok = false
 	if not _caricato or _motore == null:
@@ -812,6 +847,7 @@ func avvia() -> bool:
 		_rng_suoni.seed = 1
 	else:
 		_rng_suoni.randomize()
+	posa_palline()
 	_orologio_gioco()   # E14b: anche l'avvio (Randomize di Table1_Init) legge il tempo del gioco, non quello del PC
 	_prepara_veloci()
 	var ok_esegui: bool = _motore.script_esegui(_testo_script)
@@ -819,7 +855,7 @@ func avvia() -> bool:
 	if not ok_esegui:
 		var e: String = _motore.script_errore()
 		_n_errore_script()
-		_errore("script.vbs: " + (e if e != "" else "esecuzione fallita"))
+		_errore(("script.gd: " if _in_gdscript else "script.vbs: ") + (e if e != "" else "esecuzione fallita"))
 	# FireVoidEvent(Init) del tavolo, poi dei pezzi (con Animate per i tipi previsti), senza fermarsi agli errori.
 	_chiama_se_esiste(_nome_tavolo + "_Init")
 	for parte in _ordine_pezzi:

@@ -58,6 +58,22 @@ End Sub
 		str([per.get("B"), per.get("M"), pack["materiali"], r["errori"]]))
 	_prova("9) il tavolo letto non viene toccato", prima[1]["visible"] == true and prima[8]["position"]["z"] == 3.0)
 	_prova("10) la luce prende il colore dello script", int(per["L1"]["color"]) == 0x0000FF, str(per["L1"]))
+	# D32: le raccolte del documento sono nomi noti al controllo dello script
+	var doc := DocumentoPro.new()
+	doc.lingua_script = "gd"
+	doc.collezioni["LuciProva"] = {"nome": "LuciProva"}
+	doc.ordine_collezioni.append("LuciProva")
+	var scheda := SchedaScriptPro.new()
+	scheda.costruisci()
+	scheda.doc = doc
+	scheda._imposta_lingua("gd")
+	scheda.codice.text = "func X():\n\tfor l in LuciProva:\n\t\tl.State = 1\n"
+	scheda._aggiorna_errore()
+	_prova("11) la raccolta del documento e' nota al controllo", scheda.errore.text == "", scheda.errore.text)
+	scheda.codice.text = "func X():\n\tfor l in NonEsiste:\n\t\tl.State = 1\n"
+	scheda._aggiorna_errore()
+	_prova("12) un nome che non esiste e' un errore", scheda.errore.text != "", scheda.errore.text)
+	scheda.free()
 	OS.move_to_trash(dir)
 	print("==== SCRIPT PRO: %d OK, %d FALLITI ====" % [_ok, _no])
 	get_tree().quit(1 if _no > 0 else 0)

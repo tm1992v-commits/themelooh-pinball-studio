@@ -1,6 +1,6 @@
 # Diario della riscrittura: sostituire il codice che non possiamo rendere libero
 
-*Versione inglese: [REWRITE_LOG.md](REWRITE_LOG.md). Aggiornato il 27 dicembre 2026. È un registro tecnico, non un parere legale.*
+*Versione inglese: [REWRITE_LOG.md](REWRITE_LOG.md). Aggiornato il 29 dicembre 2026. È un registro tecnico, non un parere legale.*
 
 ## Perché esiste
 TPS deriva da Visual Pinball X (VPX). La fisica viene da lì, con licenza GPL. Insieme a quel codice sono arrivati anche file di altri autori senza
@@ -108,6 +108,32 @@ Prima un gioco si portava dietro tutta la cartella dell'editor. Ora nasce in una
 | Tavolo 5 | 275 MB | 188 MB |
 
 I cinque giochi partono senza errori negli script e nelle foto salvate dal gioco sono uguali a prima. **Non ancora giocati a mano.**
+
+## Parte 6: collaudo della modalità PRO (28-29 dicembre 2026)
+Abbiamo costruito con la PRO un tavolo intero, «La Fabbrica dei Temporali» (130 pezzi, script in GDScript), e tre tavoli banco con le varianti dei pezzi. Scopo: trovare i difetti dell'editor, non pubblicare i tavoli. Il **motore fisico C++ di VPX non è stato toccato**: sono cambiati solo file GDScript attorno.
+
+**Novità**
+- **Script in GDScript** accanto al VBScript. `vpx.magnete`, `vpx.piatto`, `vpx.impulso` e `vpx.prigioniera` chiamano i meccanismi già riscritti nella parte 1: nessuna fisica nuova (`motore_vpx/classi_vpx_gd.gd`, interruttore `classi_vpx_gd` in `gioco.cfg`). Stessa pallina, 500 passi: scarto 0,0 fra i due linguaggi.
+- **Gettone e START** in Semplice e in PRO.
+- **Editor PRO:** Controlla con «Sistema tu» (F7), vista Collisioni, scheda Licenze, menu del gioco, decalcomanie, importazione di modelli OBJ e GLB, consegna del progetto Godot. Il gioco esportato contiene crediti, registro delle risorse e testi delle licenze.
+- **Mappa tecnica** per chi lavora al codice: `MAPPA/INDICE.md` (in inglese `MAPPA/INDEX_EN.md`), controllata da `tools/mappa.py`.
+
+**Difetti corretti che toccano il gioco**
+| Che cosa succedeva | Che cosa fa ora | Dove |
+|---|---|---|
+| Pavimento infinito sempre acceso: niente sottopassaggi | si spegne se il tavolo ha un suo `playfield_mesh` toccabile e il modello c'è davvero | `ha_piano_proprio`, `dati_motore_pro.gd` |
+| La pallina sotto il piano veniva tolta | limite più basso quando il tavolo ha un piano suo | `quota_persa`, `tavolo_vpx.gd` |
+| La pallina posata nell'editor non c'era nel gioco | nasce all'inizio, come in `ball.cpp` | `posa_palline`, `script_tavolo_vpx.gd` |
+| Il fondo delle buche non si vedeva | si fotografa sopra il piano | `buca_sopra`, `cuoci_pro.gd` |
+| Una luce accesa nell'editor nasceva spenta | parte con lo stato dell'editor, poi comanda lo script; per tornare a prima `--luci_nascono_spente` | `regia_luci_2d.gd` |
+| Elenchi sbagliati per sensori e bersagli; difficoltà oltre 1 | elenchi e limiti giusti | `proprieta_pro.gd` |
+| In GDScript mancavano costanti e cinque metodi | aggiunti | `motore_script_gd.gd`, `pezzo_gd.gd` |
+
+**Dichiarato:** la prima correzione del pavimento guardava solo il nome del pezzo. Con un pack senza il file del modello tutte le palline cadevano. Lo ha fatto scoprire un controllo indipendente, la stessa notte; ora due tavoli già fatti tengono 20 palline su 20. **Lezione:** una correzione che cambia la fisica si prova subito anche sui tavoli vecchi.
+
+**Prove:** 488 controlli su meccanismi, ponte e script, 0 falliti. Gioco esportato: 559 FPS medi sul PC, 154 su un mini PC (i3-6100U), 0 errori, partita automatica di circa 10 secondi.
+**Non provato:** suoni ascoltati, partite intere giocate da una persona, gamepad vero, tavolo riaperto in VUPIICS. I tavoli già fatti, se ripreparati, possono cambiare nelle luci iniziali e nel fondo delle buche.
+**In questo repository «Nuovo» parte da un nostro tavolo piccolo:** il tavolo d'esempio di VPX, usato nelle prove sul PC, qui non c'è.
 
 ## Che cosa c'è ancora di non nostro
 Nessun file dell'elenco degli esclusi (28/12/2026). I nomi e i numeri dell'interfaccia degli script sono gli stessi di VPX, perché gli script dei tavoli li usano:

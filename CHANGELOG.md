@@ -4,6 +4,11 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 
 ## Unreleased (0.37-dev)
 
+- **PRO mode tested by building a whole table** (2026-12-29, Linux only): table scripts in GDScript, coin and START, Check with automatic
+  fix (F7), Collision view, Licences tab, game menu, decals, OBJ and GLB import, Godot project export. Subways, placed balls, visible kicker
+  holes and lights that start on now work. The VPX C++ engine is unchanged. Existing tables, if prepared again, may look slightly different.
+  Details, faults and what is not tested yet: `docs/project/REWRITE_LOG.md`, part 6.
+- **Technical map** (2026-12-29): `MAPPA/INDEX_EN.md` tells which file to open for a problem or a change.
 - **PRO mode: a Visual Pinball table editor inside TPS** (2026-12-28, first version, Linux only). The new "Modalità" button switches between
   the simple editor, which keeps all its tools, and PRO. PRO opens or creates a Visual Pinball table folder (`table.json`), shows it from
   above and edits 20 kinds of parts, materials, images, sounds, collections and the VBScript. It then photographs the parts from above and

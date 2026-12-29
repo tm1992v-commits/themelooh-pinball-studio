@@ -95,7 +95,7 @@ func _ready() -> void:
 	_rimuovi(base)
 	var pack := base.path_join("pack")
 	var uscita := base.path_join("uscita")
-	_scrivi(pack.path_join("table.json"), '{"$type":"table","name":"Table1","left":0,"top":0,"right":952,"bottom":2162,"glass_top_height":400,"glass_bottom_height":400,"playfield_material":"Playfield","image":"","materials":["Playfield","Rosso"],"parts":["Rampa","Muro","Tondo"],"collections":[],"vbs_script":"script.vbs"}')
+	_scrivi(pack.path_join("table.json"), '{"$type":"table","name":"Table1","left":0,"top":0,"right":952,"bottom":2162,"glass_top_height":400,"glass_bottom_height":400,"playfield_material":"Playfield","image":"","materials":["Playfield","Rosso"],"parts":["Rampa","Muro","Tondo","TargaRossa","TargaTesto","Scritta"],"collections":[],"vbs_script":"script.vbs"}')
 	_scrivi(pack.path_join("manifest.json"), '{"$type":"manifest","file_format":"vpinball-pack","file_version":1,"name":"Prova","author":"","version":"1"}')
 	_scrivi(pack.path_join("script.vbs"), "Option Explicit")
 	_scrivi(pack.path_join("materials/Playfield.json"), EsportaVPX.testo_json(_materiale(0x604020)))
@@ -104,14 +104,64 @@ func _ready() -> void:
 	_scrivi(pack.path_join("parts/Muro.json"), EsportaVPX.testo_json(_muro()))
 	_scrivi(pack.path_join("parts/Tondo.json"), EsportaVPX.testo_json(_bumper()))
 
+	# decalcomanie (immagine e testo) e riquadro di testo: la targa rossa, la targa con scritta e la «Scritta»
+	var img_rossa := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	img_rossa.fill(Color(1.0, 0.0, 0.0, 1.0))
+	DirAccess.make_dir_recursive_absolute(pack.path_join("images"))
+	img_rossa.save_png(ProjectSettings.globalize_path(pack.path_join("images/Rosso64.png")))
+	_scrivi(pack.path_join("images/Rosso64.json"), '{"$type":"image","name":"Rosso64","import_path":"Rosso64.png","width":64,"height":64,"alpha_test":1.0,"opaque":true}')
+	_scrivi(pack.path_join("parts/TargaRossa.json"), '{"$type":"decal","name":"TargaRossa","center":{"x":700,"y":1800},"width":120.0,"height":120.0,"rotation":0.0,"type":1,"sizing_type":2,"image":"Rosso64","material":"","surface":"","text":"","color":0,"vertical_text":false,"desktop_backdrop":false,"font":{"name":"Arial","size":142500,"weight":400,"italic":false}}')
+	_scrivi(pack.path_join("parts/TargaTesto.json"), '{"$type":"decal","name":"TargaTesto","center":{"x":450,"y":1800},"width":200.0,"height":60.0,"rotation":0.0,"type":0,"sizing_type":2,"image":"Rosso64","material":"","surface":"","text":"PROVA","color":0,"vertical_text":false,"desktop_backdrop":false,"font":{"name":"Arial","size":142500,"weight":400,"italic":false}}')
+	_scrivi(pack.path_join("parts/Scritta.json"), '{"$type":"textbox","name":"Scritta","text":"CIAO","v1":{"x":10,"y":10},"v2":{"x":110,"y":60},"visible":true}')
+
 	var cuoci := CuociPro.new()
 	add_child(cuoci)
 
 	# 1) cuoci riesce e non dà avvisi
 	var r: Dictionary = await cuoci.cuoci(pack, uscita)
-	_prova("1) cuoci riesce e avvisi vuoti",
-		bool(r.get("ok", false)) and (r.get("avvisi", []) as Array).is_empty(),
-		"ok=%s messaggio=%s avvisi=%s" % [str(r.get("ok", false)), str(r.get("messaggio", "")), str(r.get("avvisi", []))])
+	var avvisi: Array = r.get("avvisi", [])
+	var avvisi_attesi := avvisi.all(func(a): return str(a).contains("Scritta"))
+	_prova("1) cuoci riesce e avvisi solo per la Scritta",
+		bool(r.get("ok", false)) and avvisi_attesi,
+		"ok=%s messaggio=%s avvisi=%s" % [str(r.get("ok", false)), str(r.get("messaggio", "")), str(avvisi)])
+
+	# 1b) decalcomanie sul fondo: TargaRossa rossa al centro, punto libero non rosso,
+	# TargaTesto con pixel chiari e scuri, avvisi con Scritta e senza Targa
+	var cam1 := CameraPro.per_tavolo(Rect2(0.0, 0.0, 952.0, 2162.0))
+	var ff1: Image = Image.load_from_file(ProjectSettings.globalize_path(uscita.path_join("fondo.png")))
+	if ff1 != null:
+		var p_rossa := cam1.pixel(Vector3(700.0, 1800.0, 0.0))
+		var c_rossa := ff1.get_pixel(clampi(roundi(p_rossa.x), 0, ff1.get_width() - 1), clampi(roundi(p_rossa.y), 0, ff1.get_height() - 1))
+		_prova("7a) TargaRossa rossa al centro (700,1800)",
+			c_rossa.r > c_rossa.g + 0.2 and c_rossa.r > c_rossa.b + 0.2,
+			"rgba=%.3f,%.3f,%.3f,%.3f" % [c_rossa.r, c_rossa.g, c_rossa.b, c_rossa.a])
+		var p_libero := cam1.pixel(Vector3(700.0, 1650.0, 0.0))
+		var c_libero := ff1.get_pixel(clampi(roundi(p_libero.x), 0, ff1.get_width() - 1), clampi(roundi(p_libero.y), 0, ff1.get_height() - 1))
+		_prova("7b) punto (700,1650) libero, non rosso",
+			not (c_libero.r > c_libero.g + 0.2 and c_libero.r > c_libero.b + 0.2),
+			"rgba=%.3f,%.3f,%.3f,%.3f" % [c_libero.r, c_libero.g, c_libero.b, c_libero.a])
+		var lum_min := 1.0
+		var lum_max := 0.0
+		for ty in range(1772, 1829, 2):
+			for tx in range(352, 549, 2):
+				var pt := cam1.pixel(Vector3(float(tx), float(ty), 0.0))
+				var ct := ff1.get_pixel(clampi(roundi(pt.x), 0, ff1.get_width() - 1), clampi(roundi(pt.y), 0, ff1.get_height() - 1))
+				var lum := ct.r * 0.299 + ct.g * 0.587 + ct.b * 0.114
+				lum_min = minf(lum_min, lum)
+				lum_max = maxf(lum_max, lum)
+		_prova("7c) TargaTesto con pixel chiari e scuri (scarto > 0.3)",
+			lum_max - lum_min > 0.3,
+			"min=%.3f max=%.3f scarto=%.3f" % [lum_min, lum_max, lum_max - lum_min])
+	else:
+		_prova("7) fondo.png leggibile per le decalcomanie", false, "fondo.png assente o illeggibile")
+	var con_scritta := false
+	var con_targa := false
+	for a in avvisi:
+		if str(a).contains("Scritta"):
+			con_scritta = true
+		if str(a).contains("Targa"):
+			con_targa = true
+	_prova("7d) avvisi con Scritta e senza Targa", con_scritta and not con_targa, str(avvisi))
 
 	# 2) file della cottura e misura di distanza.bin
 	var w := 0

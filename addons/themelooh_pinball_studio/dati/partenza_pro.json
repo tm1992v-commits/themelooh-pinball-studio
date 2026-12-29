@@ -1,0 +1,59 @@
+{
+ "origine": "VUPIICS exampleTable: valori di partenza dei pezzi nuovi della PRO (28/12/2026). Solo per la creazione: i campi mancanti dei tavoli esistenti usano predefiniti_vpx.json.",
+ "tipi": {
+  "hittarget": {
+   "drop_speed": 0.5
+  },
+  "flipper": {
+   "base_radius": 20.5887508392334,
+   "elasticity_falloff": 0.0010000000474974513,
+   "end_radius": 11.765000343322754,
+   "flipper_radius_max": 117.6500015258789,
+   "friction": 0.800000011920929,
+   "mass": 0.699999988079071,
+   "ramp_up": 0.0,
+   "return": 0.05000000074505806,
+   "rubber_height": 17.647499084472656,
+   "rubber_height_legacy": 17,
+   "rubber_thickness": 5.882500171661377,
+   "rubber_thickness_legacy": 5,
+   "rubber_width": 23.530000686645508,
+   "rubber_width_legacy": 23,
+   "strength": 1800.0,
+   "torque_damping": 0.25,
+   "start_angle": 120.5,
+   "end_angle": 70.0
+  },
+  "plunger": {
+   "mech_plunger": true,
+   "mech_strength": 100.0,
+   "speed_fire": 100.0,
+   "speed_pull": 0.25,
+   "spring_loops": 24.0,
+   "stroke": 180.0,
+   "type": 3
+  },
+  "bumper": {
+   "force": 7.0,
+   "ring_speed": 1.0,
+   "ring_visible": true,
+   "skirt_visible": true
+  },
+  "gate": {
+   "elasticity": 0.4000000059604645,
+   "friction": 0.15000000596046448
+  },
+  "spinner": {
+   "damping": 0.9800000190734863,
+   "length": 94.0
+  },
+  "kicker": {
+   "hit_accuracy": 0.8999999761581421,
+   "hit_height": 40.0
+  },
+  "surface": {
+   "slingshot_force": 40.0,
+   "slingshot_threshold": 3.0
+  }
+ }
+}

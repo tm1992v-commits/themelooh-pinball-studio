@@ -262,3 +262,16 @@ FlexDMD, B2S, PUP, WMP, PinMAME, the other VPX plugins and everything they neede
   found by comparing our own baked tables; the few formulas come from the GPL getters of `src/parts/*.cpp`.
 - `tests/test_modalita.gd`, `tests/test_geometria_vpx.gd`, `tests/test_camera_pro.gd`, `tests/test_fotografo_pro.gd`,
   `tests/test_forme_tavoli_veri.gd`, `tests/test_esporta_riprova.gd`, `tests/test_mesh_pro.gd`, `tests/test_dati_motore_pro.gd`: ours, only name VPX.
+- `addons/themelooh_pinball_studio/cottura_pro/decal_pro.gd`, `tests/test_decal_pro.gd`: ours (GPL-3.0-or-later, 28/12/2026); the size of a decal and its place just
+  above the surface follow `Decal::EnsureSize` and the drawing code of Visual Pinball X `src/parts/decal.cpp`.
+- `addons/themelooh_pinball_studio/motore_vpx/motore_script_gd.gd`, `addons/themelooh_pinball_studio/motore_vpx/tavolo_gd.gd`,
+  `addons/themelooh_pinball_studio/motore_vpx/pezzo_gd.gd`, `addons/themelooh_pinball_studio/motore_vpx/classi_vpx_gd.gd`: ours (GPL-3.0-or-later,
+  28/12/2026); table scripts in GDScript. Names and numbers of parts, methods, keys and constants are those of the VPX script interface.
+  Magnets, spinning discs, impulse plunger and captive ball are our own `scripts/tps_*.vbs`, called from here.
+- `addons/themelooh_pinball_studio/editor_pro/licenze_pro.gd`, `addons/themelooh_pinball_studio/editor_pro/scheda_licenze_pro.gd`,
+  `addons/themelooh_pinball_studio/editor_pro/scheda_gioco_pro.gd`, `addons/themelooh_pinball_studio/editor_pro/controlla_pro.gd`,
+  `addons/themelooh_pinball_studio/editor_pro/finestra_controlla_pro.gd`: ours (GPL-3.0-or-later), only name VPX.
+- `addons/themelooh_pinball_studio/dati/partenza_pro.json`: about 30 starting numbers for new parts (flipper size, strength, plunger stroke...), read from the VPX
+  example table through VUPIICS. Only these numbers are here: the example table, its pictures, sounds and script are not in this repository.
+- `tests/test_classi_gd.gd`, `tests/test_costanti_gd.gd`, `tests/test_fondo_vpx.gd`, `tests/test_gettoni_nuovo.gd`,
+  `tests/test_scelte_pro.gd`: ours (GPL-3.0-or-later), only name VPX.

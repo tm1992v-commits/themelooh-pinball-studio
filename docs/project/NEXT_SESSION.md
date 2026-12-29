@@ -36,6 +36,10 @@ Done and verified on the PC with photos saved by the game, FPS and unit tests:
 GitHub Actions runs the test suites on pushes to every branch, as well as pull request events. The window-based
 acceptance suite is capped at 60 FPS to keep frame-counted animation checks deterministic; rerun CI to confirm.
 
+## PRO mode (2026-12-29)
+Tested by building a whole table; results and limits in `REWRITE_LOG.md`, part 6. Next: a person plays it and listens to the sounds;
+export the existing tables again and measure them on the mini PC. Where to look in the code: `MAPPA/INDEX_EN.md`.
+
 ## Next actions (in order)
 1. Photo comparison of the studio against the VUPIICS 2D player on the same tables (`PLAY2D_FOTO_TAVOLO`).
 2. Lighter HUD (about 6 ms per frame today).

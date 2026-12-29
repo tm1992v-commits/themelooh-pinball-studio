@@ -160,7 +160,7 @@ const CARTELLA_COTTURA_ESPORTA := "cottura"
 const CARTELLA_PACK_ESPORTA := "pack"
 const CARTELLA_IMMAGINI_ESPORTA := "immagini_pack"
 const FILE_COTTURA_ESPORTA := ["play2d.json", "fondo.png", "sopra.png", "palla.png", "distanza.bin", "editor2d.json", "pacchetto.json"]
-const FILE_PACK_ESPORTA := ["script.vbs", "table.json", "pacchetto.json"]
+const FILE_PACK_ESPORTA := ["script.vbs", "script.gd", "table.json", "pacchetto.json"]
 const CARTELLE_PACK_ESPORTA := ["parts", "collections", "images", "sounds", "user", "scripts"]
 const CARTELLE_COTTURA_ESPORTA := ["user", "scripts", "scene", "stati"]
 const MAX_PAGINE_ATLANTE_ESPORTA := 64
@@ -291,19 +291,100 @@ static func _virgolette_script(testo: String) -> Array:
 				continuazione = cod[p]
 	return res
 
-## MP20: lo script nomina il nome (uguale, o col pezzo tra virgolette attaccato a & o +).
-static func _script_nomina(virg: Array, nome: String) -> bool:
+## Testi tra virgolette di uno script GDScript (script.gd), col carattere (non spazio) prima e dopo. Ogni testo fra
+## virgolette trovato riga per riga con "((?:[^"\\]|\\.)*)", anche nei commenti (in GDScript sono #, nel dubbio resta).
+static func _virgolette_gd(testo: String) -> Array:
+	var res: Array = []
+	var re := RegEx.new()
+	if re.compile("\"((?:[^\"\\\\]|\\\\.)*)\"") != OK:
+		return res
+	for riga0 in testo.replace("\r", "").split("\n"):
+		var riga := str(riga0)
+		var n := riga.length()
+		for m in re.search_all(riga):
+			var i := m.get_start()
+			var j := m.get_end() - 1
+			var prima := ""
+			var k := i - 1
+			while k >= 0 and (riga[k] == " " or riga[k] == "\t"):
+				k -= 1
+			if k >= 0:
+				prima = riga[k]
+			var dopo := ""
+			var z := j + 1
+			while z < n and (riga[z] == " " or riga[z] == "\t"):
+				z += 1
+			if z < n:
+				dopo = riga[z]
+			res.append({"q": m.get_string(1), "prima": prima, "dopo": dopo})
+	return res
+
+## Il testo dello script del pack dove cercare i nomi: script.gd se c'è (motore in GDScript), altrimenti script.vbs, più i
+## file dello stesso tipo in scripts/. {"esiste": c'è uno script, "gd": è script.gd, "testo": String, "leggibile": bool}.
+static func _testo_script_pack(pack: String) -> Dictionary:
+	var gd := pack.path_join("script.gd")
+	if FileAccess.file_exists(gd):
+		var fg := FileAccess.open(gd, FileAccess.READ)
+		if fg == null:
+			return {"esiste": true, "gd": true, "testo": "", "leggibile": false}
+		var tg := fg.get_as_text()
+		fg.close()
+		var dir_gd := pack.path_join("scripts")
+		if DirAccess.dir_exists_absolute(dir_gd):
+			var altri_gd: Array = Array(DirAccess.get_files_at(dir_gd))
+			altri_gd.sort()
+			for f in altri_gd:
+				if str(f).get_extension().to_lower() == "gd":
+					var fa := FileAccess.open(dir_gd.path_join(str(f)), FileAccess.READ)
+					if fa != null:
+						tg += "\n" + fa.get_as_text()
+						fa.close()
+		return {"esiste": true, "gd": true, "testo": tg, "leggibile": true}
+	var vbs := pack.path_join("script.vbs")
+	if not FileAccess.file_exists(vbs):
+		return {"esiste": false, "gd": false, "testo": "", "leggibile": true}
+	var fw := FileAccess.open(vbs, FileAccess.READ)
+	if fw == null:
+		return {"esiste": true, "gd": false, "testo": "", "leggibile": false}
+	fw.close()
+	var tv := _testo_vbs(vbs)
+	var dir_sc := pack.path_join("scripts")
+	if DirAccess.dir_exists_absolute(dir_sc):
+		var altri: Array = Array(DirAccess.get_files_at(dir_sc))
+		altri.sort()
+		for f in altri:
+			if str(f).get_extension().to_lower() == "vbs":
+				tv += "\n" + _testo_vbs(dir_sc.path_join(str(f)))
+	return {"esiste": true, "gd": false, "testo": tv, "leggibile": true}
+
+## GD5: modello di nome da un testo GDScript col segnaposto ("tuono_%d" -> "tuono_*", "%02d" compreso). Vuoto se
+## il testo non ha segnaposto %d/%s/%f, se contiene già * o ?, o se è fatto solo del segnaposto ("%s").
+static func _modello_segnaposto(testo: String) -> String:
+	if testo.find("%") < 0 or testo.find("*") >= 0 or testo.find("?") >= 0:
+		return ""
+	var re := RegEx.new()
+	if re.compile("%[0-9]*[dsf]") != OK or re.search(testo) == null:
+		return ""
+	var pat := re.sub(testo, "*", true).to_lower()
+	return "" if pat == "*" else pat
+
+## MP20: lo script nomina il nome (uguale, o col pezzo tra virgolette attaccato a & o + ; in GDScript anche %).
+static func _script_nomina(virg: Array, nome: String, gd := false) -> bool:
 	for v in virg:
 		var q := str((v as Dictionary)["q"])
 		if q == "":
 			continue
 		if q == nome:
 			return true
+		if gd:
+			var pat := _modello_segnaposto(q)
+			if pat != "" and nome.to_lower().matchn(pat):
+				return true
 		var dopo := str((v as Dictionary)["dopo"])
-		if (dopo == "&" or dopo == "+") and nome.begins_with(q):
+		if (dopo == "&" or dopo == "+" or dopo == "%") and nome.begins_with(q):
 			return true
 		var prima := str((v as Dictionary)["prima"])
-		if (prima == "&" or prima == "+") and nome.ends_with(q):
+		if (prima == "&" or prima == "+" or prima == "%") and nome.ends_with(q):
 			return true
 	return false
 
@@ -368,27 +449,19 @@ static func immagini_inutili(pack: String) -> Dictionary:
 			_testi_di(xc, testi_c)
 			for s in testi_c:
 				esclusi[str(s)] = true
-	var testo_script := ""
-	var f_script := pack.path_join("script.vbs")
-	if FileAccess.file_exists(f_script):
-		var fw := FileAccess.open(f_script, FileAccess.READ)
-		if fw == null:
-			return {}
-		fw.close()
-		testo_script = _testo_vbs(f_script)
-		var dir_sc := pack.path_join("scripts")
-		if DirAccess.dir_exists_absolute(dir_sc):
-			var altri: Array = Array(DirAccess.get_files_at(dir_sc))
-			altri.sort()
-			for f in altri:
-				if str(f).get_extension().to_lower() == "vbs":
-					testo_script += "\n" + _testo_vbs(dir_sc.path_join(str(f)))
-	var virg := _virgolette_script(testo_script.to_lower())
+	var sc := _testo_script_pack(pack)
+	if not bool(sc["leggibile"]):
+		return {}
+	var virg: Array = []
+	if sc["gd"]:
+		virg = _virgolette_gd(str(sc["testo"]).to_lower())
+	elif str(sc["testo"]) != "":
+		virg = _virgolette_script(str(sc["testo"]).to_lower())
 	for b in nomi:
 		var nome := str(b)
 		if not candidati.has(nome) or esclusi.has(nome):
 			continue
-		if _script_nomina(virg, nome):
+		if _script_nomina(virg, nome, bool(sc["gd"])):
 			continue
 		out[nome] = "citata solo da pezzi 3D e mai dallo script"
 	return out
@@ -472,18 +545,30 @@ static func _copia_suoni_pack(src_pack: String, dst_pack: String, tps: bool, out
 		suoni.append(nomef)
 		nomi.append(nomef.get_basename().to_lower())
 	suoni.sort()
-	var c_script := FileAccess.file_exists(src_pack.path_join("script.vbs"))
+	var sc := _testo_script_pack(src_pack)
+	var c_script := bool(sc["esiste"])
 	var nominati := {}
+	var testi_gd: Array = []
 	if c_script:
-		var testo := _testo_vbs(src_pack.path_join("script.vbs"))
-		var dir_sc := src_pack.path_join("scripts")
-		if DirAccess.dir_exists_absolute(dir_sc):
-			var altri: Array = Array(DirAccess.get_files_at(dir_sc))
-			altri.sort()
-			for f in altri:
-				if str(f).get_extension().to_lower() == "vbs":
-					testo += "\n" + _testo_vbs(dir_sc.path_join(str(f)))
+		var testo := str(sc["testo"])
+		if sc["gd"]:
+			# GDScript: i commenti sono # e i testi hanno \", quindi si danno a nominati come «PlaySound "nome"»
+			var righe: Array = []
+			for v in _virgolette_gd(testo):
+				var q := str((v as Dictionary)["q"])
+				if q != "":
+					righe.append("PlaySound \"" + q + "\"")
+					testi_gd.append(q)
+			testo = "\n".join(righe)
 		nominati = sm.nominati(testo, nomi)
+		# GD5: i testi col segnaposto ("tuono_%d" % n) nominano tutti i suoni che corrispondono al modello
+		for t in testi_gd:
+			var pat := _modello_segnaposto(str(t))
+			if pat == "":
+				continue
+			for nome in nomi:
+				if str(nome).matchn(pat):
+					nominati[str(nome)] = true
 	for nomef in suoni:
 		if c_script and not nominati.has(str(nomef).get_basename().to_lower()):
 			out["suoni_non_usati"] = int(out["suoni_non_usati"]) + 1

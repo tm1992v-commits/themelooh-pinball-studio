@@ -4235,7 +4235,7 @@ func _gioca() -> void:
 	if _cb_debug and _cb_debug.button_pressed:
 		args.append("--debug")
 	var pid := OS.create_process(OS.get_executable_path(), args)
-	_avviso("GIOCA: si apre la finestra del gioco. Invio = start, Z/M o frecce = palette, Spazio = lancio, Esc = menu. Chiudi la finestra per tornare qui." if pid > 0 else "Non riesco ad avviare il gioco")
+	_avviso("GIOCA: si apre la finestra del gioco. 5 = gettone, poi Invio = start, Z/M o frecce = palette, Spazio = lancio, Esc = menu. Chiudi la finestra per tornare qui." if pid > 0 else "Non riesco ad avviare il gioco")
 
 var _thread_misura: Thread
 func _misura_velocita() -> void:

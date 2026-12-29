@@ -3165,8 +3165,9 @@ static func _urti_gate(tavolo: Dictionary, p: Dictionary) -> Array:
 			var amin := minf(float(p["angle_min"]), float(p["angle_max"]))
 			pp = MotoreVPX.cancello_muro_10_9(lung, float(p["rotation"]), amin, int(p["type"]))
 		if pp.size() == 4:
-			var p1 := Vector2(float(pp[0]), float(pp[1]))
-			var p2 := Vector2(float(pp[2]), float(pp[3]))
+			# MotoreVPX.cancello_muro_10_9 restituisce gli estremi relativi al centro del cancello (nel C++ il centro è 0,0): qui si somma il centro
+			var p1 := Vector2(cx, cy) + Vector2(float(pp[0]), float(pp[1]))
+			var p2 := Vector2(cx, cy) + Vector2(float(pp[2]), float(pp[3]))
 			out.append({
 				"parte": str(p["name"]), "tipo": "linea", "ruolo": "nulla", "attivo": bool(p["collidable"]),
 				"p": [p1.x, p1.y, p2.x, p2.y],

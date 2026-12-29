@@ -43,6 +43,7 @@ var luci_vpx = null                   # LuciVPX, o null (libreria C++ assente: s
 var _id_vpx := {}                     # nome dell'inserto -> [id in LuciVPX, intensità piena VPX, ultimo stato]
 var _script_vero = null               # L1: ScriptTavoloVPX quando il tavolo gioca con lo script vero (altrimenti null)
 var _vpx_di_script := {}              # L1: nome VPX della luce (minuscolo) -> nome dell'inserto in _id_vpx
+var _stato_editor := {}               # D42: nome VPX della luce (minuscolo) -> State messo nell'editor, se non è 0
 var _ms_vpx := 0.0
 # 02/12 (PERF-007): una sola chiamata alla libreria C++ per tutte le luci VPX di ogni aggiornamento (prima ~190 chiamate), e
 # le cose che non cambiano nel giro (tilt, attesa, argomenti di prova) lette una volta sola
@@ -111,6 +112,7 @@ func prepara(v: Vista2D, script_luci: Script) -> void:
 			var ins_id := str(info["id"])
 			_id_vpx[ins_id] = [id, float(lv["intensita"]), 0.0, str(info.get("luce_modo", ""))]
 			_vpx_di_script[str(info.get("vpx", ins_id)).to_lower()] = ins_id
+			_ricorda_stato(str(info.get("vpx", ins_id)), lv)
 	# 01/12: luci grandi (immagine cotta con il suo bagliore: niente alone in più)
 	for g in d.get("luci_grandi", []):
 		_lampade.append({"nome": str(g["id"]), "pos": g["pos"], "r": 0.0, "col": Color.WHITE, "stile": "grande", "i_alone": -1,
@@ -122,6 +124,7 @@ func prepara(v: Vista2D, script_luci: Script) -> void:
 			var g_id := str(g["id"])
 			_id_vpx[g_id] = [idg, float(lg["intensita"]), 0.0, str(g.get("luce_modo", ""))]
 			_vpx_di_script[str(g.get("vpx", g_id)).to_lower()] = g_id
+			_ricorda_stato(str(g.get("vpx", g_id)), lg)
 	for b in d["bumper"]:
 		_lampada(b["id"], b["pos"], float(b["raggio"]), cfg.colore_pezzo(b["id"]), "bumper")
 	for f in d["fionde"]:
@@ -167,6 +170,10 @@ func _collega_script() -> void:
 		return
 	if _script_vero.has_signal("luce_scritta"):
 		_script_vero.luce_scritta.connect(_su_luce_scritta)
+	# D42: prima lo State dell'editor, poi le scritture già fatte dallo script (che vincono)
+	if not Parametri.argomenti.has("luci_nascono_spente"):
+		for nome in _stato_editor:
+			_su_luce_scritta(str(nome), "State", _stato_editor[nome])
 	for s in _script_vero.scritture_luci():
 		if s is Array and (s as Array).size() >= 3:
 			_su_luce_scritta(str(s[0]), str(s[1]), s[2])
@@ -188,6 +195,12 @@ func _luce_viva(nome: String, membro: String):
 		"getinplaystatebool":
 			return luci_vpx.accesa(id)
 	return luci_vpx.intensita(id)
+
+## D42: ricorda lo State dell'editor di una luce (interruttore: argomento «luci_nascono_spente»).
+func _ricorda_stato(nome_vpx: String, luce: Dictionary) -> void:
+	var s := float(luce.get("stato", 0.0))
+	if s != 0.0:
+		_stato_editor[nome_vpx.to_lower()] = s
 
 ## L1: una luce ha ricevuto dallo script State, BlinkPattern o BlinkInterval.
 func _su_luce_scritta(nome: String, membro: String, valore) -> void:

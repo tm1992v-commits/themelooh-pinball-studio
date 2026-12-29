@@ -35,6 +35,7 @@ const SUONI := {
 	"corsia_spazio": ["Effetti", 3, 2, 0.08, -8.0], "portale": ["Effetti", 4, 1, 0.3, -3.0],
 	"portale_uscita": ["Effetti", 4, 1, 0.3, -4.0], "pozzo": ["Effetti", 4, 1, 0.5, -3.0],
 	"magnete": ["Effetti", 4, 1, 0.3, -3.0],
+	"gettone": ["Effetti", 4, 3, 0.05, -3.0],
 }
 const MUSICHE := ["main", "main_instrumental", "multiball", "jackpot", "attract"]
 const AMBIENTI := ["mare", "tempesta"]

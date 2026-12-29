@@ -921,6 +921,11 @@ func _passo3_cancello() -> void:
 	var linee108 := _forme_tipo(forme_108, "linea")
 	var linee109 := _forme_tipo(forme_109, "linea")
 	var atteso := MotoreVPX.cancello_muro_10_9(40.0 * S, 0.0, 0.2, 2)
+	# estremi relativi al centro: si somma il centro del cancello di prova (x = 300·S, y = 450·S)
+	atteso[0] = float(atteso[0]) + 300.0 * S
+	atteso[1] = float(atteso[1]) + 450.0 * S
+	atteso[2] = float(atteso[2]) + 300.0 * S
+	atteso[3] = float(atteso[3]) + 450.0 * S
 	var ok_109: bool = atteso.size() == 4 and linee109.size() == 1 and (linee109[0] as Array).size() == 4
 	if ok_109:
 		for k in 4:

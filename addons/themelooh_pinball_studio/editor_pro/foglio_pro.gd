@@ -40,6 +40,17 @@ var solido: bool = true:
 			return
 		solido = v
 		_ridisegna_riempi()
+## CP11: colora i pezzi secondo il contatto con la pallina (vista Collisioni).
+var collisioni := false:
+	set(v):
+		if collisioni == v:
+			return
+		collisioni = v
+		if _nodi == null:
+			return
+		for nm in _nodi:
+			for chiave in ["r", "c"]:
+				(_nodi[nm][chiave] as Node2D).queue_redraw()
 var griglia: bool = true:
 	set(v):
 		if griglia == v:
@@ -67,6 +78,8 @@ var _n_sfondo: Node2D
 var _n_riempi: Node2D
 var _n_contorni: Node2D
 var _n_sopra: Node2D
+var _scorri_x: HScrollBar
+var _scorri_y: VScrollBar
 var _pan: bool = false
 var _spazio: bool = false
 var _riquadro: Rect2 = Rect2()
@@ -127,6 +140,128 @@ func _init() -> void:
 	add_child(_n_sopra)
 
 
+func _ready() -> void:
+	# Barre di scorrimento come nella modalità Semplice (vista_tavolo.gd): figlie per ultime, così il mouse
+	# le trova prima del foglio. CP9b: spesse 18, angolo in basso a destra libero (18 px per lato).
+	_scorri_x = HScrollBar.new()
+	_scorri_x.name = "ScorriX"
+	_scorri_y = VScrollBar.new()
+	_scorri_y.name = "ScorriY"
+	for sb in [_scorri_x, _scorri_y]:
+		sb.step = 0.0
+		sb.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		_stile_barra(sb)
+		sb.gui_input.connect(_rotella_barra.bind(sb))
+		add_child(sb)
+	_scorri_x.anchor_left = 0.0
+	_scorri_x.anchor_right = 1.0
+	_scorri_x.anchor_top = 1.0
+	_scorri_x.anchor_bottom = 1.0
+	_scorri_x.offset_left = 0.0
+	_scorri_x.offset_top = -18.0
+	_scorri_x.offset_right = -18.0
+	_scorri_x.offset_bottom = 0.0
+	_scorri_y.anchor_left = 1.0
+	_scorri_y.anchor_right = 1.0
+	_scorri_y.anchor_top = 0.0
+	_scorri_y.anchor_bottom = 1.0
+	_scorri_y.offset_left = -18.0
+	_scorri_y.offset_top = 0.0
+	_scorri_y.offset_right = 0.0
+	_scorri_y.offset_bottom = -18.0
+	_scorri_x.value_changed.connect(_su_scorri_x)
+	_scorri_y.value_changed.connect(_su_scorri_y)
+	resized.connect(_aggiorna_scorrimento)
+	_aggiorna_scorrimento()
+
+
+## CP9b: stile proprio delle due barre del foglio (binario scuro, cursore arancione, 3 px di margine).
+func _stile_barra(sb: ScrollBar) -> void:
+	var binario := StyleBoxFlat.new()
+	binario.bg_color = Color(0.13, 0.14, 0.16)
+	binario.set_corner_radius_all(5)
+	binario.set_content_margin_all(3.0)
+	var cursore := StyleBoxFlat.new()
+	cursore.bg_color = Color(0.95, 0.62, 0.15)
+	cursore.set_corner_radius_all(5)
+	# CP9c: a zoom alto la corsa è di migliaia di pixel e il cursore si ridurrebbe a pochi pixel. I margini interni
+	# del StyleBox del cursore gli danno una misura minima di 40 px nel verso della barra (20 per lato); nell'altro
+	# verso restano come sono, così lo spessore della barra resta 18. I due duplicati li ereditano.
+	if sb is HScrollBar:
+		cursore.content_margin_left = 20.0
+		cursore.content_margin_right = 20.0
+	else:
+		cursore.content_margin_top = 20.0
+		cursore.content_margin_bottom = 20.0
+	var sopra := cursore.duplicate() as StyleBoxFlat
+	sopra.bg_color = cursore.bg_color.lightened(0.35)
+	var premuto := cursore.duplicate() as StyleBoxFlat
+	premuto.bg_color = cursore.bg_color.darkened(0.35)
+	sb.add_theme_stylebox_override("scroll", binario)
+	sb.add_theme_stylebox_override("scroll_focus", binario)
+	sb.add_theme_stylebox_override("grabber", cursore)
+	sb.add_theme_stylebox_override("grabber_highlight", sopra)
+	sb.add_theme_stylebox_override("grabber_pressed", premuto)
+
+
+## CP9b: la rotella sopra una barra scorre quel solo asse e non tocca lo zoom.
+func _rotella_barra(event: InputEvent, sb: ScrollBar) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if not mb.pressed:
+		return
+	if mb.button_index != MOUSE_BUTTON_WHEEL_UP and mb.button_index != MOUSE_BUTTON_WHEEL_DOWN:
+		return
+	var verso := -1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
+	sb.value = sb.value + verso * maxf(float(sb.page) * 0.1, 1.0)
+	sb.accept_event()
+
+
+func _su_scorri_x(v: float) -> void:
+	_spost.x = -v * _zoom
+	_applica_vista(false)
+
+
+func _su_scorri_y(v: float) -> void:
+	_spost.y = -v * _zoom
+	_applica_vista(false)
+
+
+## Limiti, pagina e posizione delle barre: campo = tavolo allargato per lato di 0.9 * vista su ogni asse
+## (CP9c: niente più 500 unità fisse, che a zoom alto lasciavano il tavolo fuori dallo schermo), poi unito alla
+## parte che si vede.
+func _aggiorna_scorrimento() -> void:
+	if _scorri_x == null:
+		return
+	var vis := documento != null
+	_scorri_x.visible = vis
+	_scorri_y.visible = vis
+	if not vis:
+		return
+	var t: Dictionary = documento.tavola if documento.tavola is Dictionary else {}
+	var l := float(t.get("left", 0.0))
+	var tp := float(t.get("top", 0.0))
+	var r := float(t.get("right", 952.0))
+	var b := float(t.get("bottom", 2162.0))
+	var vista := Rect2(-_spost / _zoom, _dimensione() / _zoom)
+	var mx := 0.9 * vista.size.x
+	var my := 0.9 * vista.size.y
+	var campo := Rect2(l - mx, tp - my, maxf(r - l, 0.0) + 2.0 * mx, maxf(b - tp, 0.0) + 2.0 * my)
+	campo = campo.merge(vista)
+	for coppia in [[_scorri_x, 0], [_scorri_y, 1]]:
+		var sb: ScrollBar = coppia[0]
+		var a: int = coppia[1]
+		# Cambiare page (e i limiti) fa emettere value_changed da Godot col valore VECCHIO, che qui rimetterebbe
+		# _spost indietro: si aggiornano i valori coi segnali spenti (come in vista_tavolo.gd).
+		sb.set_block_signals(true)
+		sb.min_value = campo.position[a]
+		sb.max_value = campo.end[a]
+		sb.page = vista.size[a]
+		sb.set_value_no_signal(vista.position[a])
+		sb.set_block_signals(false)
+
+
 # ---------------------------------------------------------------- documento
 
 func imposta_documento(d) -> void:
@@ -152,6 +287,7 @@ func imposta_documento(d) -> void:
 	_sincronizza_nodi(true)
 	_n_sfondo.queue_redraw()
 	_n_sopra.queue_redraw()
+	_aggiorna_scorrimento()
 
 
 func _draw() -> void:
@@ -326,7 +462,7 @@ func _tratti_per(nm: String) -> Dictionary:
 		var copia: Dictionary = (pz as Dictionary).duplicate(true)
 		copia["name"] = nm
 		if str(pz.get("$type", "")) == "primitive" and bool(pz.get("use_mesh", false)):
-			var chiave: Array = [str(documento.origine()), str(pz.get("mesh", "")), str(pz.get("mesh_file", ""))]
+			var chiave: Array = [str(documento.cartella_mesh(pz)), str(pz.get("mesh", "")), str(pz.get("mesh_file", ""))]
 			var md = null
 			if _mesh_cache.has(nm):
 				var mez = _mesh_cache[nm]
@@ -334,7 +470,7 @@ func _tratti_per(nm: String) -> Dictionary:
 					md = mez.get("dati", false)
 			if md == null:
 				letture_mesh += 1
-				var q: Dictionary = MeshPro.con_mesh(documento.origine(), copia)
+				var q: Dictionary = MeshPro.con_mesh(documento.cartella_mesh(pz), copia)
 				md = q["mesh_dati"] if q.get("mesh_dati") is Dictionary else false
 				_mesh_cache[nm] = {"chiave": chiave, "dati": md}
 			if md is Dictionary:
@@ -377,6 +513,7 @@ func _applica_vista(ridisegna: bool) -> void:
 	for n in [_n_sfondo, _n_riempi, _n_contorni, _n_sopra]:
 		(n as Node2D).scale = s
 		(n as Node2D).position = _spost
+	_aggiorna_scorrimento()
 	if not ridisegna:
 		return
 	for nm in _nodi:
@@ -583,6 +720,8 @@ func _maniglia_sotto(p: Vector2) -> Array:
 	for s in _sel():
 		var nm := str(s)
 		if not documento.pezzi.has(nm):
+			continue
+		if bool((documento.pezzi[nm] as Dictionary).get("ui_locked", false)):
 			continue
 		var dps = (documento.pezzi[nm] as Dictionary).get("dragpoints", [])
 		if not (dps is Array):
@@ -811,6 +950,8 @@ func _aggiungi_punto(p: Vector2) -> bool:
 		if not documento.pezzi.has(nm):
 			continue
 		var pz: Dictionary = documento.pezzi[nm]
+		if bool(pz.get("ui_locked", false)):
+			continue
 		var dps = pz.get("dragpoints", [])
 		if not (dps is Array) or (dps as Array).size() < 2:
 			continue
@@ -1097,11 +1238,31 @@ func _disegna_sfondo(nodo: Node2D) -> void:
 			y += passo_griglia
 
 
+const COL_TOCCA := Color(1.0, 0.55, 0.1)
+const COL_SENTE := Color(0.3, 0.75, 1.0)
+
+## CP11: 2 = la pallina lo tocca, 1 = si accorge di lei, 0 = niente.
+static func contatto(p: Dictionary) -> int:
+	var t: String = str(p.get("$type", ""))
+	match t:
+		"flipper", "plunger":
+			return 2
+		"surface", "ramp", "rubber", "hittarget", "bumper":
+			return 2 if bool(p.get("collidable", true)) else 0
+		"primitive":
+			return 2 if bool(p.get("collidable", true)) and not bool(p.get("toy", false)) else 0
+		"trigger", "kicker", "gate", "spinner":
+			return 1
+	return 0
+
+
 func _disegna_passata(nodo: Node2D, nm: String, passata: int) -> void:
 	if not _in_lista(nm):
 		return
 	var e := _tratti_per(nm)
 	var lista: Array = e["p1"] if passata == 1 else e["p2"]
+	var tocco := contatto(documento.pezzi.get(nm, {})) if collisioni else 0
+	var forza := 0.25 if collisioni and tocco == 0 else 1.0
 	for tr0 in lista:
 		var tr: Dictionary = tr0
 		if passata == 1:
@@ -1110,12 +1271,17 @@ func _disegna_passata(nodo: Node2D, nm: String, passata: int) -> void:
 			var c := int(tr.get("riempi", -1))
 			if c == -1:
 				continue
-			_riempi_tratto(nodo, tr, _col(c, 0.5))
+			_riempi_tratto(nodo, tr, _col(c, 0.5 * forza))
 		else:
 			var cb := int(tr.get("bordo", -1))
 			if cb == -1:
 				continue
-			_bordo_tratto(nodo, tr, _col(cb, 1.0), _larghezza(int(tr.get("spessore", 0))))
+			var col_b := _col(cb, forza)
+			var largo := _larghezza(int(tr.get("spessore", 0)))
+			if tocco > 0:
+				col_b = COL_TOCCA if tocco == 2 else COL_SENTE
+				largo = _larghezza(3)
+			_bordo_tratto(nodo, tr, col_b, largo)
 
 
 func _riempi_tratto(nodo: Node2D, tr: Dictionary, col: Color) -> void:

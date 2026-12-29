@@ -30,6 +30,9 @@ var salva_fino := 0.0               # tempo (s) fino a cui la pallina persa vien
 var salva_tutte_fino := -1.0        # v0.34 salva-pallina VELOCE: fino a qui ogni pallina persa torna (anche più volte)
 var record := 0
 var salva_record := true             # i test non toccano il record vero
+const CREDITI_MASSIMI := 30
+signal crediti_cambiati(n: int)
+var crediti := 0                      # gettoni inseriti e non ancora giocati (tavoli senza script vero)
 var contatori := {}                  # contatori della pallina per il bonus
 ## R9B: indice «pezzo|evento» → incrementi dei contatori del bonus letto dallo script del tavolo ({} se non c'è).
 var bonus_incrementi := {}
@@ -86,6 +89,26 @@ func iniziali_conferma() -> void:
 		iniziali_pos = -1
 		var posto := classifica.inserisci(iniziali, punti) if classifica else -1
 		messaggio.emit(Testi.t("CLASSIFICA"), "%d° posto: %s  %s" % [posto + 1, iniziali, RegoleBase.formatta(punti)], 4.0)
+
+## Un gettone (tasto 5): si conta sempre, anche a partita in corso, fino a CREDITI_MASSIMI. Vero se è entrato.
+func metti_gettone() -> bool:
+	if crediti >= CREDITI_MASSIMI:
+		return false
+	crediti += 1
+	crediti_cambiati.emit(crediti)
+	return true
+
+## START: serve un gettone. Vero se la partita è partita.
+func avvia_con_gettone() -> bool:
+	if stato != ATTESA and stato != GAME_OVER:
+		return false
+	if crediti <= 0:
+		messaggio.emit(Testi.t("NESSUN GETTONE"), Testi.t("METTI UN GETTONE (5)"), 2.0)
+		return false
+	crediti -= 1
+	crediti_cambiati.emit(crediti)
+	nuova_partita()
+	return true
 
 func nuova_partita() -> void:
 	iniziali_pos = -1
@@ -391,7 +414,7 @@ func _fine_partita() -> void:
 			var cfg := ConfigFile.new()
 			cfg.set_value("record", "punti", record)
 			cfg.save(FILE_RECORD)
-	messaggio.emit(Testi.t("GAME OVER"), Testi.t("NUOVO RECORD!") if nuovo else Testi.t("premi START"), 6.0)
+	messaggio.emit(Testi.t("GAME OVER"), Testi.t("NUOVO RECORD!") if nuovo else (Testi.t("METTI UN GETTONE (5)") if crediti <= 0 else Testi.t("premi START")), 6.0)
 	if classifica and classifica.posizione(punti) >= 0 and not tavolo.autoplay:
 		iniziali = "AAA"
 		iniziali_pos = 0

@@ -200,3 +200,83 @@ func _corpo() -> void:
 		FileAccess.file_exists(dstX.path_join("linux").path_join("mio.txt"))
 		and not FileAccess.file_exists(dstX.path_join("linux").path_join("giocoA2.txt"))
 		and not DirAccess.dir_exists_absolute(dstX + ".tmp"))
+	await _tabellone()
+
+## ME2e: il tabellone si scrive nella cottura PRIMA del sigillo (il manifesto con le impronte si scrive dopo),
+## cosi' `apri_cottura` non trova file cambiati dopo la cottura.
+func _tabellone() -> void:
+	var png := ProjectSettings.globalize_path("user://prova_ponte/tabellone.png")
+	DirAccess.make_dir_recursive_absolute(png.get_base_dir())
+	var im := Image.create(64, 128, false, Image.FORMAT_RGBA8)
+	im.fill(Color(0.2, 0.3, 0.4))
+	im.save_png(png)
+	var doc: DocumentoPro = Doc.new()
+	var e: String = doc.nuovo(MODELLO)
+	var nome_img: String = doc.aggiungi_risorsa("immagine", "tabellone", png) if e == "" else ""
+	var err: String = doc.imposta_gioco("tab_immagine", nome_img) if nome_img != "" else "immagine non aggiunta"
+	for coppia in [["tab_x", 20.0], ["tab_y", 12.5], ["tab_largo", 60.0], ["tab_alto", 84.375]]:
+		if err == "":
+			err = doc.imposta_gioco(str(coppia[0]), coppia[1])
+	_prova("10a) documento nuovo con immagine e numeri del tabellone",
+		e == "" and nome_img != "" and err == "", "e=%s img=%s err=%s" % [e, nome_img, err])
+	if err != "":
+		return
+	var ponte := PontePro.new()
+	add_child(ponte)
+	var r: Dictionary = await ponte.prepara(doc)
+	_prova("10b) prepara col tabellone riesce", bool(r.get("ok", false)), str(r.get("messaggio", "")))
+	var cot := ProjectSettings.globalize_path("user://pro").path_join(ponte._nome(doc)).path_join("cottura")
+	var testo := FileAccess.get_file_as_string(cot.path_join("play2d.json"))
+	var p2d = JSON.parse_string(testo)
+	var giusto := false
+	var interi_ok := testo != ""
+	if p2d is Dictionary:
+		var sc: Dictionary = (p2d as Dictionary).get("schermo", {})
+		var pun: Array = sc.get("punteggio", []) if sc.get("punteggio") is Array else []
+		var ret: Array = sc.get("retro", []) if sc.get("retro") is Array else []
+		giusto = absf(float(sc.get("fascia", 0.0)) - 0.08) < 0.00001 and pun.size() == 4 and ret.size() == 4 \
+			and absf(float(pun[0]) - 0.2) < 0.00001 and absf(float(pun[1]) - 0.01) < 0.00001 \
+			and absf(float(pun[2]) - 0.6) < 0.00001 and absf(float(pun[3]) - 0.0675) < 0.00001 \
+			and absf(float(ret[0])) < 0.00001 and absf(float(ret[1])) < 0.00001 \
+			and absf(float(ret[2]) - 1.0) < 0.00001 and absf(float(ret[3]) - 0.08) < 0.00001
+		for k in ["formato_play2d", "formato_versione", "pagine_atlante", "larghezza", "altezza"]:
+			if not (p2d as Dictionary).has(k):
+				interi_ok = false
+				continue
+			var n := int(p2d[k])
+			var rx := RegEx.new()
+			rx.compile('"' + k + '": ' + str(n) + '([,\\n])')
+			if rx.search(testo) == null:
+				interi_ok = false
+	_prova("10c) play2d.json ha i valori del tabellone", giusto, testo.substr(0, 0))
+	_prova("10d) play2d.json tiene interi formato_play2d, formato_versione, pagine_atlante, larghezza, altezza",
+		interi_ok, "interi=%s" % str(interi_ok))
+	var man = JSON.parse_string(FileAccess.get_file_as_string(cot.path_join("pacchetto.json")))
+	var nel_man := man is Dictionary and (man as Dictionary).get("file") is Dictionary \
+		and ((man as Dictionary)["file"] as Dictionary).has("fondale.png")
+	_prova("10e) fondale.png c'è ed è nel manifesto",
+		FileAccess.file_exists(cot.path_join("fondale.png")) and nel_man,
+		"file=%s man=%s" % [str(FileAccess.file_exists(cot.path_join("fondale.png"))), str(nel_man)])
+	var pe := ProgettoEditor.new()
+	var ra: Dictionary = pe.esegui({"comando": "apri_cottura", "cartella": cot})
+	_prova("10f) apri_cottura senza errori d'integrità", bool(ra.get("ok", false)), str(ra.get("messaggio", "")))
+	# tolti i campi del tabellone: si ricuoce senza fondale.png
+	doc.imposta_gioco("tab_immagine", "")
+	for k in Doc.GIOCO_TABELLE:
+		doc.imposta_gioco(str(k), "")
+	var r2: Dictionary = await ponte.prepara(doc)
+	_prova("10g) senza campi del tabellone prepara riesce", bool(r2.get("ok", false)), str(r2.get("messaggio", "")))
+	_prova("10h) senza campi fondale.png non c'è più", not FileAccess.file_exists(cot.path_join("fondale.png")))
+	# immagine che nel pack non c'è: errore leggibile e nessun tmp lasciato
+	var doc2: DocumentoPro = Doc.new()
+	var e2: String = doc2.nuovo(MODELLO)
+	doc2.gioco["tab_immagine"] = "immagine_che_non_esiste_affatto"
+	doc2.versione += 1
+	var ponte2 := PontePro.new()
+	add_child(ponte2)
+	var r3: Dictionary = await ponte2.prepara(doc2) if e2 == "" else {}
+	var msg := str(r3.get("messaggio", ""))
+	_prova("10i) immagine mancante: errore leggibile",
+		not bool(r3.get("ok", true)) and msg.findn("immagine") >= 0, msg)
+	_prova("10j) immagine mancante: nessun tmp lasciato",
+		not DirAccess.dir_exists_absolute(cot + ".tmp"))

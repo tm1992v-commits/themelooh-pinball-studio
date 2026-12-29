@@ -80,6 +80,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Barra.passo("avvio")
 	_mem("avvio")
+	# menu3: NUOVA PARTITA dal menu riapre il tavolo da capo (in VUPIICS: chiudi e riapri), poi gettone e START da soli
+	if Engine.has_meta("tps_ricomincia"):
+		Engine.remove_meta("tps_ricomincia")
+		get_tree().create_timer(3.0).timeout.connect(_moneta_e_start)
 	# E13 (20/12/2026): partite ripetibili con --seme=N (stessa successione di numeri casuali di Godot per giocatore
 	# automatico e carica della molla delle prove); senza l'argomento resta tutto come prima.
 	if Parametri.arg("seme") != "":
@@ -211,6 +215,7 @@ func _ready() -> void:
 		menu = MenuGioco.new()
 		add_child(menu)
 		menu.prepara(vista, regole)
+		menu.ricomincia.connect(_ricomincia)
 		Barra.passo("menu")
 		if Parametri.argomenti.has("menu"):
 			# --menu apre il menu; --menu=tour_1 apre direttamente quella pagina (foto e prove sul telefono)
@@ -800,6 +805,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
 		_tocco(e)
 		return
+	var con_script: bool = tavolo.has_method("script_vero_acceso") and tavolo.script_vero_acceso()
+	if not con_script and e.is_action_pressed("credito"):
+		if regole.metti_gettone():
+			Audio.suona("gettone")
+		return
 	# v0.23: iniziali della classifica: palette = lettera, START o lancio = conferma
 	if regole.scrive_iniziali():
 		if e.is_action_pressed("paletta_sx"):
@@ -811,7 +821,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not e.is_action_pressed("pausa"):
 			return
 	if e.is_action_pressed("start") and (regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER):
-		regole.nuova_partita()
+		if con_script:
+			regole.nuova_partita()
+		else:
+			regole.avvia_con_gettone()
 	elif e.is_action_pressed("lancio"):
 		tavolo.inizia_carica()
 	elif e.is_action_released("lancio"):
@@ -886,6 +899,7 @@ func _tocco(e: InputEvent) -> void:
 					regole.iniziali_cambia(-1 if e.position.x < dim.x * 0.5 else 1)
 				return
 			if not con_script and (regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER):
+				# sullo schermo il gettone è compreso nel tocco: qui si parte senza crediti
 				regole.nuova_partita()
 				return
 			var destra: bool = e.position.x > dim.x * 0.5
@@ -928,6 +942,16 @@ func _tocco(e: InputEvent) -> void:
 				_spinta(Vector2(0, -1))
 		elif tempo >= 300:
 			_strisce.erase(e.index)
+
+## menu3: NUOVA PARTITA dal menu (tavoli con lo script vero): si fermano le voci dello script, il tavolo si riapre da capo
+## e il gettone con lo START arrivano da soli appena il tavolo è pronto (_ready).
+## (Audio.ferma_tutto_script non c'è in audio.gd: si fermano tutte le voci dello script con l'API pubblica.)
+func _ricomincia() -> void:
+	for v in Audio.voci_script():
+		Audio.ferma_script(str(v["nome"]))
+	Engine.set_meta("tps_ricomincia", true)
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 ## Tocco sul tabellone (striscia in alto) = gettone e START, per chi gioca sul telefono e non ha i tasti del cabinato.
 ## Le azioni "credito" e "start" passano dallo stesso Input che legge lo script vero (tavolo_vpx._tasti_allo_script).

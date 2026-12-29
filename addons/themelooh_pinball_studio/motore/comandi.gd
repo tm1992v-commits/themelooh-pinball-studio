@@ -12,8 +12,9 @@ const AZIONI := {
 	"paletta_sx": {"nome": "Paletta sinistra", "tasti": [KEY_Z, KEY_LEFT, KEY_SHIFT], "joy": [JOY_BUTTON_LEFT_SHOULDER, 0], "lato": KEY_LOCATION_LEFT},
 	"paletta_dx": {"nome": "Paletta destra", "tasti": [KEY_M, KEY_RIGHT, KEY_SHIFT], "joy": [JOY_BUTTON_RIGHT_SHOULDER, 1], "lato": KEY_LOCATION_RIGHT},
 	"lancio": {"nome": "Lancio pallina", "tasti": [KEY_SPACE, KEY_DOWN], "joy": [2]},
-	"start": {"nome": "Start", "tasti": [KEY_ENTER, KEY_KP_ENTER, KEY_1], "joy": [JOY_BUTTON_START, 3]},
-	"credito": {"nome": "Gettoni (aggiungi credito)", "tasti": [KEY_5], "joy": []},
+	# 28/12/2026: come VUPIICS (SDLInputHandler.h:547) il gettone sta sul pulsante in alto del gamepad (Y)
+	"start": {"nome": "Start", "tasti": [KEY_ENTER, KEY_KP_ENTER, KEY_1], "joy": [JOY_BUTTON_START]},
+	"credito": {"nome": "Gettoni (aggiungi credito)", "tasti": [KEY_5], "joy": [JOY_BUTTON_Y]},
 	"spinta": {"nome": "Nudge (frontale)", "tasti": [KEY_B, KEY_UP], "joy": [7]},
 	"spinta_sx": {"nome": "Nudge sinistro", "tasti": [KEY_C], "joy": [11]},
 	"spinta_dx": {"nome": "Nudge destro", "tasti": [KEY_N], "joy": [12]},

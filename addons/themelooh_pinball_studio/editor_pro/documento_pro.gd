@@ -12,11 +12,21 @@ signal selezione_cambiata
 signal risorse_cambiate(tipo: String)
 
 const PREDEFINITI := "res://addons/themelooh_pinball_studio/dati/predefiniti_vpx.json"
+const PARTENZA := "res://addons/themelooh_pinball_studio/dati/partenza_pro.json"
 const SEGNO := "\u0001"
 const MAX_PASSI := 200
 const CURVE := ["surface", "rubber", "trigger", "light", "flasher"]
 const EXT_IMG := ["png", "jpg", "jpeg", "webp", "hdr"]
 const EXT_SUONI := ["wav", "ogg", "mp3"]
+const SOSTITUTO_VBS := "' Lo script di questo tavolo e' in GDScript: script.gd\r\n"
+const MODELLO_GD := "res://addons/themelooh_pinball_studio/editor_pro/script_nuovo_gd.txt"
+## ME2a: i campi del gioco (gioco_tps.json) che si impostano con imposta_gioco.
+const GIOCO_TESTI := ["titolo", "come_si_gioca", "missioni", "crediti", "font", "font_titolo"]
+const GIOCO_COLORI := ["col_a", "col_b", "col_fondo", "col_pannello", "col_testo"]
+## ME2c: tabellone nella fascia in alto. Numeri in percento: x e larghezza sullo schermo, y e altezza
+## sulla fascia (CameraPro.FASCIA_ALTO). Precedente = schermo.punteggio [0.2, 0.01, 0.6, 0.0675] con fascia 0.08.
+const GIOCO_TABELLE := ["tab_x", "tab_y", "tab_largo", "tab_alto"]
+const TAB_PRECEDENTE := {"tab_x": 20.0, "tab_y": 12.5, "tab_largo": 60.0, "tab_alto": 84.375}
 const DP_BASE := {
 	"auto_texture": true, "center": {"x": 0.0, "y": 0.0}, "position_z": 0.0, "slingshot": false,
 	"smooth": false, "texture_coordinate": 0.0, "ui_locked": false, "ui_visible": true,
@@ -32,6 +42,10 @@ var collezioni: Dictionary = {}
 var immagini: Dictionary = {}
 var suoni: Dictionary = {}
 var script_vbs: String = ""
+var lingua_script: String = "vbs"
+var script_gd: String = ""
+## ME2a: titolo, colori, regole, missioni, crediti e pagine del gioco (file gioco_tps.json nella cartella del pack).
+var gioco: Dictionary = {}
 var cartella: String = ""
 var modificato: bool = false
 var versione: int = 0
@@ -53,6 +67,8 @@ var _base_renderprobes := {}
 var _base_immagini := {}
 var _base_suoni := {}
 var _base_script := ""
+var _base_script_gd := ""
+var _base_lingua := "vbs"
 var _passi: Array = []
 var _pos := 0
 var _in_gruppo := false
@@ -62,7 +78,11 @@ var _senza_registrare := false
 
 var _magazzino_id := ""
 
+## CP5: cartella temporanea dei modelli 3D importati dalle Primitive (user://pro/mesh_nuove/<id>/meshes/*.glb)
+var _cartella_mesh := ""
+
 static var _cache_predef := {}
+static var _cache_partenza := {}
 
 # ---------------------------------------------------------------- magazzino (copie di sicurezza di immagini e suoni)
 # MP17b: ogni immagine/suono messa in prima/dopo ha `src` in user://pro/magazzino/<id>/<md5>.<ext>;
@@ -136,8 +156,30 @@ func apri(dove: String) -> String:
 	_carica_multimedia(p.path_join("images"), EXT_IMG, immagini, _file_immagini)
 	_carica_multimedia(p.path_join("sounds"), EXT_SUONI, suoni, _file_suoni)
 	var sp := p.path_join("script.vbs")
-	if FileAccess.file_exists(sp):
-		script_vbs = FileAccess.get_file_as_string(sp)
+	var sg := p.path_join("script.gd")
+	if FileAccess.file_exists(sg):
+		lingua_script = "gd"
+		script_gd = FileAccess.get_file_as_string(sg)
+		var spp := p.path_join("script_prima.vbs")
+		if FileAccess.file_exists(spp):
+			script_vbs = FileAccess.get_file_as_string(spp)
+		elif FileAccess.file_exists(sp):
+			var sv := FileAccess.get_file_as_string(sp)
+			script_vbs = "" if sv == SOSTITUTO_VBS else sv
+		else:
+			script_vbs = ""
+	else:
+		lingua_script = "vbs"
+		if FileAccess.file_exists(sp):
+			script_vbs = FileAccess.get_file_as_string(sp)
+		var spg := p.path_join("script_prima.gd")
+		if FileAccess.file_exists(spg):
+			script_gd = FileAccess.get_file_as_string(spg)
+	var fg := p.path_join("gioco_tps.json")
+	if FileAccess.file_exists(fg):
+		var g = _leggi_json(fg)
+		if g is Dictionary:
+			gioco = g
 	_fissa_basi()
 	cartella = p
 	modificato = false
@@ -149,11 +191,13 @@ func nuovo(modello: String) -> String:
 	if r != "":
 		return r
 	cartella = ""
+	gioco["nato_qui"] = true
 	modificato = false
 	return ""
 
 func _azzera() -> void:
 	_svuota_magazzino()
+	_cartella_mesh = ""
 	tavola = {}
 	ordine = []
 	pezzi = {}
@@ -164,6 +208,9 @@ func _azzera() -> void:
 	immagini = {}
 	suoni = {}
 	script_vbs = ""
+	lingua_script = "vbs"
+	script_gd = ""
+	gioco = {}
 	cartella = ""
 	modificato = false
 	selezione = []
@@ -191,6 +238,8 @@ func _fissa_basi() -> void:
 	_base_immagini = immagini.duplicate(true)
 	_base_suoni = suoni.duplicate(true)
 	_base_script = script_vbs
+	_base_script_gd = script_gd
+	_base_lingua = lingua_script
 
 func _carica_gruppo(dir: String, lista: Array, destinazione: Dictionary, mappa_file: Dictionary, ord: Array) -> void:
 	for n in lista:
@@ -255,6 +304,16 @@ func _leggi_json(percorso: String) -> Dictionary:
 
 # ---------------------------------------------------------------- salvataggio
 
+## CP6: vero se `p` è una cartella che esiste, si apre e non contiene niente (contando anche i nascosti).
+static func _cartella_vuota(p: String) -> bool:
+	if not DirAccess.dir_exists_absolute(p):
+		return false
+	var d := DirAccess.open(p)
+	if d == null:
+		return false
+	d.include_hidden = true
+	return d.get_files().is_empty() and d.get_directories().is_empty()
+
 func salva(dove := "") -> String:
 	var meta := dove if dove != "" else cartella
 	if meta == "":
@@ -262,9 +321,15 @@ func salva(dove := "") -> String:
 	meta = meta.simplify_path()
 	var vecchia := meta + ".prima"
 	var c_esiste := DirAccess.dir_exists_absolute(meta)
+	# CP6: una cartella vuota (appena creata da «Salva come…») si può usare: si toglie prima di rinominare
+	var c_vuota := false
 	if c_esiste:
 		if not FileAccess.file_exists(meta.path_join("table.json")):
-			return "La cartella esiste e non è un pack VPX: non tocco niente (" + meta + ")"
+			if _cartella_vuota(meta):
+				c_esiste = false
+				c_vuota = true
+			else:
+				return "La cartella contiene altri file: scegline una vuota o creane una nuova (" + meta + ")"
 	if DirAccess.dir_exists_absolute(vecchia) or FileAccess.file_exists(vecchia):
 		if not FileAccess.file_exists(vecchia.path_join("table.json")):
 			return "Esiste già " + vecchia + " e non è un pack VPX: non tocco niente"
@@ -291,6 +356,11 @@ func salva(dove := "") -> String:
 		if e1 != "":
 			_cancella_cartella(tmp)
 			return e1
+	# CP6: la cartella vuota va tolta di mezzo (remove_absolute riesce solo su cartelle vuote)
+	if c_vuota:
+		if DirAccess.remove_absolute(meta) != OK:
+			_cancella_cartella(tmp)
+			return "Non riesco a togliere la cartella vuota " + meta + ": creane una nuova"
 	var e2 := _rinomina(tmp, meta)
 	if e2 != "":
 		if c_esiste:
@@ -323,12 +393,18 @@ func salva_copia(dove: String) -> String:
 		return r
 	if DirAccess.dir_exists_absolute(meta) or FileAccess.file_exists(meta):
 		if not FileAccess.file_exists(meta.path_join("table.json")):
-			_cancella_cartella(tmp)
-			return "La cartella esiste e non è un pack VPX: non tocco niente (" + meta + ")"
-		var er2 := _cancella_cartella(meta)
-		if er2 != "":
-			_cancella_cartella(tmp)
-			return er2
+			# CP6: come in salva: una cartella vuota si usa, una con altri file no
+			if not _cartella_vuota(meta):
+				_cancella_cartella(tmp)
+				return "La cartella contiene altri file: scegline una vuota o creane una nuova (" + meta + ")"
+			if DirAccess.remove_absolute(meta) != OK:
+				_cancella_cartella(tmp)
+				return "Non riesco a togliere la cartella vuota " + meta + ": creane una nuova"
+		else:
+			var er2 := _cancella_cartella(meta)
+			if er2 != "":
+				_cancella_cartella(tmp)
+				return er2
 	var e := _rinomina(tmp, meta)
 	if e != "":
 		return e
@@ -413,15 +489,43 @@ func _scrivi_pack(tmp: String) -> String:
 		return es
 	# script
 	var sp := tmp.path_join("script.vbs")
-	var so := _origine.path_join("script.vbs")
-	if FileAccess.file_exists(so) and script_vbs == _base_script:
-		var es2 := _copia(so, sp)
-		if es2 != "":
-			return es2
+	if lingua_script == "gd":
+		var sg := tmp.path_join("script.gd")
+		var sgo := _origine.path_join("script.gd")
+		if FileAccess.file_exists(sgo) and script_gd == _base_script_gd and _base_lingua == "gd":
+			var esg := _copia(sgo, sg)
+			if esg != "":
+				return esg
+		else:
+			var esg2 := _scrivi_testo(sg, script_gd)
+			if esg2 != "":
+				return esg2
+		var esv := _scrivi_testo(sp, SOSTITUTO_VBS)
+		if esv != "":
+			return esv
+		if script_vbs != "":
+			var espv := _scrivi_testo(tmp.path_join("script_prima.vbs"), script_vbs)
+			if espv != "":
+				return espv
 	else:
-		var es3 := _scrivi_testo(sp, script_vbs)
-		if es3 != "":
-			return es3
+		var so := _origine.path_join("script.vbs")
+		if FileAccess.file_exists(so) and script_vbs == _base_script and _base_lingua == "vbs":
+			var es2 := _copia(so, sp)
+			if es2 != "":
+				return es2
+		else:
+			var es3 := _scrivi_testo(sp, script_vbs)
+			if es3 != "":
+				return es3
+		if script_gd != "":
+			var esg3 := _scrivi_testo(tmp.path_join("script_prima.gd"), script_gd)
+			if esg3 != "":
+				return esg3
+	# ME2a: il gioco del tavolo (se vuoto il file non si scrive: _da_saltare toglie quello vecchio)
+	if not gioco.is_empty():
+		var eg := _scrivi_testo(tmp.path_join("gioco_tps.json"), JSON.stringify(gioco, "\t"))
+		if eg != "":
+			return eg
 	# manifest e mesh: copiati come sono
 	var mo := _origine.path_join("manifest.json")
 	if FileAccess.file_exists(mo):
@@ -433,6 +537,22 @@ func _scrivi_pack(tmp: String) -> String:
 		var em3 := _copia_cartella(md, tmp.path_join("meshes"))
 		if em3 != "":
 			return em3
+	# CP5: i modelli importati (cartella temporanea) dei pezzi, solo quelli nominati
+	if _cartella_mesh != "":
+		var gia := {}
+		for nm in pezzi:
+			var pz = pezzi[nm]
+			if not (pz is Dictionary):
+				continue
+			var rel := str((pz as Dictionary).get("mesh", ""))
+			if rel == "" or gia.has(rel):
+				continue
+			gia[rel] = true
+			var srcm := _cartella_mesh.path_join(rel)
+			if FileAccess.file_exists(srcm):
+				var em4 := _copia(srcm, tmp.path_join(rel))
+				if em4 != "":
+					return em4
 	# tutto il resto dell'origine (file sconosciuti, .mp3, .PNG, user/, scripts/, ...) byte per byte
 	if _origine != "" and DirAccess.dir_exists_absolute(_origine):
 		var e4 := _copia_resto(_origine, tmp, _origine)
@@ -549,6 +669,8 @@ func _copia_resto(orig: String, tmp: String, dir: String) -> String:
 	return ""
 
 func _da_saltare(rel: String) -> bool:
+	if rel == "script.gd" or rel == "script_prima.gd" or rel == "script_prima.vbs" or rel == "gioco_tps.json":
+		return true
 	for gr in ["images/", "sounds/"]:
 		if rel.begins_with(gr):
 			return true
@@ -654,6 +776,12 @@ func _rendi(dopo: Dictionary) -> void:
 				tavola = (v as Dictionary).duplicate(true)
 			elif che == "script":
 				script_vbs = str(v)
+			elif che == "script_gd":
+				script_gd = str(v)
+			elif che == "lingua_script":
+				lingua_script = str(v)
+			elif che == "gioco":
+				gioco = (v as Dictionary).duplicate(true)
 			elif che.begins_with("materiale:"):
 				var nm := che.substr(10)
 				if v == null:
@@ -739,6 +867,16 @@ func ripeti() -> bool:
 
 # ---------------------------------------------------------------- modifiche
 
+## D22: tiene il tipo di prima (int resta int, float resta float) quando il numero e' compatibile.
+static func _stesso_tipo(prima, dopo):
+	if prima is int and dopo is float:
+		if dopo == floorf(dopo) and absf(dopo) < 9.0e15:
+			return int(dopo)
+		return dopo
+	if prima is float and dopo is int:
+		return float(dopo)
+	return dopo
+
 func _metti(d, parti: PackedStringArray, i: int, valore) -> bool:
 	if i >= parti.size():
 		return false
@@ -747,7 +885,7 @@ func _metti(d, parti: PackedStringArray, i: int, valore) -> bool:
 		if not (d as Dictionary).has(p):
 			return false
 		if i == parti.size() - 1:
-			d[p] = valore
+			d[p] = _stesso_tipo(d[p], valore)
 			return true
 		return _metti(d[p], parti, i + 1, valore)
 	if d is Array:
@@ -757,7 +895,7 @@ func _metti(d, parti: PackedStringArray, i: int, valore) -> bool:
 		if idx < 0 or idx >= (d as Array).size():
 			return false
 		if i == parti.size() - 1:
-			d[idx] = valore
+			d[idx] = _stesso_tipo(d[idx], valore)
 			return true
 		return _metti(d[idx], parti, i + 1, valore)
 	return false
@@ -775,8 +913,19 @@ func imposta(nomi: Array, chiave: String, valore) -> void:
 		if not ok and parti.size() == 1:
 			var k := str(parti[0])
 			if not copia.has(k) and (k == "part_group" or _campo_nei_predefiniti(str(copia.get("$type", "")), k)):
-				copia[k] = valore
+				var pd = _valore_predefinito(str(copia.get("$type", "")), k)
+				copia[k] = valore if pd == null else _stesso_tipo(pd, valore)
 				ok = true
+		if ok and str(copia.get("$type", "")) == "dispreel" \
+				and chiave in ["reel_count", "width", "height", "reel_spacing"]:
+			var va = copia.get("v1")
+			var vb = copia.get("v2")
+			if va is Dictionary and vb is Dictionary \
+					and (va as Dictionary).has("x") and (va as Dictionary).has("y") \
+					and (vb as Dictionary).has("x") and (vb as Dictionary).has("y"):
+				var m := _misura_rullo(copia)
+				vb["x"] = float(va["x"]) + m.x
+				vb["y"] = float(va["y"]) + m.y
 		if ok and copia != pezzi[nm]:
 			prima[nm] = pezzi[nm]
 			dopo[nm] = copia
@@ -791,10 +940,31 @@ func _campo_nei_predefiniti(tipo: String, campo: String) -> bool:
 	var d = (tipi as Dictionary)[tipo]
 	return d is Dictionary and (d as Dictionary).has(campo)
 
+func _valore_predefinito(tipo: String, campo: String):
+	var tipi = _predefiniti().get("tipi", {})
+	if not (tipi is Dictionary) or not (tipi as Dictionary).has(tipo):
+		return null
+	var d = (tipi as Dictionary)[tipo]
+	if d is Dictionary and (d as Dictionary).has(campo):
+		return (d as Dictionary)[campo]
+	return null
+
 func _predefiniti() -> Dictionary:
 	if _cache_predef.is_empty():
 		_cache_predef = _leggi_json(PREDEFINITI)
 	return _cache_predef
+
+func _partenza() -> Dictionary:
+	if _cache_partenza.is_empty():
+		_cache_partenza = _leggi_json(PARTENZA)
+	return _cache_partenza
+
+static func _misura_rullo(pz) -> Vector2:
+	var n := float(pz.get("reel_count", 0.0))
+	var w := float(pz.get("width", 0.0))
+	var h := float(pz.get("height", 0.0))
+	var s := float(pz.get("reel_spacing", 0.0))
+	return Vector2(n * w + n * s + s, h + 2.0 * s)
 
 func _prefisso(tipo: String) -> String:
 	match tipo:
@@ -820,6 +990,12 @@ func aggiungi(tipo: String, pos: Vector2) -> String:
 	if not tipi.has(tipo) or not (tipi[tipo] is Dictionary):
 		return ""
 	var pezzo: Dictionary = (tipi[tipo] as Dictionary).duplicate(true)
+	var part: Dictionary = _partenza().get("tipi", {})
+	if part.get(tipo) is Dictionary:
+		var valori: Dictionary = part[tipo]
+		for campo in valori:
+			if pezzo.has(campo):
+				pezzo[campo] = valori[campo]
 	var nome := _nome_libero(_prefisso(tipo))
 	if pezzo.get("center") is Dictionary:
 		pezzo["center"]["x"] = pos.x
@@ -838,6 +1014,14 @@ func aggiungi(tipo: String, pos: Vector2) -> String:
 			var dy := float(vb["y"]) - float(va["y"])
 			va["x"] = pos.x
 			va["y"] = pos.y
+			if dx == 0.0 and dy == 0.0:
+				if tipo == "textbox":
+					dx = 100.0
+					dy = 50.0
+				elif tipo == "dispreel":
+					var m := _misura_rullo(pezzo)
+					dx = m.x
+					dy = m.y
 			vb["x"] = pos.x + dx
 			vb["y"] = pos.y + dy
 	if tipo in CURVE:
@@ -912,11 +1096,110 @@ func imposta_tavola(chiave: String, valore) -> void:
 	var k := SEGNO + "tavola"
 	_applica({k: tavola}, {k: t})
 
+func script() -> String:
+	return script_gd if lingua_script == "gd" else script_vbs
+
 func imposta_script(testo: String) -> void:
-	if testo == script_vbs:
+	if testo == script():
 		return
-	var k := SEGNO + "script"
-	_applica({k: script_vbs}, {k: testo})
+	if lingua_script == "gd":
+		var kg := SEGNO + "script_gd"
+		_applica({kg: script_gd}, {kg: testo})
+	else:
+		var k := SEGNO + "script"
+		_applica({k: script_vbs}, {k: testo})
+
+## Cambia la lingua dello script; passando a GDScript con script_gd vuoto ci mette il modello nuovo.
+func imposta_lingua_script(l: String) -> void:
+	var lingua := "gd" if str(l) == "gd" else "vbs"
+	if lingua == lingua_script:
+		return
+	var kl := SEGNO + "lingua_script"
+	var prima := {kl: lingua_script}
+	var dopo := {kl: lingua}
+	if lingua == "gd" and script_gd == "":
+		var modello := ""
+		if FileAccess.file_exists(MODELLO_GD):
+			modello = FileAccess.get_file_as_string(MODELLO_GD)
+		if modello != "":
+			var kg := SEGNO + "script_gd"
+			prima[kg] = script_gd
+			dopo[kg] = modello
+	_applica(prima, dopo)
+
+## ME2a: imposta un campo del gioco (testi, colori esadecimali, pagine). Ritorna "" se va bene, altrimenti
+## l'errore. Valore vuoto = campo tolto; valore uguale = nessun passo in piu'. `nato_qui` non si tocca.
+func imposta_gioco(campo: String, valore) -> String:
+	var nuovo: Dictionary = gioco.duplicate(true)
+	if campo == "pagine":
+		if valore == null or (valore is String and valore == "") or (valore is Array and (valore as Array).is_empty()):
+			nuovo.erase("pagine")
+		elif not valore is Array:
+			return "Pagine del gioco non valide: serve un elenco di {titolo, testo}"
+		else:
+			var pag: Array = []
+			var elenco: Array = valore
+			for i in elenco.size():
+				var e = elenco[i]
+				if not e is Dictionary:
+					return "Pagina %d del gioco non valida: serve {titolo, testo}" % (i + 1)
+				pag.append({"titolo": str((e as Dictionary).get("titolo", "")), "testo": str((e as Dictionary).get("testo", ""))})
+			nuovo["pagine"] = pag
+	elif campo in GIOCO_TESTI:
+		if valore == null or str(valore) == "":
+			nuovo.erase(campo)
+		else:
+			nuovo[campo] = str(valore)
+	elif campo in GIOCO_COLORI:
+		if valore == null or str(valore) == "":
+			nuovo.erase(campo)
+		elif not valore is String or not Color.html_is_valid(str(valore)):
+			return "Colore non valido per %s: %s (serve un colore esadecimale come #rrggbb)" % [campo, str(valore)]
+		else:
+			nuovo[campo] = Color.html(str(valore)).to_html()
+	elif campo == "tab_immagine" or campo == "sfondo_immagine":
+		if valore == null or str(valore) == "":
+			nuovo.erase(campo)
+		else:
+			var ki := _chiave_esatta("immagine", str(valore))
+			if ki == "":
+				var cosa := "del tabellone" if campo == "tab_immagine" else "dello sfondo"
+				return "Immagine %s non trovata: %s" % [cosa, str(valore)]
+			nuovo[campo] = ki
+	elif campo in GIOCO_TABELLE:
+		if valore == null or (valore is String and str(valore).strip_edges() == ""):
+			nuovo.erase(campo)
+		elif not _e_numero(valore):
+			return "Valore non numerico per %s: %s (serve un numero da 0 a 100)" % [campo, str(valore)]
+		else:
+			var n := float(valore)
+			if n < 0.0 or n > 100.0:
+				return "Valore di %s fuori dai limiti (0-100): %s" % [campo, str(valore)]
+			nuovo[campo] = n
+			var eff := {}
+			for k in GIOCO_TABELLE:
+				eff[k] = float(nuovo.get(k, TAB_PRECEDENTE[k]))
+			if eff["tab_largo"] < 5.0:
+				return "Larghezza del tabellone troppo piccola (almeno 5): " + str(eff["tab_largo"])
+			if eff["tab_alto"] < 5.0:
+				return "Altezza del tabellone troppo piccola (almeno 5): " + str(eff["tab_alto"])
+			if eff["tab_x"] + eff["tab_largo"] > 100.0 + 0.000001 or eff["tab_y"] + eff["tab_alto"] > 100.0 + 0.000001:
+				return "Il tabellone esce dalla fascia: sinistra %.2f + larghezza %.2f, alto %.2f + altezza %.2f (massimo 100)" % [
+					eff["tab_x"], eff["tab_largo"], eff["tab_y"], eff["tab_alto"]]
+	elif campo == "licenze":
+		if valore == null or (valore is Dictionary and (valore as Dictionary).is_empty()):
+			nuovo.erase("licenze")
+		elif not valore is Dictionary:
+			return "Licenze non valide: serve un elenco {chiave: {autore, fonte, licenza, modifiche}}"
+		else:
+			nuovo["licenze"] = (valore as Dictionary).duplicate(true)
+	else:
+		return "Campo del gioco sconosciuto: " + campo
+	if nuovo == gioco:
+		return ""
+	var k := SEGNO + "gioco"
+	_applica({k: gioco.duplicate(true)}, {k: nuovo})
+	return ""
 
 func imposta_materiale(nome: String, chiave: String, valore) -> void:
 	if not materiali.has(nome):
@@ -1274,6 +1557,83 @@ func superfici() -> Array:
 			out.append(copia)
 	return out
 
+## CP5: la cartella da cui leggere `pezzo.mesh`: quella temporanea se lì il file esiste, altrimenti l'origine.
+func cartella_mesh(pezzo: Dictionary) -> String:
+	var rel := str(pezzo.get("mesh", ""))
+	if _cartella_mesh != "" and rel != "" and FileAccess.file_exists(_cartella_mesh.path_join(rel)):
+		return _cartella_mesh
+	return _origine
+
+func _prepara_cartella_mesh() -> String:
+	if _cartella_mesh == "":
+		_cartella_mesh = "user://pro/mesh_nuove".path_join(
+			"%d_%d" % [Time.get_ticks_usec(), get_instance_id()]).simplify_path()
+	DirAccess.make_dir_recursive_absolute(_cartella_mesh.path_join("meshes"))
+	return _cartella_mesh
+
+## CP5: importa un modello OBJ o GLB in una Primitiva (in_metri vale per i soli OBJ in metri).
+## "" = riuscito, altrimenti il motivo.
+func importa_mesh(nome: String, file: String, in_metri := false) -> String:
+	if not pezzi.has(nome):
+		return "Il pezzo non esiste: " + nome
+	var pz: Dictionary = pezzi[nome]
+	if str(pz.get("$type", "")) != "primitive":
+		return "Il pezzo non è una Primitiva: " + nome
+	var ext := file.get_extension().to_lower()
+	if ext != "obj" and ext != "glb":
+		return "Formato non supportato (solo .obj o .glb): " + file.get_file()
+	if not FileAccess.file_exists(file):
+		return "File mancante: " + file
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null:
+		return "File illeggibile: " + file
+	f.close()
+	var temp := _prepara_cartella_mesh()
+	# nome file ripulito, con _2, _3... se esiste già in temporanea o nell'origine
+	var base := MeshPro._sanitize_file_name(nome)
+	var cand := base + ".glb"
+	var n := 2
+	while FileAccess.file_exists(temp.path_join("meshes").path_join(cand)) \
+			or (_origine != "" and FileAccess.file_exists(_origine.path_join("meshes").path_join(cand))):
+		cand = "%s_%d.glb" % [base, n]
+		n += 1
+	var dst := temp.path_join("meshes").path_join(cand)
+	if ext == "obj":
+		var m: Dictionary = MeshPro.da_obj(file, in_metri)
+		if m.is_empty() or not (m.get("indici", null) is PackedInt32Array) \
+				or (m["indici"] as PackedInt32Array).is_empty():
+			return "Il file OBJ non contiene triangoli: " + file
+		if not MeshPro.scrivi(dst, m):
+			if FileAccess.file_exists(dst):
+				DirAccess.remove_absolute(dst)
+			return "Non riesco a scrivere il modello: " + dst
+	else:
+		var e := _copia(file, dst)
+		if e != "":
+			return e
+		var m2: Dictionary = MeshPro.leggi(temp, {"mesh": "meshes/" + cand})
+		if m2.is_empty() or not (m2.get("indici", null) is PackedInt32Array) \
+				or (m2["indici"] as PackedInt32Array).is_empty():
+			DirAccess.remove_absolute(dst)
+			return "Il file GLB non si legge o non contiene triangoli: " + file
+	# un solo passo di annulla
+	var prima: Dictionary = pz.duplicate(true)
+	var dopo: Dictionary = pz.duplicate(true)
+	dopo["use_mesh"] = true
+	dopo["mesh"] = "meshes/" + cand
+	if not bool(pz.get("use_mesh", false)):
+		var sz: Dictionary = {}
+		if pz.get("size") is Dictionary:
+			sz = (pz["size"] as Dictionary).duplicate(true)
+		sz["x"] = 1.0
+		sz["y"] = 1.0
+		sz["z"] = 1.0
+		dopo["size"] = sz
+	inizia_gruppo()
+	_applica({nome: prima}, {nome: dopo})
+	fine_gruppo()
+	return ""
+
 func origine() -> String:
 	return _origine
 
@@ -1510,6 +1870,16 @@ func togli_risorsa(tipo: String, nome: String) -> void:
 		var oc: Array = ordine_collezioni.duplicate()
 		oc.erase(kv)
 		dopo[SEGNO + "ordine_collezioni"] = oc
+	if tipo == "immagine":
+		var g_tab: Dictionary = gioco.duplicate(true)
+		var g_cambia := false
+		for campo in ["tab_immagine", "sfondo_immagine"]:
+			if str(g_tab.get(campo, "")) == kv:
+				g_tab.erase(campo)
+				g_cambia = true
+		if g_cambia:
+			prima[SEGNO + "gioco"] = gioco.duplicate(true)
+			dopo[SEGNO + "gioco"] = g_tab
 	_applica(prima, dopo)
 
 func rinomina_risorsa(tipo: String, nome: String, nuovo: String) -> String:
@@ -1588,6 +1958,16 @@ func rinomina_risorsa(tipo: String, nome: String, nuovo: String) -> String:
 				var km := _chiave_segno("materiale", str(mn))
 				prima[km] = materiali[mn]
 				dopo[km] = rm[1]
+	if tipo == "immagine":
+		var g_tab: Dictionary = gioco.duplicate(true)
+		var g_cambia := false
+		for campo in ["tab_immagine", "sfondo_immagine"]:
+			if str(g_tab.get(campo, "")) == kv:
+				g_tab[campo] = nn
+				g_cambia = true
+		if g_cambia:
+			prima[SEGNO + "gioco"] = gioco.duplicate(true)
+			dopo[SEGNO + "gioco"] = g_tab
 	_applica(prima, dopo)
 	return ""
 
@@ -1713,7 +2093,7 @@ func usi(tipo: String, nome: String) -> Array:
 	if _campi_citano(tt, sotto, nome):
 		out.append("table")
 	if tipo == "immagine" or tipo == "suono":
-		if script_vbs.to_lower().contains("\"" + nome.to_lower() + "\""):
+		if script().to_lower().contains("\"" + nome.to_lower() + "\""):
 			out.append("script")
 	return out
 

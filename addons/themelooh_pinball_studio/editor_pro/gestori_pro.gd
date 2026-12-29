@@ -5,6 +5,9 @@
 class_name GestoriPro
 extends Window
 
+const SchedaGioco := preload("res://addons/themelooh_pinball_studio/editor_pro/scheda_gioco_pro.gd")
+const SchedaLicenze := preload("res://addons/themelooh_pinball_studio/editor_pro/scheda_licenze_pro.gd")
+
 const CAMPI_MATERIALE := [
 	{"chiave": "type", "nome": "Metallo", "tipo": "booleano", "vero": 1, "falso": 0},
 	{"chiave": "roughness", "nome": "Lucidità", "tipo": "numero", "min": 0.0, "max": 1.0, "step": 0.001, "inverso": true},
@@ -43,6 +46,8 @@ var documento = null
 var schede: Dictionary = {}        # tipo → Scheda
 var collezioni_scheda = null       # SchedaCollezioniPro (non è una Scheda)
 var script_scheda = null           # SchedaScriptPro (non è una Scheda)
+var gioco_scheda = null            # SchedaGiocoPro (non è una Scheda)
+var licenze_scheda = null          # SchedaLicenzePro
 var _tabs: TabContainer = null
 var _radice: VBoxContainer = null
 var _collegato := false
@@ -89,6 +94,14 @@ func _costruisci() -> void:
 	ss.name = "Script"
 	script_scheda = ss
 	_aggiungi_scheda("Script", ss)
+	var gs := SchedaGioco.new()
+	gs.name = "Gioco"
+	gioco_scheda = gs
+	_aggiungi_scheda("Gioco", gs)
+	var ls := SchedaLicenze.new()
+	ls.name = "Licenze"
+	licenze_scheda = ls
+	_aggiungi_scheda("Licenze", ls)
 	_tabs.tab_changed.connect(_su_cambio_scheda)
 
 ## Cambiando scheda si consegna lo script scritto finora.
@@ -96,6 +109,12 @@ func _su_cambio_scheda(_i: int) -> void:
 	if script_scheda != null and is_instance_valid(script_scheda) \
 			and _tabs.get_current_tab_control() != script_scheda:
 		script_scheda.consegna()
+	if gioco_scheda != null and is_instance_valid(gioco_scheda) \
+			and _tabs.get_current_tab_control() != gioco_scheda:
+		gioco_scheda.consegna()
+	if licenze_scheda != null and is_instance_valid(licenze_scheda) \
+			and _tabs.get_current_tab_control() == licenze_scheda:
+		licenze_scheda.aggiorna()
 
 ## Aggiunge una scheda alla finestra e ne rende l'indice.
 func _aggiungi_scheda(nome: String, controllo: Control) -> int:
@@ -126,12 +145,20 @@ func apri(doc, tipo := "materiale") -> void:
 		collezioni_scheda.aggiorna()
 	if script_scheda != null and is_instance_valid(script_scheda):
 		script_scheda.imposta_documento(documento)
+	if gioco_scheda != null and is_instance_valid(gioco_scheda):
+		gioco_scheda.imposta_documento(documento)
+	if licenze_scheda != null and is_instance_valid(licenze_scheda):
+		licenze_scheda.imposta_documento(documento)
 	if schede.has(tipo):
 		_tabs.current_tab = (schede[tipo] as Scheda).get_index()
 	elif tipo == "collezione" and collezioni_scheda != null:
 		_tabs.current_tab = collezioni_scheda.get_index()
 	elif tipo == "script" and script_scheda != null:
 		_tabs.current_tab = script_scheda.get_index()
+	elif tipo == "gioco" and gioco_scheda != null:
+		_tabs.current_tab = gioco_scheda.get_index()
+	elif tipo == "licenza" and licenze_scheda != null:
+		_tabs.current_tab = licenze_scheda.get_index()
 	visible = true
 	popup_centered(Vector2i(940, 600))
 
@@ -139,6 +166,8 @@ func apri(doc, tipo := "materiale") -> void:
 func chiudi() -> void:
 	if script_scheda != null and is_instance_valid(script_scheda):
 		script_scheda.consegna()
+	if gioco_scheda != null and is_instance_valid(gioco_scheda):
+		gioco_scheda.consegna()
 	for t in schede:
 		var s = schede[t]
 		if s != null and is_instance_valid(s):

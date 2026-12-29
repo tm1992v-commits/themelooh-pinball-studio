@@ -315,7 +315,10 @@ func descrizione_motore() -> String:
 	if _script_generato:
 		s += " + campi nativi (script generato, core.vbs)"
 	elif _script_tavolo != null:
-		s += " + script del tavolo (VBScript, come VUPIICS)"
+		if _script_tavolo.in_gdscript():
+			s += " + script del tavolo (GDScript)"
+		else:
+			s += " + script del tavolo (VBScript, come VUPIICS)"
 	return s
 
 ## Vero se nel gioco gira lo script VERO del tavolo (S2c3). Falso = tutto come prima (anche con lo script GENERATO dei
@@ -874,7 +877,7 @@ func _physics_process(delta: float) -> void:
 		var vb = _vpx_di.get(b)
 		if vb == null:
 			continue
-		if not fisica.palline.has(vb) or vb.pos.z < -40.0:
+		if not fisica.palline.has(vb) or vb.pos.z < quota_persa(bool(fisica.piano_implicito)):
 			_perdi(b)
 			continue
 		var pp := a_mm(vb.pos)
@@ -947,6 +950,18 @@ func _corsia_libera_vpx(delta: float) -> bool:
 			return _corsia_occupata_s > 4.0
 	_corsia_occupata_s = 0.0
 	return true
+
+## D27 (CP17): fondo sotto cui la pallina si considera persa. Col pavimento infinito (piano_implicito) la pallina
+## che scende sotto il piano è persa; con un piano proprio del tavolo lì sotto c'è il sottopassaggio, quindi il
+## fondo sta molto più in basso (la pallina torna su da sola o la perdono le buche/FUORI).
+const FONDO_CON_PAVIMENTO := -40.0
+const FONDO_PIANO_PROPRIO := -1000.0
+
+
+## Quota sotto la quale una pallina è persa, secondo il tipo di pavimento del tavolo.
+static func quota_persa(piano_implicito: bool) -> float:
+	return FONDO_CON_PAVIMENTO if piano_implicito else FONDO_PIANO_PROPRIO
+
 
 func _perdi(b: Pallina) -> void:
 	var vb = _vpx_di.get(b)

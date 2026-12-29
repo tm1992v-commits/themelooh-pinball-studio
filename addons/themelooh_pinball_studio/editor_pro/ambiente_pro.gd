@@ -36,20 +36,26 @@ const MENU := [
 		["Incolla", "Ctrl+V", false], ["Duplica", "Ctrl+D", false], ["Cancella", "Canc", false],
 		["Blocca", "Ctrl+L", false], ["Seleziona tutto", "Ctrl+A", false], ["Trova…", "Ctrl+E", false],
 		["Ruota…", "", false], ["Scala…", "", false], ["Specchia orizzontale", "", false],
-		["Specchia verticale", "", false], ["Porta davanti", "", false], ["Porta dietro", "", false]]],
+		["Specchia verticale", "", false], ["Porta davanti", "", false], ["Porta dietro", "", false],
+		["Importa modello 3D…", "", false]]],
 	["Vista", [
 		["Pieno", "", true], ["Contorni", "", true], ["Griglia", "", true],
 		["Aggancia alla griglia", "", true], ["Passo della griglia…", "", false],
-		["Inquadra tutto", "F", false], ["Fondale", "", true]]],
+		["Inquadra tutto", "F", false], ["Fondale", "", true], ["Collisioni", "", true]]],
 	["Tavolo", [
 		["Cuoci", "", false], ["Gioca", "F5", false], ["Gioca con debug", "", false],
+		["Controlla…", "F7", false],
 		["Esporta per Linux…", "", false], ["Esporta progetto Godot…", "", false],
 		["Suoni", "F2", false], ["Immagini", "F3", false], ["Materiali", "F4", false],
 		["Collezioni", "F8", false], ["Script", "F9", false],
+		["Menu, regole e crediti", "F10", false],
+		["Licenze", "", false],
 		["Proprietà del tavolo", "", false]]],
+	["Aiuto", [["Guida", "F1", false]]],
 ]
 
 var documento = null
+var _finestra_controlla = null
 var ponte: PontePro = null
 var foglio: FoglioPro = null
 var appunti: Array = []                    # [{nome, pezzo}], resta anche cambiando tavolo
@@ -244,8 +250,13 @@ func _tasto_breve(s: String) -> int:
 		"F3": return KEY_F3
 		"F4": return KEY_F4
 		"F5": return KEY_F5
+		"F7": return KEY_F7
 		"F8": return KEY_F8
 		"F9": return KEY_F9
+		"F10": return KEY_F10
+		"F1": return KEY_F1
+	if s != "":
+		push_warning("tasto breve sconosciuto: " + s)
 	return 0
 
 func _su_voce_menu(id: int, pm: PopupMenu) -> void:
@@ -271,6 +282,7 @@ func _e_spuntata(nome: String) -> bool:
 		"Griglia": return foglio.griglia
 		"Aggancia alla griglia": return foglio.aggancia_griglia
 		"Fondale": return foglio.fondale
+		"Collisioni": return foglio.collisioni
 	return false
 
 func _aggiorna_spunte() -> void:
@@ -358,8 +370,7 @@ func _su_creato(nome: String) -> void:
 	var pz: Dictionary = documento.pezzi[nome]
 	var tipo := str(pz.get("$type", ""))
 	# i pezzi del fondale (Testo, Rullo, sfondi) si vedono solo con la vista Fondale
-	if tipo == "textbox" or tipo == "dispreel" or bool(pz.get("desktop_backdrop", false)):
-		foglio.fondale = true
+	foglio.fondale = tipo == "textbox" or tipo == "dispreel" or bool(pz.get("desktop_backdrop", false))
 	_aggiorna_spunte()
 	_su_selezione()
 	_aggiorna_pulsanti()
@@ -398,6 +409,7 @@ func voce(nome: String) -> void:
 		"Specchia verticale": _specchia(false)
 		"Porta davanti": _porta(true)
 		"Porta dietro": _porta(false)
+		"Importa modello 3D…": _importa_modello()
 		"Pieno":
 			foglio.solido = true
 			_aggiorna_spunte()
@@ -415,9 +427,13 @@ func voce(nome: String) -> void:
 		"Fondale":
 			foglio.fondale = not foglio.fondale
 			_aggiorna_spunte()
+		"Collisioni":
+			foglio.collisioni = not foglio.collisioni
+			_aggiorna_spunte()
 		"Cuoci": _cuoci()
 		"Gioca": _gioca(false)
 		"Gioca con debug": _gioca(true)
+		"Controlla…": _controlla()
 		"Esporta per Linux…": _esporta("linux")
 		"Esporta progetto Godot…": _esporta("godot")
 		"Suoni": _apri_gestori("suono")
@@ -425,7 +441,30 @@ func voce(nome: String) -> void:
 		"Materiali": _apri_gestori("materiale")
 		"Collezioni": _apri_gestori("collezione")
 		"Script": _apri_gestori("script")
+		"Menu, regole e crediti": _apri_gestori("gioco")
+		"Licenze": _apri_gestori("licenza")
 		"Proprietà del tavolo": _finestra_proprieta_tavolo()
+		"Guida": _apri_guida()
+
+## CP10d: apre (una volta sola) la finestra «Controlla il tavolo».
+func _controlla() -> void:
+	if documento == null:
+		return
+	consegna_script()
+	if _finestra_controlla == null or not is_instance_valid(_finestra_controlla):
+		_finestra_controlla = FinestraControllaPro.new()
+		_finestra_controlla.scelto.connect(_su_controlla_scelto)
+		add_child(_finestra_controlla)
+	_finestra_controlla.apri(documento)
+
+## Una voce scelta nella finestra: si seleziona e si centra il foglio.
+## Nota: foglio_pro.gd non ha una funzione per centrare un punto nudo; inquadra(nomi)
+## inquadra il rettangolo dei pezzi, che è il centro utile per la voce scelta.
+func _su_controlla_scelto(nomi: Array, _pos: Vector2) -> void:
+	if documento != null and not nomi.is_empty():
+		documento.seleziona(nomi)
+	if foglio != null and is_instance_valid(foglio) and not nomi.is_empty():
+		foglio.inquadra(nomi)
 
 func _apri_gestori(tipo: String) -> void:
 	if documento == null:
@@ -483,6 +522,7 @@ func _tavolo_vuoto() -> void:
 	documento._fissa_basi()
 
 func _dopo_carica(testo: String) -> void:
+	foglio.fondale = false
 	foglio.imposta_documento(documento)
 	foglio.inquadra_tutto()
 	if elenco != null:
@@ -507,6 +547,36 @@ func _apri() -> void:
 	fd.dir_selected.connect(func(p: String):
 		fd.queue_free()
 		apri_tavolo(p))
+
+func _importa_modello() -> void:
+	if documento == null:
+		return
+	var sel: Array = documento.selezione
+	if sel.size() != 1:
+		_messaggio("Scegli prima una Primitiva")
+		return
+	var nome := str(sel[0])
+	if not documento.pezzi.has(nome) or str((documento.pezzi[nome] as Dictionary).get("$type", "")) != "primitive":
+		_messaggio("Scegli prima una Primitiva")
+		return
+	var fd := FileDialog.new()
+	fd.title = "Importa modello 3D"
+	fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.filters = PackedStringArray(["*.obj, *.glb ; Modelli 3D"])
+	fd.add_option("Misure del file OBJ", PackedStringArray(["Unità VPX", "Metri (Blender)"]), 0)
+	fd.current_dir = _cartella_iniziale()
+	fd.canceled.connect(func(): fd.queue_free())
+	fd.file_selected.connect(func(p: String):
+		var in_metri: bool = int(fd.get_selected_options().get("Misure del file OBJ", 0)) == 1
+		fd.queue_free()
+		var r: String = documento.importa_mesh(nome, p, in_metri)
+		if r != "":
+			_messaggio("Importa modello 3D: " + r)
+		else:
+			_messaggio("Modello importato in " + nome))
+	add_child(fd)
+	fd.popup_centered(Vector2i(900, 600))
 
 func _scegli_cartella(titolo: String) -> FileDialog:
 	var fd := FileDialog.new()
@@ -772,13 +842,13 @@ func _finestra_scala() -> void:
 	var sx := SpinBox.new()
 	sx.min_value = 0.01
 	sx.max_value = 100.0
-	sx.step = 0.05
+	sx.step = 0.01
 	sx.value = 2.0
 	box.add_child(sx)
 	var sy := SpinBox.new()
 	sy.min_value = 0.01
 	sy.max_value = 100.0
-	sy.step = 0.05
+	sy.step = 0.01
 	sy.value = 2.0
 	box.add_child(sy)
 	d.add_child(box)
@@ -839,3 +909,23 @@ func _su_menu_richiesto(nomi: Array, dove: Vector2) -> void:
 	add_child(pm)
 	pm.position = Vector2i(foglio.get_screen_position() + dove)
 	pm.popup()
+
+
+# ---------------------------------------------------------------- guida (CP13)
+
+var _guida: GuidaEditor
+
+## Apre la guida della modalità PRO; con un pezzo solo scelto cerca il nome italiano del suo tipo.
+func _apri_guida() -> void:
+	if _guida == null or not is_instance_valid(_guida):
+		_guida = GuidaEditor.new()
+		add_child(_guida)
+	_guida.usa("res://addons/themelooh_pinball_studio/editor_pro/GUIDA_PRO.md", "❓ Guida della modalità PRO")
+	var argomento := ""
+	if documento != null and documento.selezione.size() == 1:
+		var pz: Dictionary = documento.pezzi.get(str(documento.selezione[0]), {}) as Dictionary
+		if not pz.is_empty():
+			argomento = _nome_tipo(str(pz.get("$type", "")))
+	_guida.apri(argomento)
+	if argomento != "" and _guida._indice.item_count == 0:
+		_guida.apri("")

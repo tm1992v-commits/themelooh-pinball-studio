@@ -17,7 +17,7 @@
 | Ball in hole | `audio/effects/passaggio.ogg, lock.ogg` | NeatoEnt | https://freesound.org/s/458136/ | CC0 1.0 | cut, normalised, converted to OGG |
 | Mailbox Metal Flap.wav | `audio/meccanici/` | RutgerMuller | https://freesound.org/s/50736/ | CC0 1.0 | cut, volume levelled |
 | A relay switch being activated. | `audio/meccanici/` | bassmosphere | https://freesound.org/s/384698/ | CC0 1.0 | cut, volume levelled |
-| Quarter Inserted, falls into coin return | `audio/meccanici/` | bassmosphere | https://freesound.org/s/384700/ | CC0 1.0 | cut, volume levelled |
+| Quarter Inserted, falls into coin return | `audio/meccanici/`, `audio/effects/gettone.ogg` | bassmosphere | https://freesound.org/s/384700/ | CC0 1.0 | cut, volume levelled |
 | Relay and loud click | `audio/meccanici/` | bassmosphere | https://freesound.org/s/384701/ | CC0 1.0 | cut, volume levelled |
 | pinball-bumper hits.wav | `audio/meccanici/` | schafferdavid | https://freesound.org/s/450265/ | CC0 1.0 | cut, volume levelled |
 | pinball-ball falling under flippers.wav | `audio/meccanici/` | schafferdavid | https://freesound.org/s/450266/ | CC0 1.0 | cut, volume levelled |

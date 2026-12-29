@@ -16,12 +16,65 @@ const ORO := Color(1.0, 0.8, 0.28)
 ## MISSIONI e CREDITI, pagine in più. Quello che non è scelto resta COME PRIMA (predefinito = menu di oggi).
 var _m: Dictionary = {}
 
+## menu3: NUOVA PARTITA dal menu (tavoli con lo script vero): il tavolo si riapre da capo
+signal ricomincia
+## la classe GuidaComandi si carica per percorso: nel registro delle classi (.godot) può non esserci
+const SCRIPT_GUIDA := preload("res://addons/themelooh_pinball_studio/interfaccia/guida_comandi.gd")
+
+var _dati := {}
+var _dati_da := "?"
+
 func prepara(v: Vista2D, r: RegoleBase) -> void:
 	vista = v
 	regole = r
 	if v != null and v.desc.get("menu") is Dictionary:
 		_m = v.desc["menu"]
 	prepara_menu()
+	_icone_visibili(true)
+
+## true per i tavoli importati da VUPIICS che girano con lo script vero: per loro il menu mostra solo le voci che servono.
+func _con_script() -> bool:
+	return regole != null and regole.tavolo != null and regole.tavolo.has_method("script_vero_acceso") and regole.tavolo.script_vero_acceso()
+
+func _cartella_cottura() -> String:
+	if vista == null:
+		return ""
+	return str(vista.get("_play2d_dati_cartella"))
+
+## Scritto dal tavolo cotto: <cottura>/menu.json. Letto una volta per cartella.
+## I colori scelti dal tavolo (desc["menu"]) vincono su quelli del menu.json.
+func _dati_menu() -> Dictionary:
+	var cart := _cartella_cottura()
+	if cart != _dati_da:
+		_dati_da = cart
+		_dati = {}
+		if cart != "" and FileAccess.file_exists(cart.path_join("menu.json")):
+			var js = JSON.parse_string(FileAccess.get_file_as_string(cart.path_join("menu.json")))
+			if js is Dictionary:
+				var d: Dictionary = js
+				_dati = {
+					"col_a": str(d.get("col_a", "")),
+					"col_b": str(d.get("col_b", "")),
+					"come_si_gioca": str(d.get("come_si_gioca", "")),
+					"missioni": str(d.get("missioni", "")),
+				}
+				if not (_m.get("col_a") is Color) and Color.html_is_valid(str(_dati["col_a"])):
+					col_a = Color.html(str(_dati["col_a"]))
+				if not (_m.get("col_b") is Color) and Color.html_is_valid(str(_dati["col_b"])):
+					col_b = Color.html(str(_dati["col_b"]))
+	return _dati
+
+func _icone_visibili(v: bool) -> void:
+	if _icone != null:
+		_icone.visible = v
+	if _icona_menu != null:
+		_icona_menu.visible = v
+	if _icona_camera != null:
+		_icona_camera.visible = v and _visuali().size() >= 2
+
+func chiudi() -> void:
+	super.chiudi()
+	_icone_visibili(true)
 
 func _scelto(k: String) -> bool:
 	return _m.has(k) and not (_m[k] is String and str(_m[k]) == "")
@@ -110,14 +163,17 @@ func _imposta_visuale(id) -> void:
 func _opzioni_visuale() -> Array:
 	return []
 
+func _riga_luci() -> HBoxContainer:
+	return _regolatore("LUCI", "grafica", "luci_intensita", 1.0, 0.3, 1.8, 0.1, func(n):
+		if vista and vista.regia:
+			vista.regia.intensita = n)
+
+func _riga_palline() -> HBoxContainer:
+	return _scelta(["3 palline", "5 palline"], [3, 5], int(Parametri.valore("regole", "palline", 3)), func(v):
+		Parametri.imposta("regole", "palline", v))
+
 func _righe_partita() -> Array:
-	return [
-		[_regolatore("LUCI", "grafica", "luci_intensita", 1.0, 0.3, 1.8, 0.1, func(n):
-			if vista and vista.regia:
-				vista.regia.intensita = n)],
-		_scelta(["3 palline", "5 palline"], [3, 5], int(Parametri.valore("regole", "palline", 3)), func(v):
-			Parametri.imposta("regole", "palline", v)),
-	] + _righe_musica()
+	return [_riga_luci(), _riga_palline()] + _righe_musica()
 
 func _righe_musica() -> Array:
 	var lista: Array = Audio.brani()
@@ -147,12 +203,122 @@ func _interruttori_grafica() -> Array:
 func _nuova_partita() -> void:
 	regole.nuova_partita()
 
+## NUOVA PARTITA dal menu: con lo script vero chiede conferma e lo dice a main.gd (ricomincia); senza, come sempre.
+func _nuova_partita_dal_menu() -> void:
+	if _con_script():
+		apri_pagina("ricomincia", "NUOVA PARTITA", "La partita di adesso finisce e se ne comincia un'altra.",
+			[["SÌ, NUOVA PARTITA", func(): ricomincia.emit()]], false, 22)
+	else:
+		chiudi()
+		_nuova_partita()
+
+## ME1: UNA struttura per tutti i tavoli (come la versione browser): titolo, RIPRENDI · NUOVA PARTITA, AUDIO,
+## SCHERMO, GIOCO, CREDITI E LICENZE, ESCI. Le voci che servono solo senza lo script vero stanno nelle loro sezioni.
+func _costruisci_principale() -> void:
+	_dati_menu()
+	var con_script := _con_script()
+	var col := _nuovo_strato(false)
+	col.add_child(_titolo(titolo))
+	col.add_child(_riga([_pulsante("RIPRENDI", col_a, func(): _riprendi()), _pulsante("NUOVA PARTITA", col_b, func():
+		_nuova_partita_dal_menu())]))
+	col.add_child(_sezione("AUDIO"))
+	col.add_child(_riga([_volume("Musica"), _volume("Effetti")]))
+	if not con_script:
+		for r in _righe_musica():
+			col.add_child(_riga(r))
+	col.add_child(_sezione("SCHERMO"))
+	var fps := _interruttore("Mostra FPS", chiave_fps[0], chiave_fps[1], false)
+	var schermo_voci: Array = []
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		var schermo := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+		schermo_voci.append(_pulsante("SCHERMO INTERO: " + ("SÌ" if schermo else "NO"), col_a, func():
+			var ora := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if ora else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			call_deferred("_ricostruisci"), schermo))
+	schermo_voci.append(fps)
+	col.add_child(_riga(schermo_voci))
+	if not con_script:
+		col.add_child(_riga_luci())
+		col.add_child(_scelta(["Grafica bassa", "Media", "Alta"], ["bassa", "media", "alta"], Parametri.qualita(), func(v):
+			Parametri.imposta("grafica", "qualita", v)))
+		var ultime: Array = _interruttori_grafica()
+		var u := 0
+		while u < ultime.size():
+			col.add_child(_riga(ultime.slice(u, u + 2)))
+			u += 2
+	if pubblicita:
+		col.add_child(_riga([_pulsante("Pubblicità personal.: " + ("SÌ" if bool(Parametri.valore("pubblicita", "consenso", false)) else "NO"), col_a, func():
+			pubblicita.cambia_consenso(not bool(Parametri.valore("pubblicita", "consenso", false)))
+			_ricostruisci(), bool(Parametri.valore("pubblicita", "consenso", false)))]))
+	col.add_child(_sezione("GIOCO"))
+	col.add_child(_riga([_pulsante("COMANDI", col_a, func(): _vai("comandi")),
+		_pulsante("COME SI GIOCA", col_b, func(): _vai("come_si_gioca")),
+		_pulsante("MISSIONI", col_a, func(): _vai("missioni"))]))
+	var extra := _voci_extra()
+	if not extra.is_empty():
+		var bottoni: Array = []
+		var k := 0
+		for x in extra:
+			bottoni.append(_pulsante(x[0], col_b if k % 2 == 0 else col_a, x[1]))
+			k += 1
+		var passo := 3 if bottoni.size() == 3 else 2
+		var i := 0
+		while i < bottoni.size():
+			col.add_child(_riga(bottoni.slice(i, i + passo)))
+			i += passo
+	if not con_script:
+		col.add_child(_riga_palline())
+	col.add_child(_riga([_pulsante("CREDITI E LICENZE", col_b, func(): _vai("crediti_1"))]))
+	if _puo_uscire():
+		col.add_child(_riga([_pulsante("ESCI", col_b, func():
+			apri_pagina("uscita", "ESCI", "Vuoi uscire dal gioco?", [["SÌ, ESCI", func(): _esci_dal_gioco()]], false, 22))]))
+	_finisci_strato()
+
+func _ricostruisci() -> void:
+	_icone_visibili(pagina != "comandi")
+	match pagina:
+		"comandi":
+			_costruisci_guida()
+			return
+		"come_si_gioca":
+			pagina_testo("COME SI GIOCA", _testo_regole(), [])
+			return
+	super._ricostruisci()
+
+## Guida ai comandi sopra il tavolo (nessun fondo scuro: si vede il tavolo sotto) e pulsante CHIUDI LA GUIDA.
+func _costruisci_guida() -> void:
+	if _strato:
+		_strato.queue_free()
+	_strato = null
+	_navigabili = []
+	var s := get_viewport().get_visible_rect().size
+	_strato = Control.new()
+	_strato.size = s
+	_strato.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_strato)
+	var g := SCRIPT_GUIDA.new()
+	g.font = font
+	g.colore = col_a
+	g.solo_tocco = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	_strato.add_child(g)
+	g.position = Vector2.ZERO
+	g.size = s
+	var b := _pulsante("CHIUDI LA GUIDA", col_b, func(): apri("principale"))
+	b.size = Vector2(300, ALTEZZA_PULSANTE)
+	_strato.add_child(b)
+	b.position = Vector2((s.x - 300.0) * 0.5, clampf(s.y * 0.93 - ALTEZZA_PULSANTE * 0.5, 0.0, maxf(s.y - ALTEZZA_PULSANTE, 0.0)))
+	_sel = 0
+	_evidenzia()
+
 func _nota_comandi() -> String:
 	return "Tocca a sinistra / a destra per le palette. Pallina nella corsia: tieni premuto a destra e lascia per lanciare. Strisciata veloce = scossa."
 
 func _testo_regole() -> String:
 	if _scelto("regole"):
 		return str(_m["regole"])
+	var dm := _dati_menu()
+	if str(dm.get("come_si_gioca", "")) != "":
+		return str(dm["come_si_gioca"])
 	var proprio := _testi_del_tavolo()
 	if proprio.has("regole"):
 		return str(proprio["regole"])
@@ -165,6 +331,9 @@ SALVA-PALLINA: all'inizio di ogni pallina, per pochi secondi."""
 func _testo_missioni() -> String:
 	if _scelto("missioni"):
 		return str(_m["missioni"])
+	var dm := _dati_menu()
+	if str(dm.get("missioni", "")) != "":
+		return str(dm["missioni"])
 	var proprio := _testi_del_tavolo()
 	if proprio.has("missioni"):
 		return str(proprio["missioni"])
@@ -261,6 +430,26 @@ func _pagine_crediti() -> Array:
 	# R8G: subito dopo, i testi dell'autore (descrizione e regole del tavolo originale)
 	var attr: Array = [_pagina_attribuzione()] if _pagina_attribuzione() != "" else []
 	attr.append_array(_pagine_testi_autore())
+	var cart := _cartella_cottura()
+	if cart != "":
+		var dir_cred := cart.path_join("crediti")
+		var f_cred := dir_cred.path_join("CREDITI_E_LICENZE.txt")
+		if FileAccess.file_exists(f_cred):
+			var out: Array = [FileAccess.get_file_as_string(f_cred)]
+			out.append_array(attr)
+			out.append("Realizzato con TheMelooh Pinball Studio.\nCreated by Carmelo Vadalà – Open Source Community Project.\nCodice: GNU GPL v3 o successiva.\n\nCaratteri: Noto Sans Display e Noto Serif Display (The Noto Project Authors) – SIL Open Font License 1.1.")
+			out.append(CREDITI_VPX)
+			out.append_array(crediti_godot())
+			var dir_lic := dir_cred.path_join("LICENZE")
+			if DirAccess.dir_exists_absolute(dir_lic):
+				var files: Array = []
+				for fn in DirAccess.get_files_at(dir_lic):
+					if str(fn).to_lower().ends_with(".txt"):
+						files.append(str(fn))
+				files.sort()
+				for fn in files:
+					out.append("TESTO DELLA LICENZA: %s\n\n%s" % [fn.trim_suffix(".txt"), FileAccess.get_file_as_string(dir_lic.path_join(fn))])
+			return out
 	if _scelto("crediti"):
 		return attr + [str(_m["crediti"])] + _crediti_rilascio() + [CREDITI_VPX] + crediti_godot()
 	var proprio := _testi_del_tavolo()

@@ -29,9 +29,10 @@ static var _icona_casella: ImageTexture = null
 
 ## Elenchi a scelta per i campi enum, coi nomi delle costanti di `motore_vpx/nomi_script.gd`.
 const SCELTE := {
-	"shape": {"*": ["shapecircle", "shapecustom"]},
-	"target_type": {"*": ["triggernone", "triggerwirea", "triggerstar", "triggerwireb", "triggerbutton",
-		"triggerwirec", "triggerwired", "triggerinder"]},
+	"shape": {"trigger": ["triggernone", "triggerwirea", "triggerstar", "triggerwireb", "triggerbutton", "triggerwirec", "triggerwired", "triggerinder"]},
+	"target_type": {"hittarget": ["droptargetbeveled", "droptargetsimple", "hittargetround", "hittargetrectangle",
+		"hitfattargetrectangle", "hitfattargetsquare", "droptargetflatsimple", "hitfattargetslim", "hittargetslim"]},
+	"sizing_type": {"decal": ["autosize", "autowidth", "manualsize"]},
 	"alignment": {
 		"textbox": ["textalignleft", "textaligncenter", "textalignright"],
 		"*": ["imagealignworld", "imagealigntopleft", "imagealigncenter"],
@@ -47,6 +48,12 @@ const SCELTE := {
 	},
 }
 
+## Campi che VPX scrive come decimali nel file ma che in memoria sono interi: tipo → {campo: [min, max]}.
+## Lo spin li limita e li arrotonda, ma nel documento il valore resta float come nel file di VPX.
+const INTERI_NEL_FILE_DECIMALI := {"dispreel": {"reel_count": [1, 32], "motor_steps": [1, 100000], "digit_range": [0, 511]}}
+
+# D37: campi con la virgola che VPX accetta solo fra due valori (la pendenza in gioco è lerp(min, max, difficoltà)).
+const LIMITI_DECIMALI := {"difficulty": [0.0, 1.0]}
 var documento = null
 var controlli: Dictionary = {}             # campo → controllo del pannello mostrato
 var _tipi: Dictionary = {}                 # tipo VPX → {campo: categoria}
@@ -420,9 +427,26 @@ func _crea_riga(tipo: String, campo: String, tipi: Array, nomi: Array) -> Dictio
 		return {"spec": "bool", "nodo": cb}
 	if camp is int or camp is float:
 		var intero := camp is int
-		var sb := _nuovo_spin(intero)
-		sb.value_changed.connect(_su_numero.bind(campo, intero))
-		sb.get_line_edit().text_submitted.connect(_su_numero_testo.bind(campo, intero, sb))
+		var limiti = (INTERI_NEL_FILE_DECIMALI.get(tipo, {}) as Dictionary).get(campo, null)
+		var sb: SpinBox
+		if limiti is Array and (limiti as Array).size() == 2:
+			sb = _nuovo_spin(true)
+			sb.min_value = float((limiti as Array)[0])
+			sb.max_value = float((limiti as Array)[1])
+			sb.allow_lesser = false
+			sb.allow_greater = false
+			sb.value_changed.connect(_su_numero.bind(campo, false))
+			sb.get_line_edit().text_submitted.connect(_su_numero_testo.bind(campo, false, sb))
+		else:
+			sb = _nuovo_spin(intero)
+			if LIMITI_DECIMALI.has(campo):
+				sb.min_value = float(LIMITI_DECIMALI[campo][0])
+				sb.max_value = float(LIMITI_DECIMALI[campo][1])
+				sb.allow_lesser = false
+				sb.allow_greater = false
+				sb.tooltip_text = "Da 0 a 1 (in Visual Pinball si legge da 0 a 100)"
+			sb.value_changed.connect(_su_numero.bind(campo, intero))
+			sb.get_line_edit().text_submitted.connect(_su_numero_testo.bind(campo, intero, sb))
 		return {"spec": "numero", "nodo": sb, "intero": intero}
 	if camp is Dictionary:
 		var d: Dictionary = camp

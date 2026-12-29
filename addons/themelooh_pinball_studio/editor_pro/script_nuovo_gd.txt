@@ -1,0 +1,77 @@
+# Tavolo nuovo di TheMelooh Pinball Studio (script GDScript)
+# Si gioca con i crediti (gettoni): 3 palline per partita, al massimo 30 crediti.
+const PALLINE = 3
+const CREDITI_MASSIMI = 30
+
+var Punti = 0
+var Crediti = 0
+var Pallina = 0
+var InPartita = false
+
+func inizio():
+	# A inizio tavolo: tutto a zero, nessuna pallina in gioco
+	Punti = 0
+	Crediti = 0
+	Pallina = 0
+	InPartita = false
+
+func nuova_pallina():
+	BallRelease.Enabled = true
+	BallRelease.CreateBall()
+	BallRelease.Kick(180, 3)
+	BallRelease.Enabled = false   # se no riprende la pallina lanciata
+
+func Drain_Hit():
+	Drain.DestroyBall()
+	if Pallina >= PALLINE:
+		# Terza pallina persa: fine partita
+		InPartita = false
+		LeftFlipper.RotateToStart()
+		RightFlipper.RotateToStart()
+		Plunger.Fire()
+	else:
+		# Si passa alla pallina dopo
+		Pallina = Pallina + 1
+		nuova_pallina()
+
+func Bumper1_Hit():
+	if InPartita:
+		Punti = Punti + 100
+
+func Bumper2_Hit():
+	if InPartita:
+		Punti = Punti + 100
+
+func Bumper3_Hit():
+	if InPartita:
+		Punti = Punti + 100
+
+func tasto_premuto(tasto):
+	if tasto == AddCreditKey:
+		# Gettona: un credito in più, al massimo 30
+		if Crediti < CREDITI_MASSIMI:
+			Crediti = Crediti + 1
+	if tasto == StartGameKey:
+		# Parte solo se non si sta giocando e c'è almeno un credito
+		if not InPartita and Crediti > 0:
+			Crediti = Crediti - 1
+			Punti = 0
+			Pallina = 1
+			InPartita = true
+			nuova_pallina()
+	if not InPartita:
+		return   # palette e lanciatore si muovono solo in partita
+	if tasto == PlungerKey:
+		Plunger.PullBack()
+	if tasto == LeftFlipperKey:
+		LeftFlipper.RotateToEnd()
+	if tasto == RightFlipperKey:
+		RightFlipper.RotateToEnd()
+
+func tasto_lasciato(tasto):
+	if tasto == PlungerKey:
+		Plunger.Fire()
+	if tasto == LeftFlipperKey:
+		LeftFlipper.RotateToStart()
+	if tasto == RightFlipperKey:
+		RightFlipper.RotateToStart()

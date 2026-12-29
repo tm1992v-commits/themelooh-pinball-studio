@@ -12,7 +12,9 @@ const SOGLIA_SOPRA := 60.0
 
 
 ## Cuoce il pack in `uscita`. Ritorna {"ok", "messaggio", "avvisi", "tempi"}.
-func cuoci(pack_dir: String, uscita: String) -> Dictionary:
+## `prima_del_sigillo`, se valida, riceve la cartella `tmp` subito prima di scrivere il manifesto (le impronte):
+## ritorna "" oppure un errore; con un errore si butta `tmp` e la cottura fallisce con quel messaggio.
+func cuoci(pack_dir: String, uscita: String, prima_del_sigillo := Callable()) -> Dictionary:
 	var tempi := {}
 	var avvisi: Array = []
 	var t := Time.get_ticks_msec()
@@ -67,6 +69,8 @@ func cuoci(pack_dir: String, uscita: String) -> Dictionary:
 	var piano_forme: Array = []
 	var ha_piano := false
 	var forme_parti: Array = []
+	var decalcomanie: Array = []
+	var testi := {}
 	var cambiati: Array = []     # i pezzi mossi o nascosti dallo script: [{"nome", "tipo", "parte", "scatti": [{"valore", "forme"}]}]
 	var mobili: Array = []       # [{"nome", "pose": MobiliPro.pose, "forme": Array per scatto, "misura": Array}]
 	var cam := CameraPro.per_tavolo(Rect2(float(tavola.get("left", 0.0)), float(tavola.get("top", 0.0)),
@@ -80,6 +84,14 @@ func cuoci(pack_dir: String, uscita: String) -> Dictionary:
 			for f in geo.forma(p).get("forme", []):
 				_segna(f, p, 1.0)
 				forme_parti.append(f)
+		if tp == "decal":
+			if DecalPro.buona(p):
+				decalcomanie.append(p)
+			elif bool(p.get("desktop_backdrop", false)):
+				avvisi.append("%s: sta nel fondale del monitor, sul tavolo non si vede" % str(p.get("name", "")))
+			continue
+		if tp in ["textbox", "dispreel"] and bool(p.get("visible", true)):
+			avvisi.append("%s: in Visual Pinball testo e rullo stanno nel fondale del monitor, sul tavolo non si vedono: per il punteggio c'è il tabellone" % str(p.get("name", "")))
 		if SALTARE.has(tp):
 			continue
 		var voce: Dictionary = (script["pezzi"] as Dictionary).get(str(p.get("name", "")).to_lower(), {})
@@ -119,11 +131,27 @@ func cuoci(pack_dir: String, uscita: String) -> Dictionary:
 			if str(pose["solo"]) == "":
 				continue
 			fs = fs.filter(func(f): return not str(f.get("nome", "")).ends_with(str(pose["solo"])))   # la staffa sta ferma
-		for f in fs:
+		for f0 in fs:
+			var f: Dictionary = buca_sopra(f0, quota) if tp == "kicker" else f0
 			_segna(f, p, alfa)
 			forme_parti.append(f)
 	if not ha_piano:
 		piano_forme.append(_piano_manuale(tavola))
+	# le decalcomanie: un rettangolo appena sopra la loro superficie, come decal.cpp di VPX
+	var img_decal: Dictionary = immagini(pack_dir, decalcomanie.map(func(d): return str(d.get("image", ""))))
+	for p in decalcomanie:
+		var cd: Dictionary = p.get("center", {})
+		var qd := float(geo.altezza_superficie(str(p.get("surface", "")), float(cd.get("x", 0.0)), float(cd.get("y", 0.0))))
+		var td: Texture2D = img_decal.get(str(p.get("image", "")), null)
+		var rd: Dictionary = DecalPro.fai(self, p, qd, td.get_width() if td != null else 0, td.get_height() if td != null else 0)
+		var fd: Dictionary = rd.get("forma", {})
+		if fd.is_empty():
+			continue
+		_segna(fd, p, 1.0)
+		fd["ordine"] = -5.0     # SetRenderStateDepthBias(-5) di decal.cpp
+		forme_parti.append(fd)
+		if rd.get("testo") is Image:
+			testi[str(fd["immagine"])] = rd["testo"]
 	t = _tempo(tempi, "forme", t)
 
 	# 3) fondo e sopra
@@ -163,6 +191,11 @@ func cuoci(pack_dir: String, uscita: String) -> Dictionary:
 			if mi != "" and not nomi_img.has(mi):
 				nomi_img.append(mi)
 	var imgs: Dictionary = immagini(pack_dir, nomi_img)
+	for nome in testi:
+		var it: Image = testi[nome]
+		if it != null:
+			it.generate_mipmaps()
+			imgs[str(nome)] = ImageTexture.create_from_image(it)
 	for chiave in ["ball_image", "ball_image_decal"]:
 		var nb := str(tavola.get(chiave, ""))
 		var ib := _ambiente(pack_dir, nb)     # anche .hdr, che `immagini` salta
@@ -282,6 +315,12 @@ func cuoci(pack_dir: String, uscita: String) -> Dictionary:
 	_scrivi_testo(tmp.path_join("play2d.json"), EsportaVPX.testo_json(p2d))
 	_scrivi_testo(tmp.path_join("editor2d.json"), JSON.stringify(editor2d, "", false, true))
 	_copia(pack_dir, tmp.path_join("tavolo"))
+	if prima_del_sigillo.is_valid():
+		var prima: Variant = prima_del_sigillo.call(tmp)
+		var errore := str(prima) if prima != null else ""
+		if errore != "":
+			_rimuovi(tmp)
+			return _esito(false, errore, avvisi, tempi)
 	var man: Dictionary = PacchettoCottura.scrivi_manifesto(tmp, {"programma": "TPS modalità PRO"})
 	if not bool(man.get("ok", false)):
 		_rimuovi(tmp)
@@ -320,6 +359,30 @@ static func _segna(f: Dictionary, p: Dictionary, alfa: float) -> void:
 		f["somma"] = bool(p.get("add_blend", false))
 		f["copre"] = bool(p.get("use_depth_mask", true))
 		f["dritte"] = not bool(p.get("backfaces_enabled", false))     # VPX non disegna le facce girate
+
+
+## D29: una buca ha il fondo sotto il piano e VUPIICS lo disegna forando il piano. Nella foto si schiaccia
+## la forma in uno strato sottile appena sopra la sua superficie: vista dall'alto è uguale, le normali restano.
+const BUCA_BASE := 0.2
+const BUCA_SPESSORE := 0.8
+
+static func buca_sopra(f: Dictionary, quota: float) -> Dictionary:
+	var v: PackedVector3Array = f.get("vertici", PackedVector3Array())
+	if v.is_empty():
+		return f
+	var basso := v[0].z
+	var alto := v[0].z
+	for q in v:
+		basso = minf(basso, q.z)
+		alto = maxf(alto, q.z)
+	if basso >= quota:
+		return f
+	var fuori := f.duplicate()
+	var nuovi := v.duplicate()
+	for i in nuovi.size():
+		nuovi[i].z = quota + BUCA_BASE + (v[i].z - basso) / maxf(alto - basso, 0.001) * BUCA_SPESSORE
+	fuori["vertici"] = nuovi
+	return fuori
 
 
 ## Le forme di un pezzo cambiato dallo script, in ogni suo aspetto.

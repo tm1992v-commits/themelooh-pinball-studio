@@ -246,6 +246,8 @@ func prepara(r: RegoleBase) -> void:
 	# assegnazione di testo a ogni fotogramma)
 	_fps.visible = bool(Parametri.valore("sistema", "mostra_fps", false))
 	regole.messaggio.connect(_messaggio)
+	if regole.has_signal("crediti_cambiati"):
+		regole.crediti_cambiati.connect(_crediti_cambiati)
 	_impronta_fatta = _impronta()
 	# Q1: se la vista è già collegata (collega_vista chiamata prima di prepara) la striscia appena creata si nasconde
 	if _play2d:
@@ -565,6 +567,17 @@ func _imposta_titolo(testo: String) -> void:
 	if testo != "":
 		_corpo_titolo = corpo
 
+## Scritta dell'attesa: senza gettoni chiede il gettone, con i gettoni dice quanti sono e di premere START.
+func scritta_gettoni() -> String:
+	if regole.crediti <= 0:
+		return Testi.t("METTI UN GETTONE (5)")
+	return Testi.t("GETTONI %d · PREMI START (Invio)") % regole.crediti
+
+## GE2b: appena entra un gettone (o se ne consuma uno) la scritta dell'attesa cambia subito, senza aspettare il messaggio.
+func _crediti_cambiati(_n: int) -> void:
+	if regole.stato == RegoleBase.ATTESA or regole.stato == RegoleBase.GAME_OVER:
+		_msg_fino = _t
+
 func _messaggio(titolo: String, sotto: String, durata: float) -> void:
 	_imposta_titolo(titolo)
 	_sotto.text = sotto
@@ -662,7 +675,7 @@ func _process(delta: float) -> void:
 				if scritta != "" and fmod(_t, 7.0) >= 3.5:
 					_sotto.text = scritta
 				else:
-					_sotto.text = "premi START (Invio)" if fmod(_t, 1.2) < 0.8 else ""
+					_sotto.text = scritta_gettoni() if fmod(_t, 1.2) < 0.8 else ""
 		else:
 			var info := Testi.t("PALLINA %d / %d      BONUS x%d") % [regole.pallina, regole.palline_max, regole.moltiplicatore]
 			if regole.extra_palline > 0:

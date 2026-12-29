@@ -107,6 +107,7 @@ func _fine_esportazione(r: Dictionary) -> void:
 		_thread = null
 	_occupato = false
 	var rr: Dictionary = r.duplicate()
+	_aggiungi_licenze(rr)
 	if bool(rr.get("ok", false)) and _doc_esporta != null and str(_doc_esporta.cartella) != "" and _progetto_esporta != null:
 		var src := str(_progetto_esporta.cartella).path_join("esportati")
 		if DirAccess.dir_exists_absolute(src):
@@ -127,6 +128,30 @@ func _fine_esportazione(r: Dictionary) -> void:
 	stato.emit(str(rr.get("messaggio", "")))
 	finito.emit(rr)
 
+## CP12c: scrive CREDITI_E_LICENZE.txt e LICENZE/ nella cartella del gioco esportato.
+func _aggiungi_licenze(rr: Dictionary) -> void:
+	if not bool(rr.get("ok", false)):
+		return
+	if _doc_esporta == null or _progetto_esporta == null:
+		return
+	var cartella := ""
+	if _piattaforma_esporta == "linux":
+		cartella = str(_progetto_esporta.cartella).path_join("esportati/linux")
+	elif _piattaforma_esporta == "godot":
+		var f := str(rr.get("file", ""))
+		if f != "" and DirAccess.dir_exists_absolute(f):
+			cartella = f
+	if cartella == "":
+		return
+	var e := LicenzePro.scrivi(_doc_esporta, cartella)
+	if e != "":
+		rr["ok"] = false
+		rr["messaggio"] = str(rr.get("messaggio", "")) + "\nLicenze e crediti non scritti: " + e
+		return
+	var m := LicenzePro.mancanti(_doc_esporta)
+	if not m.is_empty():
+		rr["messaggio"] = str(rr.get("messaggio", "")) + "\nRisorse senza licenza: %d (menu Tavolo, Licenze)" % m.size()
+
 func _prepara_ora(doc: DocumentoPro) -> Dictionary:
 	if doc == null:
 		return _fallito("Nessun documento da preparare")
@@ -143,7 +168,8 @@ func _prepara_ora(doc: DocumentoPro) -> Dictionary:
 	stato.emit("Cuocio il tavolo…")
 	var c := CuociPro.new()
 	add_child(c)
-	var rc: Dictionary = await c.cuoci(pack, cottura)
+	var rc: Dictionary = await c.cuoci(pack, cottura,
+		func(tmp: String) -> String: return applica_tabellone(tmp, pack, doc))
 	c.queue_free()
 	if not bool(rc.get("ok", false)):
 		return _fallito("Cottura: " + str(rc.get("messaggio", "")))
@@ -152,6 +178,7 @@ func _prepara_ora(doc: DocumentoPro) -> Dictionary:
 	var ra: Dictionary = p.esegui({"comando": "apri_cottura", "cartella": cottura})
 	if not bool(ra.get("ok", false)):
 		return _fallito("Apertura della cottura: " + str(ra.get("messaggio", "")))
+	applica_gioco(p.desc, doc.gioco)
 	var rs: Dictionary = p.esegui({"comando": "salva", "cartella": pinproj})
 	if not bool(rs.get("ok", false)):
 		return _fallito("Salvataggio del progetto: " + str(rs.get("messaggio", "")))
@@ -161,6 +188,146 @@ func _prepara_ora(doc: DocumentoPro) -> Dictionary:
 	_versione = versione
 	_ultimo = r
 	return r
+
+## ME2a: porta nel tavolo cotto (desc) il gioco del documento PRO: `desc["menu"]` con gli stessi nomi del
+## menu (`come_si_gioca` diventa `regole`, i colori diventano Color, `pagine` copiate) e il titolo in maiuscolo
+## in `desc["titolo"]`. Se il tavolo e' nato qui (`nato_qui`) si toglie l'attribuzione dell'importazione e i suoi
+## autori vanno in `gioco_info["autore"]`; senza `nato_qui` l'attribuzione non si tocca.
+static func applica_gioco(desc: Dictionary, gioco: Dictionary) -> void:
+	if gioco.is_empty():
+		return
+	var menu: Dictionary = {}
+	for campo in ["titolo", "missioni", "crediti", "font", "font_titolo"]:
+		if gioco.has(campo) and str(gioco[campo]) != "":
+			menu[campo] = str(gioco[campo])
+	if gioco.has("come_si_gioca") and str(gioco["come_si_gioca"]) != "":
+		menu["regole"] = str(gioco["come_si_gioca"])
+	for campo in ["col_a", "col_b", "col_fondo", "col_pannello", "col_testo"]:
+		if gioco.has(campo) and Color.html_is_valid(str(gioco[campo])):
+			menu[campo] = Color.html(str(gioco[campo]))
+	if gioco.get("pagine") is Array and not (gioco["pagine"] as Array).is_empty():
+		var pag: Array = []
+		for e in gioco["pagine"]:
+			if e is Dictionary:
+				pag.append({"titolo": str((e as Dictionary).get("titolo", "")), "testo": str((e as Dictionary).get("testo", ""))})
+		menu["pagine"] = pag
+	desc["menu"] = menu
+	if menu.has("titolo"):
+		desc["titolo"] = str(menu["titolo"]).to_upper()
+	if bool(gioco.get("nato_qui", false)):
+		var attr = desc.get("attribuzione", null)
+		desc.erase("attribuzione")
+		if attr is Dictionary:
+			var autori := str((attr as Dictionary).get("autori", ""))
+			if autori != "":
+				if not (desc.get("gioco_info") is Dictionary):
+					desc["gioco_info"] = {}
+				desc["gioco_info"]["autore"] = autori
+
+## ME2c: mette il tabellone scelto nella cottura: `fondale.png` dall'immagine del pack e `schermo.retro`
+## (e `backglass`, il nome letto da Play2DDati) = [0, 0, 1, fascia] in play2d.json; coi numeri ricalcola
+## `schermo.punteggio` dentro la fascia. Senza campi del tabellone play2d.json non si tocca.
+static func applica_tabellone(cottura: String, pack: String, doc) -> String:
+	if doc == null:
+		return ""
+	var g: Dictionary = doc.gioco if doc.gioco is Dictionary else {}
+	# ME2d: sfondo dietro al tavolo: `sfondo.png` dalla stessa immagine del pack; play2d.json non si tocca.
+	var sfondo := str(g.get("sfondo_immagine", ""))
+	var dst_sfondo := cottura.path_join("sfondo.png")
+	if sfondo == "":
+		if FileAccess.file_exists(dst_sfondo):
+			DirAccess.remove_absolute(dst_sfondo)
+	else:
+		var src_s := _file_immagine_pack(pack, sfondo)
+		if src_s == "":
+			return "manca il file dell'immagine «%s» nel pack: %s" % [sfondo, pack]
+		var img_s := Image.new()
+		if img_s.load(src_s) != OK:
+			return "immagine dello sfondo non leggibile: " + src_s
+		if img_s.save_png(dst_sfondo) != OK:
+			return "non posso salvare sfondo.png in " + cottura
+	var con_immagine := str(g.get("tab_immagine", "")) != ""
+	var con_numeri := false
+	for k in DocumentoPro.GIOCO_TABELLE:
+		if g.has(k):
+			con_numeri = true
+	if not con_immagine and not con_numeri:
+		return ""
+	var pj := cottura.path_join("play2d.json")
+	if not FileAccess.file_exists(pj):
+		return "manca play2d.json nella cottura: " + cottura
+	var letto = JSON.parse_string(FileAccess.get_file_as_string(pj))
+	if not (letto is Dictionary):
+		return "play2d.json non valido: " + pj
+	var p2d: Dictionary = _interi(letto)
+	var sc: Dictionary = (p2d.get("schermo", {}) as Dictionary).duplicate(true) if p2d.get("schermo") is Dictionary else {}
+	var fascia := float(sc.get("fascia", CameraPro.FASCIA_ALTO))
+	if fascia <= 0.0:
+		fascia = CameraPro.FASCIA_ALTO
+	sc["fascia"] = fascia
+	if con_immagine:
+		var nome := str(g["tab_immagine"])
+		var src := _file_immagine_pack(pack, nome)
+		if src == "":
+			return "manca il file dell'immagine «%s» nel pack: %s" % [nome, pack]
+		var img := Image.new()
+		if img.load(src) != OK:
+			return "immagine del tabellone non leggibile: " + src
+		if img.save_png(cottura.path_join("fondale.png")) != OK:
+			return "non posso salvare fondale.png in " + cottura
+		sc["retro"] = [0.0, 0.0, 1.0, fascia]
+		sc["backglass"] = [0.0, 0.0, 1.0, fascia]
+	if con_numeri:
+		var x := float(g.get("tab_x", DocumentoPro.TAB_PRECEDENTE["tab_x"]))
+		var y := float(g.get("tab_y", DocumentoPro.TAB_PRECEDENTE["tab_y"]))
+		var l := float(g.get("tab_largo", DocumentoPro.TAB_PRECEDENTE["tab_largo"]))
+		var a := float(g.get("tab_alto", DocumentoPro.TAB_PRECEDENTE["tab_alto"]))
+		sc["punteggio"] = [x / 100.0, y / 100.0 * fascia, l / 100.0, a / 100.0 * fascia]
+	p2d["schermo"] = sc
+	var f := FileAccess.open(pj, FileAccess.WRITE)
+	if f == null:
+		return "non posso riscrivere play2d.json: " + pj
+	f.store_string(EsportaVPX.testo_json(p2d))
+	f.close()
+	return ""
+
+## Rileggendo play2d.json i numeri scritti interi dalla cottura tornano decimali (1 → 1.0): qui si rimettono
+## interi (formato_play2d, formato_versione, pagine_atlante, larghezza, altezza e tutti gli altri) cosi' il file
+## riscritto resta com'era, numero per numero.
+static func _interi(v: Variant) -> Variant:
+	if v is Dictionary:
+		var d := {}
+		for k in v:
+			d[k] = _interi(v[k])
+		return d
+	if v is Array:
+		var a: Array = []
+		for x in v:
+			a.append(_interi(x))
+		return a
+	if v is float and is_finite(v) and v == floor(v) and absf(v) < 1e15:
+		return int(v)
+	return v
+
+## File dell'immagine nel pack (images/<sanifica>.json → import_path; altrimenti stesso nome base non .json).
+static func _file_immagine_pack(pack: String, nome: String) -> String:
+	var dir := pack.path_join("images")
+	var san := EsportaVPX.sanifica_file(nome)
+	var pj := dir.path_join(san + ".json")
+	if FileAccess.file_exists(pj):
+		var j = JSON.parse_string(FileAccess.get_file_as_string(pj))
+		if j is Dictionary:
+			var imp := str((j as Dictionary).get("import_path", ""))
+			if imp != "" and FileAccess.file_exists(dir.path_join(imp)):
+				return dir.path_join(imp)
+	if DirAccess.dir_exists_absolute(dir):
+		for f in DirAccess.get_files_at(dir):
+			var fn := str(f)
+			if fn.get_extension().to_lower() == "json":
+				continue
+			if fn.get_basename() == san or fn.get_basename() == nome:
+				return dir.path_join(fn)
+	return ""
 
 func _fallito(m: String) -> Dictionary:
 	return {"ok": false, "messaggio": m, "tavolo": "", "progetto": null}
@@ -184,7 +351,8 @@ func _nome(doc: DocumentoPro) -> String:
 ## mette al suo posto solo la sottocartella `<piattaforma>`. Se `dst` esiste ed e' una nostra esportazione
 ## (una sottocartella con LEGGIMI_ESPORTAZIONE.md) toglie solo la vecchia `<piattaforma>`; se esiste ma non
 ## e' nostra, errore e non si tocca niente.
-func _consegna(src: String, dst: String, piattaforma: String) -> String:
+func _consegna(src: String, dst: String, quale: String) -> String:
+	var piattaforma := "progetto_godot" if quale == "godot" else quale     # D36: la cartella del progetto si chiama così
 	if piattaforma == "" or not DirAccess.dir_exists_absolute(src.path_join(piattaforma)):
 		return "Non trovo l'esportazione per «" + piattaforma + "» in " + src
 	var tmp := dst + ".tmp"
@@ -196,7 +364,7 @@ func _consegna(src: String, dst: String, piattaforma: String) -> String:
 		var nostra := false
 		if DirAccess.dir_exists_absolute(dst):
 			for sub in DirAccess.get_directories_at(dst):
-				if FileAccess.file_exists(dst.path_join(str(sub)).path_join("LEGGIMI_ESPORTAZIONE.md")):
+				if FileAccess.file_exists(dst.path_join(str(sub)).path_join("LEGGIMI_ESPORTAZIONE.md")) or str(sub).begins_with("progetto_godot"):
 					nostra = true
 					break
 		if not nostra:
@@ -207,10 +375,16 @@ func _consegna(src: String, dst: String, piattaforma: String) -> String:
 			return ec
 		var vecchia := dst.path_join(piattaforma)
 		if DirAccess.dir_exists_absolute(vecchia):
-			var er1 := _rimuovi(vecchia)
-			if er1 != "":
-				_rimuovi(tmp)
-				return er1
+			if quale == "godot":      # può essere stato modificato in Godot: si mette da parte, non si cancella
+				var ora := Time.get_datetime_string_from_system().replace(":", "-")
+				if DirAccess.rename_absolute(vecchia, vecchia + ".prima_" + ora) != OK:
+					_rimuovi(tmp)
+					return "Non riesco a mettere da parte " + vecchia
+			else:
+				var er1 := _rimuovi(vecchia)
+				if er1 != "":
+					_rimuovi(tmp)
+					return er1
 		if DirAccess.rename_absolute(tmp, vecchia) != OK:
 			_rimuovi(tmp)
 			return "Non riesco a mettere al suo posto " + vecchia

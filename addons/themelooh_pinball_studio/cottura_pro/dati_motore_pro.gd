@@ -430,6 +430,28 @@ static func elementi(pack: Dictionary) -> Array:
 	return out
 
 
+## Vero se il pack ha un piano proprio: un modello chiamato playfield_mesh (come in VUPIICS,
+## player.cpp) che sia collidable e non toy. Con un piano solo da vedere il pavimento
+## infinito resta, se no la pallina cadrebbe nel vuoto.
+static func ha_piano_proprio(parti: Array, cartella := "") -> bool:
+	for p in parti:
+		if not p is Dictionary:
+			continue
+		if str(p.get("$type", "")) != "primitive":
+			continue
+		if str(p.get("name", "")).to_lower() != "playfield_mesh":
+			continue
+		if bool(p.get("collidable", true)) and not bool(p.get("toy", false)):
+			# D41: col modello dichiarato ma senza file (pack alleggerito) non c'è nessun pavimento vero
+			if bool(p.get("use_mesh", false)):
+				var m := MeshPro.leggi(cartella, p)
+				if not m.has("indici") or (m["indici"] as PackedInt32Array).is_empty():
+					push_warning("playfield_mesh: modello mancante, uso il pavimento infinito")
+					continue
+			return true
+	return false
+
+
 ## Dati del motore nel formato di TraduciEditor.dati_motore, costruiti dai pezzi del pack.
 static func costruisci(pack: Dictionary) -> Dictionary:
 	var t := tavolo_finto(pack)
@@ -446,7 +468,7 @@ static func costruisci(pack: Dictionary) -> Dictionary:
 	fis["profilo_fisico"] = "10.9" if int(tp["physic_profile"]) == 1 else "10.8"
 	if not fis.has("dispersione_dura_gradi"):
 		fis["dispersione_dura_gradi"] = float(tp["default_scatter"])
-	fis["piano_implicito"] = true
+	fis["piano_implicito"] = not ha_piano_proprio(parti, str(pack.get("cartella", "")))
 	var tavola: Dictionary = pack.get("tavola", {})
 	fis["vetro"] = [float(tavola.get("glass_top_height", 0.0)), float(tavola.get("glass_bottom_height", 0.0))]
 	fis["nudge_time"] = float(tp["nudge_time"])

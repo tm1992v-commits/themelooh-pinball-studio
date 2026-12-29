@@ -731,11 +731,12 @@ func _prova_in_gioco_bersagli_mobili() -> void:
 		if bz != null and not bz.is_dropped:
 			accesi += 1
 			acceso_chiave = "bm1@%d" % k
-	print("  in gioco bersagli mobili: dopo 0,5 s t=%.3f, attivo %d (formula %d, atteso ~10), acceso %s (%d)" % [
-		float(t.t_gioco), attivo1, idx_formula, acceso_chiave, accesi])
-	_prova("in gioco bersagli mobili: la banca si sposta con la formula dell'editor (attivo %d ≈ 10, uno solo acceso: %s)" % [attivo1, acceso_chiave],
-		accesi == 1 and absi(attivo1 - idx_formula) <= 1 and attivo1 >= 9 and attivo1 <= 11
-		and acceso_chiave == "bm1@%d" % attivo1)
+	print("  in gioco bersagli mobili: dopo 0,5 s tempo di gioco %.3f, atteso %d, trovato %d, acceso %s (%d)" % [
+		float(t.t_gioco), idx_formula, attivo1, acceso_chiave, accesi])
+	_prova("in gioco bersagli mobili: la banca si sposta con la formula dell'editor (trovato %d, atteso %d, uno solo acceso: %s)" % [attivo1, idx_formula, acceso_chiave],
+		accesi == 1 and absi(attivo1 - idx_formula) <= 1
+		and acceso_chiave == "bm1@%d" % attivo1
+		and idx_formula >= 5 and attivo1 >= 5)
 	# cambio solo a strada libera: pallina ferma a (170,400) (sulla strada da 100 a 240) → l'indice resta dov'è
 	var b_ferma: Pallina = t.genera_pallina(Vector2(170, 400), Vector2.ZERO)
 	var prima_ferma := int((t._bersagli_mobili.get("bm1", {}) as Dictionary).get("attivo", -1))

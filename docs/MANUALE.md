@@ -20,7 +20,8 @@ La PRO lavora sui tavoli di Visual Pinball (cartella con `table.json`), visti da
 **Salvare:** `Ctrl+S`. La versione di prima resta accanto, nella cartella che finisce in `.prima`. Il gioco esportato va nella cartella `esportati` accanto al tavolo.
 
 **Collezioni (`F8`):** gruppi di pezzi che lo script comanda insieme. «Metti» e «Togli» spostano i pezzi dentro e fuori, le frecce cambiano l'ordine.
-**Script (`F9`):** lo script del tavolo, in **VBScript**. In alto si cerca nel testo; a destra c'è l'elenco dei pezzi. Il GDScript in questa finestra non si può ancora usare (è in scaletta).
+**Script (`F9`):** lo script del tavolo, in **GDScript** o **VBScript** (si sceglie in alto). In alto si cerca nel testo; a destra c'è l'elenco dei pezzi; in GDScript il primo errore appare da solo.
+**Controlla (`F7`):** elenca ciò che può non funzionare; «Sistema tu» allarga i varchi stretti (si annulla con `Ctrl+Z`). **Licenze:** chi ha fatto ogni immagine, suono e modello; finisce nei crediti del gioco. **Guida:** `F1`.
 **Uscire:** se ci sono modifiche PRO non salvate, chiudendo TPS viene chiesto che cosa fare.
 **Esportazione leggera:** le immagini che il gioco 2D non apre mai restano fuori; l'elenco è in `LEGGIMI_ESPORTAZIONE.md`, accanto al gioco.
 

@@ -102,3 +102,11 @@ func apri(argomento := "") -> void:
 	_cerca.text = argomento
 	_filtra(argomento)
 	popup_centered()
+
+## Ricarica la guida da un altro file Markdown (es. la guida della modalità PRO).
+func usa(percorso: String, titolo: String) -> void:
+	title = titolo
+	var md := FileAccess.get_file_as_string(percorso) if FileAccess.file_exists(percorso) else "Manuale non trovato: " + percorso
+	_capitoli = capitoli(md)
+	_cerca.text = ""
+	_filtra("")

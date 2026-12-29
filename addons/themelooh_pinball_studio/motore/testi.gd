@@ -12,7 +12,7 @@ const EN := {
 	"RIGIOCO A %s PUNTI": "REPLAY AT %s POINTS", "PALLINA EXTRA = PUNTI": "EXTRA BALL = POINTS",
 	"limite raggiunto  +": "limit reached  +", "PALLINA EXTRA!": "EXTRA BALL!", "a fine pallina TIRA ANCORA": "SHOOT AGAIN after this ball",
 	"PALLINA EXTRA ACCESA": "EXTRA BALL LIT", "SALVA PALLINA": "BALL SAVED", "BONUS %s": "BONUS %s", "GAME OVER": "GAME OVER",
-	"NUOVO RECORD!": "NEW HIGH SCORE!", "premi START": "press START", "TILT": "TILT", "ATTENZIONE": "DANGER",
+	"NUOVO RECORD!": "NEW HIGH SCORE!", "premi START": "press START", "METTI UN GETTONE (5)": "INSERT COIN (5)", "GETTONI %d · PREMI START (Invio)": "CREDITS %d · PRESS START (Enter)", "NESSUN GETTONE": "NO CREDITS", "TILT": "TILT", "ATTENZIONE": "DANGER",
 	"PALLINA IN PIÙ!": "BONUS BALL!", "grazie per aver guardato il video": "thanks for watching the video",
 	# R10H: le battaglie del tavolo (la riga del tabellone e l'obiettivo)
 	"BATTAGLIE": "BATTLES", "spegni le luci obiettivo (%d)": "turn off the goal lights (%d)",
