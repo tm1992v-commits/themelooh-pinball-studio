@@ -92,6 +92,10 @@ func esporta(doc: DocumentoPro, piattaforma: String) -> void:
 	if _thread != null:
 		_thread.wait_to_finish()
 		_thread = null
+	var e_lic := LicenzePro.scrivi(doc, str(p.cartella).path_join("crediti"))
+	if e_lic != "":
+		finito.emit({"ok": false, "messaggio": "Licenze e crediti non scritti: " + e_lic})
+		return
 	_doc_esporta = doc
 	_progetto_esporta = p
 	_piattaforma_esporta = piattaforma
@@ -108,7 +112,19 @@ func _fine_esportazione(r: Dictionary) -> void:
 	_occupato = false
 	var rr: Dictionary = r.duplicate()
 	_aggiungi_licenze(rr)
-	if bool(rr.get("ok", false)) and _doc_esporta != null and str(_doc_esporta.cartella) != "" and _progetto_esporta != null:
+	if bool(rr.get("testo_ripreso", false)) and _doc_esporta != null:
+		var tc = rr.get("testo_crediti", "")
+		var testo_ripreso: String = "" if tc == null else str(tc)
+		var er: String = str(_doc_esporta.imposta_gioco("crediti", testo_ripreso))
+		if er != "":
+			rr["messaggio"] = str(rr.get("messaggio", "")) + "\nCrediti ripresi non salvati nel documento: " + er
+		else:
+			rr["messaggio"] = str(rr.get("messaggio", "")) + "\nCrediti ripresi da CREDITI.txt e messi nel documento."
+	if bool(rr.get("ok", false)) and _piattaforma_esporta in ["linux", "windows", "pi"]:
+		var df := str(rr.get("file", ""))
+		if df != "":
+			rr["esportati"] = df.get_base_dir()
+	elif bool(rr.get("ok", false)) and _doc_esporta != null and str(_doc_esporta.cartella) != "" and _progetto_esporta != null:
 		var src := str(_progetto_esporta.cartella).path_join("esportati")
 		if DirAccess.dir_exists_absolute(src):
 			var cart_doc := str(_doc_esporta.cartella).simplify_path()
@@ -134,19 +150,18 @@ func _aggiungi_licenze(rr: Dictionary) -> void:
 		return
 	if _doc_esporta == null or _progetto_esporta == null:
 		return
-	var cartella := ""
-	if _piattaforma_esporta == "linux":
-		cartella = str(_progetto_esporta.cartella).path_join("esportati/linux")
-	elif _piattaforma_esporta == "godot":
-		var f := str(rr.get("file", ""))
-		if f != "" and DirAccess.dir_exists_absolute(f):
-			cartella = f
-	if cartella == "":
-		return
-	var e := LicenzePro.scrivi(_doc_esporta, cartella)
-	if e != "":
-		rr["ok"] = false
-		rr["messaggio"] = str(rr.get("messaggio", "")) + "\nLicenze e crediti non scritti: " + e
+	# linux, windows e pi: le licenze sono già scritte in <progetto>/crediti prima di esportare,
+	# e la consegna le prende da lì. Qui non si riscrive niente accanto al programma.
+	if _piattaforma_esporta == "godot":
+		var fg := str(rr.get("file", ""))
+		if fg == "" or not DirAccess.dir_exists_absolute(fg):
+			return
+		var e := LicenzePro.scrivi(_doc_esporta, fg)
+		if e != "":
+			rr["ok"] = false
+			rr["messaggio"] = str(rr.get("messaggio", "")) + "\nLicenze e crediti non scritti: " + e
+			return
+	elif not (_piattaforma_esporta in ["linux", "windows", "pi"]):
 		return
 	var m := LicenzePro.mancanti(_doc_esporta)
 	if not m.is_empty():
@@ -203,7 +218,10 @@ static func applica_gioco(desc: Dictionary, gioco: Dictionary) -> void:
 			desc["versione_regole"] = maxi(1, int(gioco["versione_regole"]))
 	var menu: Dictionary = {}
 	for campo in ["titolo", "missioni", "crediti", "font", "font_titolo"]:
-		if gioco.has(campo) and str(gioco[campo]) != "":
+		if campo == "crediti":
+			if gioco.has(campo):
+				menu[campo] = str(gioco[campo])
+		elif gioco.has(campo) and str(gioco[campo]) != "":
 			menu[campo] = str(gioco[campo])
 	if gioco.has("come_si_gioca") and str(gioco["come_si_gioca"]) != "":
 		menu["regole"] = str(gioco["come_si_gioca"])

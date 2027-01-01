@@ -152,6 +152,8 @@ func _ready() -> void:
 		"; ".join(vb["problemi"]).contains("suono del tavolo originale (Ombra, Tizio Caio)") and "; ".join(vb["problemi"]).contains("toglilo o sostituiscilo con un suono tuo"), "; ".join(vb["problemi"]))
 	_prova("R8F: … e NON dice più «licenza sconosciuta»", not "; ".join(vb["problemi"]).contains("sconosciuta"), "; ".join(vb["problemi"]))
 	# 5) la build NON ufficiale (uso locale: per sé) li porta dentro lo stesso e il gioco li suona
+	# la prova non consegna nella cartella vera dei giochi pronti ma in una sua cartella temporanea
+	Esportazione.ConsegnaGioco.cartella_prova = base.path_join("pronti")
 	var eb := Esportazione.esporta(p, "linux")
 	_prova("R8F: la build di prova (non ufficiale) con suoni del tavolo si fa lo stesso e lo dice",
 		eb.get("ok", false) and str(eb.get("messaggio", "")).contains("suoni/musiche del tavolo"), str(eb.get("messaggio", "")))
@@ -165,7 +167,7 @@ func _ready() -> void:
 		_prova("R8F: nella build di prova i file del tavolo si trovano e si sentono (AUDIO_TAVOLO mancanti=0, SUONI_TAVOLO file_mancanti=0, MUSICA_TAVOLO file_mancanti=0)",
 			ra.contains("mancanti=0") and rs.contains("file_mancanti=0") and not rs.contains("partiti=0 ") and rm2.contains("file_mancanti=0"), ra + " | " + rs + " | " + rm2)
 		# il registro licenze accanto al gioco esportato: i file del tavolo con la fonte «tavolo» (uso locale)
-		var reg_b := FileAccess.get_file_as_string(str(eb["file"]).get_base_dir().path_join(ProgettoEditor.FILE_REGISTRO))
+		var reg_b := FileAccess.get_file_as_string(str(eb["file"]).get_base_dir().path_join("CREDITI_E_LICENZE").path_join(ProgettoEditor.FILE_REGISTRO))
 		_prova("R8F: il registro licenze accanto al gioco esportato elenca i file con fonte «tavolo»",
 			reg_b.contains(str(nomi_attesi[0])) and reg_b.contains("del tavolo originale"), reg_b.right(400))
 	# si rimettono le licenze libere dichiarate (il rilascio 1.1.0 più sotto deve poter passare)

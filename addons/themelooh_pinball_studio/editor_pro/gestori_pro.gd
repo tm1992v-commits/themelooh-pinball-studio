@@ -113,6 +113,9 @@ func _su_cambio_scheda(_i: int) -> void:
 			and _tabs.get_current_tab_control() != gioco_scheda:
 		gioco_scheda.consegna()
 	if licenze_scheda != null and is_instance_valid(licenze_scheda) \
+			and _tabs.get_current_tab_control() != licenze_scheda:
+		licenze_scheda.consegna()
+	if licenze_scheda != null and is_instance_valid(licenze_scheda) \
 			and _tabs.get_current_tab_control() == licenze_scheda:
 		licenze_scheda.aggiorna()
 
@@ -168,6 +171,8 @@ func chiudi() -> void:
 		script_scheda.consegna()
 	if gioco_scheda != null and is_instance_valid(gioco_scheda):
 		gioco_scheda.consegna()
+	if licenze_scheda != null and is_instance_valid(licenze_scheda):
+		licenze_scheda.consegna()
 	for t in schede:
 		var s = schede[t]
 		if s != null and is_instance_valid(s):

@@ -177,6 +177,36 @@ Table 5 is still below 60: the time goes into the rules written in its own scrip
 **Also new:** high scores kept offline for each table (11 places), and one code base for Linux and the browser. The browser version is only for trying tables: 45 to 60 FPS on our laptop, slower on the mini PC, not measured on a phone yet.
 **Not tested:** whole games played by a person after these changes.
 
+## Part 8: faster multiball, with VUPIICS as the model (1 January 2027)
+With many balls the tables slowed down on the mini PC (i3-6100U, 2 cores). The VPX physics engine costs little: the time went into the exchanges between script,
+physics and drawing written in GDScript, which VUPIICS does not have. **The VPX C++ engine was not changed.** Every change applies to all 2D tables once exported again, and can be switched off.
+
+| Change | How to switch it off |
+|---|---|
+| The game milliseconds (script timers and physics) run in C++ | `--senza_giro_cpp` |
+| A collision no longer stops that loop: the script reads the live ball | `--senza_urti_cpp` |
+| Volume, pan and pitch of sounds already playing are updated in C++ | `--senza_suoni_cpp` |
+| GDScript copies only the parts that changed | `--senza_specchi_cpp` |
+| The old Godot physics is off when the VPX physics is present | `--con_fisica_godot` turns it on again |
+| Drawing groups are handled in C++ | `gruppi_cpp = false` in `play2d_vista.gd` |
+| Ball covers are computed on several cores, within the same frame | `--senza_piu_core` |
+
+**Average frame time on the mini PC, same game before and after** (60 FPS needs 16.6 ms; table numbers as in part 7):
+
+| Table | Balls | Before | After |
+|---|---|---|---|
+| Table 1 | 3 | 17.6 ms | 14.1 ms |
+| Table 2 | 5 | 27.9 ms | 24.3 ms |
+| Table 3 | 7 | 26.5 ms | 19.1 ms |
+| Table 4 | 7 | 20.6 ms | 17.6 ms |
+
+Only table 3 was also measured with the work on several cores (from 20.3 to 19.1 ms). **A steady 60 FPS in multiball is not reached yet**, and some frames are still slower than the average.
+**Check:** games of 2040 to 2400 steps on these four tables, changes on and off: balls, script memory and timers are the same. 4200 balls at random positions, computed
+both ways: none different. Drawing groups: 7 scenes of table 3, no different pixel.
+**Disclosed:** one of our intermediate measurements compared different games and was not reliable. We now compare the time at the same number of balls.
+**Also new:** table credits and licences in both the simple editor and PRO, and inside every exported game; cabinet buttons in the menu.
+**Not tested or faulty:** table 5; multiball on table 1; whole games played by a person. On one table some sounds are missing, for example the plunger: cause not found yet.
+
 ## What is still here and not ours
 No file of the excluded list (2026-12-28). The names and numbers of the script interface are the same as in VPX, because table scripts use them:
 see the section above. The old Windows, ARM and Android libraries still contained the removed code: **removed on 28 December 2026**, not rebuilt, because the

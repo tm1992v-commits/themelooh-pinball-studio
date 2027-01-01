@@ -8,6 +8,7 @@ class_name Esportazione
 
 const DatiAndroid := preload("res://addons/themelooh_pinball_studio/motore/dati_android.gd")
 const LetturaCottura := preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
+const ConsegnaGioco := preload("res://addons/themelooh_pinball_studio/editor/consegna_gioco.gd")
 const PIATTAFORME := {
 	"linux": {"nome": "PC (Linux)", "preset": "Linux x86_64", "est": ".x86_64"},
 	"windows": {"nome": "PC (Windows)", "preset": "Windows x86_64", "est": ".exe"},
@@ -779,8 +780,43 @@ static func prepara_gioco(p: ProgettoEditor, in_cartella := "", browser := false
 	# gioco: il gioco li cerca in gioco/suoni/ accanto al file del tavolo, anche dentro il pacchetto esportato
 	return {"ok": true, "cartella": gioco, "su": copia_suoni_tavolo(d, p.cartella, gioco), "cottura_pack": cp}
 
-## Esporta (bloccante: da chiamare in un thread dall'editor). Ritorna {ok, messaggio, file}.
+## Esporta (bloccante: da chiamare in un thread dall'editor). Ritorna {ok, messaggio, file, testo_ripreso}.
 static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := false) -> Dictionary:
+	if piattaforma not in ["linux", "windows", "pi"] or p.cartella == "":
+		return _esporta_gioco(p, piattaforma, conferma_utente)
+	var tit := ConsegnaGioco.titolo_scelto(p.cartella)
+	var aveva_t := p.desc.has("titolo")
+	var vecchio_t = p.desc.get("titolo")
+	var aveva_n := p.desc.has("nome")
+	var vecchio_n = p.desc.get("nome")
+	if tit != "":
+		p.desc["titolo"] = tit
+		p.desc["nome"] = tit
+	var r: Dictionary = _esporta_gioco(p, piattaforma, conferma_utente)
+	if tit != "":
+		if aveva_t:
+			p.desc["titolo"] = vecchio_t
+		else:
+			p.desc.erase("titolo")
+		if aveva_n:
+			p.desc["nome"] = vecchio_n
+		else:
+			p.desc.erase("nome")
+	if not bool(r.get("ok", false)):
+		return r
+	var titolo := tit if tit != "" else str(p.desc.get("titolo", p.desc.get("nome", "tavolo"))).strip_edges()
+	var file_gioco := str(r.get("file", ""))
+	var c: Dictionary = ConsegnaGioco.consegna(p.cartella, file_gioco, piattaforma, titolo, p.desc)
+	if not bool(c.get("ok", false)):
+		return {"ok": false, "messaggio": "Gioco esportato ma non consegnato: %s. Il gioco è rimasto in %s" % [str(c.get("messaggio", "")), file_gioco.get_base_dir()], "file": file_gioco, "testo_crediti": str(c.get("testo_crediti", ""))}
+	r["messaggio"] = str(r.get("messaggio", "")) + " Cartella: " + str(c.get("messaggio", ""))
+	r["file"] = str(c.get("file", ""))
+	r["testo_ripreso"] = bool(c.get("testo_ripreso", false))
+	r["testo_crediti"] = str(c.get("testo_crediti", ""))
+	return r
+
+## Esporta il gioco (corpo di sempre). Ritorna {ok, messaggio, file}.
+static func _esporta_gioco(p: ProgettoEditor, piattaforma: String, conferma_utente := false) -> Dictionary:
 	if not PIATTAFORME.has(piattaforma):
 		return {"ok": false, "messaggio": "Piattaforma sconosciuta: " + piattaforma}
 	if piattaforma == "android" and not conferma_utente:

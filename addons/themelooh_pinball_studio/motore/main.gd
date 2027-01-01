@@ -80,6 +80,9 @@ func _mem(fase: String) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# cursore_nascosto: il cursore del mouse non si vede durante la partita (vedi cursore.gd)
+	var cursore = preload("res://addons/themelooh_pinball_studio/motore/cursore.gd").new()
+	add_child(cursore)
 	Barra.passo("avvio")
 	_mem("avvio")
 	# menu3: NUOVA PARTITA dal menu riapre il tavolo da capo (in VUPIICS: chiudi e riapri), poi gettone e START da soli
@@ -220,6 +223,7 @@ func _ready() -> void:
 		add_child(menu)
 		menu.prepara(vista, regole)
 		menu.ricomincia.connect(_ricomincia)
+		cursore.menu = menu
 		scrivi_nome = ScriviNome.new()
 		scrivi_nome.regole = regole
 		scrivi_nome.stile = {"col_a": menu.col_a, "col_b": menu.col_b, "col_testo": menu.col_testo, "font": menu.font, "font_titolo": menu.font_titolo}

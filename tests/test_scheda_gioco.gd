@@ -50,15 +50,16 @@ func _corpo() -> void:
 	sc.titolo.focus_exited.emit()
 	_prova("2a) il titolo arriva nel documento",
 		str(doc.gioco.get("titolo", "")) == "Tavolo Prova", str(doc.gioco))
-	for campo in ["come_si_gioca", "missioni", "crediti"]:
+	for campo in ["come_si_gioca", "missioni"]:
 		var te: TextEdit = sc.testi[campo]
 		te.text = "Testo di " + campo
 		te.focus_exited.emit()
 	var t_ok := true
-	for campo in ["come_si_gioca", "missioni", "crediti"]:
+	for campo in ["come_si_gioca", "missioni"]:
 		if str(doc.gioco.get(campo, "")) != "Testo di " + campo:
 			t_ok = false
-	_prova("2b) i tre testi lunghi arrivano nel documento", t_ok, str(doc.gioco))
+	_prova("2b) crediti non sono nella scheda Gioco", not sc.testi.has("crediti"), str(sc.testi.keys()))
+	_prova("2b) i due testi lunghi arrivano nel documento", t_ok, str(doc.gioco))
 	var attesi_col := {"col_a": Color(1, 0.5, 0), "col_b": Color(0.2, 0.4, 0.8),
 		"col_testo": Color(1, 1, 1), "col_fondo": Color(0, 0, 0.05, 0.8),
 		"col_pannello": Color(0.1, 0.1, 0.2, 0.9)}
@@ -143,7 +144,7 @@ func _corpo() -> void:
 	await get_tree().process_frame
 	_prova("6) cambiando documento si vedono i dati del nuovo",
 		sc.titolo.text == "Altro tavolo" and sc.testi["missioni"].text == "Missioni due" \
-			and sc.testi["crediti"].text == "" \
+			and not sc.testi.has("crediti") \
 			and sc.colori["col_a"].color.to_html() == Color.html("#112233").to_html() \
 			and sc.pagine.size() == 1 and (sc.pagine[0]["titolo"] as LineEdit).text == "P1" \
 			and (sc.pagine[0]["testo"] as TextEdit).text == "T1",
@@ -265,7 +266,7 @@ func _corpo() -> void:
 		doc2._passi.size() == passi7, "%d → %d" % [passi7, doc2._passi.size()])
 
 	# 8) passare a un'altra scheda con un testo a metà lo salva
-	sc.testi["crediti"].text = "Crediti a metà"
+	g.licenze_scheda.crediti.text = "Crediti a metà"
 	g._tabs.current_tab = g.schede["materiale"].get_index()
 	_prova("8) passando a un'altra scheda il testo a metà si salva",
 		str(doc2.gioco.get("crediti", "")) == "Crediti a metà", str(doc2.gioco))

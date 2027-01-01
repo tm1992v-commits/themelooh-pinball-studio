@@ -49,6 +49,12 @@ var _cpp = null
 var _cpp_pronto := false
 # F6: --senza_accesi spegne in C++ il taglio dei quad add* alle celle accese (usa_accesi(false))
 var _senza_accesi := false
+## F15 (01/01/2027): le coperture delle palline visibili si calcolano tutte insieme su piu' core
+## (Play2DPallaCpp.maschere). Sono pronte nello stesso fotogramma, quindi nessun ritardo nel disegno.
+## Interruttore: --senza_piu_core la riporta a una pallina alla volta (palline_piu_core = false).
+## Prova: con l'interruttore acceso e spento i pixel del disegno sono uguali.
+## Problemi e rimedi: se una pallina viene disegnata sbagliata, spegnere con --senza_piu_core.
+var palline_piu_core := true
 # G5d: i quad del fotogramma li prepara e disegna il C++ se la libreria ha disegna_quad
 var _quad_cpp := ClassDB.class_exists("Play2DDisegnoCpp") and ClassDB.class_has_method("Play2DDisegnoCpp", "disegna_quad")
 
@@ -187,6 +193,8 @@ func _init(dati_: Play2DDati, fonte_: Play2DFonte) -> void:
 	for a in OS.get_cmdline_user_args():
 		if str(a) == "--senza_accesi":
 			_senza_accesi = true
+		if str(a) == "--senza_piu_core":
+			palline_piu_core = false
 	dati = dati_
 	fonte = fonte_
 	scelte = Play2DScelte.new(dati, fonte)
@@ -237,6 +245,8 @@ func _chiudi_velo_in_corso() -> void:
 
 
 func _libera_voci() -> void:
+	if _cpp != null and _cpp.has_method("dimentica_voci"):
+		_cpp.call("dimentica_voci")
 	for v in _voci:
 		var rid: RID = v["rid"]
 		if rid.is_valid():
@@ -451,11 +461,24 @@ func _comandi_cpp() -> Array:
 		out.append_array(rd.get("prima", []))
 		if not dati.distanza.is_empty():
 			# Play2D.cpp:4104-4108: DrawBallMasked per ogni pallina visibile; idx = n++ (solo le visibili)
-			var n_vis := 0
+			var viste: Array = []
 			for b in palline:
 				if bool((b as Dictionary).get("visibile", true)):
-					_aggiungi_palla(out, "palline", b, n_vis, true)
-					n_vis += 1
+					viste.append(b)
+			var pose = null
+			if not viste.is_empty() and dati.ha_vp and Play2DPalla._cpp_esiste():
+				pose = Play2DPalla.pose_attive(dati, scelte)
+			# F15: tutte le palline insieme con Play2DPallaCpp.maschere (piu' core)
+			var fatte = null
+			if viste.size() >= 2 and palline_piu_core and pose != null:
+				fatte = Play2DPalla.maschere(dati, viste, scelte, pose, true)
+			var n_vis := 0
+			for b in viste:
+				var gia = null
+				if fatte is Array and n_vis < (fatte as Array).size():
+					gia = fatte[n_vis]
+				_aggiungi_palla(out, "palline", b, n_vis, true, pose, gia)
+				n_vis += 1
 			# Play2D.cpp:4109: DrawParts(rd, mvp, true)
 			out.append_array(rd.get("sopra_palline", []))
 		else:
@@ -1020,13 +1043,13 @@ func _aggiungi_toppa(out: Array, passo: String, m: Dictionary, indice: int) -> v
 	}))
 
 
-func _aggiungi_palla(out: Array, passo: String, ball: Dictionary, indice := -1, con_maschera := false) -> void:
+func _aggiungi_palla(out: Array, passo: String, ball: Dictionary, indice := -1, con_maschera := false, pose = null, gia = null) -> void:
 	# con_maschera = true: DrawBallMasked (1580-2031, G5, il calcolo e' in Play2DPalla); false: DrawBall (1530-1544),
 	# il ramo vecchio senza distanza.bin (4122-4132).
 	var p: Vector3 = ball["pos"]
 	var raggio := float(ball["raggio"])
 	if con_maschera:
-		var m: Dictionary = Play2DPalla.maschera(dati, ball, scelte, fonte, aspetto_uscita)
+		var m: Dictionary = gia if gia != null else Play2DPalla.maschera(dati, ball, scelte, fonte, aspetto_uscita, pose)
 		if not bool(m.get("disegna", false)):
 			return
 		if bool(m.get("intera", false)):
@@ -1074,6 +1097,14 @@ func _aggiorna_disegno() -> void:
 	disegni_eseguiti += 1
 
 
+## true solo nella finestra opaca: lì l'alfa del bersaglio non si vede, quindi il passaggio finale non serve.
+## Nei SubViewport e nelle foto trasparenti l'alfa resta come prima.
+func _finestra_opaca() -> bool:
+	if not is_inside_tree():
+		return false
+	return get_viewport() == get_tree().root and not get_viewport().transparent_bg
+
+
 ## Q1 (18/12/2026): alfa finale come VUPIICS Play2D.cpp 4177-4196 (R21I): dopo tutti i comandi del fotogramma un
 ## rettangolo che copre TUTTA la finestra (bande del fit comprese) riscrive gli stessi colori con alfa 1. In Godot la
 ## fusione dei canvas item non tocca l'alfa del bersaglio: serve blend_disabled (sostituisce RGBA) + la lettura dello
@@ -1081,6 +1112,11 @@ func _aggiorna_disegno() -> void:
 ## nelle coordinate locali del nodo (che adatta_a scala e trasla sui pixel della cottura).
 func _disegna_alfa() -> void:
 	if not alfa_finale:
+		return
+	# finestra opaca: l'alfa del bersaglio si ignora, il passaggio a tutto schermo e' inutile
+	if not alfa_sempre and _finestra_opaca():
+		if _alfa_rid.is_valid():
+			RenderingServer.canvas_item_clear(_alfa_rid)
 		return
 	if not _alfa_rid.is_valid():
 		_alfa_rid = RenderingServer.canvas_item_create()
@@ -1109,7 +1145,7 @@ func _disegna_alfa() -> void:
 		uvs, PackedInt32Array(), PackedFloat32Array(), RID())
 
 
-func _voce_libera(indice: int) -> Dictionary:
+func _crea_voce(indice: int) -> void:
 	while _voci.size() <= indice:
 		var rid := RenderingServer.canvas_item_create()
 		RenderingServer.canvas_item_set_parent(rid, get_canvas_item())
@@ -1123,6 +1159,10 @@ func _voce_libera(indice: int) -> Dictionary:
 			"add": _nuovo_materiale(SHADER_FLASHER_ADD),
 			"abs": _nuovo_materiale(SHADER_FLASHER_ABS),
 		}})
+
+
+func _voce_libera(indice: int) -> Dictionary:
+	_crea_voce(indice)
 	var v: Dictionary = _voci[indice]
 	RenderingServer.canvas_item_clear(v["rid"])
 	return v
@@ -1148,6 +1188,26 @@ func _copia_schermo(z: int) -> void:
 	_bb_usate += 1
 
 
+## Rettangolo che contiene i 4 angoli del comando (coordinate locali del nodo), allargato di 4 pixel
+## (margine per l'arrotondamento al pixel).
+func _rett_flasher(cmd: Dictionary) -> Rect2:
+	var ang: Array = cmd.get("angoli", [])
+	if ang.size() != 4:
+		return Rect2()
+	var p: Vector2 = ang[0]
+	var r := Rect2(p, Vector2.ZERO)
+	for k in range(1, 4):
+		r = r.expand(ang[k])
+	return r.grow(4.0)
+
+
+## Rettangolo dello schermo in coordinate locali del nodo (per sapere cosa si vede).
+func _schermo_locale() -> Rect2:
+	if not is_inside_tree():
+		return Rect2()
+	return get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+
+
 func _inizia_copie() -> void:
 	_bb_usate = 0
 
@@ -1162,6 +1222,14 @@ func _fine_copie() -> void:
 ## Gli script lasciano i bagliori spenti «visibili» a forza quasi zero, e ognuno faceva copiare lo schermo intero.
 const BAGLIORE_NULLO := 0.0015
 var salta_invisibili := true   # le prove lo spengono per confrontare i due disegni
+var copie_ridotte := true      # salta i bagliori fuori schermo e riusa la copia quando nessuno ci ha disegnato sopra; false = una copia per bagliore, come prima
+## F13 (01/01/2027): il giro dei gruppi di _disegna_comandi lo fa il C++ (disegna_gruppi), con z, materiale e
+## parametri mandati solo se cambiati; false = il giro in GDScript di prima (rimedio se un bagliore resta del colore
+## sbagliato).
+var gruppi_cpp := true
+var _ultimo_cpp := false       # true = l'ultimo fotogramma e' passato dal C++ (lo stato ricordato e' valido)
+var alfa_sempre := false       # true = alfa finale anche nella finestra opaca, come prima
+
 func _bagliore_nullo(cmd: Dictionary) -> bool:
 	var c: Color = cmd["colore"]
 	var m := absf(float(cmd.get("modula", 0.9)))
@@ -1171,10 +1239,22 @@ func _bagliore_nullo(cmd: Dictionary) -> bool:
 func _disegna_comandi(cmds: Array) -> void:
 	# Play2D.cpp:4104: s_coverFrame++ una volta per fotogramma (giro delle texture della toppa)
 	_cover_frame += 1
+	if gruppi_cpp and _cpp != null and _cpp.has_method("disegna_gruppi"):
+		if not _ultimo_cpp:
+			_cpp.call("dimentica_voci")
+		_cpp.call("disegna_gruppi", cmds, _voci, _materiali, _pagine,
+			_schermo_locale() if copie_ridotte else Rect2(), salta_invisibili, copie_ridotte,
+			_crea_voce, _copia_schermo, _texture_flasher_comando, _texture_toppa)
+		_ultimo_cpp = true
+		return
+	_ultimo_cpp = false
 	var indice_voce := 0
 	## G8: z_index dei canvas item in ordine di disegno; i BackBufferCopy prendono lo z successivo (distinto dal canvas
 	## item che precede e da quello che segue). I gruppi restano nell'ordine di prima, solo con z distanziati.
 	var z_voce := 0
+	var visibile := _schermo_locale() if copie_ridotte else Rect2()
+	var copia_buona := false        # la copia dello schermo e' ancora fresca
+	var disegnati: Array[Rect2] = [] # aree toccate dai flasher dopo l'ultima copia
 	var i := 0
 	while i < cmds.size():
 		var fus := str((cmds[i] as Dictionary)["fusione"])
@@ -1188,9 +1268,25 @@ func _disegna_comandi(cmds: Array) -> void:
 		if modo_fl == 1 and salta_invisibili and _bagliore_nullo(cmds[i]):
 			i = j
 			continue
+		var rf := Rect2()
 		if modo_fl == 1:
-			_copia_schermo(z_voce)
-			z_voce += 1
+			rf = _rett_flasher(cmds[i])
+			# fuori schermo: non si vede, si salta
+			if copie_ridotte and visibile.has_area() and rf.has_area() and not visibile.intersects(rf):
+				i = j
+				continue
+			# copia fresca solo se serve davvero
+			var serve := not copie_ridotte or not copia_buona or not rf.has_area()
+			if not serve:
+				for d in disegnati:
+					if d.intersects(rf):
+						serve = true
+						break
+			if serve:
+				_copia_schermo(z_voce)
+				z_voce += 1
+				copia_buona = true
+				disegnati.clear()
 		var voce := _voce_libera(indice_voce)
 		var rid: RID = voce["rid"]
 		RenderingServer.canvas_item_set_z_index(rid, z_voce)
@@ -1278,6 +1374,16 @@ func _disegna_comandi(cmds: Array) -> void:
 						PackedInt32Array(), PackedFloat32Array(), trid)
 			k = k2
 		_t_fine("disegna.poligoni", tp)
+		# cose disegnate sopra la copia: chiunque non sia un flasher la sporca, i flasher solo nella loro area
+		if fus == "flasher_vivo":
+			for kk in range(i, j):
+				var rk := _rett_flasher(cmds[kk] as Dictionary)
+				if rk.has_area():
+					disegnati.append(rk)
+				else:
+					copia_buona = false
+		else:
+			copia_buona = false
 		indice_voce += 1
 		i = j
 	# le voci del pool non usate restano vuote (gia' pulite in _voce_libera le prossime volte)

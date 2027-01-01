@@ -4,13 +4,20 @@
 ## modifiche e licenza. Tutta la scrittura passa da LicenzePro.imposta.
 
 class_name SchedaLicenzePro
-extends VBoxContainer
+extends ScrollContainer
 
+const CreditiTavolo := preload("res://addons/themelooh_pinball_studio/editor/crediti_tavolo.gd")
 const COLORE_NON_LIBERA := Color(0.95, 0.62, 0.10)
 const CAMPI_TESTO := ["autore", "fonte", "modifiche"]
 const AVVISI := {"autore": "Autore", "fonte": "Fonte", "modifiche": "Modifiche"}
+const TESTO_CREDITI := "Crediti: scrivi quello che vuoi, cambialo o cancellalo tutto. Nel gioco esportato diventano il file CREDITI.txt, nella cartella CREDITI_E_LICENZE."
+const TESTO_OBBLIGATORI := "Attribuzioni obbligatorie: TPS le aggiunge da solo"
 
 var doc = null
+var _radice: VBoxContainer = null
+var crediti: TextEdit
+var rimetti: Button
+var obbligatori: TextEdit
 var conto: Label
 var elenco: ItemList
 var autore: LineEdit
@@ -23,6 +30,7 @@ var errore: Label
 
 var _costruito := false
 var _riempiendo := false
+var _carico := false
 var _per_chiave: Dictionary = {}
 var _sigle: Array = []
 
@@ -36,24 +44,54 @@ func imposta_documento(d) -> void:
 
 func _costruisci() -> void:
 	_costruito = true
+	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_radice = VBoxContainer.new()
+	_radice.name = "Radice"
+	_radice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_radice.add_theme_constant_override("separation", 6)
+	add_child(_radice)
+	var et_cred := Label.new()
+	et_cred.text = TESTO_CREDITI
+	et_cred.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radice.add_child(et_cred)
+	crediti = TextEdit.new()
+	crediti.name = "crediti"
+	crediti.custom_minimum_size = Vector2(0, 200)
+	crediti.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	crediti.focus_exited.connect(_su_crediti)
+	_radice.add_child(crediti)
+	rimetti = Button.new()
+	rimetti.text = "Rimetti il testo pronto"
+	rimetti.pressed.connect(_su_rimetti)
+	_radice.add_child(rimetti)
+	var et_ob := Label.new()
+	et_ob.text = TESTO_OBBLIGATORI
+	et_ob.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radice.add_child(et_ob)
+	obbligatori = TextEdit.new()
+	obbligatori.name = "Obbligatori"
+	obbligatori.custom_minimum_size = Vector2(0, 120)
+	obbligatori.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	obbligatori.editable = false
+	_radice.add_child(obbligatori)
 	conto = Label.new()
-	add_child(conto)
+	_radice.add_child(conto)
 	elenco = ItemList.new()
 	elenco.select_mode = ItemList.SELECT_MULTI
 	elenco.custom_minimum_size = Vector2(420, 180)
 	elenco.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	elenco.multi_selected.connect(_su_scelta)
-	add_child(elenco)
+	_radice.add_child(elenco)
 	for campo in CAMPI_TESTO:
 		var le := LineEdit.new()
 		le.placeholder_text = str(AVVISI[campo])
-		add_child(le)
+		_radice.add_child(le)
 		set(campo, le)
 	autore = get("autore")
 	fonte = get("fonte")
 	modifiche = get("modifiche")
 	licenza = OptionButton.new()
-	add_child(licenza)
+	_radice.add_child(licenza)
 	for sigla in LicenzeProgetto.LICENZE.keys():
 		var info: Dictionary = LicenzeProgetto.LICENZE[sigla]
 		licenza.add_item(str(info.get("nome", sigla)))
@@ -63,18 +101,25 @@ func _costruisci() -> void:
 	applica = Button.new()
 	applica.text = "Applica alle scelte"
 	applica.pressed.connect(_su_applica)
-	add_child(applica)
+	_radice.add_child(applica)
 	mia = Button.new()
 	mia.text = "È mia"
 	mia.pressed.connect(_su_mia)
-	add_child(mia)
+	_radice.add_child(mia)
 	errore = Label.new()
-	add_child(errore)
+	errore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radice.add_child(errore)
 
 
-func aggiorna() -> void:
+func aggiorna(forza := false) -> void:
 	if doc == null or not _costruito:
 		return
+	_carico = true
+	if crediti != null and (forza or not crediti.has_focus()):
+		crediti.text = _testo_credito_attuale()
+	if obbligatori != null:
+		obbligatori.text = LicenzePro.testo_crediti(doc)
+	_carico = false
 	var scelte := _chiavi_scelte()
 	elenco.clear()
 	_per_chiave.clear()
@@ -105,6 +150,51 @@ func aggiorna() -> void:
 	else:
 		conto.text = "Tutte a posto (%d)" % ordinate.size()
 	_riempi_campi()
+
+
+## 01/01/2027: il testo dei crediti che vale adesso per il documento (scritto o testo pronto).
+func _testo_credito_attuale() -> String:
+	if doc == null:
+		return ""
+	var g: Dictionary = doc.gioco if doc.gioco is Dictionary else {}
+	var nome := str(doc.tavola.get("name", "")) if doc.tavola is Dictionary else ""
+	var titolo := str(g.get("titolo", nome))
+	if titolo == "":
+		titolo = nome
+	var autore := str(doc.tavola.get("author", "")) if doc.tavola is Dictionary else ""
+	return CreditiTavolo.testo(g, titolo, autore)
+
+
+## Consegna al documento il testo dei crediti in corso (cambio scheda, chiusura).
+func consegna() -> void:
+	if doc == null or crediti == null:
+		return
+	if crediti.text != _testo_credito_attuale():
+		_scrivi_crediti(crediti.text)
+
+
+func _su_crediti() -> void:
+	if _carico or doc == null or crediti == null:
+		return
+	if crediti.text != _testo_credito_attuale():
+		_scrivi_crediti(crediti.text)
+
+
+func _su_rimetti() -> void:
+	if doc == null:
+		return
+	_scrivi_crediti(null)
+	aggiorna(true)
+
+
+func _scrivi_crediti(valore) -> void:
+	if doc == null:
+		return
+	var e: String = doc.imposta_gioco("crediti", valore)
+	if errore != null:
+		errore.text = e
+	if e != "":
+		aggiorna(true)
 
 
 func _indice_chiave(chiave: String) -> int:

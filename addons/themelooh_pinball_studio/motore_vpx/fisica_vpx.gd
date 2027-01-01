@@ -138,6 +138,8 @@ var _limiti_inviati := false
 ## chiamato _evento_mondo in questo passo (lo script può aver reagito).
 var _da_spingere := true
 var _specchi_vecchi := false
+## F14: messo da script_tavolo_vpx: durante un urto con il giro che continua gli specchi si copiano solo se GDScript li chiede.
+var specchi_a_richiesta := false
 var _evento_nel_passo := false
 static var solo_gdscript := false        # prove: costruisce il prossimo motore senza mondo C++ (confronto)
 
@@ -799,6 +801,15 @@ var _mobili_mondo: Array = []           # [pezzo GDScript, id nel mondo] di spin
 var _letto_mob := {}                    # pezzo → stato letto dal mondo
 var _crudo_mob := {}                    # id → ultimi numeri letti dal mondo: se uguali non si ricopia
 var _crudo_bz := {}
+## F12 (01/01/2027): il motore C++ dice con una chiamata sola quali pezzi mobili, bersagli e buche sono cambiati;
+## GDScript rilegge solo quelli. Interruttore: --senza_specchi_cpp riporta alla rilettura di tutti.
+## Rimedio se un bersaglio o una buca sembra «indietro»: avviare con --senza_specchi_cpp (o richiamare _prepara_specchi_veloci).
+var specchi_veloci := not Parametri.argomenti.has("senza_specchi_cpp")
+var _sv_mobili := PackedInt32Array()
+var _sv_bersagli := PackedInt32Array()
+var _sv_buche := PackedInt32Array()
+var _sv_buche_k: Array = []
+var _sv_pronti := false
 
 ## Perché il tavolo non può andare tutto in C++ ("" = può). Codice nostro.
 func _mondo_impossibile() -> String:
@@ -859,6 +870,7 @@ func _prepara_mondo() -> bool:
 	_id_statico = {}
 	_letto_pal = []
 	_mobili_mondo = []
+	_sv_pronti = false
 	_letto_mob = {}
 	_crudo_mob = {}
 	_genere_di = {}
@@ -890,6 +902,7 @@ func _prepara_mondo() -> bool:
 				mondo.muro_cancello(mm[1], _id_statico.get(mm[0].blockseg, -1))
 		# bersagli: stato del pezzo (le forme sono già nel mondo, con la parte «bersaglio»)
 		_bersagli_mondo = []
+		_sv_pronti = false
 		_letto_bz = {}
 		_crudo_bz = {}
 		for bz in bersagli.values():
@@ -903,6 +916,7 @@ func _prepara_mondo() -> bool:
 			_mondo_statico(u)
 		# bersagli: stato del pezzo (le forme sono già nel mondo, con la parte «bersaglio»)
 		_bersagli_mondo = []
+		_sv_pronti = false
 		_letto_bz = {}
 		_crudo_bz = {}
 		for bz in bersagli.values():
@@ -969,6 +983,7 @@ func _mondo_statico(u) -> void:
 				1.0 if u.enabled else 0.0]), m)
 			if kid >= 0:
 				_buche_mondo[u] = kid
+				_sv_pronti = false
 	if sid >= 0:
 		_id_statico[u] = sid
 
@@ -1018,6 +1033,7 @@ func _mondo_mobile(mv) -> void:
 		push_warning("FisicaVPX: pezzo mobile non creato nel motore C++: " + str(mv.parte))
 		return
 	_mobili_mondo.append([mv, id])
+	_sv_pronti = false
 	_leggi_mobile(mv, id)
 
 ## 17/12/2026 (ordine di costruzione): il genere della parte C++ di ogni pezzo, uno solo per nome come in VPX (una parte
@@ -1055,8 +1071,8 @@ func _generi_dei_pezzi() -> Dictionary:
 ## evento dal codice VPX (dentro il passo, come in VPX): diventa l'evento del gioco con il nome del pezzo
 func _evento_mondo(pid: int, dispid: int, palla_id: int, valore: float) -> void:
 	_evento_nel_passo = true
-	if _specchi_vecchi:
-		_leggi_specchi()              # l'evento legge lo stato vivo, come in VUPIICS
+	if _specchi_vecchi and not specchi_a_richiesta:
+		_leggi_specchi()              # l'evento legge lo stato vivo, come in VUPIICS (se non a richiesta)
 	var b = _palla_mondo.get(palla_id)
 	if b != null:
 		_leggi_palla(b, palla_id)
@@ -1119,11 +1135,14 @@ func _leggi_palla(b, id: int) -> void:
 	_letto[b] = [b.pos, b.vel, b.angmom, b.locked_in_kicker]
 
 ## buche: pallina presa (id del mondo → specchio GDScript)
+func _aggiorna_buca(k, id: int) -> void:
+	var st: PackedInt32Array = mondo.buca_stato(id)
+	k.palla_presa = _palla_mondo.get(st[0])
+	k.ultima_presa = _palla_mondo.get(st[1])
+
 func _aggiorna_buche() -> void:
 	for k in _buche_mondo:
-		var st: PackedInt32Array = mondo.buca_stato(_buche_mondo[k])
-		k.palla_presa = _palla_mondo.get(st[0])
-		k.ultima_presa = _palla_mondo.get(st[1])
+		_aggiorna_buca(k, _buche_mondo[k])
 
 ## azioni dello script su una buca col motore C++ (Kick, CreateBall, DestroyBall)
 func buca_mondo(k, cosa: String, a: Array):
@@ -1394,6 +1413,7 @@ func chiudi() -> void:
 	_crudo_mob.clear(); _crudo_bz.clear()
 	_id_mondo.clear(); _palla_mondo.clear(); _buche_mondo.clear(); _bersagli_mondo.clear()
 	_mobili_mondo.clear(); _id_statico.clear()
+	_sv_pronti = false
 
 ## Tutto ciò che prima di mondo.avanza_ms(n) porta nel mondo gli specchi scritti dal gioco o dallo script.
 func _spingi_specchi() -> void:
@@ -1414,17 +1434,60 @@ func _spingi_specchi() -> void:
 		_spingi_bersaglio(e[0], e[1])
 	_da_spingere = false
 
+## F12 (01/01/2027): elenchi degli id nel mondo (stesso ordine delle liste GDScript) per la chiamata unica specchi_cambiati().
+func _prepara_specchi_veloci() -> void:
+	_sv_mobili = PackedInt32Array()
+	_sv_bersagli = PackedInt32Array()
+	_sv_buche = PackedInt32Array()
+	_sv_buche_k = []
+	for e in _mobili_mondo:
+		_sv_mobili.append(e[1])
+	for e in _bersagli_mondo:
+		_sv_bersagli.append(e[1])
+	for k in _buche_mondo:
+		_sv_buche_k.append(k)
+		_sv_buche.append(_buche_mondo[k])
+	mondo.specchi_dimentica()
+	_sv_pronti = true
+
 ## Tutto ciò che prima si faceva dopo mondo.avanza_ms(n): riporta gli specchi allo stato vero del mondo.
 func _leggi_specchi(tutto := true) -> void:
-	for e in _mobili_mondo:
-		_leggi_mobile(e[0], e[1], tutto)
-	_aggiorna_bersagli(tutto)
-	tempo_ms = mondo.tempo_ms()
-	conta_giri = mondo.giri()
-	for b in palline:
-		if _id_mondo.has(b):
-			_leggi_palla(b, _id_mondo[b])
-	_aggiorna_buche()
+	if specchi_veloci and mondo.has_method("specchi_cambiati"):
+		if not _sv_pronti:
+			_prepara_specchi_veloci()
+		var c: PackedInt32Array = mondo.specchi_cambiati(_sv_mobili, _sv_bersagli, _sv_buche)
+		var ci := 0
+		while ci + 1 < c.size():
+			if c[ci] == 0 and c[ci + 1] < _mobili_mondo.size():
+				var em = _mobili_mondo[c[ci + 1]]
+				_leggi_mobile(em[0], em[1], true)
+			elif c[ci] == 1 and c[ci + 1] < _bersagli_mondo.size():
+				var eb = _bersagli_mondo[c[ci + 1]]
+				_leggi_bersaglio(eb[0], eb[1], true)
+			ci += 2
+		tempo_ms = mondo.tempo_ms()
+		conta_giri = mondo.giri()
+		for b in palline:
+			if _id_mondo.has(b):
+				_leggi_palla(b, _id_mondo[b])
+		ci = 0
+		while ci + 1 < c.size():
+			if c[ci] == 2 and c[ci + 1] < _sv_buche_k.size():
+				_aggiorna_buca(_sv_buche_k[c[ci + 1]], _sv_buche[c[ci + 1]])
+			ci += 2
+		for k in _buche_mondo:
+			if k.palla_presa != null:
+				_aggiorna_buca(k, _buche_mondo[k])
+	else:
+		for e in _mobili_mondo:
+			_leggi_mobile(e[0], e[1], tutto)
+		_aggiorna_bersagli(tutto)
+		tempo_ms = mondo.tempo_ms()
+		conta_giri = mondo.giri()
+		for b in palline:
+			if _id_mondo.has(b):
+				_leggi_palla(b, _id_mondo[b])
+		_aggiorna_buche()
 	for i in palette.size():
 		var st: PackedFloat32Array = mondo.stato_paletta(i)
 		var pv = palette[i]
@@ -1493,3 +1556,19 @@ func avanza_ms_leggero() -> void:
 		_leggi_specchi()          # lo script ha reagito a un urto: come nel passo intero
 		_da_spingere = true
 		_ritorni_passo()
+
+
+## F9: il giro dei ms nel C++ (script_tavolo_vpx.gd giro_cpp). Vero se il passo adesso sarebbe quello leggero, senza niente da spingere.
+func pronta_al_giro() -> bool:
+	return mondo != null and _ritorni.is_empty() and _limiti_inviati and not _da_spingere
+
+func giro_passato(ms: int, passi: bool) -> void:
+	tempo_ms = ms
+	if passi:
+		_specchi_vecchi = true
+
+func fine_ms_con_eventi() -> void:
+	tempo_ms = mondo.tempo_ms()
+	_leggi_specchi()
+	_da_spingere = true
+	_ritorni_passo()

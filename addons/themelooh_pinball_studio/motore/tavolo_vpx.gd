@@ -256,6 +256,7 @@ func _ready() -> void:
 	else:
 		_spegni_campi_del_script()
 	_ferma_campi_senza_script()
+	_spegni_fisica_godot()
 	for k in d:
 		if d[k] is Array:
 			for e in d[k]:
@@ -282,10 +283,48 @@ func _ready() -> void:
 		_tick_prima = Engine.physics_ticks_per_second
 		Engine.physics_ticks_per_second = TICK_VPX
 
+## F10 (01/01/2027): LA FISICA 2D DI GODOT SPENTA COL MOTORE VPX. Le palline le muove solo VPX; quella di Godot girava a vuoto
+## a ogni passo. Qui si conserva ciò che il gioco ne leggeva: la velocità delle palline (spostamento / passo, come Godot).
+## Interruttore: --con_fisica_godot la lascia accesa. Prova: partite identiche sui 5 tavoli, palette che girano sullo schermo.
+## Problemi e rimedi: se un pezzo nuovo usa Area2D o corpi di Godot col motore VPX non riceve eventi: deve usare quelli di VPX.
+var fisica_godot_spenta := false
+var _pos_prima := {}            # Pallina -> posizione del passo prima
+var _vel_prossima := {}         # Pallina -> velocità che si legge dal passo dopo
+
+func _spegni_fisica_godot() -> void:
+	if Engine.is_editor_hint() or fisica == null or Parametri.argomenti.has("con_fisica_godot"):
+		return
+	for gruppo in [palette, mobili]:
+		for id in gruppo:
+			if gruppo[id] is AnimatableBody2D:
+				(gruppo[id] as AnimatableBody2D).sync_to_physics = false
+	PhysicsServer2D.set_active(false)
+	fisica_godot_spenta = true
+
+## La velocità letta in questo passo è lo spostamento del passo prima, come la dava Godot (stesso limite di Pallina).
+func _velocita_palline() -> void:
+	var vmax := Parametri.f("velocita_max", 2600.0)
+	for b in _vel_prossima:
+		if is_instance_valid(b):
+			b.linear_velocity = (_vel_prossima[b] as Vector2).limit_length(vmax)
+	_vel_prossima.clear()
+
+func _annota_velocita(delta: float) -> void:
+	var ora := {}
+	for b in palline:
+		if not is_instance_valid(b) or not _vpx_di.has(b):
+			continue
+		ora[b] = b.global_position
+		_vel_prossima[b] = (b.global_position - (_pos_prima[b] as Vector2)) / delta if _pos_prima.has(b) else Vector2.ZERO
+	_pos_prima = ora
+
 const TICK_VPX := 60
 var _tick_prima := 0
 
 func _exit_tree() -> void:
+	if fisica_godot_spenta:
+		PhysicsServer2D.set_active(true)
+		fisica_godot_spenta = false
 	if _tick_prima > 0:
 		Engine.physics_ticks_per_second = _tick_prima
 		_tick_prima = 0
@@ -339,6 +378,13 @@ func suoni_dallo_script() -> bool:
 ## A1b: i segnali dello script vero del tavolo → Audio (voci separate, pan sul bus della voce, ripetizioni, tono).
 func _suono_dello_script(dati: Dictionary) -> void:
 	Audio.suona_script(dati)
+	# F11: un suono in ciclo già partito lo aggiorna il C++ (volume, pan, tono), senza ripassare di qui
+	if int(dati.get("ripetizioni", 1)) < 0 and _script_tavolo != null:
+		if Audio.motore_voci == null:
+			Audio.motore_voci = _script_tavolo.motore_delle_voci()
+		if Audio.motore_voci != null:
+			var nome := str(dati.get("nome", "")).to_lower()
+			_script_tavolo.voce_viva(nome, Audio.voce_di(nome))
 
 func _ferma_suono_dello_script(nome: String) -> void:
 	Audio.ferma_script(nome)
@@ -388,6 +434,7 @@ func _accendi_script_vero() -> void:
 	# si sentono davvero. Collegati PRIMA di avvia(): in <Tavolo>_Init lo script può già far partire un suono.
 	st.suono_script.connect(_suono_dello_script)
 	st.suono_fermato.connect(_ferma_suono_dello_script)
+	Audio.motore_voci = st.motore_delle_voci()
 	if st.has_method("file_dei_suoni"):
 		Audio.prepara_script(st.file_dei_suoni())
 		Barra.passo("suoni")
@@ -690,6 +737,8 @@ func _physics_process(delta: float) -> void:
 		super._physics_process(delta)
 		return
 	t_gioco += delta
+	if fisica_godot_spenta:
+		_velocita_palline()
 	# E11a: tilt del tavolo → tasto MechanicalTilt allo script generato (una volta per tilt; si riarma senza tilt)
 	if _script_generato and _script_tavolo != null:
 		if not tilt:
@@ -825,7 +874,13 @@ func _physics_process(delta: float) -> void:
 		# (PhysicsEngine.cpp 584 FireTimers(0) prima del passo) e come il banco (banco_vpx.gd _un_ms).
 		# Senza timer da scattare il passo è leggero: gli specchi non si ricopiano a ogni ms (stesso risultato).
 		fisica.specchi_toccati()
-		for _q in n:
+		var q := 0
+		while q < n:
+			var fatti: int = _script_tavolo.giro_cpp(n - q)      # F9: il giro nel C++, quando si puo'
+			if fatti > 0:
+				q += fatti
+				continue
+			q += 1
 			if _script_tavolo.timer_da_scattare(fisica.tempo_ms):
 				# V3 (25/12/2026): gli specchi li copia lo script alla prima lettura; si rispingono solo se ha toccato la fisica
 				_script_tavolo.scatta_timer(fisica.tempo_ms)
@@ -894,6 +949,8 @@ func _physics_process(delta: float) -> void:
 		if pp.y > dim.y + 200.0 or pp.x < -50.0 or pp.x > dim.x + 50.0 or pp.y < -150.0:
 			_intervento(b, "FUORI")
 			_perdi(b)
+	if fisica_godot_spenta:
+		_annota_velocita(delta)
 	# E11b: la pallina prigioniera del motore VPX porta la pallina di Godot (solo disegno: vista_2d legge tavolo.captive)
 	if not _palle_captive.is_empty() and fisica != null:
 		for vbc in _palle_captive:

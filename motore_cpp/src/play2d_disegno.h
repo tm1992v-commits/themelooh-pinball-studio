@@ -12,9 +12,12 @@
 // GDScript translation, which stays as reference and fallback when this class is missing).
 #pragma once
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
@@ -181,8 +184,33 @@ public:
 	// (stesso disegno del ciclo GDScript di Play2DVista._disegna_comandi). Si ferma e restituisce k su flasher_vivo /
 	// palla_toppa (li disegna il GDScript); restituisce a quando ha finito.
 	static int disegna_quad(const RID &rid, const Array &cmds, int da, int a, const Dictionary &pagine);
+	// F13 (01/01/2027): the groups loop of Play2DVista._disegna_comandi in one C++ call (same drawing and order as
+	// the GDScript reference). z, material and shader parameters are sent to RenderingServer only when they change.
+	// Voices are created on demand through nuova_voce; returns the number of voices used.
+	int disegna_gruppi(const Array &cmds, const Array &voci, const Dictionary &materiali, const Dictionary &pagine,
+		const Rect2 &visibile, bool salta_invisibili, bool copie_ridotte, const Callable &nuova_voce,
+		const Callable &copia_schermo, const Callable &tex_flasher, const Callable &tex_toppa);
+	void dimentica_voci();
 
 private:
+	// F13: state remembered per voice and per flasher material so unchanged values are not re-sent.
+	struct VoceStato {
+		RID rid;
+		int z;
+		RID mat;
+	};
+	struct ParametriMat {
+		Color colore;
+		float alfa = 0;
+		double m = 0;
+		bool ha_colore = false, ha_alfa = false, ha_m = false;
+	};
+	std::vector<VoceStato> statoVoci;
+	std::unordered_map<uint64_t, ParametriMat> parametriMat;
+	static bool baglioreNullo(const Dictionary &cmd);
+	static Rect2 rettFlasher(const Dictionary &cmd);
+	bool disegnaFlasherVivo(const RID &rid, const Dictionary &cmd, ShaderMaterial *mat, const Callable &tex_flasher);
+	void disegnaToppa(const RID &rid, const Dictionary &cmd, const Callable &tex_toppa);
 	static std::string minuscolo(const String &s);
 	static Kind leggiKind(const String &s);
 	static Frame leggiFrame(const Dictionary &jf);

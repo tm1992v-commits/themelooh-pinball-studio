@@ -136,6 +136,19 @@ static func _visita(stato: Dictionary, file: String) -> void:
 				continue
 			if not FileAccess.file_exists(p) and not DirAccess.dir_exists_absolute(p):
 				stato["mancanti"][p] = true
+	# percorso_cursore (01/01/2027): un preload/load con percorso relativo non entra nel gioco esportato (si cercano solo res://):
+	# meglio fermare l'esportazione e dirlo
+	var re_carica: RegEx = stato["re_carica_rel"]
+	if re_carica != null:
+		for riga in testo.split("\n"):
+			if riga.strip_edges().begins_with("#"):
+				continue
+			for m in re_carica.search_all(riga):
+				var p := m.get_string(1)
+				if p.begins_with("res://") or p.begins_with("user://") or p.begins_with("uid://") or p.begins_with("/"):
+					continue
+				if p.get_extension().to_lower() in ["gd", "tscn", "tres", "gdshader"]:
+					stato["mancanti"]["percorso relativo in " + file + ": " + p] = true
 	var re_cl: RegEx = stato["re_classi"]
 	if re_cl != null:
 		var mappa: Dictionary = stato["classi"]
@@ -146,7 +159,8 @@ static func _visita(stato: Dictionary, file: String) -> void:
 
 static func calcola(desc: Dictionary) -> Dictionary:
 	var stato := {"elenco": {}, "coda": [], "mancanti": {}, "re_res": _re("\"(res://[^\"]+)\""),
-		"re_preload": _re("preload\\s*\\(\\s*\"(res://[^\"]+)\"")}
+		"re_preload": _re("preload\\s*\\(\\s*\"(res://[^\"]+)\""),
+		"re_carica_rel": _re("\\b(?:preload|load)\\s*\\(\\s*\"([^\"]+)\"")}
 	var classi := _classi_progetto()
 	stato["classi"] = classi
 	stato["re_classi"] = _re_classi(classi)

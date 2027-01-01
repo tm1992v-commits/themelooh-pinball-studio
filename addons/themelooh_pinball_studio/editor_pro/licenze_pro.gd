@@ -237,10 +237,6 @@ static func testo_crediti(doc) -> String:
 		titolo = nome_tavola
 	righe.append(titolo)
 	righe.append("")
-	var crediti := str(doc.gioco.get("crediti", "")) if doc.gioco is Dictionary else ""
-	if crediti != "":
-		righe.append(crediti)
-		righe.append("")
 	righe.append("Risorse del tavolo")
 	var con_licenza: Array = []
 	var da_completare: Array = []

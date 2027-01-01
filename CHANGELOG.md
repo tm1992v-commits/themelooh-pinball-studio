@@ -4,6 +4,9 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 
 ## Unreleased (0.37-dev)
 
+- **Faster multiball** (2027-01-01): on a mini PC one table with 7 balls went from 26.5 to 19.1 ms per frame, three others are 13-20% faster. A steady
+  60 FPS in multiball is not reached yet. The VPX engine is unchanged; every change has a switch: `docs/project/REWRITE_LOG.md`, part 8.
+- **Credits and licences** (2027-01-01): each table keeps its own, in both editors and inside every exported game.
 - **Faster tables on small PCs** (2026-12-29): during a game our five tables went from 21-58 to 39-86 average FPS on a mini PC. The physics
   code is unchanged and test games are the same line by line. Details and switches: `docs/project/REWRITE_LOG.md`, part 7.
 - **High scores** (2026-12-29): each table keeps its own list of 11 places, without internet.

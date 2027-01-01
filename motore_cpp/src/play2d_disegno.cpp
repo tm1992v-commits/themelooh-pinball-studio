@@ -8,9 +8,12 @@
 #include "play2d_disegno.h"
 
 #include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/shader_material.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/callable.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/rect2.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/rid.hpp>
@@ -53,6 +56,10 @@ void Play2DDisegnoCpp::_bind_methods() {
 		&Play2DDisegnoCpp::griglia_accesa);
 	ClassDB::bind_static_method("Play2DDisegnoCpp", D_METHOD("disegna_quad", "rid", "cmds", "da", "a", "pagine"),
 		&Play2DDisegnoCpp::disegna_quad);
+	ClassDB::bind_method(D_METHOD("disegna_gruppi", "cmds", "voci", "materiali", "pagine", "visibile",
+								 "salta_invisibili", "copie_ridotte", "nuova_voce", "copia_schermo", "tex_flasher", "tex_toppa"),
+		&Play2DDisegnoCpp::disegna_gruppi);
+	ClassDB::bind_method(D_METHOD("dimentica_voci"), &Play2DDisegnoCpp::dimentica_voci);
 }
 
 int Play2DDisegnoCpp::disegna_quad(const RID &rid, const Array &cmds, int da, int a, const Dictionary &pagine) {
@@ -153,6 +160,277 @@ int Play2DDisegnoCpp::disegna_quad(const RID &rid, const Array &cmds, int da, in
 		k = k2;
 	}
 	return a;
+}
+
+// F13 (01/01/2027): forget the state remembered for voices and flasher shader parameters (the canvas items may have
+// been freed or the next frame may come from the GDScript path).
+void Play2DDisegnoCpp::dimentica_voci() {
+	statoVoci.clear();
+	parametriMat.clear();
+}
+
+// Play2DVista._bagliore_nullo: an AB_ADD flasher below 0.0015 adds less than half an 8-bit step and is skipped.
+bool Play2DDisegnoCpp::baglioreNullo(const Dictionary &cmd) {
+	const Color c = cmd.get("colore", Color());
+	const double m = std::abs((double)cmd.get("modula", 0.9));
+	return std::max((double)c.r, std::max((double)c.g, (double)c.b)) * std::abs((double)c.a) *
+			std::max(1.0, m + std::abs(1.0 - m)) < 0.0015;
+}
+
+// Play2DVista._rett_flasher: bounding rectangle of the 4 corners, grown by 4 pixels; empty if not 4 corners.
+Rect2 Play2DDisegnoCpp::rettFlasher(const Dictionary &cmd) {
+	const Array ang = cmd.get("angoli", Array());
+	if (ang.size() != 4)
+		return Rect2();
+	Rect2 r((Vector2)ang[0], Vector2());
+	for (int k = 1; k < 4; k++)
+		r = r.expand((Vector2)ang[k]);
+	return r.grow(4.0);
+}
+
+// Play2DVista._aggiungi_poligono for flasher_vivo: shader parameters for the material (only when changed) and the quad
+// in strip order p0 p1 p3 p2 (Play2D.cpp:3245).
+bool Play2DDisegnoCpp::disegnaFlasherVivo(const RID &rid, const Dictionary &cmd, ShaderMaterial *mat, const Callable &tex_flasher) {
+	if (mat == nullptr)
+		return false;
+	const Variant vt = tex_flasher.call(cmd);
+	Texture2D *tex = Object::cast_to<Texture2D>(vt.get_validated_object());
+	if (tex == nullptr)
+		return false;
+	const Color c = cmd.get("colore", Color());
+	const uint64_t id = (uint64_t)mat->get_instance_id();
+	ParametriMat &pm = parametriMat[id];
+	const Color col(c.r, c.g, c.b, 1.0);
+	if (!pm.ha_colore || pm.colore != col) {
+		mat->set_shader_parameter("colore", col);
+		pm.colore = col;
+		pm.ha_colore = true;
+	}
+	if (!pm.ha_alfa || pm.alfa != c.a) {
+		mat->set_shader_parameter("alfa_piena", (double)c.a);
+		pm.alfa = c.a;
+		pm.ha_alfa = true;
+	}
+	if ((int)(int64_t)cmd.get("add_blend", 0) == 1) {
+		const double mv = (double)cmd.get("modula", 0.9);
+		if (!pm.ha_m || pm.m != mv) {
+			mat->set_shader_parameter("m", mv);
+			pm.m = mv;
+			pm.ha_m = true;
+		}
+	}
+	const Array an = cmd.get("angoli", Array());
+	const Array uu = cmd.get("uv", Array());
+	if (an.size() != 4 || uu.size() != 4)
+		return false;
+	PackedVector2Array punti;
+	PackedVector2Array uvs;
+	PackedColorArray colori;
+	punti.resize(4);
+	uvs.resize(4);
+	colori.resize(4);
+	Vector2 *pp = punti.ptrw();
+	Vector2 *pu = uvs.ptrw();
+	Color *pc = colori.ptrw();
+	pp[0] = (Vector2)an[0];
+	pp[1] = (Vector2)an[1];
+	pp[2] = (Vector2)an[3];
+	pp[3] = (Vector2)an[2];
+	pu[0] = (Vector2)uu[0];
+	pu[1] = (Vector2)uu[1];
+	pu[2] = (Vector2)uu[3];
+	pu[3] = (Vector2)uu[2];
+	pc[0] = c;
+	pc[1] = c;
+	pc[2] = c;
+	pc[3] = c;
+	PackedInt32Array indici;
+	indici.resize(6);
+	int32_t *pi = indici.ptrw();
+	pi[0] = 0;
+	pi[1] = 1;
+	pi[2] = 2;
+	pi[3] = 2;
+	pi[4] = 1;
+	pi[5] = 3;
+	RenderingServer *rs = RenderingServer::get_singleton();
+	if (rs != nullptr)
+		rs->canvas_item_add_triangle_array(rid, indici, punti, colori, uvs, PackedInt32Array(), PackedFloat32Array(),
+			tex->get_rid());
+	return true;
+}
+
+// Play2DVista._aggiungi_poligono for palla_toppa: texture from tex_toppa, vertices and uv in command order.
+void Play2DDisegnoCpp::disegnaToppa(const RID &rid, const Dictionary &cmd, const Callable &tex_toppa) {
+	const int indice = (int)(int64_t)cmd.get("indice", 0);
+	const Variant pixel = cmd.get("pixel", PackedByteArray());
+	const int w = (int)(int64_t)cmd.get("w", 0);
+	const int h = (int)(int64_t)cmd.get("h", 0);
+	const Variant vt = tex_toppa.call(indice, pixel, w, h);
+	Texture2D *tex = Object::cast_to<Texture2D>(vt.get_validated_object());
+	if (tex == nullptr)
+		return;
+	const Array an = cmd.get("angoli", Array());
+	const Array uu = cmd.get("uv", Array());
+	if (an.size() != 4 || uu.size() != 4)
+		return;
+	PackedVector2Array punti;
+	PackedVector2Array uvs;
+	PackedColorArray colori;
+	punti.resize(4);
+	uvs.resize(4);
+	colori.resize(4);
+	Vector2 *pp = punti.ptrw();
+	Vector2 *pu = uvs.ptrw();
+	Color *pc = colori.ptrw();
+	const Color col = cmd.get("colore", Color());
+	for (int v = 0; v < 4; v++) {
+		pp[v] = (Vector2)an[v];
+		pu[v] = (Vector2)uu[v];
+		pc[v] = col;
+	}
+	PackedInt32Array indici;
+	indici.resize(6);
+	int32_t *pi = indici.ptrw();
+	pi[0] = 0;
+	pi[1] = 1;
+	pi[2] = 2;
+	pi[3] = 2;
+	pi[4] = 1;
+	pi[5] = 3;
+	RenderingServer *rs = RenderingServer::get_singleton();
+	if (rs != nullptr)
+		rs->canvas_item_add_triangle_array(rid, indici, punti, colori, uvs, PackedInt32Array(), PackedFloat32Array(),
+			tex->get_rid());
+}
+
+int Play2DDisegnoCpp::disegna_gruppi(const Array &cmds, const Array &voci, const Dictionary &materiali,
+	const Dictionary &pagine, const Rect2 &visibile, bool salta_invisibili, bool copie_ridotte,
+	const Callable &nuova_voce, const Callable &copia_schermo, const Callable &tex_flasher, const Callable &tex_toppa) {
+	RenderingServer *rs = RenderingServer::get_singleton();
+	if (rs == nullptr)
+		return 0;
+	int indice_voce = 0;
+	int z_voce = 0;
+	bool copia_buona = false;
+	std::vector<Rect2> disegnati;
+	const int n_cmds = cmds.size();
+	int i = 0;
+	while (i < n_cmds) {
+		const Dictionary ci = cmds[i];
+		const std::string fus = daString(String(ci.get("fusione", String())));
+		int j = i + 1;
+		if (fus != "flasher_vivo") {
+			while (j < n_cmds && daString(String(Dictionary(cmds[j]).get("fusione", String()))) == fus)
+				j++;
+		}
+		// G8: a live AB_ADD flasher reads the screen (Play2D.cpp:3306): fresh copy right before, same place as the
+		// sequence in which C++ reads dst.
+		const int modo_fl = fus == "flasher_vivo" ? (int)(int64_t)ci.get("add_blend", 0) : 0;
+		if (modo_fl == 1 && salta_invisibili && baglioreNullo(ci)) {
+			i = j;
+			continue;
+		}
+		if (modo_fl == 1) {
+			const Rect2 rf = rettFlasher(ci);
+			if (copie_ridotte && visibile.has_area() && rf.has_area() && !visibile.intersects(rf)) {
+				i = j;
+				continue;
+			}
+			bool serve = !copie_ridotte || !copia_buona || !rf.has_area();
+			if (!serve) {
+				for (const Rect2 &d : disegnati) {
+					if (d.intersects(rf)) {
+						serve = true;
+						break;
+					}
+				}
+			}
+			if (serve) {
+				copia_schermo.call(z_voce);
+				z_voce++;
+				copia_buona = true;
+				disegnati.clear();
+			}
+		}
+		if (voci.size() <= indice_voce) {
+			nuova_voce.call(indice_voce);
+			if (voci.size() <= indice_voce)
+				break;
+		}
+		const Dictionary voce = voci[indice_voce];
+		const RID rid = voce.get("rid", RID());
+		RID matrid;
+		ShaderMaterial *mat = nullptr;
+		if (fus == "flasher_vivo") {
+			const Dictionary mats = voce.get("mats", Dictionary());
+			const char *chiave = modo_fl == 1 ? "add" : (modo_fl == 2 ? "abs" : "mix");
+			mat = Object::cast_to<ShaderMaterial>(mats.get(chiave, Variant()).get_validated_object());
+		} else {
+			mat = Object::cast_to<ShaderMaterial>(
+				materiali.get(String(fus.c_str()), Variant()).get_validated_object());
+		}
+		if (mat != nullptr)
+			matrid = mat->get_rid();
+		if ((int)statoVoci.size() <= indice_voce)
+			statoVoci.resize(indice_voce + 1);
+		VoceStato &st = statoVoci[indice_voce];
+		const bool nuova = !(st.rid == rid);
+		rs->canvas_item_clear(rid);
+		if (nuova || st.z != z_voce) {
+			rs->canvas_item_set_z_index(rid, z_voce);
+			st.z = z_voce;
+		}
+		if (nuova || !(st.mat == matrid)) {
+			rs->canvas_item_set_material(rid, matrid);
+			st.mat = matrid;
+		}
+		if (nuova)
+			st.rid = rid;
+		z_voce++;
+		// G5c: consecutive quads with the same texture go in one call (static disegna_quad stops at flasher_vivo and
+		// palla_toppa); live flashers and patches are each their own call, as in the GDScript reference.
+		int k = i;
+		while (k < j) {
+			const Dictionary cmd = cmds[k];
+			const std::string tipo = daString(String(cmd.get("tipo", String())));
+			if (tipo == "flasher_vivo") {
+				disegnaFlasherVivo(rid, cmd, mat, tex_flasher);
+				k++;
+				continue;
+			}
+			if (tipo == "palla_toppa") {
+				disegnaToppa(rid, cmd, tex_toppa);
+				k++;
+				continue;
+			}
+			k = disegna_quad(rid, cmds, k, j, pagine);
+		}
+		// things drawn over the copy: any non-flasher dirties it, flashers only in their own area
+		if (fus == "flasher_vivo") {
+			for (int kk = i; kk < j; kk++) {
+				const Rect2 rk = rettFlasher(cmds[kk]);
+				if (rk.has_area())
+					disegnati.push_back(rk);
+				else
+					copia_buona = false;
+			}
+		} else {
+			copia_buona = false;
+		}
+		indice_voce++;
+		i = j;
+	}
+	const int usate = indice_voce;
+	// unused pool voices stay empty (already cleared the next time they are used)
+	while (indice_voce < voci.size()) {
+		const Dictionary v = voci[indice_voce];
+		const RID rid = v.get("rid", RID());
+		if (rid.is_valid())
+			rs->canvas_item_clear(rid);
+		indice_voce++;
+	}
+	return usate;
 }
 
 std::string Play2DDisegnoCpp::minuscolo(const String &s) {

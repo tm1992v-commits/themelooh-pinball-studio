@@ -271,6 +271,8 @@ func imposta_fisica(fisica) -> void:
 func imposta_palla_attiva(palla) -> void:
 	if palla != null:
 		_palla_attiva = palla
+		if _motore != null and _motore.has_method("script_palla_attiva"):
+			_motore.script_palla_attiva(int(_palline_parte.get(palla, -1)))
 
 
 func _palline_vive() -> Array:
@@ -310,6 +312,8 @@ func _sincronizza_palline() -> void:
 				_motore.script_imposta_classe(p2, NomiScript.nome_classe("ball"))
 	if _palla_attiva != null and not vive.has(_palla_attiva):
 		_palla_attiva = vive[0] if vive.size() > 0 else null
+	if _motore != null and _motore.has_method("script_palla_attiva"):
+		_motore.script_palla_attiva(int(_palline_parte.get(_palla_attiva, -1)) if _palla_attiva != null else -1)
 
 
 ## Un Dim finisce a fine riga, ai due punti (separatore di istruzioni VBScript) o al commento «'»: la riga
@@ -819,6 +823,10 @@ func _prepara_veloci() -> void:
 	if not _veloci:
 		return
 	_motore.script_azzera_veloci()
+	giro_acceso = _motore.has_method("script_giro") and not Parametri.argomenti.has("senza_giro_cpp")
+	urti_dentro = giro_acceso and _motore.has_method("script_palla_attiva") and not Parametri.argomenti.has("senza_urti_cpp")
+	if giro_acceso:
+		_motore.script_giro_azzera()
 	for parte in _raccolte:
 		_motore.script_raccolta_veloce(int(parte), str(_raccolte[parte]["tipo"]), PackedInt32Array(_raccolte[parte]["parti"]))
 	for parte in _pezzi:
@@ -1275,6 +1283,23 @@ func luci_vive_nel_motore(luci, id_luci: Dictionary) -> void:
 			coppie.append(int(id))
 	_motore.script_luci_vive(luci, coppie)
 
+## F11: il MotoreVPX che aggiorna da solo le voci già in corso (null = tutto in GDScript).
+func motore_delle_voci():
+	if _veloci and _motore != null and _motore.has_method("script_voce_viva") and not Parametri.argomenti.has("senza_suoni_cpp"):
+		return _motore
+	return null
+
+## F11: registra nel C++ una voce in ciclo appena partita, con i suoi dati del pack: da qui in poi PlaySound
+## (usesame=1, restart=0) la aggiorna nel C++ senza ripassare da GDScript.
+func voce_viva(nome: String, voce: Dictionary) -> void:
+	if motore_delle_voci() == null or voce.is_empty():
+		return
+	var dati: Dictionary = _suoni_pack.get(nome.to_lower(), {})
+	if dati.is_empty():
+		return
+	_motore.script_voce_viva(nome.to_lower(), voce["player"], voce["panner"], _dequant_signed(int(dati.get("volume", 0))),
+		_dequant_signed(int(dati.get("pan", 0))), float(dati.get("freq", 0)), _volume_tavolo(), _rng_suoni)
+
 
 func _luce_viva(parte: int, m: String):
 	if luci_vive.is_valid():
@@ -1371,10 +1396,17 @@ func _timer_fire(parte: int) -> void:
 	timer_scattati += 1
 	if _motore == null or not _pezzi.has(parte):
 		return
+	for voce in sub_del_timer(parte):
+		_chiama_evento_sub(voce[0], (voce[1] as Array).duplicate())
+
+
+## F2: le Sub dell'evento Timer si costruiscono una volta sola, con la stessa regola di chiama_evento.
+func sub_del_timer(parte: int) -> Array:
 	var subs = _sub_timer.get(parte)
 	if subs == null:
-		# F2: le Sub dell'evento Timer si costruiscono una volta sola, con la stessa regola di chiama_evento
 		subs = []
+		if not _pezzi.has(parte):
+			return subs
 		var parte_n: int = int(_per_nome.get(str(_pezzi[parte]["nome"]).to_lower(), -1))
 		if parte_n >= 0 and _pezzi.has(parte_n):
 			var info: Dictionary = _eventi_pezzo.get(parte_n, {})
@@ -1383,8 +1415,103 @@ func _timer_fire(parte: int) -> void:
 			if bool(info.get("singolo", true)):
 				(subs as Array).append(["%s_%s" % [str(_pezzi[parte_n]["nome"]), "Timer"], []])
 		_sub_timer[parte] = subs
-	for voce in subs:
-		_chiama_evento_sub(voce[0], (voce[1] as Array).duplicate())
+	return subs
+
+
+## F9 (01/01/2027): IL GIRO DEI MILLISECONDI NEL C++. VUPIICS fa «timer, poi 1 ms di fisica» tutto in C++; qui lo faceva
+## GDScript 1000 volte al secondo. `giro_cpp` affida al C++ i prossimi n ms e rende quanti ne sono passati. Il C++ si ferma
+## da solo quando serve GDScript (lo script ha toccato la fisica, acceso o spento un timer, o la fisica ha un evento): quel
+## ms lo finisce questa funzione, nello stesso ordine di prima. 0 = non si può adesso: quel ms lo fa il giro di sempre.
+## Interruttore: --senza_giro_cpp. Prova: partite identiche sui 5 tavoli con e senza.
+## Problemi e rimedi: se un tavolo si comporta diverso, provarlo con --senza_giro_cpp; se così torna giusto, il difetto è qui.
+var giro_acceso := true
+
+## F14 (01/01/2027): un urto non ferma piu' il giro dei millisecondi nel C++: durante l'evento lo script legge il mondo
+## vivo dal C++ (come in VUPIICS), gli specchi si copiano solo se GDScript li chiede, e a fine ms il giro continua.
+## Interruttore: --senza_urti_cpp (e --senza_giro_cpp). Prova: partite identiche con e senza.
+## Problemi e rimedi: se un tavolo si comporta diverso, provarlo con --senza_urti_cpp; se così torna giusto, il difetto è qui.
+var urti_dentro := true
+var _giro_urti := false
+
+func giro_cpp(n: int) -> int:
+	if not giro_acceso or not _veloci or not _rinvia or severo or traccia.is_valid() or not _changed_timer.is_empty():
+		return 0
+	if _fisica == null or not _fisica.pronta_al_giro():
+		return 0
+	_accendi_letture(true)
+	if not _letture_accese or not _specchi_pigri:
+		_spegni_letture()
+		return 0
+	toccato = false
+	_defer_timer_changes = true
+	_giro_urti = urti_dentro and _fisica.regole_pezzi.is_empty()
+	var r: int = _motore.script_giro(_fisica.mondo, n, _timers_attivi, _timer, _changed_timer, self, orologio_di_gioco, _giro_urti)
+	_fisica.specchi_a_richiesta = false
+	_giro_urti = false
+	var fatti := r >> 2
+	match r & 3:
+		1:      # i timer del ms dopo sono gia' scattati: il resto di quel ms lo fa GDScript
+			_spegni_letture()
+			_defer_timer_changes = false
+			_applica_cambi_timer()
+			if toccato:
+				_fisica.specchi_toccati()
+			_fisica.avanza_ms_leggero()
+			return fatti + 1
+		2:      # l'ultimo ms ha avuto eventi della fisica e non si e' potuto chiudere nel C++
+			_letture_accese = false
+			_specchi_pigri = false
+			_defer_timer_changes = false
+			_motore.script_letture_veloci(false, null, PackedInt32Array())
+			_fisica.fine_ms_con_eventi()
+			return fatti
+	_spegni_letture()
+	_defer_timer_changes = false
+	if fatti > 0:
+		segna_tempo(_fisica.mondo.tempo_ms() - 1)
+		_fisica.giro_passato(_fisica.mondo.tempo_ms(), true)
+	return fatti
+
+## Chiamate dal C++ durante il giro. L'ora, solo quando serve a GDScript; `fatti` = ms di fisica gia' passati nel giro.
+func giro_ora(ms: int, fatti: int) -> void:
+	_tempo_ms = ms
+	_specchi_pigri = true
+	_fisica.giro_passato(ms, fatti > 0)
+
+## Primo evento della fisica in un ms: da qui lo script lavora come nel passo di sempre, fuori dai timer.
+func giro_evento(ms: int, _fatti: int) -> void:
+	if _giro_urti:
+		_defer_timer_changes = false
+		segna_tempo(ms)
+		_fisica.giro_passato(ms, true)
+		_fisica._evento_nel_passo = true
+		_fisica.specchi_a_richiesta = true
+		_specchi_pigri = true
+		return
+	_letture_accese = false
+	_specchi_pigri = false
+	_defer_timer_changes = false
+	segna_tempo(ms)
+	_fisica.giro_passato(ms, true)
+	_fisica._evento_nel_passo = true
+
+## F14: il C++ ha chiuso il ms dell'urto e il giro continua: si torna al modo normale.
+func giro_urto_finito() -> void:
+	_fisica.specchi_a_richiesta = false
+	_fisica._evento_nel_passo = false
+	_specchi_pigri = true
+	_defer_timer_changes = true
+
+func giro_uscita(nome_sub: String, errore: String) -> void:
+	_raccogli_uscita()
+	if errore != "":
+		_n_errore_script()
+		_errore("%s: %s" % [nome_sub, errore])
+
+func giro_conta(scattati: int, volte: Dictionary) -> void:
+	timer_scattati += scattati
+	for s in volte:
+		_eventi_chiamati[s] = int(_eventi_chiamati.get(s, 0)) + int(volte[s])
 
 
 ## HitTimer::SetInterval (hittimer.cpp 19-23): 0 o più → almeno 1 ms; negativo → almeno -2; m_nextfire = ora + m_interval.
@@ -1427,12 +1554,15 @@ func _timer_state_change(parte: int, abilita: bool) -> void:
 		else:
 			st["nextfire"] = TIMER_NEXT_INF
 		_changed_timer.append([parte, abilita])
-	elif abilita:
-		_timer_set_interval(parte, int(st["interval"]))
-		if not _timers_attivi.has(parte):
-			_timers_attivi.append(parte)
 	else:
-		_timers_attivi.erase(parte)
+		if _giro_urti and _motore != null:
+			_motore.script_giro_ferma()      # F14: la lista dei timer accesi del C++ non vale piu'
+		if abilita:
+			_timer_set_interval(parte, int(st["interval"]))
+			if not _timers_attivi.has(parte):
+				_timers_attivi.append(parte)
+		else:
+			_timers_attivi.erase(parte)
 
 
 ## PROVE (--traccia del banco): se valida, riceve OGNI chiamata dello script con nome/parte, membro, modo, argomenti e
@@ -1516,6 +1646,8 @@ func _puo_toccare_fisica(parte: int, membro: String, modo: int) -> bool:
 func _copia_specchi_pigri() -> void:
 	_specchi_pigri = false
 	_fisica.aggiorna_specchi()
+	if giro_acceso and _motore.has_method("script_giro_ferma"):
+		_motore.script_giro_ferma()      # F9: dopo una copia gli specchi valgono solo per questo ms
 
 ## Domande che non guardano palline ne' pezzi della fisica: rispondono uguale anche con gli specchi di prima, quindi non
 ## fanno ricopiare tutto a ogni ms (le palette tenute su chiedono GameTime a ogni scatto del loro timer).
@@ -1694,6 +1826,8 @@ func _memoria_scrivi(parte: int, m: String, valore) -> void:
 	var vecchia = _memoria_n.get(parte)
 	if vecchia != null and (vecchia as Dictionary).has(m) and typeof((vecchia as Dictionary)[m]) == typeof(valore) and (vecchia as Dictionary)[m] == valore:
 		return
+	if m == "tablesoundvolume" and _motore != null and _motore.has_method("script_voci_perse"):
+		_motore.script_voci_perse()
 	if _ricorda_valori:
 		_motore.script_dimentica(parte, m)
 	_versione_memoria += 1

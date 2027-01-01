@@ -137,20 +137,36 @@ func _ready() -> void:
 	_prova("3 ripeti", d3.ripeti() and str(d3.gioco.get("titolo", "")) == "Dopo", str(d3.gioco))
 	_prova("3 annulla fino in fondo", d3.annulla() and d3.annulla() and d3.gioco.is_empty(), str(d3.gioco))
 
-	# ---- 4. riempire, salvare, svuotare e salvare: il file sparisce
+	# ---- 4. riempire, salvare, svuotare e salvare
 	var pack4 := base.path_join("pack4")
 	_pack_minimo(pack4)
 	var d4 = Doc.new()
 	d4.apri(pack4)
 	d4.imposta_gioco("crediti", "Fatti in casa")
+	d4.imposta_gioco("missioni", "Missioni una")
 	var r4a: String = d4.salva()
 	_prova("4 salva con gioco", r4a == "" and FileAccess.file_exists(pack4.path_join("gioco_tps.json")), r4a)
-	d4.imposta_gioco("crediti", "")
-	_prova("4 campo svuotato", not d4.gioco.has("crediti"), str(d4.gioco))
+	_prova("4 crediti vuoti: la chiave resta e vale stringa vuota",
+		d4.imposta_gioco("crediti", "") == "" and d4.gioco.has("crediti") \
+			and d4.gioco["crediti"] is String and str(d4.gioco.get("crediti", "x")) == "", str(d4.gioco))
 	var r4b: String = d4.salva()
-	_prova("4 salva senza gioco", r4b == "", r4b)
+	_prova("4 salva con crediti vuoti", r4b == "", r4b)
 	var g4 = JSON.parse_string(_leggi(pack4.path_join("gioco_tps.json")))
-	_prova("4 svuotato: nel file resta solo il codice del tavolo", g4 is Dictionary and g4.keys() == ["codice_tavolo"], str(g4))
+	_prova("4 crediti vuoti anche nel file salvato",
+		g4 is Dictionary and g4.has("crediti") and g4["crediti"] is String and str(g4.get("crediti", "x")) == "", str(g4))
+	var d4r = Doc.new()
+	d4r.apri(pack4)
+	_prova("4 riaperto: crediti c'e' e vale stringa vuota",
+		d4r.gioco.has("crediti") and d4r.gioco["crediti"] is String and str(d4r.gioco.get("crediti", "x")) == "", str(d4r.gioco))
+	_prova("4 missioni svuotate: la chiave sparisce",
+		d4.imposta_gioco("missioni", "") == "" and not d4.gioco.has("missioni"), str(d4.gioco))
+	_prova("4 crediti null: la chiave sparisce",
+		d4.imposta_gioco("crediti", null) == "" and not d4.gioco.has("crediti"), str(d4.gioco))
+	var r4c: String = d4.salva()
+	_prova("4 salva senza crediti", r4c == "", r4c)
+	var g4b = JSON.parse_string(_leggi(pack4.path_join("gioco_tps.json")))
+	_prova("4 senza crediti: nel file resta solo il codice del tavolo",
+		g4b is Dictionary and g4b.keys() == ["codice_tavolo"], str(g4b))
 	# salva, cambia, salva, annulla, salva: il codice e' sempre lo stesso
 	var cod4: String = str(d4.gioco["codice_tavolo"])
 	d4.imposta_gioco("crediti", "Altro")

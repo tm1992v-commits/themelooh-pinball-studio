@@ -1154,7 +1154,12 @@ func imposta_gioco(campo: String, valore) -> String:
 				pag.append({"titolo": str((e as Dictionary).get("titolo", "")), "testo": str((e as Dictionary).get("testo", ""))})
 			nuovo["pagine"] = pag
 	elif campo in GIOCO_TESTI:
-		if valore == null or str(valore) == "":
+		if campo == "crediti":
+			if valore == null:
+				nuovo.erase(campo)
+			else:
+				nuovo[campo] = str(valore)
+		elif valore == null or str(valore) == "":
 			nuovo.erase(campo)
 		else:
 			nuovo[campo] = str(valore)

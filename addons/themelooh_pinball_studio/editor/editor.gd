@@ -11,6 +11,8 @@ const CARTELLA_PROGETTI := "res://../progetti"
 # E12 (Passo 7): predefiniti di VUPIICS copiati per script (motore_vpx/predefiniti_vpx.gd)
 const PVPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/predefiniti_vpx.gd")
 const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
+const CreditiTavolo := preload("res://addons/themelooh_pinball_studio/editor/crediti_tavolo.gd")
+const ConsegnaGioco := preload("res://addons/themelooh_pinball_studio/editor/consegna_gioco.gd")
 
 var progetto := ProgettoEditor.new()
 var vista: VistaTavolo
@@ -370,13 +372,15 @@ func _costruisci() -> void:
 	# v0.20: ESPORTA il gioco vero
 	var esp := MenuButton.new()
 	esp.text = "📦 ESPORTA"
-	esp.tooltip_text = "Crea il gioco vero dal tavolo (nella cartella «esportati» del progetto)"
+	esp.tooltip_text = "Crea il gioco vero dal tavolo, con crediti e licenze, nella cartella dei giochi pronti"
 	for k in Esportazione.PIATTAFORME:
 		esp.get_popup().add_item(("Gioco per " if k in ["linux", "windows", "pi"] else "") + str(Esportazione.PIATTAFORME[k]["nome"]))
 	var chiavi_esp: Array = Esportazione.PIATTAFORME.keys()
 	esp.get_popup().add_item("🎬 Video promozionale (30 secondi, senza audio)")
 	esp.get_popup().add_item("🚀 RILASCIO UFFICIALE (gioco + sorgente pubblico)")
 	esp.get_popup().add_item("⬇ Installa i modelli di esportazione (una volta sola)")
+	esp.get_popup().add_item("📂 Apri la cartella dei giochi pronti")
+	esp.get_popup().add_item("📁 Cambia la cartella dei giochi pronti…")
 	esp.get_popup().index_pressed.connect(func(i):
 		if i < chiavi_esp.size():
 			_esporta(str(chiavi_esp[i]))
@@ -384,8 +388,12 @@ func _costruisci() -> void:
 			_video_promo()
 		elif i == chiavi_esp.size() + 1:
 			_rilascio_guidato()
+		elif i == chiavi_esp.size() + 2:
+			_installa_modelli()
+		elif i == chiavi_esp.size() + 3:
+			_apri_cartella_pronti()
 		else:
-			_installa_modelli())
+			_cambia_cartella_pronti())
 	barra.add_child(esp)
 	var gioca := _bottone(barra, "▶  GIOCA", _gioca, "Prova il tavolo con il motore vero (non cambia il progetto)")
 	gioca.add_theme_color_override("font_color", Color(0.5, 1.0, 0.5))
@@ -799,8 +807,42 @@ func _apri_licenze(si: bool) -> void:
 	_ricostruisci_pannello = true
 	_aggiorna_pannello()
 
+## Il testo dei crediti che vale adesso per il progetto (scritto o testo pronto).
+func _testo_crediti_attuale() -> String:
+	var m: Dictionary = progetto.desc.get("menu", {}) if progetto.desc.get("menu") is Dictionary else {}
+	var gi: Dictionary = progetto.desc.get("gioco_info", {}) if progetto.desc.get("gioco_info") is Dictionary else {}
+	var titolo := str(progetto.desc.get("titolo", ""))
+	if titolo.strip_edges() == "":
+		titolo = str(progetto.desc.get("nome", ""))
+	return CreditiTavolo.testo(m, titolo, str(gi.get("autore", "")))
+
+## Salva i crediti della casella se diversi da quelli che valgono adesso per il progetto.
+func _salva_crediti(te: TextEdit) -> void:
+	if te.text != _testo_crediti_attuale():
+		_menu_cmd({"comando": "imposta_menu", "campo": "crediti", "valore": te.text})
+
 func _pannello_licenze() -> void:
-	_titolo_pannello("📜 LICENZE")
+	_titolo_pannello("📜 CREDITI E LICENZE")
+	var titolo := str(progetto.desc.get("titolo", ""))
+	if titolo.strip_edges() == "":
+		titolo = str(progetto.desc.get("nome", ""))
+	var testo_pronto: String = _testo_crediti_attuale()
+	_etichetta("CREDITI: scrivi quello che vuoi, cambialo o cancellalo tutto. Nel gioco esportato diventano il file CREDITI.txt, nella cartella CREDITI_E_LICENZE.")
+	var te_cred := TextEdit.new()
+	te_cred.text = testo_pronto
+	te_cred.custom_minimum_size = Vector2(260, 260)
+	te_cred.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	te_cred.focus_exited.connect(func(): _salva_crediti(te_cred))
+	_pannello.add_child(te_cred)
+	_bottone(_pannello, "Rimetti il testo pronto", func(): _menu_cmd({"comando": "imposta_menu", "campo": "crediti", "valore": null}, true), "Toglie il tuo testo e rimette quello pronto per questo tavolo")
+	_etichetta("ATTRIBUZIONI OBBLIGATORIE: TPS le aggiunge da solo in CREDITI_E_LICENZE.txt")
+	var te_ob := TextEdit.new()
+	te_ob.text = ConsegnaGioco.testo_obbligatori(progetto.cartella, titolo, progetto.desc)
+	te_ob.custom_minimum_size = Vector2(260, 140)
+	te_ob.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	te_ob.editable = false
+	_pannello.add_child(te_ob)
+	_pannello.add_child(HSeparator.new())
 	_etichetta("Per ogni immagine, musica e font del tavolo: da dove viene, chi l'ha fatta, con che licenza. Per un RILASCIO libero servono licenze che permettono uso commerciale e modifiche (niente «NonCommercial», «NoDerivatives», proprietarie o sconosciute).")
 	var k_f: Array = ProgettoEditor.FONTI.keys()
 	var lista := progetto.asset_usati()
@@ -843,7 +885,9 @@ func _pannello_licenze() -> void:
 			_pannello.add_child(lc)
 	_pannello.add_child(HSeparator.new())
 	_bottone(_pannello, "Scrivi il registro (" + ProgettoEditor.FILE_REGISTRO + ")", func(): _menu_cmd({"comando": "registro_licenze"}), "Lo scrive nella cartella del tavolo: va consegnato con il gioco")
-	_bottone(_pannello, "Chiudi", func(): _apri_licenze(false), "Torna alle proprietà del tavolo")
+	_bottone(_pannello, "Chiudi", func():
+		_salva_crediti(te_cred)
+		_apri_licenze(false), "Torna alle proprietà del tavolo")
 
 # ================================================================ MENU DEL GIOCO (v0.14)
 func _apri_menu(si: bool) -> void:
@@ -990,7 +1034,7 @@ func _pannello_menu() -> void:
 	_testo_lungo("REGOLE (vuoto = testo di oggi)", str(m.get("regole", "")), func(v): _menu_cmd({"comando": "imposta_menu", "campo": "regole", "valore": v}))
 	_testo_lungo("MISSIONI (vuoto = testo di oggi)", str(m.get("missioni", "")), func(v): _menu_cmd({"comando": "imposta_menu", "campo": "missioni", "valore": v}))
 	_bottone(_pannello, "Scrivi la pagina MISSIONI dalle missioni del tavolo", func(): _menu_cmd({"comando": "imposta_menu", "campo": "missioni", "valore": progetto.testo_missioni_menu()}, true), "L'elenco delle tue missioni con cosa chiedono")
-	_testo_lungo("CREDITI (vuoto = testo di oggi; i crediti del motore Godot restano)", str(m.get("crediti", "")), func(v): _menu_cmd({"comando": "imposta_menu", "campo": "crediti", "valore": v}))
+	_bottone(_pannello, "📜 CREDITI E LICENZE…", func(): _apri_licenze(true), "Testo dei crediti del tavolo e attribuzioni obbligatorie")
 	_pannello.add_child(HSeparator.new())
 	_titolo_pannello("PAGINE IN PIÙ")
 	var pagine: Array = m.get("pagine", [])
@@ -2951,7 +2995,7 @@ func _pannello_tavolo() -> void:
 	_bottone(_pannello, "⏱ Misura la velocità vera (circa 30 secondi)", _misura_velocita, "Gioca da solo il tavolo (normale e multiball) e misura fotogrammi, fisica e memoria su questo computer")
 	_bottone(_pannello, "⇄ Cosa è cambiato dall'ultimo salvataggio", _confronta_salvato, "Elenco dei pezzi aggiunti, tolti, spostati o cambiati (nella scheda Diario)")
 	var n_lic := progetto.avvisi_licenze().size()
-	_bottone(_pannello, "📜 LICENZE di immagini e musiche" + ("  (%d da dichiarare)" % n_lic if n_lic > 0 else ""), func(): _apri_licenze(true), "Da dove viene ogni immagine e musica del tavolo (serve per pubblicare)")
+	_bottone(_pannello, "📜 CREDITI E LICENZE" + ("  (%d da dichiarare)" % n_lic if n_lic > 0 else ""), func(): _apri_licenze(true), "Da dove viene ogni immagine e musica del tavolo (serve per pubblicare)")
 	# E11b fase 3, Passo A (19/12/2026): i pezzi dell'editor che col motore VPX NON sono nativi (oggi gli `innesti`).
 	# Detto qui, nel pannello del tavolo, senza nascondere niente (e anche nel suggerimento di «⚙ Motore»).
 	var non_nativi_vpx: Array = TavoloVPX.non_nativi(progetto.desc)
@@ -5355,12 +5399,40 @@ func _avvia_esportazione(piattaforma: String, ok: bool) -> void:
 	_thread_esporta = Thread.new()
 	_thread_esporta.start(func(): _fine_esportazione.call_deferred(progetto.esegui({"comando": "esporta", "piattaforma": piattaforma, "conferma_utente": ok})))
 
+## 01/01/2027: apre (e se manca la crea) la cartella dei giochi pronti.
+func _apri_cartella_pronti() -> void:
+	var c := ConsegnaGioco.cartella_pronti()
+	if not DirAccess.dir_exists_absolute(c):
+		DirAccess.make_dir_recursive_absolute(c)
+	OS.shell_open(c)
+
+## 01/01/2027: sceglie un'altra cartella dei giochi pronti (la ricorda in user://esportazione.cfg).
+func _cambia_cartella_pronti() -> void:
+	var fd := FileDialog.new()
+	fd.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.title = "Scegli la cartella dei giochi pronti"
+	fd.use_native_dialog = true
+	var attuale := ConsegnaGioco.cartella_pronti()
+	if DirAccess.dir_exists_absolute(attuale):
+		fd.current_dir = attuale
+	fd.dir_selected.connect(func(d):
+		ConsegnaGioco.imposta_cartella_pronti(d)
+		_avviso("I giochi esportati andranno in: " + d)
+		fd.queue_free())
+	fd.canceled.connect(func(): fd.queue_free())
+	add_child(fd)
+	fd.popup_centered_ratio(0.7)
+
 func _fine_esportazione(r: Dictionary) -> void:
 	if _thread_esporta != null:
 		_thread_esporta.wait_to_finish()
 	_avviso(r["messaggio"])
 	if r.has("dettagli"):
 		_avviso(str(r["dettagli"]))
+	if bool(r.get("testo_ripreso", false)):
+		progetto.esegui({"comando": "imposta_menu", "campo": "crediti", "valore": str(r.get("testo_crediti", ""))})
+		_avviso("Ho ripreso i crediti che avevi cambiato nel gioco esportato: salva il tavolo per tenerli.")
 	if r.get("ok", false) and str(r.get("file", "")).contains("progetto_godot"):
 		# v0.22: progetto Godot: si può aprire subito nell'editor di Godot (lo stesso Godot dell'editor)
 		var cd := ConfirmationDialog.new()

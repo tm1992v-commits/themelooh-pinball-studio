@@ -19,11 +19,16 @@
 #include "motore_vpx.h"
 #include "mondo_vpx.h"
 
+#include <godot_cpp/classes/audio_effect_panner.hpp>
+#include <godot_cpp/classes/audio_stream_player.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/object.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -116,6 +121,22 @@ MotoreVPX::~MotoreVPX()
 void MotoreVPX::evento(void *utente, int parte, int dispid, int palla, float valore)
 {
 	MotoreVPX *self = (MotoreVPX *)utente;
+	if (MotoreVPX *g = self->giro_di) {
+		if (g->giro_fisica) {
+			if (!g->giro_evento) {
+				g->giro_evento = true;
+				if (g->giro_urti_dentro) {
+					// F14: the script reads the live world during the event (as in VUPIICS), fast reads stay on.
+					g->ora_ms = g->giro_ms;
+					g->giro_rinvia_prima = g->rinvia_scritture;
+				} else
+					g->letture_attive = false;
+				g->rinvia_scritture = false;
+				g->giro_ponte->call("giro_evento", g->giro_ms, g->giro_fatti);
+			}
+		} else
+			g->giro_ferma = true;
+	}
 	if (self->chiamata.is_valid())
 		self->chiamata.call(parte, dispid, palla, valore);
 }
@@ -133,6 +154,8 @@ int MotoreVPX::chiamata_pezzi(void *utente, int parte, const char *membro, int m
 		return 0;
 	if (self->risposta_veloce(parte, membro, modo, nargs, args, risultato) == 1)
 		return 1;
+	if (self->giro_ponte && !self->giro_fisica && !self->giro_ora_detta)
+		self->giro_di_ora();
 	Array a;
 	for (int i = 0; i < nargs; i++) {
 		const sv_valore &v = args[i];
@@ -538,6 +561,7 @@ void MotoreVPX::script_azzera_veloci()
 	solo_uservalue.clear();
 	luci_vive_id.clear();
 	luci_vive.unref();
+	voci_vive.clear();
 	ora_ms = -1;
 	palle_veloci.clear();
 	uso_veloce.clear();
@@ -579,6 +603,32 @@ void MotoreVPX::script_suono_mancante(const String &nome_minuscolo)
 void MotoreVPX::script_suono_acceso(const String &nome_minuscolo)
 {
 	suoni_mancanti.erase(nome_minuscolo.utf8().get_data());
+}
+
+// F11: a script voice is now playing with PlaySound usesame=1, restart=0: later calls on it are updated here.
+void MotoreVPX::script_voce_viva(const String &nome_minuscolo, Object *player, Object *panner, double vol, double pan, double freq,
+	double volume_tavolo, const Ref<RandomNumberGenerator> &caso)
+{
+	if (player == nullptr || panner == nullptr)
+		return;
+	VoceViva &v = voci_vive[std::string(nome_minuscolo.utf8().get_data())];
+	v.player = (uint64_t)player->get_instance_id();
+	v.panner = (uint64_t)panner->get_instance_id();
+	v.vol = vol;
+	v.pan = pan;
+	v.freq = freq;
+	voci_volume = volume_tavolo;
+	voci_caso = caso;
+}
+
+void MotoreVPX::script_voce_persa(const String &nome_minuscolo)
+{
+	voci_vive.erase(std::string(nome_minuscolo.utf8().get_data()));
+}
+
+void MotoreVPX::script_voci_perse()
+{
+	voci_vive.clear();
 }
 
 // F1: remember a value the script has just read (same variant types as chiamata_pezzi).
@@ -791,6 +841,143 @@ void MotoreVPX::script_letture_veloci(bool attive, Object *fisica, const PackedI
 
 void MotoreVPX::script_specchi_sporchi() { specchi_sporchi = true; }
 
+void MotoreVPX::script_giro_ferma() { giro_ferma = true; }
+
+void MotoreVPX::script_giro_azzera() { giro_sub.clear(); }
+
+void MotoreVPX::script_palla_attiva(int parte) { palla_attiva_parte = parte; }
+
+void MotoreVPX::giro_di_ora()
+{
+	giro_ora_detta = true;
+	giro_ponte->call("giro_ora", giro_ms, giro_fatti);
+}
+
+// F9: same order as tavolo_vpx.gd: FireTimers(0), then 1 ms of physics. Call it with the fast reads already on
+// (script_letture_veloci) and nothing waiting to be pushed into the world. Returns ms_done * 4 + reason:
+// 0 = all done, 1 = the timers of the next ms have run and GDScript must finish that ms, 2 = the last ms had physics events.
+int MotoreVPX::script_giro(Object *fisica, int n, const Array &attivi, const Dictionary &timer, const Array &cambi, Object *ponte, bool orologio,
+	bool urti_dentro)
+{
+#if defined(TPS_CON_SCRIPT)
+	MotoreVPX *f = Object::cast_to<MotoreVPX>(fisica);
+	void *m = motore_script();
+	if (!f || !f->mondo || !m || !ponte || n <= 0)
+		return 0;
+	std::vector<std::pair<int, Dictionary>> lista;
+	lista.reserve((size_t)attivi.size());
+	for (int64_t i = 0; i < attivi.size(); i++) {
+		const Variant st = timer.get(attivi[i], Variant());
+		if (st.get_type() == Variant::DICTIONARY)
+			lista.emplace_back((int)(int64_t)attivi[i], (Dictionary)st);
+	}
+	const Variant k_int = "interval", k_next = "nextfire";
+	giro_ponte = ponte;
+	f->giro_di = this;
+	giro_fisica = false;
+	giro_ferma = false;
+	giro_evento = false;
+	giro_fatti = 0;
+	giro_urti_dentro = urti_dentro;
+	int motivo = 0;
+	int64_t scattati = 0;
+	while (giro_fatti < n) {
+		giro_ms = (int)mondo_vpx::tempo_ms(f->mondo);
+		giro_ora_detta = false;
+		bool prima = true;
+		for (auto &voce : lista) {
+			Dictionary &st = voce.second;
+			const int64_t scade = (int64_t)st[k_next];
+			if (scade > giro_ms || (int64_t)st[k_int] < 0)
+				continue;
+			if (prima) {
+				prima = false;
+				ora_ms = giro_ms;
+				if (orologio)
+					sv_orologio_gioco((double)giro_ms);
+			}
+			scattati++;
+			auto is = giro_sub.find(voce.first);
+			if (is == giro_sub.end()) {
+				std::vector<SubTimer> v;
+				const Array subs = ponte->call("sub_del_timer", voce.first);
+				for (int64_t i = 0; i < subs.size(); i++) {
+					const Array s = subs[i];
+					const Array a = s[1];
+					SubTimer t;
+					t.nome_gd = s[0];
+					t.nome = t.nome_gd.utf8();
+					t.con_indice = a.size() > 0;
+					t.indice = t.con_indice ? (int)(int64_t)a[0] : 0;
+					v.push_back(t);
+				}
+				is = giro_sub.emplace(voce.first, std::move(v)).first;
+			}
+			for (SubTimer &t : is->second) {
+				sv_valore a;
+				a.tipo = 1;
+				a.numero = (double)t.indice;
+				a.testo = nullptr;
+				const bool ok = sv_chiama_args(m, t.nome.get_data(), t.con_indice ? 1 : 0, t.con_indice ? &a : nullptr) != 0;
+				if (ok)
+					t.volte++;
+				const char *e = ok ? "" : sv_errore(m);
+				if (sv_uscita_conta(m) > 0 || (e && e[0]))
+					ponte->call("giro_uscita", t.nome_gd, String::utf8(e ? e : ""));
+			}
+			if ((int64_t)st[k_next] == scade) {
+				const int64_t passo = (int64_t)st[k_int];
+				if (passo > 0) {
+					int64_t nuovo = scade;
+					while (nuovo <= giro_ms)
+						nuovo += passo;
+					st[k_next] = nuovo;
+				}
+			}
+		}
+		if (!scritture_attesa.empty() && richiamo_scritture.is_valid())
+			richiamo_scritture.call();
+		if (giro_ferma || specchi_sporchi || !cambi.is_empty()) {
+			if (!giro_ora_detta)
+				giro_di_ora();
+			motivo = 1;
+			break;
+		}
+		giro_fisica = true;
+		mondo_vpx::avanza_ms(f->mondo, 1);
+		giro_fisica = false;
+		giro_fatti++;
+		if (giro_evento) {
+			if (giro_urti_dentro && !giro_ferma && !specchi_sporchi && cambi.is_empty()) {
+				// F14: the ms is closed here (the script read the live world): the loop goes on.
+				rinvia_scritture = giro_rinvia_prima;
+				giro_evento = false;
+				giro_ponte->call("giro_urto_finito");
+				continue;
+			}
+			motivo = 2;
+			break;
+		}
+	}
+	f->giro_di = nullptr;
+	giro_ponte = nullptr;
+	if (scattati > 0) {
+		Dictionary volte;
+		for (auto &kv : giro_sub)
+			for (SubTimer &t : kv.second)
+				if (t.volte > 0) {
+					volte[t.nome_gd] = (int64_t)volte.get(t.nome_gd, 0) + t.volte;
+					t.volte = 0;
+				}
+		ponte->call("giro_conta", scattati, volte);
+	}
+	return giro_fatti * 4 + motivo;
+#else
+	(void)fisica; (void)n; (void)attivi; (void)timer; (void)cambi; (void)ponte; (void)orologio; (void)urti_dentro;
+	return 0;
+#endif
+}
+
 Dictionary MotoreVPX::script_uso_veloce() const
 {
 	Dictionary d;
@@ -823,10 +1010,88 @@ int MotoreVPX::risposta_veloce(int parte, const char *membro, int modo, int narg
 			}
 			return 0;
 		}
+		// F14: ActiveBall answered from C++ (also during a physics event, when the world is live).
+		if (L && (modo == 0 || modo == 2) && nargs == 0 && confronta_ascii(membro, "ActiveBall") == 0 &&
+			palla_attiva_parte >= 0) {
+			bool c_e = false;
+			for (const PallaVeloce &pv : palle_veloci)
+				if (pv.parte == palla_attiva_parte) {
+					c_e = true;
+					break;
+				}
+			if (c_e) {
+				risultato->tipo = 4;
+				risultato->numero = (double)palla_attiva_parte;
+				uso_veloce[std::string("globale.activeball:") + std::to_string(modo)]++;
+				return 1;
+			}
+		}
 		if (letture_attive && ora_ms >= 0 && modo == 0 && confronta_ascii(membro, "GameTime") == 0) {
 			risultato->tipo = 1;
 			risultato->numero = (double)ora_ms;
 			uso_veloce["globale.gametime:0"]++;
+			return 1;
+		}
+		// F11: PlaySound on a script voice already playing (usesame=1, restart=0, loop): update the players here.
+		if (modo == 2 && !voci_vive.empty() && confronta_ascii(membro, "PlaySound") == 0 && nargs >= 8 && args != nullptr &&
+			args[0].tipo == 3 && args[0].testo != nullptr) {
+			std::string basso;
+			bool ascii = true;
+			for (const unsigned char *p = (const unsigned char *)args[0].testo; *p; ++p) {
+				if (*p >= 128) {
+					ascii = false;
+					break;
+				}
+				basso.push_back((char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p));
+			}
+			if (!ascii)
+				return 0;
+			auto iv = voci_vive.find(basso);
+			if (iv == voci_vive.end())
+				return 0;
+			bool tipi_ok = true;
+			for (int i = 1; i <= 5 && tipi_ok; i++)
+				if (args[i].tipo != 1 && args[i].tipo != 6)
+					tipi_ok = false;
+			if (tipi_ok && nargs > 8 && args[8].tipo != 1 && args[8].tipo != 6)
+				tipi_ok = false;
+			for (int i = 6; i <= 7 && tipi_ok; i++)
+				if (args[i].tipo != 1 && args[i].tipo != 2 && args[i].tipo != 6)
+					tipi_ok = false;
+			if (!tipi_ok)
+				return 0;
+			const bool usesame = args[6].numero != 0.0;
+			const bool restart = args[7].numero != 0.0;
+			if (!usesame || restart)
+				return 0;
+			if ((int)args[1].numero >= 0)
+				return 0;
+			const VoceViva vv = iv->second;
+			AudioStreamPlayer *player = Object::cast_to<AudioStreamPlayer>(ObjectDB::get_instance(vv.player));
+			AudioEffectPanner *panner = Object::cast_to<AudioEffectPanner>(ObjectDB::get_instance(vv.panner));
+			if (player == nullptr || panner == nullptr || !player->is_playing()) {
+				voci_vive.erase(iv);
+				return 0;
+			}
+			const double volume = args[2].numero, pan_arg = args[3].numero, randompitch = args[4].numero;
+			const int pitch = (int)args[5].numero;
+			const double rndh = voci_caso.is_valid() ? (double)voci_caso->randf() : 0.0;   // same two draws as the GDScript path, always
+			const double rndl = voci_caso.is_valid() ? (double)voci_caso->randf() : 0.0;
+			const double guadagno = sqrt(CLAMP((vv.vol + volume) * voci_volume, 0.0, 1.0));
+			const double p = CLAMP(vv.pan + pan_arg, -1.0, 1.0);
+			const double pan_curva = p < 0.0 ? -pow(-p, 0.1) : pow(p, 0.1);
+			double tono = 1.0;
+			if (vv.freq > 0.0) {
+				double nuova = vv.freq + (double)pitch;
+				if (randompitch > 0.0)
+					nuova *= 1.0 + (randompitch * rndh * rndh) - (randompitch * rndl * rndl * 0.5);
+				tono = nuova / vv.freq;
+			}
+			player->set_volume_db(UtilityFunctions::linear_to_db(CLAMP(guadagno, 0.0001, 4.0)));
+			player->set_pitch_scale(MAX(tono, 0.001));
+			panner->set_pan(CLAMP(pan_curva, -1.0, 1.0));
+			risultato->tipo = 0;
+			uso_veloce["globale.playsound:2"]++;
 			return 1;
 		}
 		if (modo == 2 && confronta_ascii(membro, "StopSound") == 0 && nargs >= 1 && args != nullptr && args[0].tipo == 3) {
@@ -1524,6 +1789,64 @@ void MotoreVPX::scrivi_bersaglio(int i, PackedFloat32Array v)
 	mondo_vpx::scrivi_bersaglio(mondo, i, a, (int)std::min<int64_t>(v.size(), 6));
 }
 
+// F12 (01/01/2027): one call giving GDScript only the movable parts, targets and kickers whose numbers changed
+// since the last hand-over. Answer: pairs [kind (0 movable part, 1 target, 2 kicker), position in the given list].
+PackedInt32Array MotoreVPX::specchi_cambiati(const PackedInt32Array &mobili, const PackedInt32Array &bersagli, const PackedInt32Array &buche)
+{
+	PackedInt32Array r;
+	if (mondo == nullptr)
+		return r;
+	for (int64_t k = 0; k < mobili.size(); k++) {
+		const int id = mobili[k];
+		float o[8];
+		const int n = mondo_vpx::stato_mobile(mondo, id, o, 8);
+		const std::vector<float> v(o, o + n);
+		const auto it = visti_mobili.find(id);
+		const bool cambiato = it == visti_mobili.end() || it->second.size() != v.size()
+			|| (n > 0 && std::memcmp(it->second.data(), v.data(), sizeof(float) * (size_t)n) != 0);
+		visti_mobili[id] = v;
+		if (cambiato) {
+			r.push_back(0);
+			r.push_back((int)k);
+		}
+	}
+	for (int64_t k = 0; k < bersagli.size(); k++) {
+		const int id = bersagli[k];
+		float o[6];
+		const int n = mondo_vpx::stato_bersaglio(mondo, id, o, 6);
+		const std::vector<float> v(o, o + n);
+		const auto it = visti_bersagli.find(id);
+		const bool cambiato = it == visti_bersagli.end() || it->second.size() != v.size()
+			|| (n > 0 && std::memcmp(it->second.data(), v.data(), sizeof(float) * (size_t)n) != 0);
+		visti_bersagli[id] = v;
+		if (cambiato) {
+			r.push_back(1);
+			r.push_back((int)k);
+		}
+	}
+	for (int64_t k = 0; k < buche.size(); k++) {
+		const int id = buche[k];
+		int presa = -1, ultima = -1;
+		mondo_vpx::buca_stato(mondo, id, presa, ultima);
+		const std::pair<int, int> v(presa, ultima);
+		const auto it = visti_buche.find(id);
+		const bool cambiato = it == visti_buche.end() || it->second != v;
+		visti_buche[id] = v;
+		if (cambiato) {
+			r.push_back(2);
+			r.push_back((int)k);
+		}
+	}
+	return r;
+}
+
+void MotoreVPX::specchi_dimentica()
+{
+	visti_mobili.clear();
+	visti_bersagli.clear();
+	visti_buche.clear();
+}
+
 void MotoreVPX::prepara() { mondo_vpx::prepara(mondo); }
 
 int MotoreVPX::nuova_palla(Vector3 pos, Vector3 vel, double raggio, double massa)
@@ -2091,10 +2414,17 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_richiamo_scritture", "c"), &MotoreVPX::script_richiamo_scritture);
 	ClassDB::bind_method(D_METHOD("script_bersaglio_veloce", "parte", "id_mondo"), &MotoreVPX::script_bersaglio_veloce);
 	ClassDB::bind_method(D_METHOD("script_luci_vive", "luci", "coppie"), &MotoreVPX::script_luci_vive);
+	ClassDB::bind_method(D_METHOD("script_voce_viva", "nome_minuscolo", "player", "panner", "vol", "pan", "freq", "volume_tavolo", "caso"), &MotoreVPX::script_voce_viva);
+	ClassDB::bind_method(D_METHOD("script_voce_persa", "nome_minuscolo"), &MotoreVPX::script_voce_persa);
+	ClassDB::bind_method(D_METHOD("script_voci_perse"), &MotoreVPX::script_voci_perse);
 	ClassDB::bind_method(D_METHOD("script_solo_uservalue", "parte", "tipo"), &MotoreVPX::script_solo_uservalue);
 	ClassDB::bind_method(D_METHOD("script_ora", "ms"), &MotoreVPX::script_ora);
 	ClassDB::bind_method(D_METHOD("script_letture_veloci", "attive", "fisica", "palle"), &MotoreVPX::script_letture_veloci);
 	ClassDB::bind_method(D_METHOD("script_specchi_sporchi"), &MotoreVPX::script_specchi_sporchi);
+	ClassDB::bind_method(D_METHOD("script_giro", "fisica", "n", "attivi", "timer", "cambi", "ponte", "orologio", "urti_dentro"), &MotoreVPX::script_giro);
+	ClassDB::bind_method(D_METHOD("script_giro_ferma"), &MotoreVPX::script_giro_ferma);
+	ClassDB::bind_method(D_METHOD("script_palla_attiva", "parte"), &MotoreVPX::script_palla_attiva);
+	ClassDB::bind_method(D_METHOD("script_giro_azzera"), &MotoreVPX::script_giro_azzera);
 	ClassDB::bind_method(D_METHOD("script_uso_veloce"), &MotoreVPX::script_uso_veloce);
 	ClassDB::bind_method(D_METHOD("script_chiama_args", "sub", "args"), &MotoreVPX::script_chiama_args);
 	ClassDB::bind_method(D_METHOD("script_uscita"), &MotoreVPX::script_uscita);
@@ -2149,6 +2479,8 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("bersaglio_giu", "i", "v"), &MotoreVPX::bersaglio_giu);
 	ClassDB::bind_method(D_METHOD("stato_bersaglio", "i"), &MotoreVPX::stato_bersaglio);
 	ClassDB::bind_method(D_METHOD("scrivi_bersaglio", "i", "v"), &MotoreVPX::scrivi_bersaglio);
+	ClassDB::bind_method(D_METHOD("specchi_cambiati", "mobili", "bersagli", "buche"), &MotoreVPX::specchi_cambiati);
+	ClassDB::bind_method(D_METHOD("specchi_dimentica"), &MotoreVPX::specchi_dimentica);
 	ClassDB::bind_method(D_METHOD("prepara"), &MotoreVPX::prepara);
 	ClassDB::bind_method(D_METHOD("nuova_palla", "pos", "vel", "raggio", "massa"), &MotoreVPX::nuova_palla);
 	ClassDB::bind_method(D_METHOD("togli_palla", "id"), &MotoreVPX::togli_palla);

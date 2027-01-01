@@ -298,19 +298,9 @@ static func prepara_cpp(dati: Play2DDati) -> void:
 		_cpp_z = float(dati.z_vicino)
 
 
-## G5b: DrawBallMasked per mezzo della classe C++ Play2DPallaCpp (stesso risultato di maschera_gdscript).
-## Il fotogramma (BallBestFrame) e le pose attive (ScriptPartFrame) si scelgono qui, come nel C++ Play2D;
-## il ciclo per pixel e' in C++ (play2d_palla.cpp, copiato da Play2D.cpp 1580-2031).
-static func _maschera_cpp(dati: Play2DDati, ball: Dictionary, scelte) -> Dictionary:
-	prepara_cpp(dati)
-	# Play2D.cpp:1593-1604: il fotogramma scelto da BallBestFrame (null = palla.png)
-	var best = ball_best_frame(dati, ball)
-	var fr := {}
-	if best != null:
-		var bf: Dictionary = best
-		fr = {"pagina": int(bf["pagina"]), "u0": float(bf["u0"]), "v0": float(bf["v0"]),
-			"u1": float(bf["u1"]), "v1": float(bf["v1"])}
-	# Play2D.cpp:1897-1906: le pose disegnate in questo fotogramma con la mappa di profondita' (ScriptPartFrame)
+## Play2D.cpp:1897-1906: le pose disegnate in questo fotogramma con la mappa di profondita' (ScriptPartFrame).
+## Una volta per fotogramma, uguale per tutte le palline (01/01/2027).
+static func pose_attive(dati: Play2DDati, scelte) -> Array:
 	var pose: Array = []
 	if scelte != null:
 		var parti: Array = scelte._parti
@@ -328,10 +318,59 @@ static func _maschera_cpp(dati: Play2DDati, ball: Dictionary, scelte) -> Diction
 				"opacita": float(prof_pf["opacita"]), "file": str(prof_pf["file"]), "base": float(prof_pf["base"]),
 				"scala": float(prof_pf["scala"]), "ha_prof": true, "cartella": dati.prof_cartella,
 			})
+	return pose
+
+
+## G5b: DrawBallMasked per mezzo della classe C++ Play2DPallaCpp (stesso risultato di maschera_gdscript).
+## Il fotogramma (BallBestFrame) e le pose attive (ScriptPartFrame) si scelgono qui, come nel C++ Play2D;
+## il ciclo per pixel e' in C++ (play2d_palla.cpp, copiato da Play2D.cpp 1580-2031).
+static func _maschera_cpp(dati: Play2DDati, ball: Dictionary, scelte, pose = null) -> Dictionary:
+	prepara_cpp(dati)
+	# Play2D.cpp:1593-1604: il fotogramma scelto da BallBestFrame (null = palla.png)
+	var best = ball_best_frame(dati, ball)
+	var fr := {}
+	if best != null:
+		var bf: Dictionary = best
+		fr = {"pagina": int(bf["pagina"]), "u0": float(bf["u0"]), "v0": float(bf["v0"]),
+			"u1": float(bf["u1"]), "v1": float(bf["v1"])}
+	# Play2D.cpp:1897-1906: le pose disegnate in questo fotogramma con la mappa di profondita' (ScriptPartFrame)
+	var pose_use: Array = pose_attive(dati, scelte) if pose == null else pose
 	var p: Vector3 = ball["pos"]
-	var r: Dictionary = _cpp.maschera(p, float(ball["raggio"]), fr, pose)
+	var r: Dictionary = _cpp.maschera(p, float(ball["raggio"]), fr, pose_use)
 	r["fotogramma"] = best
 	return r
+
+
+## F15 (01/01/2027): coperture di tutte le palline visibili calcolate insieme con Play2DPallaCpp.maschere
+## (piu' core). Stessi risultati di _maschera_cpp, nello stesso ordine: una voce per pallina.
+## null se manca la distanza, la camera o la classe C++ con maschere.
+static func maschere(dati: Play2DDati, palline_viste: Array, scelte, pose, piu_core: bool):
+	if dati.distanza.is_empty() or not dati.ha_vp or not _cpp_esiste():
+		return null
+	prepara_cpp(dati)
+	if not _cpp.has_method("maschere"):
+		return null
+	var elenco: Array = []
+	var migliori: Array = []
+	for ball in palline_viste:
+		var b: Dictionary = ball
+		var best = ball_best_frame(dati, b)
+		var fr := {}
+		if best != null:
+			var bf: Dictionary = best
+			fr = {"pagina": int(bf["pagina"]), "u0": float(bf["u0"]), "v0": float(bf["v0"]),
+				"u1": float(bf["u1"]), "v1": float(bf["v1"])}
+		elenco.append([b["pos"], float(b["raggio"]), fr])
+		migliori.append(best)
+	var risultati = _cpp.maschere(elenco, pose, piu_core)
+	if not (risultati is Array):
+		return null
+	var res: Array = risultati
+	for i in res.size():
+		var r: Dictionary = res[i]
+		r["fotogramma"] = migliori[i]
+		res[i] = r
+	return res
 
 
 ## Calcola come va disegnata una pallina (DrawBallMasked 1580-2031, senza diagnosi): usa la classe C++
@@ -344,11 +383,11 @@ static func _maschera_cpp(dati: Play2DDati, ball: Dictionary, scelte) -> Diction
 ##   x0, y0, w, h      — riquadro in pixel della cottura della toppa (solo se ne' intera ne' niente)
 ##   pixel: PackedByteArray — RGBA8 della toppa, riga per riga, w x h (solo se ne' intera ne' niente)
 ##   n_disco, n_davanti, nascosti, visibili, coerente, posa: conteggi (per le prove)
-static func maschera(dati: Play2DDati, ball: Dictionary, scelte, fonte: Play2DFonte, aspetto_uscita := 0.0) -> Dictionary:
+static func maschera(dati: Play2DDati, ball: Dictionary, scelte, fonte: Play2DFonte, aspetto_uscita := 0.0, pose = null) -> Dictionary:
 	# il C++ usa la camera della cottura (s_haveVP); senza inv_vp invertibile resta il GDScript (ProjectBall della vista viva)
 	if dati.distanza.is_empty() or not dati.ha_vp or not _cpp_esiste():
 		return maschera_gdscript(dati, ball, scelte, fonte, aspetto_uscita)
-	return _maschera_cpp(dati, ball, scelte)
+	return _maschera_cpp(dati, ball, scelte, pose)
 
 
 ## La traduzione GDScript di DrawBallMasked (G5), riferimento delle prove e ripiego quando il C++ non c'e'.

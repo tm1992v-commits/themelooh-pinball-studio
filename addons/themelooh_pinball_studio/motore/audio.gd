@@ -357,6 +357,8 @@ func voce_in_corso() -> String:
 const SCRIPT_VOCI_MAX := 32
 const BRANO_DA := 15.0                # secondi: da qui in su un suono dello script è un brano
 var _script_voci: Array = []          # [{player, bus, panner, nome, file, restanti, attiva, inizio}]
+## F11: il MotoreVPX che aggiorna da solo le voci in corso (PlaySound usesame=1, restart=0); null = tutto in GDScript.
+var motore_voci: Object = null
 var _script_suoni := {}               # chiave ("E:"/"C:" + percorso) -> AudioStream (o null)
 var _script_bus_fatti := 0
 var _brani_web = null                 # solo nel browser: motore/musica_web.gd, che fa suonare i brani al browser
@@ -521,6 +523,8 @@ func suona_script(dati: Dictionary) -> bool:
 	var p: AudioStreamPlayer = voce["player"]
 	# SoundPlayer.cpp 397-398: se la voce scelta sta GIÀ suonando (useSame) NON riparte da capo: volume/pan/tono e basta
 	var in_corso := bool(voce["attiva"]) and p.playing
+	if str(voce["nome"]) != nome:
+		_voce_persa(str(voce["nome"]))
 	voce["nome"] = nome
 	voce["file"] = file
 	p.volume_db = linear_to_db(clampf(float(dati.get("guadagno", 1.0)), 0.0001, 4.0))
@@ -554,6 +558,7 @@ func _script_finita(voce: Dictionary) -> void:
 		voce["restanti"] = r
 	if r == 0:
 		voce["attiva"] = false
+		_voce_persa(str(voce["nome"]))
 		return
 	var p: AudioStreamPlayer = voce["player"]
 	p.play()
@@ -564,6 +569,23 @@ func _ferma_voce_script(voce: Dictionary) -> void:
 	var p: AudioStreamPlayer = voce["player"]
 	if p.playing:
 		p.stop()
+	_voce_persa(str(voce["nome"]))
+
+## F11: una voce non è più viva (ferma, finita o cambiata): il C++ smette di aggiornarla.
+func _voce_persa(nome: String) -> void:
+	if motore_voci != null and is_instance_valid(motore_voci) and nome != "":
+		motore_voci.script_voce_persa(nome)
+
+## F11: la PRIMA voce dello script con quel nome (senza maiuscole) se è attiva, in ciclo e sta suonando; altrimenti {}.
+func voce_di(nome: String) -> Dictionary:
+	var nl := nome.to_lower()
+	for v in _script_voci:
+		if str(v["nome"]) != nl:
+			continue
+		if bool(v["attiva"]) and int(v["restanti"]) < 0 and (v["player"] as AudioStreamPlayer).playing:
+			return v
+		return {}
+	return {}
 
 ## StopSound: ferma tutte le voci di quel suono (per nome, senza maiuscole).
 func ferma_script(nome: String) -> void:

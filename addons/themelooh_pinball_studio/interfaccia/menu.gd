@@ -254,6 +254,8 @@ func _costruisci_principale() -> void:
 	col.add_child(_riga([_pulsante("COMANDI", col_a, func(): _vai("comandi")),
 		_pulsante("COME SI GIOCA", col_b, func(): _vai("come_si_gioca")),
 		_pulsante("MISSIONI", col_a, func(): _vai("missioni"))]))
+	if _testo_pulsanti() != "":
+		col.add_child(_riga([_pulsante("PULSANTI DEL CABINATO", col_b, func(): _vai("pulsanti"))]))
 	var extra := _voci_extra()
 	if not extra.is_empty():
 		var bottoni: Array = []
@@ -282,6 +284,9 @@ func _ricostruisci() -> void:
 			return
 		"come_si_gioca":
 			pagina_testo("COME SI GIOCA", _testo_regole(), [])
+			return
+		"pulsanti":
+			pagina_testo("PULSANTI DEL CABINATO", _testo_pulsanti(), [])
 			return
 	super._ricostruisci()
 
@@ -327,6 +332,20 @@ PALETTE: tocca a sinistra e a destra (o i tasti delle palette). Strisciata veloc
 PUNTI: ogni pezzo colpito dà punti; le corsie e le file di bersagli accese danno premi.
 MISSIONI: le scrive il tabellone in alto; completarle dà punti, bonus e palline extra.
 SALVA-PALLINA: all'inizio di ogni pallina, per pochi secondi."""
+
+## 01/01/2027: spiegazione dei pulsanti sul cabinato: testo del file indicato dalla variabile d'ambiente
+## PINBALL_PULSANTI_FILE. "" se la variabile è vuota, se il file non c'è o nel browser. Se la prima riga è
+## già il titolo della pagina non si ripete.
+func _testo_pulsanti() -> String:
+	if OS.has_feature("web"):
+		return ""
+	var percorso := OS.get_environment("PINBALL_PULSANTI_FILE")
+	if percorso == "":
+		return ""
+	var righe := _testo_crediti(percorso).split("\n")
+	if righe.size() > 0 and righe[0].strip_edges() == "PULSANTI DEL CABINATO":
+		righe.remove_at(0)
+	return "\n".join(righe).strip_edges()
 
 func _testo_missioni() -> String:
 	if _scelto("missioni"):
@@ -425,22 +444,159 @@ func _pagine_testi_autore() -> Array:
 			out.append("%s\n\n%s" % [x[1], testo])
 	return out
 
+## 01/01/2027: cartella dei file di testo dei crediti. Problema: nei giochi esportati <cottura>/crediti non esiste, il menu
+## non trovava CREDITI.txt, CREDITI_E_LICENZE.txt e LICENZE/. Rimedio: si guarda prima --crediti_da=CARTELLA (prova),
+## poi la cartella dell'eseguibile, poi <cottura>/crediti. "" se nessuna.
+## 01/01/2027: la cartella unica è CREDITI_E_LICENZE/ accanto al programma (si cambiano i file senza riesportare); nelle
+## esportazioni vecchie i file stanno accanto al programma. Si prende la prima cartella che contiene CREDITI.txt o
+## CREDITI_E_LICENZE.txt. Si legge a ogni apertura della pagina (nessuna memoria): chi cambia i file lo vede subito.
+func _cartella_crediti() -> String:
+	var da := Parametri.arg("crediti_da").strip_edges()
+	if da != "":
+		var sotto_da := da.path_join("CREDITI_E_LICENZE")
+		if _ha_file_crediti(sotto_da):
+			return sotto_da
+		return da
+	if OS.has_feature("template"):
+		var esa := OS.get_executable_path().get_base_dir()
+		for d in [esa.path_join("CREDITI_E_LICENZE"), esa]:
+			if _ha_file_crediti(d):
+				return d
+	var cart := _cartella_cottura()
+	if cart != "":
+		var dir_cred := cart.path_join("crediti")
+		if FileAccess.file_exists(dir_cred.path_join("CREDITI_E_LICENZE.txt")):
+			return dir_cred
+	return ""
+
+## 01/01/2027: true se nella cartella c'è CREDITI.txt o CREDITI_E_LICENZE.txt (cartella vuota o assente: false).
+static func _ha_file_crediti(dir: String) -> bool:
+	if dir == "":
+		return false
+	for f in ["CREDITI.txt", "CREDITI_E_LICENZE.txt"]:
+		if FileAccess.file_exists(dir.path_join(f)):
+			return true
+	return false
+
+## 01/01/2027: true se i byte sono UTF-8 valido (controlla i byte di continuazione: un file ANSI di Windows con le lettere
+## accentate non passa di qui e viene letto con _testo_crediti come Latin-1).
+static func _utf8_valido(b: PackedByteArray) -> bool:
+	var i := 0
+	var n := b.size()
+	while i < n:
+		var c := b[i]
+		if c < 0x80:
+			i += 1
+			continue
+		var resto := 0
+		if c >= 0xC2 and c <= 0xDF:
+			resto = 1
+		elif c >= 0xE0 and c <= 0xEF:
+			resto = 2
+		elif c >= 0xF0 and c <= 0xF4:
+			resto = 3
+		else:
+			return false
+		if i + resto >= n:
+			return false
+		for k in range(1, resto + 1):
+			if (b[i + k] & 0xC0) != 0x80:
+				return false
+		i += resto + 1
+	return true
+
+## 01/01/2027: testo di un file dei crediti. Lettura a prova di errore (il gioco non si ferma mai per un file scritto a mano):
+## file che non si apre o più grande di 1 MB = "". BOM UTF-16 -> UTF-16; UTF-8 valido -> UTF-8; altrimenti ANSI di Windows
+## (ogni byte è il carattere con lo stesso codice, così «è à ù» restano giusti). Via i caratteri di controllo tranne a capo
+## e tabulazione, poi via il BOM iniziale e i \r. Se togli_commenti (i crediti sì, le licenze no) via le righe che
+## cominciano con #. Righe vuote consecutive ridotte a una sola, strip_edges() in testa e in coda.
+static func _testo_crediti(percorso: String, togli_commenti: bool = true) -> String:
+	if percorso == "" or not FileAccess.file_exists(percorso):
+		return ""
+	var f := FileAccess.open(percorso, FileAccess.READ)
+	if f == null:
+		return ""
+	if f.get_length() > 1048576:
+		f.close()
+		return ""
+	var b := f.get_buffer(f.get_length())
+	f.close()
+	var t := ""
+	if b.size() >= 2 and ((b[0] == 0xFF and b[1] == 0xFE) or (b[0] == 0xFE and b[1] == 0xFF)):
+		t = b.get_string_from_utf16()
+	elif _utf8_valido(b):
+		t = b.get_string_from_utf8()
+	else:
+		var pezzi := PackedStringArray()
+		for x in b:
+			pezzi.append(String.chr(x))
+		t = "".join(pezzi)
+	var pulito := PackedStringArray()
+	for ch in t:
+		var c := ch.unicode_at(0)
+		if c < 0x20 and c != 0x0A and c != 0x09:
+			continue
+		pulito.append(ch)
+	t = "".join(pulito)
+	if t.length() > 0 and t.unicode_at(0) == 0xFEFF:
+		t = t.substr(1)
+	t = t.replace("\r", "")
+	var righe: Array = []
+	for riga in t.split("\n"):
+		if togli_commenti and riga.begins_with("#"):
+			continue
+		if riga.strip_edges() == "":
+			if righe.is_empty() or righe[-1] == "":
+				continue
+			righe.append("")
+		else:
+			righe.append(riga)
+	return "\n".join(righe).strip_edges()
+
+## 01/01/2027: i .txt messi dall'utente direttamente in CREDITI_E_LICENZE/ (oltre a CREDITI.txt e CREDITI_E_LICENZE.txt),
+## in ordine alfabetico. Solo quando la cartella si chiama CREDITI_E_LICENZE. [] se non ce ne sono.
+static func _txt_in_piu(cart: String) -> Array:
+	var out: Array = []
+	if cart == "" or cart.get_file() != "CREDITI_E_LICENZE" or not DirAccess.dir_exists_absolute(cart):
+		return out
+	var files: Array = []
+	for fn in DirAccess.get_files_at(cart):
+		var nome := str(fn)
+		if not nome.to_lower().ends_with(".txt"):
+			continue
+		if nome == "CREDITI.txt" or nome == "CREDITI_E_LICENZE.txt":
+			continue
+		files.append(nome)
+	files.sort()
+	for fn in files:
+		out.append(fn)
+	return out
+
 func _pagine_crediti() -> Array:
 	# R8A: la pagina d'attribuzione (se il tavolo è importato) va PRIMA delle altre: chi apre i crediti la vede subito
 	# R8G: subito dopo, i testi dell'autore (descrizione e regole del tavolo originale)
 	var attr: Array = [_pagina_attribuzione()] if _pagina_attribuzione() != "" else []
 	attr.append_array(_pagine_testi_autore())
-	var cart := _cartella_cottura()
+	var cart := _cartella_crediti()
 	if cart != "":
-		var dir_cred := cart.path_join("crediti")
-		var f_cred := dir_cred.path_join("CREDITI_E_LICENZE.txt")
-		if FileAccess.file_exists(f_cred):
-			var out: Array = [FileAccess.get_file_as_string(f_cred)]
+		var t_cred := _testo_crediti(cart.path_join("CREDITI.txt"))
+		var t_lic := _testo_crediti(cart.path_join("CREDITI_E_LICENZE.txt"))
+		if t_cred != "" or t_lic != "":
+			var out: Array = []
+			if t_cred != "":
+				out.append(t_cred)
+			if t_lic != "":
+				out.append(t_lic)
+			# 01/01/2027: anche i .txt messi dall'utente in CREDITI_E_LICENZE/, in ordine alfabetico (letti ogni volta)
+			for fn in _txt_in_piu(cart):
+				var t_extra := _testo_crediti(cart.path_join(str(fn)))
+				if t_extra != "":
+					out.append(t_extra)
 			out.append_array(attr)
 			out.append("Realizzato con TheMelooh Pinball Studio.\nCreated by Carmelo Vadalà – Open Source Community Project.\nCodice: GNU GPL v3 o successiva.\n\nCaratteri: Noto Sans Display e Noto Serif Display (The Noto Project Authors) – SIL Open Font License 1.1.")
 			out.append(CREDITI_VPX)
 			out.append_array(crediti_godot())
-			var dir_lic := dir_cred.path_join("LICENZE")
+			var dir_lic := cart.path_join("LICENZE")
 			if DirAccess.dir_exists_absolute(dir_lic):
 				var files: Array = []
 				for fn in DirAccess.get_files_at(dir_lic):
@@ -448,10 +604,13 @@ func _pagine_crediti() -> Array:
 						files.append(str(fn))
 				files.sort()
 				for fn in files:
-					out.append("TESTO DELLA LICENZA: %s\n\n%s" % [fn.trim_suffix(".txt"), FileAccess.get_file_as_string(dir_lic.path_join(fn))])
+					var t_lic2 := _testo_crediti(dir_lic.path_join(str(fn)), false)
+					if t_lic2 != "":
+						out.append("TESTO DELLA LICENZA: %s\n\n%s" % [fn.trim_suffix(".txt"), t_lic2])
 			return out
-	if _scelto("crediti"):
-		return attr + [str(_m["crediti"])] + _crediti_rilascio() + [CREDITI_VPX] + crediti_godot()
+	if _m.has("crediti"):
+		var testo_cred := str(_m["crediti"])
+		return attr + ([testo_cred] if testo_cred != "" else []) + _crediti_rilascio() + [CREDITI_VPX] + crediti_godot()
 	var proprio := _testi_del_tavolo()
 	if proprio.has("crediti"):
 		return attr + proprio["crediti"] + [CREDITI_VPX] + crediti_godot()

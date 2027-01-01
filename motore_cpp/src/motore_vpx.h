@@ -10,6 +10,7 @@
 #include "script_vbs.h"
 #include "luci_godot.h"
 
+#include <godot_cpp/classes/random_number_generator.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/variant/array.hpp>
@@ -29,6 +30,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace mondo_vpx { struct Mondo; }
@@ -74,6 +76,11 @@ class MotoreVPX : public RefCounted {
 	// F8: live lights (LuciVPX): GetInPlayStateBool answered here. parte -> id in luci_vive
 	Ref<LuciVPX> luci_vive;
 	std::unordered_map<int, int> luci_vive_id;
+	// F11: script voices already playing (PlaySound with usesame=1, restart=0): volume/pan/pitch updated here.
+	struct VoceViva { uint64_t player = 0; uint64_t panner = 0; double vol = 0, pan = 0, freq = 0; };
+	std::unordered_map<std::string, VoceViva> voci_vive;
+	double voci_volume = 1.0;
+	Ref<RandomNumberGenerator> voci_caso;
 	struct PalettaParti {
 		std::string tipo;
 		int indice = 0;
@@ -86,6 +93,21 @@ class MotoreVPX : public RefCounted {
 	bool veloci_consentite = false;
 	bool letture_attive = false;
 	bool specchi_sporchi = false;
+	// F9: the per-millisecond loop (script timers, then 1 ms of physics) in C++; see script_giro().
+	struct SubTimer { CharString nome; String nome_gd; bool con_indice = false; int indice = 0; int64_t volte = 0; };
+	std::unordered_map<int, std::vector<SubTimer>> giro_sub;
+	MotoreVPX *giro_di = nullptr;   // on the physics object: the script object that is running the loop
+	Object *giro_ponte = nullptr;   // on the script object: script_tavolo_vpx.gd
+	bool giro_fisica = false;       // in the physics half of the millisecond
+	bool giro_ferma = false;        // GDScript has to finish this millisecond
+	bool giro_evento = false;       // the physics called an event in this millisecond
+	bool giro_ora_detta = false;    // GDScript already knows the time of this millisecond
+	int giro_ms = 0;                // ms of the current step
+	int giro_fatti = 0;             // ms completed in this call
+	// F14: a collision does not stop the millisecond loop any more.
+	bool giro_urti_dentro = false;   // the caller asked to keep going through physics events
+	bool giro_rinvia_prima = false;  // rinvia_scritture to put back when the ms closes here
+	void giro_di_ora();
 	std::unordered_map<int, Raccolta> raccolte;
 	std::unordered_map<int, SoloMemoria> solo_memoria;
 	std::unordered_map<int, PalettaParti> palette_parti;
@@ -95,11 +117,15 @@ class MotoreVPX : public RefCounted {
 	std::unordered_map<int, std::unordered_map<std::string, ValoreNoto>> valori_noti;
 	int ora_ms = -1;
 	std::vector<PallaVeloce> palle_veloci;
+	int palla_attiva_parte = -1;     // F14: ActiveBall part, answered by risposta_veloce()
 	std::unordered_map<std::string, int64_t> uso_veloce;
 	// F7: repeated calls to the table board (FlexDMD): remembered answers, given back from C++.
 	std::unordered_map<int, std::unordered_map<std::string, ValoreNoto>> chiamate_note; // by part
 	std::unordered_set<int> parti_tabellone;
 	std::string chiave_veloce;
+	// F12: last numbers handed to GDScript for movable parts, targets and kickers: specchi_cambiati() returns only what changed.
+	std::unordered_map<int, std::vector<float>> visti_mobili, visti_bersagli;
+	std::unordered_map<int, std::pair<int, int>> visti_buche;
 	int risposta_veloce(int parte, const char *membro, int modo, int nargs, const sv_valore *args, sv_valore *risultato);
 
 	void *motore_script();
@@ -219,6 +245,9 @@ public:
 	void bersaglio_giu(int i, bool v);
 	PackedFloat32Array stato_bersaglio(int i) const;
 	void scrivi_bersaglio(int i, PackedFloat32Array v);
+	// F12: one call gives only the changed movable parts, targets and kickers: pairs [kind (0 part, 1 target, 2 kicker), position in list].
+	PackedInt32Array specchi_cambiati(const PackedInt32Array &mobili, const PackedInt32Array &bersagli, const PackedInt32Array &buche);
+	void specchi_dimentica();
 	void prepara();
 	int nuova_palla(Vector3 pos, Vector3 vel, double raggio, double massa);
 	void togli_palla(int id);
@@ -256,6 +285,10 @@ public:
 	void script_paletta_veloce(int parte, const String &tipo, int indice);
 	void script_suono_mancante(const String &nome_minuscolo);
 	void script_suono_acceso(const String &nome_minuscolo);
+	// F11: live script voices (PlaySound usesame=1, restart=0): remember player/panner and update them in C++.
+	void script_voce_viva(const String &nome_minuscolo, Object *player, Object *panner, double vol, double pan, double freq, double volume_tavolo, const Ref<RandomNumberGenerator> &caso);
+	void script_voce_persa(const String &nome_minuscolo);
+	void script_voci_perse();
 	void script_ricorda(int parte, const String &membro_minuscolo, const Variant &valore);
 	void script_dimentica(int parte, const String &membro_minuscolo);
 	void script_ricorda_chiamata(int parte, const String &membro_minuscolo, int modo, const Array &args, const Variant &risultato);
@@ -270,6 +303,10 @@ public:
 	void script_ora(int ms);
 	void script_letture_veloci(bool attive, Object *fisica, const PackedInt32Array &palle);
 	void script_specchi_sporchi();
+	int script_giro(Object *fisica, int n, const Array &attivi, const Dictionary &timer, const Array &cambi, Object *ponte, bool orologio, bool urti_dentro);
+	void script_giro_ferma();
+	void script_giro_azzera();
+	void script_palla_attiva(int parte);
 	Dictionary script_uso_veloce() const;
 	bool script_chiama(const String &sub);
 	// Event with arguments (script order). False without error if the Sub does not exist.

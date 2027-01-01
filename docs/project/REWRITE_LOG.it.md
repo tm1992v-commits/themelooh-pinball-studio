@@ -162,6 +162,36 @@ Il tavolo 5 resta sotto i 60: il tempo va nelle regole scritte nel suo script.
 **Altre novità:** classifica senza rete per ogni tavolo (11 posti) e un solo codice per Linux e browser. La versione per il browser serve solo a provare i tavoli: 45-60 FPS sul nostro portatile, meno sul mini PC, non ancora misurata su un telefono.
 **Non provato:** partite intere giocate da una persona dopo queste modifiche.
 
+## Parte 8: multiball più veloce, con VUPIICS come modello (1 gennaio 2027)
+Con molte palline i tavoli rallentavano sul mini PC (i3-6100U, 2 core). Il motore fisico di VPX pesa poco: il tempo andava negli scambi fra script, fisica e
+disegno scritti in GDScript, che VUPIICS non ha. **Il motore C++ di VPX non è stato toccato.** Ogni modifica vale per tutti i tavoli 2D riesportati e si può spegnere.
+
+| Modifica | Per spegnerla |
+|---|---|
+| I millisecondi di gioco (timer dello script e fisica) girano nel C++ | `--senza_giro_cpp` |
+| Un urto non interrompe più quel giro: lo script legge la pallina viva | `--senza_urti_cpp` |
+| Volume, lato e tono dei suoni già accesi si aggiornano nel C++ | `--senza_suoni_cpp` |
+| GDScript ricopia solo i pezzi cambiati | `--senza_specchi_cpp` |
+| La vecchia fisica di Godot è spenta quando c'è quella di VPX | `--con_fisica_godot` la riaccende |
+| I gruppi del disegno passano dal C++ | `gruppi_cpp = false` in `play2d_vista.gd` |
+| Le coperture delle palline si calcolano su più core, nello stesso fotogramma | `--senza_piu_core` |
+
+**Tempo medio di un fotogramma sul mini PC, stessa partita prima e dopo** (per i 60 FPS servono 16,6 ms; numeri dei tavoli come nella parte 7):
+
+| Tavolo | Palline | Prima | Dopo |
+|---|---|---|---|
+| Tavolo 1 | 3 | 17,6 ms | 14,1 ms |
+| Tavolo 2 | 5 | 27,9 ms | 24,3 ms |
+| Tavolo 3 | 7 | 26,5 ms | 19,1 ms |
+| Tavolo 4 | 7 | 20,6 ms | 17,6 ms |
+
+Solo il tavolo 3 è misurato anche con il calcolo su più core (da 20,3 a 19,1 ms). **I 60 FPS fissi nel multiball non ci sono ancora**, e restano fotogrammi più lenti della media.
+**Controllo:** partite da 2040 a 2400 passi su questi quattro tavoli, modifiche accese e spente: palline, memoria dello script e timer uguali. 4200 palline in posizioni a caso,
+calcolate nei due modi: nessuna diversa. Disegno a gruppi: 7 scene del tavolo 3, nessun pixel diverso.
+**Dichiarato:** una nostra misura intermedia confrontava partite diverse e non era affidabile. Ora si confronta il tempo a parità di palline.
+**Novità:** crediti e licenze del tavolo nell'editor semplice e nella PRO, e dentro ogni gioco esportato; pulsanti del cabinato nel menu.
+**Non provato o difettoso:** tavolo 5; multiball del tavolo 1; partite intere giocate da una persona. Su un tavolo mancano alcuni suoni, per esempio quello del lanciatore: causa non ancora trovata.
+
 ## Che cosa c'è ancora di non nostro
 Nessun file dell'elenco degli esclusi (28/12/2026). I nomi e i numeri dell'interfaccia degli script sono gli stessi di VPX, perché gli script dei tavoli li usano:
 vedi la sezione sopra. Le vecchie librerie per Windows, ARM e Android contenevano ancora il codice tolto: **tolte il 28 dicembre 2026**, non si ricompilano, perché

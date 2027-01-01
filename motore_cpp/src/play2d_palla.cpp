@@ -8,6 +8,8 @@
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/json.hpp>
+#include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/worker_thread_pool.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 #include <algorithm>
@@ -46,6 +48,7 @@ void Play2DPallaCpp::_bind_methods()
 		&Play2DPallaCpp::carica);
 	ClassDB::bind_method(D_METHOD("imposta_vista", "camera", "inv_vp", "vp", "z_vicino"), &Play2DPallaCpp::imposta_vista);
 	ClassDB::bind_method(D_METHOD("maschera", "pos", "raggio", "fotogramma", "pose"), &Play2DPallaCpp::maschera);
+	ClassDB::bind_method(D_METHOD("maschere", "palle", "pose", "piu_core"), &Play2DPallaCpp::maschere); // F15
 }
 
 // Play2D.cpp:561-591: inverse of a 4x4 matrix (rows of m)
@@ -131,22 +134,23 @@ void Play2DPallaCpp::ProjectBall(const float px, const float py, const float pz,
 	rx = fabsf(r);
 }
 
-// Play2D.cpp:198-224: depth map of a pose (n uint16 little endian), cached (8 files), nullptr if missing or unreadable
-const uint16_t *Play2DPallaCpp::PoseDepth(const String &cartella, const String &file, const int n)
+// Play2D.cpp:198-224: depth map of a pose (n uint16 little endian), cached (8 files), nullptr if missing or unreadable.
+// F15: the map is shared, so a ball that holds it keeps it alive when the cache drops the first of the 8.
+std::shared_ptr<const std::vector<uint16_t>> Play2DPallaCpp::PoseDepth(const String &cartella, const String &file, const int n)
 {
 	if (file.is_empty() || n <= 0)
 		return nullptr;
 	const std::string chiave = file.utf8().get_data();
 	const auto it = s_profCache.find(chiave);
 	if (it != s_profCache.end())
-		return it->second.empty() ? nullptr : it->second.data();
-	std::vector<uint16_t> v;
+		return it->second && !it->second->empty() ? it->second : nullptr;
+	auto v = std::make_shared<std::vector<uint16_t>>();
 	const String path = cartella.path_join(file);
 	if (FileAccess::file_exists(path)) {
 		const PackedByteArray raw = FileAccess::get_file_as_bytes(path);
 		if ((int64_t)raw.size() >= (int64_t)n * 2) {
-			v.resize((size_t)n);
-			memcpy(v.data(), raw.ptr(), (size_t)n * 2);
+			v->resize((size_t)n);
+			memcpy(v->data(), raw.ptr(), (size_t)n * 2);
 		}
 	}
 	// 217-222: cache of 8 files, the first is dropped
@@ -155,9 +159,8 @@ const uint16_t *Play2DPallaCpp::PoseDepth(const String &cartella, const String &
 		s_profOrder.erase(s_profOrder.begin());
 	}
 	s_profOrder.push_back(chiave);
-	std::vector<uint16_t> &slot = s_profCache[chiave];
-	slot = std::move(v); // also the failure stays in the cache (empty slot -> nullptr)
-	return slot.empty() ? nullptr : slot.data();
+	s_profCache[chiave] = v; // also the failure stays in the cache (empty slot -> nullptr)
+	return v->empty() ? nullptr : v;
 }
 
 // Play2D.cpp:1552-1578: bilinear sample of an RGBA8 image at a pixel coordinate (clamped at the edges)
@@ -315,73 +318,115 @@ void Play2DPallaCpp::imposta_vista(const PackedFloat64Array &camera, const Packe
 	s_haveVP = vp.size() == 16;
 }
 
-// DrawBallMasked 1580-2031 without diagnostics and photos (s_fotoTraspNascosta = false)
-Dictionary Play2DPallaCpp::maschera(const Vector3 &pos, const double raggio, const Dictionary &fotogramma,
+// F15: first piece of the mask, main thread. Same operations in the same order as DrawBallMasked 1580-1627 and the
+// reading of the poses 1897-1912: everything that needs Dictionary/Array/String or the bake images and maps.
+void Play2DPallaCpp::prepara(Lavoro &l, const Vector3 &pos, const double raggio, const Dictionary &fotogramma,
 	const Array &pose)
 {
-	Dictionary out;
+	l.fotogramma = fotogramma;
+	l.ha_fotogramma = !fotogramma.is_empty();
 	if (s_dist.empty()) { // 1582-1583
-		out["disegna"] = false;
-		out["intera"] = false;
-		out["fotogramma"] = Variant();
-		return out;
+		l.esito = Lavoro::VUOTA;
+		return;
 	}
-	const int W = (int)s_bakedW, H = (int)s_bakedH; // 1584
-	const float px = (float)pos.x, py = (float)pos.y, pz = (float)pos.z; // 1585: the vec3 of Play2D is float
-	const float r = (float)raggio; // 1586
-	float c_x, c_y, rx;
-	ProjectBall(px, py, pz, r, c_x, c_y, rx); // 1589
+	l.W = (int)s_bakedW;
+	l.H = (int)s_bakedH; // 1584
+	l.px = (float)pos.x;
+	l.py = (float)pos.y;
+	l.pz = (float)pos.z; // 1585: the vec3 of Play2D is float
+	l.r = (float)raggio; // 1586
+	ProjectBall(l.px, l.py, l.pz, l.r, l.c_x, l.c_y, l.rx); // 1589
 	// 1591: ry = s_haveVP ? rx * s_bakedW / s_bakedH : ... (float arithmetic as in the C++)
-	const float ry = rx * s_bakedW / s_bakedH;
+	l.ry = l.rx * s_bakedW / s_bakedH;
 	// 1593-1604: the frame chosen by BallBestFrame (passed by the caller) and its pixels in main memory
-	const BallImage *img = nullptr;
-	float u0 = 0.f, v0 = 0.f, u1 = 1.f, v1 = 1.f;
-	const bool ha_fotogramma = !fotogramma.is_empty();
-	if (ha_fotogramma) {
+	l.img = nullptr;
+	l.u0 = 0.f;
+	l.v0 = 0.f;
+	l.u1 = 1.f;
+	l.v1 = 1.f;
+	if (l.ha_fotogramma) {
 		const int pg = (int)(int64_t)fotogramma.get("pagina", 0);
-		img = pagina_pallina(pg);
-		u0 = (float)(double)fotogramma.get("u0", 0.0);
-		v0 = (float)(double)fotogramma.get("v0", 0.0);
-		u1 = (float)(double)fotogramma.get("u1", 1.0);
-		v1 = (float)(double)fotogramma.get("v1", 1.0);
+		l.img = pagina_pallina(pg);
+		l.u0 = (float)(double)fotogramma.get("u0", 0.0);
+		l.v0 = (float)(double)fotogramma.get("v0", 0.0);
+		l.u1 = (float)(double)fotogramma.get("u1", 1.0);
+		l.v1 = (float)(double)fotogramma.get("v1", 1.0);
 	} else if (!s_ballSimple.px.empty())
-		img = &s_ballSimple;
-	auto foto = [&]() {
-		if (ha_fotogramma)
-			out["fotogramma"] = fotogramma;
-		else
-			out["fotogramma"] = Variant();
-	};
-	if (!img || rx <= 0.f || ry <= 0.f) { // 1605-1617: drawn whole (DrawBall)
-		out["disegna"] = true;
-		out["intera"] = true;
-		foto();
-		out["cx"] = (double)c_x;
-		out["cy"] = (double)c_y;
-		out["rx"] = (double)rx;
-		out["ry"] = (double)ry;
-		return out;
+		l.img = &s_ballSimple;
+	if (!l.img || l.rx <= 0.f || l.ry <= 0.f) { // 1605-1617: drawn whole (DrawBall)
+		l.esito = Lavoro::INTERA_SEMPLICE;
+		return;
 	}
 	// 1619-1621: rectangle of baked pixels under the projected ball disc, one pixel wider (float as in the C++)
-	const int x0 = std::max(0, (int)floorf((c_x - rx + 1.f) * 0.5f * (float)W) - 1),
-			  x1 = std::min(W, (int)ceilf((c_x + rx + 1.f) * 0.5f * (float)W) + 1);
-	const int y0 = std::max(0, (int)floorf((1.f - (c_y + ry)) * 0.5f * (float)H) - 1),
-			  y1 = std::min(H, (int)ceilf((1.f - (c_y - ry)) * 0.5f * (float)H) + 1);
+	const int W = l.W, H = l.H;
+	const int x0 = std::max(0, (int)floorf((l.c_x - l.rx + 1.f) * 0.5f * (float)W) - 1),
+			  x1 = std::min(W, (int)ceilf((l.c_x + l.rx + 1.f) * 0.5f * (float)W) + 1);
+	const int y0 = std::max(0, (int)floorf((1.f - (l.c_y + l.ry)) * 0.5f * (float)H) - 1),
+			  y1 = std::min(H, (int)ceilf((1.f - (l.c_y - l.ry)) * 0.5f * (float)H) + 1);
 	const int w = std::min(x1 - x0, PATCH), h = std::min(y1 - y0, PATCH);
+	l.x0 = x0;
+	l.y0 = y0;
+	l.w = w;
+	l.h = h;
 	if (w <= 0 || h <= 0) { // 1622-1623
-		out["disegna"] = false;
-		out["intera"] = false;
-		foto();
-		out["cx"] = (double)c_x;
-		out["cy"] = (double)c_y;
-		out["rx"] = (double)rx;
-		out["ry"] = (double)ry;
-		return out;
+		l.esito = Lavoro::NIENTE;
+		return;
 	}
-	const double rr = (double)r; // 1624: the real radius
+	l.rr = (double)l.r; // 1624: the real radius
 	// 1626-1627: all the ray geometry in double
-	const double oc[3] = { (double)px - s_cam[0], (double)py - s_cam[1], (double)pz - s_cam[2] };
-	const double oc2 = oc[0] * oc[0] + oc[1] * oc[1] + oc[2] * oc[2];
+	l.oc[0] = (double)l.px - s_cam[0];
+	l.oc[1] = (double)l.py - s_cam[1];
+	l.oc[2] = (double)l.pz - s_cam[2];
+	l.oc2 = l.oc[0] * l.oc[0] + l.oc[1] * l.oc[1] + l.oc[2] * l.oc[2];
+	// 1897-1941: the POSES of the moving parts with a depth map (R21A): read here, compared in calcola
+	l.pose.clear();
+	for (int64_t ip = 0; ip < pose.size(); ip++) {
+		const Variant pv = pose[ip];
+		if (pv.get_type() != Variant::DICTIONARY)
+			continue;
+		const Dictionary pd = pv;
+		Posaf pf;
+		pf.haProf = (bool)pd.get("ha_prof", false);
+		pf.x = (float)(double)pd.get("x", 0.0);
+		pf.y = (float)(double)pd.get("y", 0.0);
+		pf.w = (float)(double)pd.get("w", 0.0);
+		pf.h = (float)(double)pd.get("h", 0.0);
+		pf.base = (float)(double)pd.get("base", 0.0);
+		pf.scala = (float)(double)pd.get("scala", 0.25);
+		pf.opacita = (float)(double)pd.get("opacita", 1.0);
+		const String file = pd.get("file", String());
+		String cartella = pd.get("cartella", String());
+		if (cartella.is_empty())
+			cartella = s_cartella;
+		if (!pf.haProf || pf.opacita < 0.999f || pf.w <= 0.f || pf.h <= 0.f) // 1905
+			continue;
+		pf.fx0 = (int)lroundf(pf.x);
+		pf.fy0 = (int)lroundf(pf.y);
+		pf.fw = (int)lroundf(pf.w);
+		pf.fh = (int)lroundf(pf.h); // 1907
+		pf.ax0 = std::max(x0, pf.fx0);
+		pf.ax1 = std::min(x0 + w, pf.fx0 + pf.fw); // 1908-1909
+		pf.ay0 = std::max(y0, pf.fy0);
+		pf.ay1 = std::min(y0 + h, pf.fy0 + pf.fh);
+		if (pf.fw <= 0 || pf.fh <= 0 || pf.ax1 <= pf.ax0 || pf.ay1 <= pf.ay0) // 1910-1911
+			continue; // the pose does not cross the ball: nothing to read, nothing to pay
+		pf.mappa = PoseDepth(cartella, file, pf.fw * pf.fh); // 1912 (F15: shared, keeps the map alive)
+		if (!pf.mappa) // 1913-1914
+			continue;
+		l.pose.push_back(std::move(pf));
+	}
+}
+
+// F15: second piece of the mask, numbers only (no Variant/Dictionary/Array/String, no class member write, so it can run
+// on any thread): the ray cover 1629-1861, the coherence 1863-1889, the pose compare 1897-1941 and the pixels 1962-2015.
+void Play2DPallaCpp::calcola(Lavoro &l) const
+{
+	const int W = l.W, H = l.H;
+	const int x0 = l.x0, y0 = l.y0, w = l.w, h = l.h;
+	const float c_x = l.c_x, c_y = l.c_y, rx = l.rx, ry = l.ry;
+	const double rr = l.rr;
+	const double *const oc = l.oc;
+	const double oc2 = l.oc2;
 	const double *const m = s_invVP; // row vector convention: [x y z 1] * m
 	// 1629-1630: cover of each baked pixel of the rectangle (0..255) and 1 where the cover comes from a see-through part.
 	// Zeroed for every call (Play2DPalla.maschera starts the same way: no value left from the previous ball).
@@ -442,44 +487,11 @@ Dictionary Play2DPallaCpp::maschera(const Vector3 &pos, const double raggio, con
 	}
 	// 1897-1941: the POSES of the moving parts with a depth map (R21A): the pose drawn in THIS frame covers the ball
 	int posaCoperti = 0;
-	struct Posaf {
-		float x = 0.f, y = 0.f, w = 0.f, h = 0.f;
-		bool haProf = false;
-		float base = 0.f, scala = 0.25f, opacita = 1.f;
-		String file, cartella;
-	};
-	for (int64_t ip = 0; ip < pose.size(); ip++) {
-		const Variant pv = pose[ip];
-		if (pv.get_type() != Variant::DICTIONARY)
-			continue;
-		const Dictionary pd = pv;
-		Posaf pf;
-		pf.haProf = (bool)pd.get("ha_prof", false);
-		pf.x = (float)(double)pd.get("x", 0.0);
-		pf.y = (float)(double)pd.get("y", 0.0);
-		pf.w = (float)(double)pd.get("w", 0.0);
-		pf.h = (float)(double)pd.get("h", 0.0);
-		pf.base = (float)(double)pd.get("base", 0.0);
-		pf.scala = (float)(double)pd.get("scala", 0.25);
-		pf.opacita = (float)(double)pd.get("opacita", 1.0);
-		pf.file = pd.get("file", String());
-		pf.cartella = pd.get("cartella", String());
-		if (pf.cartella.is_empty())
-			pf.cartella = s_cartella;
-		if (!pf.haProf || pf.opacita < 0.999f || pf.w <= 0.f || pf.h <= 0.f) // 1905
-			continue;
-		const int fx0 = (int)lroundf(pf.x), fy0 = (int)lroundf(pf.y), fw = (int)lroundf(pf.w),
-				  fh = (int)lroundf(pf.h); // 1907
-		const int ax0 = std::max(x0, fx0), ax1 = std::min(x0 + w, fx0 + fw); // 1908-1909
-		const int ay0 = std::max(y0, fy0), ay1 = std::min(y0 + h, fy0 + fh);
-		if (fw <= 0 || fh <= 0 || ax1 <= ax0 || ay1 <= ay0) // 1910-1911
-			continue; // the pose does not cross the ball: nothing to read, nothing to pay
-		const uint16_t *const mappa = PoseDepth(pf.cartella, pf.file, fw * fh); // 1912
-		if (!mappa) // 1913-1914
-			continue;
-		for (int y = ay0; y < ay1; y++)
-			for (int x = ax0; x < ax1; x++) {
-				const uint16_t v = mappa[(size_t)(y - fy0) * fw + (x - fx0)]; // 1918
+	for (const Posaf &pf : l.pose) {
+		const uint16_t *const mappa = pf.mappa->data();
+		for (int y = pf.ay0; y < pf.ay1; y++)
+			for (int x = pf.ax0; x < pf.ax1; x++) {
+				const uint16_t v = mappa[(size_t)(y - pf.fy0) * pf.fw + (x - pf.fx0)]; // 1918
 				if (!v) // 1919-1920
 					continue; // the pose does not cover this pixel
 				const double Xp = ((double)x + 0.5) / (double)W * 2.0 - 1.0,
@@ -503,23 +515,19 @@ Dictionary Play2DPallaCpp::maschera(const Vector3 &pos, const double raggio, con
 				}
 			}
 	}
+	l.nDisc = nDisc;
+	l.nBehind = nBehind;
+	l.coerente = coerente;
+	l.posaCoperti = posaCoperti;
 	// 1945-1951: the table is in front of NO pixel, the ray geometry is trustworthy and no pose is in front: the ball
 	// goes the normal road (DrawBall)
 	if (nBehind == 0 && coerente && posaCoperti == 0) {
-		out["disegna"] = true;
-		out["intera"] = true;
-		foto();
-		out["cx"] = (double)c_x;
-		out["cy"] = (double)c_y;
-		out["rx"] = (double)rx;
-		out["ry"] = (double)ry;
-		out["n_disco"] = nDisc;
-		out["n_davanti"] = 0;
-		out["coerente"] = true;
-		out["posa"] = 0;
-		return out;
+		l.esito = Lavoro::INTERA_COMPLETA;
+		return;
 	}
 	// 1962-2015: per pixel: the ball image place it has in DrawBall, colour as it is, alpha scaled by (1 - cover)
+	const BallImage *const img = l.img;
+	const float u0 = l.u0, v0 = l.v0, u1 = l.u1, v1 = l.v1;
 	const double pw = (double)img->w, ph = (double)img->h;
 	int nascosti = 0, visibili = 0;
 	std::vector<uint8_t> pixels((size_t)w * (size_t)h * 4, 0);
@@ -583,48 +591,164 @@ Dictionary Play2DPallaCpp::maschera(const Vector3 &pos, const double raggio, con
 			visibili += o[3] > 0 ? 1 : 0; // 2009
 		}
 	}
-	auto pixel_bytes = [&]() {
-		PackedByteArray pba;
-		pba.resize((int64_t)pixels.size());
-		if (!pixels.empty())
-			memcpy(pba.ptrw(), pixels.data(), pixels.size());
-		return pba;
+	l.pixels = std::move(pixels);
+	l.nascosti = nascosti;
+	l.visibili = visibili;
+	// 2016-2021: nothing of the ball can be seen: no quad to draw; 2022-2030: the patch is drawn on the rectangle
+	l.esito = visibili == 0 ? Lavoro::COPERTA : Lavoro::TOPPA;
+}
+
+// F15: third piece of the mask, main thread: the same Dictionary keys and the same values as before, for every exit.
+Dictionary Play2DPallaCpp::risultato(const Lavoro &l)
+{
+	Dictionary out;
+	auto foto = [&]() {
+		if (l.ha_fotogramma)
+			out["fotogramma"] = l.fotogramma;
+		else
+			out["fotogramma"] = Variant();
 	};
-	if (visibili == 0) { // 2016-2021: nothing of the ball can be seen: no quad to draw
+	switch (l.esito) {
+	case Lavoro::VUOTA: // 1582-1583
+		out["disegna"] = false;
+		out["intera"] = false;
+		out["fotogramma"] = Variant();
+		break;
+	case Lavoro::INTERA_SEMPLICE: // 1605-1617: drawn whole (DrawBall)
+		out["disegna"] = true;
+		out["intera"] = true;
+		foto();
+		out["cx"] = (double)l.c_x;
+		out["cy"] = (double)l.c_y;
+		out["rx"] = (double)l.rx;
+		out["ry"] = (double)l.ry;
+		break;
+	case Lavoro::NIENTE: // 1622-1623
 		out["disegna"] = false;
 		out["intera"] = false;
 		foto();
-		out["x0"] = x0;
-		out["y0"] = y0;
-		out["w"] = w;
-		out["h"] = h;
+		out["cx"] = (double)l.c_x;
+		out["cy"] = (double)l.c_y;
+		out["rx"] = (double)l.rx;
+		out["ry"] = (double)l.ry;
+		break;
+	case Lavoro::INTERA_COMPLETA: // 1945-1951
+		out["disegna"] = true;
+		out["intera"] = true;
+		foto();
+		out["cx"] = (double)l.c_x;
+		out["cy"] = (double)l.c_y;
+		out["rx"] = (double)l.rx;
+		out["ry"] = (double)l.ry;
+		out["n_disco"] = l.nDisc;
+		out["n_davanti"] = 0;
+		out["coerente"] = true;
+		out["posa"] = 0;
+		break;
+	case Lavoro::COPERTA: // 2016-2021: nothing of the ball can be seen: no quad to draw
+		out["disegna"] = false;
+		out["intera"] = false;
+		foto();
+		out["x0"] = l.x0;
+		out["y0"] = l.y0;
+		out["w"] = l.w;
+		out["h"] = l.h;
 		out["pixel"] = PackedByteArray();
-		out["n_disco"] = nDisc;
-		out["n_davanti"] = nBehind;
-		out["nascosti"] = nascosti;
+		out["n_disco"] = l.nDisc;
+		out["n_davanti"] = l.nBehind;
+		out["nascosti"] = l.nascosti;
 		out["visibili"] = 0;
-		out["coerente"] = coerente;
-		out["posa"] = posaCoperti;
-		return out;
+		out["coerente"] = l.coerente;
+		out["posa"] = l.posaCoperti;
+		break;
+	case Lavoro::TOPPA: { // 2022-2030: the patch is drawn on the rectangle (x0, y0, w, h); pixels RGBA8 row by row
+		PackedByteArray pba;
+		pba.resize((int64_t)l.pixels.size());
+		if (!l.pixels.empty())
+			memcpy(pba.ptrw(), l.pixels.data(), l.pixels.size());
+		out["disegna"] = true;
+		out["intera"] = false;
+		foto();
+		out["cx"] = (double)l.c_x;
+		out["cy"] = (double)l.c_y;
+		out["rx"] = (double)l.rx;
+		out["ry"] = (double)l.ry;
+		out["x0"] = l.x0;
+		out["y0"] = l.y0;
+		out["w"] = l.w;
+		out["h"] = l.h;
+		out["pixel"] = pba;
+		out["n_disco"] = l.nDisc;
+		out["n_davanti"] = l.nBehind;
+		out["nascosti"] = l.nascosti;
+		out["visibili"] = l.visibili;
+		out["coerente"] = l.coerente;
+		out["posa"] = l.posaCoperti;
+		break;
 	}
-	// 2022-2030: the patch is drawn on the rectangle (x0, y0, w, h); pixels RGBA8 row by row, w x h
-	out["disegna"] = true;
-	out["intera"] = false;
-	foto();
-	out["cx"] = (double)c_x;
-	out["cy"] = (double)c_y;
-	out["rx"] = (double)rx;
-	out["ry"] = (double)ry;
-	out["x0"] = x0;
-	out["y0"] = y0;
-	out["w"] = w;
-	out["h"] = h;
-	out["pixel"] = pixel_bytes();
-	out["n_disco"] = nDisc;
-	out["n_davanti"] = nBehind;
-	out["nascosti"] = nascosti;
-	out["visibili"] = visibili;
-	out["coerente"] = coerente;
-	out["posa"] = posaCoperti;
+	default:
+		break;
+	}
+	return out;
+}
+
+// DrawBallMasked 1580-2031 without diagnostics and photos (s_fotoTraspNascosta = false)
+Dictionary Play2DPallaCpp::maschera(const Vector3 &pos, const double raggio, const Dictionary &fotogramma,
+	const Array &pose)
+{
+	Lavoro l; // F15: prepara, calcola (if no early exit), risultato
+	prepara(l, pos, raggio, fotogramma, pose);
+	if (l.esito == Lavoro::NESSUNA)
+		calcola(l);
+	return risultato(l);
+}
+
+// F15: all the balls of a frame in one call, same result as maschera for each, in the same order of palle.
+Array Play2DPallaCpp::maschere(const Array &palle, const Array &pose, const bool piu_core)
+{
+	const int64_t np = palle.size();
+	std::vector<Lavoro> lavori((size_t)np);
+	std::vector<int> da_calcolare;
+	// every ball is prepared in order on the main thread
+	for (int64_t k = 0; k < np; k++) {
+		const Variant pv = palle[k];
+		const Array e = pv; // [pos: Vector3, raggio: float, fotogramma: Dictionary]
+		Vector3 pos;
+		double raggio = 0.0;
+		Dictionary fotogramma;
+		if (e.size() >= 1 && e[0].get_type() == Variant::VECTOR3)
+			pos = e[0];
+		if (e.size() >= 2)
+			raggio = (double)e[1];
+		if (e.size() >= 3 && e[2].get_type() == Variant::DICTIONARY)
+			fotogramma = e[2];
+		prepara(lavori[(size_t)k], pos, raggio, fotogramma, pose);
+		if (lavori[(size_t)k].esito == Lavoro::NESSUNA)
+			da_calcolare.push_back((int)k);
+	}
+	const int n = (int)da_calcolare.size();
+	if (piu_core && n >= 2 && OS::get_singleton()->get_processor_count() >= 2) {
+		// the first ball is computed here, the others by the worker threads (F15)
+		struct Contesto {
+			const Play2DPallaCpp *self;
+			std::vector<Lavoro> *lavori;
+			const std::vector<int> *indici;
+		} ctx{ this, &lavori, &da_calcolare };
+		const int64_t gid = WorkerThreadPool::get_singleton()->add_native_group_task(
+			[](void *userdata, uint32_t indice) {
+				Contesto *c = (Contesto *)userdata;
+				c->self->calcola((*c->lavori)[(size_t)(*c->indici)[indice + 1]]);
+			},
+			&ctx, n - 1, -1, true, "play2d_maschere");
+		calcola(lavori[(size_t)da_calcolare[0]]);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(gid);
+	} else {
+		for (const int k : da_calcolare)
+			calcola(lavori[(size_t)k]);
+	}
+	Array out;
+	out.resize((int64_t)np);
+	for (int64_t k = 0; k < np; k++)
+		out[k] = risultato(lavori[(size_t)k]);
 	return out;
 }

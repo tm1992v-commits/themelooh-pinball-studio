@@ -26,9 +26,8 @@ const CAMPI_TAB := ["tab_immagine", "tab_x", "tab_y", "tab_largo", "tab_alto"]
 const TESTI := [
 	["come_si_gioca", "Come si gioca"],
 	["missioni", "Missioni"],
-	["crediti", "Crediti"],
 ]
-const TESTO_LICENZE := "Le licenze del motore e di Visual Pinball restano sempre nel gioco."
+const TESTO_LICENZE := "I crediti si scrivono nella scheda Licenze."
 ## ME2d: sfondo dietro al tavolo.
 const TESTO_NOTA_SFONDO := "Meglio un'immagine larga (16:9): riempie i lati sugli schermi orizzontali."
 const TESTO_SENZA_IMMAGINI := "Importa prima un'immagine: Tavolo → Immagini"
@@ -227,11 +226,10 @@ func costruisci() -> void:
 		te.focus_exited.connect(_su_testo.bind(campo))
 		testi[campo] = te
 		_radice.add_child(te)
-		if campo == "crediti":
-			var lic := Label.new()
-			lic.name = "Licenze"
-			lic.text = TESTO_LICENZE
-			_radice.add_child(lic)
+	var lic := Label.new()
+	lic.name = "Licenze"
+	lic.text = TESTO_LICENZE
+	_radice.add_child(lic)
 
 	var et_p := Label.new()
 	et_p.name = "EtichettaPagine"

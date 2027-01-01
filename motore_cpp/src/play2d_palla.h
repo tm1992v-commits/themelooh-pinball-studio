@@ -14,6 +14,7 @@
 #include <godot_cpp/variant/vector3.hpp>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -44,8 +45,40 @@ class Play2DPallaCpp : public RefCounted {
 	BallImage s_ballSimple; // palla.png
 	String s_cartella; // bake folder
 	std::string s_profFolder; // Play2D.cpp:191 (s_profFolder)
-	std::map<std::string, std::vector<uint16_t>> s_profCache; // Play2D.cpp:192
+	// Play2D.cpp:192 (F15): shared, so a ball keeps its map alive even when the cache drops the first of the 8
+	std::map<std::string, std::shared_ptr<const std::vector<uint16_t>>> s_profCache;
 	std::vector<std::string> s_profOrder; // Play2D.cpp:193
+
+	// One pose ready for the ball loop (plays the role of the locals of Play2D.cpp:1897-1941): F15
+	struct Posaf {
+		bool haProf = false;
+		float x = 0.f, y = 0.f, w = 0.f, h = 0.f;
+		float base = 0.f, scala = 0.25f, opacita = 1.f;
+		int fx0 = 0, fy0 = 0, fw = 0, fh = 0; // rounded rectangle of the pose (1907)
+		int ax0 = 0, ay0 = 0, ax1 = 0, ay1 = 0; // its part that crosses the ball rectangle (1908-1909)
+		std::shared_ptr<const std::vector<uint16_t>> mappa; // depth map of the pose (1912)
+	};
+
+	// What maschera/maschere need between prepara (main thread), calcola (any thread) and risultato (main thread): F15
+	struct Lavoro {
+		enum Esito { NESSUNA, VUOTA, INTERA_SEMPLICE, INTERA_COMPLETA, NIENTE, COPERTA, TOPPA };
+		Esito esito = NESSUNA;
+		Dictionary fotogramma; // only for risultato: the frame dictionary as passed by the caller
+		bool ha_fotogramma = false;
+		int W = 0, H = 0;
+		float px = 0.f, py = 0.f, pz = 0.f, r = 0.f;
+		float c_x = 0.f, c_y = 0.f, rx = 0.f, ry = 0.f;
+		const BallImage *img = nullptr;
+		float u0 = 0.f, v0 = 0.f, u1 = 1.f, v1 = 1.f;
+		int x0 = 0, y0 = 0, w = 0, h = 0;
+		double rr = 0.0;
+		double oc[3] = { 0.0, 0.0, 0.0 };
+		double oc2 = 0.0;
+		std::vector<Posaf> pose;
+		std::vector<uint8_t> pixels;
+		int nDisc = 0, nBehind = 0, nascosti = 0, visibili = 0, posaCoperti = 0;
+		bool coerente = true;
+	};
 
 protected:
 	static void _bind_methods();
@@ -65,13 +98,21 @@ public:
 	// the chosen ball frame {pagina, u0, v0, u1, v1} ({} = palla.png), pose = the active poses of this frame with a
 	// depth map [{x, y, w, h, opacita, file, base, scala, ha_prof, cartella}].
 	Dictionary maschera(const Vector3 &pos, double raggio, const Dictionary &fotogramma, const Array &pose);
+	// F15: same as maschera for many balls at once. palle = [[pos: Vector3, raggio: float, fotogramma: Dictionary], ...];
+	// returns one result per ball in the same order. With piu_core and at least two balls to compute, the balls run on
+	// worker threads (WorkerThreadPool group task) while the main thread computes the first; all are ready on return.
+	Array maschere(const Array &palle, const Array &pose, bool piu_core);
 
 private:
+	// F15: maschera split in three (prepara: main thread, Godot types; calcola: numbers only, any thread; risultato: main thread)
+	void prepara(Lavoro &l, const Vector3 &pos, double raggio, const Dictionary &fotogramma, const Array &pose);
+	void calcola(Lavoro &l) const;
+	Dictionary risultato(const Lavoro &l);
 	static bool Invert4(const double *m, double *inv); // Play2D.cpp:561-591
 	void ProjectBall(float px, float py, float pz, float r, float &cx, float &cy, float &rx) const; // Play2D.cpp:594-630
 	bool LoadCpuImage(const String &path, BallImage &out); // Play2D.cpp:656-672
 	const BallImage *pagina_pallina(int pg);
-	const uint16_t *PoseDepth(const String &cartella, const String &file, int n); // Play2D.cpp:198-224
+	std::shared_ptr<const std::vector<uint16_t>> PoseDepth(const String &cartella, const String &file, int n); // Play2D.cpp:198-224 (F15)
 	static void SampleBilinear(const BallImage &img, double fx, double fy, float out[4]); // Play2D.cpp:1552-1578
 };
 

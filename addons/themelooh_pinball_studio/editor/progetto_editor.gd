@@ -3298,7 +3298,12 @@ func _menu_cmd(c: Dictionary) -> Dictionary:
 			return {"ok": false, "messaggio": "Campo del menu sconosciuto: " + campo}
 		var v = c.get("valore")
 		_ricorda()
-		if v == null or (v is String and v == ""):
+		if campo == "crediti":
+			if v == null:
+				m.erase(campo)
+			else:
+				m[campo] = str(v)
+		elif v == null or (v is String and v == ""):
 			m.erase(campo)
 		elif campo.begins_with("col_"):
 			m[campo] = v if v is Color else (Color(v[0], v[1], v[2], v[3] if v.size() > 3 else 1.0) if v is Array else Color(str(v)))
