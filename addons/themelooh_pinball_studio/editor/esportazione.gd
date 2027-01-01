@@ -9,6 +9,7 @@ class_name Esportazione
 const DatiAndroid := preload("res://addons/themelooh_pinball_studio/motore/dati_android.gd")
 const LetturaCottura := preload("res://addons/themelooh_pinball_studio/motore_vpx/lettura_cottura.gd")
 const ConsegnaGioco := preload("res://addons/themelooh_pinball_studio/editor/consegna_gioco.gd")
+const GrandezzaImmagini := preload("res://addons/themelooh_pinball_studio/editor/grandezza_immagini.gd")
 const PIATTAFORME := {
 	"linux": {"nome": "PC (Linux)", "preset": "Linux x86_64", "est": ".x86_64"},
 	"windows": {"nome": "PC (Windows)", "preset": "Windows x86_64", "est": ".exe"},
@@ -736,7 +737,7 @@ static func riga_cottura_pack(r: Dictionary) -> String:
 	var s := ", con cottura e pack nel gioco (%d file, %.1f MB)" % [int(r.get("file", 0)), float(r.get("mb", 0.0))]
 	if not manc.is_empty():
 		s += "; non trovati nella cottura: " + ", ".join(manc.slice(0, 6))
-	return s
+	return s + GrandezzaImmagini.riga(r.get("grandezza", {}))
 
 ## R14A (MEM-003, 07/12/2026): riempie la cartella del GIOCO (res://gioco) con il TAVOLO IN BINARIO, le musiche e i
 ## suoni del tavolo. È la parte dell'esportazione che decide che cosa finisce dentro il pacchetto; sta da sola perché la
@@ -769,6 +770,12 @@ static func prepara_gioco(p: ProgettoEditor, in_cartella := "", browser := false
 		d[chiave] = "res://gioco/" + nome_tavolo
 	# E2: cottura e pack nel gioco (file usati davvero) e percorsi relativi nel tavolo esportato
 	var cp := copia_cottura_e_pack(d, p.cartella, gioco, browser)
+	# 01/01/2027: profilo «grandezza delle immagini» del progetto: si riduce solo la copia nel gioco, mai la cottura
+	if bool(cp.get("cottura", false)):
+		var gi := GrandezzaImmagini.riduci(gioco.path_join(CARTELLA_COTTURA_ESPORTA), GrandezzaImmagini.leggi(p.cartella))
+		if not bool(gi["ok"]):
+			return {"ok": false, "messaggio": "Non riesco a ridurre le immagini del gioco: %s" % gi["errore"]}
+		cp["grandezza"] = gi
 	# R14A: nel pacchetto il tavolo è BINARIO: all'avvio il gioco lo legge a pezzi, senza il picco di memoria del testo
 	if FileTavolo.salva_binario(d, gioco.path_join(FileTavolo.NOME_BINARIO)) != OK:
 		return {"ok": false, "messaggio": "Non riesco a preparare il tavolo per il gioco"}
@@ -890,6 +897,22 @@ static func _esporta_gioco(p: ProgettoEditor, piattaforma: String, conferma_uten
 				_svuota(cantiere)
 				DirAccess.remove_absolute(cantiere)
 			return {"ok": false, "messaggio": "Esportazione fermata: cantiere non pronto: " + str(cr.get("messaggio", ""))}
+		if FILO_DISEGNO_SEPARATO:
+			var prg := cantiere.path_join("project.godot")
+			var ft := FileAccess.open(prg, FileAccess.READ)
+			var testo_prg := ""
+			if ft != null:
+				testo_prg = ft.get_as_text()
+				ft.close()
+			var scrittura_ok := false
+			if testo_prg != "":
+				var fw := FileAccess.open(prg, FileAccess.WRITE)
+				if fw != null:
+					fw.store_string(con_filo_disegno(testo_prg))
+					fw.close()
+					scrittura_ok = true
+			if not scrittura_ok:
+				push_warning("F18: filo di disegno separato non impostato")
 		var nel_cantiere := cantiere.path_join("gioco")
 		if DirAccess.rename_absolute(gioco, nel_cantiere) != OK:
 			if not _copia_cartella(gioco, nel_cantiere):
@@ -1132,6 +1155,40 @@ esportazione di Godot. **Chiavi, keystore e ID della pubblicità non sono qui e 
 - `LICENZE_GRAFICA_E_MUSICA.md`: da dove viene ogni immagine e musica.
 - `THIRD_PARTY_LICENSES.md`: licenze del motore Godot e dei suoni.
 """
+
+## F18 (01/01/2027): il gioco Linux disegna su un filo separato, come il RenderThread di VUPIICS: il primo core calcola il fotogramma
+## dopo mentre l'altro parla con la scheda grafica. Solo nel gioco Linux esportato: editor, browser e Android restano come prima.
+## Interruttore: avviare il gioco con --render-thread safe; oppure FILO_DISEGNO_SEPARATO = false e riesportare.
+## Prova: tests/test_filo_disegno.tscn. Problemi: chi legge lo schermo o i tempi della GPU a ogni fotogramma annulla il guadagno.
+const FILO_DISEGNO_SEPARATO := true
+static func con_filo_disegno(testo: String) -> String:
+	var riga := "driver/threads/thread_model=2"
+	var righe: PackedStringArray = testo.split("\n")
+	var trovata_sezione := false
+	for r in righe:
+		if r.strip_edges() == "[rendering]":
+			trovata_sezione = true
+			break
+	if not trovata_sezione:
+		return testo + "\n[rendering]\n\n" + riga + "\n"
+	var c_e := false
+	for r in righe:
+		if r.begins_with("driver/threads/thread_model="):
+			c_e = true
+			break
+	var fuori: PackedStringArray = PackedStringArray()
+	var messa := false
+	for r in righe:
+		if r.begins_with("driver/threads/thread_model="):
+			if not messa:
+				fuori.append(riga)
+				messa = true
+			continue
+		fuori.append(r)
+		if not c_e and not messa and r.strip_edges() == "[rendering]":
+			fuori.append(riga)
+			messa = true
+	return "\n".join(fuori)
 
 ## Svuota e toglie una cartella (se c'è): per la pulizia delle cartelle di lavoro.
 static func _togli_cartella(dir: String) -> void:

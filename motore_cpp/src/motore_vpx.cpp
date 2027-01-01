@@ -809,6 +809,9 @@ void MotoreVPX::script_luci_vive(const Ref<LuciVPX> &luci, const PackedInt32Arra
 		luci_vive_id[coppie[i]] = coppie[i + 1];
 }
 
+// F21: GetInPlayIntensity and GetInPlayState answered here from LuciVPX too.
+void MotoreVPX::script_luci_dirette(bool si) { luci_dirette = si; }
+
 void MotoreVPX::script_solo_uservalue(int parte, const String &tipo)
 {
 	SoloMemoria &s = solo_uservalue[parte];
@@ -841,6 +844,17 @@ void MotoreVPX::script_letture_veloci(bool attive, Object *fisica, const PackedI
 
 void MotoreVPX::script_specchi_sporchi() { specchi_sporchi = true; }
 
+void MotoreVPX::script_palle_scrivibili(bool si) { palle_scrivibili = si; }
+
+void MotoreVPX::script_timer_scrivibili(bool si) { timer_scrivibili = si; }
+
+void MotoreVPX::script_parti_timer(const PackedInt32Array &parti)
+{
+	parti_timer.clear();
+	for (int i = 0; i < parti.size(); i++)
+		parti_timer.insert((int)parti[i]);
+}
+
 void MotoreVPX::script_giro_ferma() { giro_ferma = true; }
 
 void MotoreVPX::script_giro_azzera() { giro_sub.clear(); }
@@ -857,7 +871,7 @@ void MotoreVPX::giro_di_ora()
 // (script_letture_veloci) and nothing waiting to be pushed into the world. Returns ms_done * 4 + reason:
 // 0 = all done, 1 = the timers of the next ms have run and GDScript must finish that ms, 2 = the last ms had physics events.
 int MotoreVPX::script_giro(Object *fisica, int n, const Array &attivi, const Dictionary &timer, const Array &cambi, Object *ponte, bool orologio,
-	bool urti_dentro)
+	bool urti_dentro, bool cambi_dentro)
 {
 #if defined(TPS_CON_SCRIPT)
 	MotoreVPX *f = Object::cast_to<MotoreVPX>(fisica);
@@ -865,14 +879,20 @@ int MotoreVPX::script_giro(Object *fisica, int n, const Array &attivi, const Dic
 	if (!f || !f->mondo || !m || !ponte || n <= 0)
 		return 0;
 	std::vector<std::pair<int, Dictionary>> lista;
-	lista.reserve((size_t)attivi.size());
-	for (int64_t i = 0; i < attivi.size(); i++) {
-		const Variant st = timer.get(attivi[i], Variant());
-		if (st.get_type() == Variant::DICTIONARY)
-			lista.emplace_back((int)(int64_t)attivi[i], (Dictionary)st);
-	}
+	auto rifai_lista = [&]() {
+		lista.clear();
+		lista.reserve((size_t)attivi.size());
+		for (int64_t i = 0; i < attivi.size(); i++) {
+			const Variant st = timer.get(attivi[i], Variant());
+			if (st.get_type() == Variant::DICTIONARY)
+				lista.emplace_back((int)(int64_t)attivi[i], (Dictionary)st);
+		}
+	};
+	rifai_lista();
 	const Variant k_int = "interval", k_next = "nextfire";
 	giro_ponte = ponte;
+	giro_timer = timer;
+	giro_cambi_timer = cambi;
 	f->giro_di = this;
 	giro_fisica = false;
 	giro_ferma = false;
@@ -937,6 +957,11 @@ int MotoreVPX::script_giro(Object *fisica, int n, const Array &attivi, const Dic
 		}
 		if (!scritture_attesa.empty() && richiamo_scritture.is_valid())
 			richiamo_scritture.call();
+		if (cambi_dentro && !giro_ferma && !specchi_sporchi && !cambi.is_empty()) {
+			// F16: same point where GDScript applied them (Player::FireTimers, end): then the loop goes on.
+			ponte->call("giro_cambi");
+			rifai_lista();
+		}
 		if (giro_ferma || specchi_sporchi || !cambi.is_empty()) {
 			if (!giro_ora_detta)
 				giro_di_ora();
@@ -961,6 +986,8 @@ int MotoreVPX::script_giro(Object *fisica, int n, const Array &attivi, const Dic
 	}
 	f->giro_di = nullptr;
 	giro_ponte = nullptr;
+	giro_timer = Dictionary();
+	giro_cambi_timer = Array();
 	if (scattati > 0) {
 		Dictionary volte;
 		for (auto &kv : giro_sub)
@@ -973,7 +1000,7 @@ int MotoreVPX::script_giro(Object *fisica, int n, const Array &attivi, const Dic
 	}
 	return giro_fatti * 4 + motivo;
 #else
-	(void)fisica; (void)n; (void)attivi; (void)timer; (void)cambi; (void)ponte; (void)orologio; (void)urti_dentro;
+	(void)fisica; (void)n; (void)attivi; (void)timer; (void)cambi; (void)ponte; (void)orologio; (void)urti_dentro; (void)cambi_dentro;
 	return 0;
 #endif
 }
@@ -1226,6 +1253,79 @@ int MotoreVPX::risposta_veloce(int parte, const char *membro, int modo, int narg
 			uso_veloce["light.getinplaystatebool:0"]++;
 			return 1;
 		}
+		if (luci_dirette && il != luci_vive_id.end() && luci_vive.is_valid()) {
+			if (confronta_ascii(membro, "GetInPlayIntensity") == 0) {
+				risultato->tipo = 6;
+				risultato->numero = (double)(float)luci_vive->intensita(il->second);
+				uso_veloce["light.getinplayintensity:0"]++;
+				return 1;
+			}
+			if (confronta_ascii(membro, "GetInPlayState") == 0) {
+				risultato->tipo = 6;
+				risultato->numero = (double)(float)luci_vive->stato(il->second);
+				uso_veloce["light.getinplaystate:0"]++;
+				return 1;
+			}
+		}
+	}
+
+	// F20: timers during the ms loop: HitTimer state read and written here, same rules as _timer_enabled/_timer_interval (GDScript)
+	if (timer_scrivibili && giro_ponte != nullptr && !giro_fisica && modo <= 2) {
+		const bool di_tipo = parti_timer.count(parte) > 0;
+		const bool acceso = confronta_ascii(membro, "TimerEnabled") == 0 || (di_tipo && confronta_ascii(membro, "Enabled") == 0);
+		const bool interv = confronta_ascii(membro, "TimerInterval") == 0 || (di_tipo && confronta_ascii(membro, "Interval") == 0);
+		if (acceso || interv) {
+			const Variant vst = giro_timer.get(parte, Variant());
+			if (vst.get_type() == Variant::DICTIONARY) {
+				Dictionary st = vst;
+				if ((modo == 0 || modo == 2) && nargs == 0) {
+					if (interv && (bool)st.get("noto_interval", false)) {
+						risultato->tipo = 1;
+						risultato->numero = (double)(int64_t)st["raw"];
+						uso_veloce["timer.letto:0"]++;
+						return 1;
+					}
+					if (acceso && (bool)st.get("noto_enabled", false)) {
+						risultato->tipo = 2;
+						risultato->numero = (bool)st["enabled"] ? 1.0 : 0.0;
+						uso_veloce["timer.letto:0"]++;
+						return 1;
+					}
+				}
+				if (modo == 1 && nargs >= 1 && args != nullptr &&
+					(args[0].tipo == 1 || args[0].tipo == 2 || args[0].tipo == 6)) {
+					if (interv) {
+						int64_t iv;
+						if (args[0].tipo == 2)
+							iv = args[0].numero != 0.0 ? 1 : 0;
+						else
+							iv = (int64_t)args[0].numero;
+						int64_t eff = iv >= 0 ? std::max<int64_t>(iv, 1) : std::max<int64_t>(-2, iv);
+						st["raw"] = iv;
+						st["noto_interval"] = true;
+						st["interval"] = eff;
+						st["nextfire"] = (int64_t)giro_ms + eff;
+					} else {
+						bool ab = args[0].tipo == 2 ? args[0].numero != 0.0 : (int64_t)args[0].numero != 0;
+						if (ab != (bool)st["enabled"]) {
+							if (ab)
+								st["nextfire"] = (int64_t)giro_ms + (int64_t)st["interval"];
+							else
+								st["nextfire"] = (int64_t)0xFFFFFFFF;
+							Array c;
+							c.append(parte);
+							c.append(ab);
+							giro_cambi_timer.append(c);
+						}
+						st["enabled"] = ab;
+						st["noto_enabled"] = true;
+					}
+					risultato->tipo = 0;
+					uso_veloce["timer.scritto:1"]++;
+					return 1;
+				}
+			}
+		}
 	}
 
 	// F5: IsDropped of targets from the world
@@ -1302,6 +1402,49 @@ int MotoreVPX::risposta_veloce(int parte, const char *membro, int modo, int narg
 				risultato->tipo = 6;
 				risultato->numero = (double)(vel ? s.vel[campo] : s.pos[campo]);
 				uso_veloce["ball." + membro_minuscolo(membro) + ":0"]++;
+				return 1;
+			}
+			break;
+		}
+	}
+
+	// F19: ball write (X Y Z VelX VelY VelZ) during the ms loop, straight into the world: same mondo_vpx::scrivi_palla
+	// the GDScript path ends in, so the loop does not have to stop.
+	if (L && palle_scrivibili && modo == 1 && giro_ponte != nullptr && nargs >= 1 && args != nullptr &&
+		(args[0].tipo == 1 || args[0].tipo == 6)) {
+		for (const PallaVeloce &pv : palle_veloci) {
+			if (pv.parte != parte)
+				continue;
+			int campo = -1;
+			bool vel = false;
+			if (confronta_ascii(membro, "X") == 0)
+				campo = 0;
+			else if (confronta_ascii(membro, "Y") == 0)
+				campo = 1;
+			else if (confronta_ascii(membro, "Z") == 0)
+				campo = 2;
+			else if (confronta_ascii(membro, "VelX") == 0) {
+				campo = 0;
+				vel = true;
+			} else if (confronta_ascii(membro, "VelY") == 0) {
+				campo = 1;
+				vel = true;
+			} else if (confronta_ascii(membro, "VelZ") == 0) {
+				campo = 2;
+				vel = true;
+			}
+			if (campo >= 0) {
+				mondo_vpx::StatoPalla s;
+				if (!mondo_vpx::leggi_palla(mf, pv.id_mondo, s))
+					return 0;
+				if (vel)
+					s.vel[campo] = (float)args[0].numero;
+				else
+					s.pos[campo] = (float)args[0].numero;
+				mondo_vpx::scrivi_palla(mf, pv.id_mondo, s.pos, s.vel, s.angmom, s.presa);
+				giro_ponte->call("giro_palla_scritta");
+				risultato->tipo = 0;
+				uso_veloce["ball." + membro_minuscolo(membro) + ":1"]++;
 				return 1;
 			}
 			break;
@@ -2414,6 +2557,7 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_richiamo_scritture", "c"), &MotoreVPX::script_richiamo_scritture);
 	ClassDB::bind_method(D_METHOD("script_bersaglio_veloce", "parte", "id_mondo"), &MotoreVPX::script_bersaglio_veloce);
 	ClassDB::bind_method(D_METHOD("script_luci_vive", "luci", "coppie"), &MotoreVPX::script_luci_vive);
+	ClassDB::bind_method(D_METHOD("script_luci_dirette", "si"), &MotoreVPX::script_luci_dirette);
 	ClassDB::bind_method(D_METHOD("script_voce_viva", "nome_minuscolo", "player", "panner", "vol", "pan", "freq", "volume_tavolo", "caso"), &MotoreVPX::script_voce_viva);
 	ClassDB::bind_method(D_METHOD("script_voce_persa", "nome_minuscolo"), &MotoreVPX::script_voce_persa);
 	ClassDB::bind_method(D_METHOD("script_voci_perse"), &MotoreVPX::script_voci_perse);
@@ -2421,7 +2565,10 @@ void MotoreVPX::_bind_methods()
 	ClassDB::bind_method(D_METHOD("script_ora", "ms"), &MotoreVPX::script_ora);
 	ClassDB::bind_method(D_METHOD("script_letture_veloci", "attive", "fisica", "palle"), &MotoreVPX::script_letture_veloci);
 	ClassDB::bind_method(D_METHOD("script_specchi_sporchi"), &MotoreVPX::script_specchi_sporchi);
-	ClassDB::bind_method(D_METHOD("script_giro", "fisica", "n", "attivi", "timer", "cambi", "ponte", "orologio", "urti_dentro"), &MotoreVPX::script_giro);
+	ClassDB::bind_method(D_METHOD("script_palle_scrivibili", "si"), &MotoreVPX::script_palle_scrivibili);
+	ClassDB::bind_method(D_METHOD("script_timer_scrivibili", "si"), &MotoreVPX::script_timer_scrivibili);
+	ClassDB::bind_method(D_METHOD("script_parti_timer", "parti"), &MotoreVPX::script_parti_timer);
+	ClassDB::bind_method(D_METHOD("script_giro", "fisica", "n", "attivi", "timer", "cambi", "ponte", "orologio", "urti_dentro", "cambi_dentro"), &MotoreVPX::script_giro, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("script_giro_ferma"), &MotoreVPX::script_giro_ferma);
 	ClassDB::bind_method(D_METHOD("script_palla_attiva", "parte"), &MotoreVPX::script_palla_attiva);
 	ClassDB::bind_method(D_METHOD("script_giro_azzera"), &MotoreVPX::script_giro_azzera);

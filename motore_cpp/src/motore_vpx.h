@@ -76,6 +76,7 @@ class MotoreVPX : public RefCounted {
 	// F8: live lights (LuciVPX): GetInPlayStateBool answered here. parte -> id in luci_vive
 	Ref<LuciVPX> luci_vive;
 	std::unordered_map<int, int> luci_vive_id;
+	bool luci_dirette = false;  // F21
 	// F11: script voices already playing (PlaySound with usesame=1, restart=0): volume/pan/pitch updated here.
 	struct VoceViva { uint64_t player = 0; uint64_t panner = 0; double vol = 0, pan = 0, freq = 0; };
 	std::unordered_map<std::string, VoceViva> voci_vive;
@@ -93,6 +94,11 @@ class MotoreVPX : public RefCounted {
 	bool veloci_consentite = false;
 	bool letture_attive = false;
 	bool specchi_sporchi = false;
+	bool palle_scrivibili = false;  // F19
+	bool timer_scrivibili = false;  // F20
+	Dictionary giro_timer;          // F20: same Dictionary as _timer in GDScript, only during the ms loop
+	Array giro_cambi_timer;         // F20: same Array as _changed_timer
+	std::unordered_set<int> parti_timer;  // F20: pieces of type Timer (they also answer to Enabled/Interval)
 	// F9: the per-millisecond loop (script timers, then 1 ms of physics) in C++; see script_giro().
 	struct SubTimer { CharString nome; String nome_gd; bool con_indice = false; int indice = 0; int64_t volte = 0; };
 	std::unordered_map<int, std::vector<SubTimer>> giro_sub;
@@ -300,10 +306,14 @@ public:
 	void script_bersaglio_veloce(int parte, int id_mondo);
 	void script_solo_uservalue(int parte, const String &tipo);
 	void script_luci_vive(const Ref<LuciVPX> &luci, const PackedInt32Array &coppie);
+	void script_luci_dirette(bool si);
 	void script_ora(int ms);
 	void script_letture_veloci(bool attive, Object *fisica, const PackedInt32Array &palle);
 	void script_specchi_sporchi();
-	int script_giro(Object *fisica, int n, const Array &attivi, const Dictionary &timer, const Array &cambi, Object *ponte, bool orologio, bool urti_dentro);
+	void script_palle_scrivibili(bool si);
+	void script_timer_scrivibili(bool si);
+	void script_parti_timer(const PackedInt32Array &parti);
+	int script_giro(Object *fisica, int n, const Array &attivi, const Dictionary &timer, const Array &cambi, Object *ponte, bool orologio, bool urti_dentro, bool cambi_dentro);
 	void script_giro_ferma();
 	void script_giro_azzera();
 	void script_palla_attiva(int parte);

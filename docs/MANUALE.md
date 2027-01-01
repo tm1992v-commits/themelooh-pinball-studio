@@ -23,6 +23,10 @@ La PRO lavora sui tavoli di Visual Pinball (cartella con `table.json`), visti da
 **Script (`F9`):** lo script del tavolo, in **GDScript** o **VBScript** (si sceglie in alto). In alto si cerca nel testo; a destra c'è l'elenco dei pezzi; in GDScript il primo errore appare da solo.
 **Controlla (`F7`):** elenca ciò che può non funzionare; «Sistema tu» allarga i varchi stretti (si annulla con `Ctrl+Z`). **Licenze:** chi ha fatto ogni immagine, suono e modello; finisce nei crediti del gioco. **Guida:** `F1`.
 **Uscire:** se ci sono modifiche PRO non salvate, chiudendo TPS viene chiesto che cosa fare.
+**Grandezza delle immagini:** 📦 ESPORTA → «🖼 Grandezza delle immagini» sceglie quanto sono alte le immagini del gioco: Intera, Tre quarti, Due terzi o Metà, con i punti scritti accanto
+(per un tavolo alto 2160: 2160, 1620, 1440, 1080). Scegli l'altezza uguale o appena sopra quella del tuo schermo: più piccole = gioco più veloce. La scelta resta nel progetto
+(`esportazione.json`); gli originali non cambiano mai. Se i bordi sembrano sfocati, scegli una voce più grande e riesporta.
+
 **Esportazione leggera:** le immagini che il gioco 2D non apre mai restano fuori; l'elenco è in `LEGGIMI_ESPORTAZIONE.md`, accanto al gioco.
 
 **Mancano ancora nella cottura:** decalcomanie, testi, rulli dei punti, opacità animata delle luci aggiunte, tabella dei colori del tavolo.

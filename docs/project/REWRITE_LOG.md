@@ -207,6 +207,26 @@ both ways: none different. Drawing groups: 7 scenes of table 3, no different pix
 **Also new:** table credits and licences in both the simple editor and PRO, and inside every exported game; cabinet buttons in the menu.
 **Not tested or faulty:** table 5; multiball on table 1; whole games played by a person. On one table some sounds are missing, for example the plunger: cause not found yet.
 
+## Part 9: drawing on the second core, lighter images, regression check (1 January 2027, night)
+Code written by DeepSeek Flash on assignments from Claude Opus, which measured and checked it; the second-core part was written by a Claude agent. The VPX engine is untouched.
+
+| Change | How to go back |
+|---|---|
+| The draw list is prepared on the second core, one frame late | `--senza_secondo_core` |
+| The exported Linux game draws on a separate thread (Godot calls this **experimental**) | start with `--render-thread safe` |
+| The script writes the balls directly in the C++ world | `--senza_palle_dirette` |
+| Timers are read and written in C++ | `--senza_timer_diretti` |
+| Light intensity and state come from C++ | `--senza_luci_dirette` |
+| EXPORT menu, "Grandezza delle immagini" (image size): 2160, 1620, 1440 or 1080 pixels for a 2160-pixel table | choose "Intera" |
+
+**Measurement (table 3, mini PC with a 600x1024 screen, same game, 6-7 balls, no FPS limit):** separate thread 60.1 FPS against 55.9 without. Images at 1080 against 2160, three comparisons:
+73.0 against 60.2; 67.3 against 60.6; 67.8 against 64.0. The gain is there every time but varies from 6 to 21%. Some frames are still slower than the average (one in twenty above 18-20 ms).
+**Corrected:** we had written that the separate thread and smaller images gave little. That was wrong: in those measurements the game was locked at 60 FPS. TheMelooh noticed it.
+**Regressions:** TPS of 29 December, before these optimisations, against the current one, on four tables (1500-1800 steps): balls, timers, script memory and sounds are the same. The rolling
+sound is left out of the comparison, because C++ updates it now.
+**Plunger sound:** in part 8 we listed it as missing. The game does play it, but almost only in the right channel, because that is where the plunger is on the table. The right speaker is still to be checked.
+**Not tested:** table 5; the separate thread for a long time on the other tables (on table 3: 36000 frames with no freeze); whole games played by a person.
+
 ## What is still here and not ours
 No file of the excluded list (2026-12-28). The names and numbers of the script interface are the same as in VPX, because table scripts use them:
 see the section above. The old Windows, ARM and Android libraries still contained the removed code: **removed on 28 December 2026**, not rebuilt, because the

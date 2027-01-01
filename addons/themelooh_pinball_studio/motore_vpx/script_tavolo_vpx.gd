@@ -391,6 +391,7 @@ func _azzera_stato(motore, pack: String, cartelle_script: Array, cottura: String
 	_palla_attiva = null
 	_stati_pezzi.clear()
 	_timer.clear()
+	_parti_timer_dette = -1
 	_timers_attivi.clear()
 	_tempo_ms = 0
 	_defer_timer_changes = false
@@ -825,6 +826,10 @@ func _prepara_veloci() -> void:
 	_motore.script_azzera_veloci()
 	giro_acceso = _motore.has_method("script_giro") and not Parametri.argomenti.has("senza_giro_cpp")
 	urti_dentro = giro_acceso and _motore.has_method("script_palla_attiva") and not Parametri.argomenti.has("senza_urti_cpp")
+	giro_intero = giro_acceso and not Parametri.argomenti.has("senza_giro_intero")
+	palle_dirette = not Parametri.argomenti.has("senza_palle_dirette")
+	timer_diretti = not Parametri.argomenti.has("senza_timer_diretti")
+	luci_dirette = not Parametri.argomenti.has("senza_luci_dirette")
 	if giro_acceso:
 		_motore.script_giro_azzera()
 	for parte in _raccolte:
@@ -1281,6 +1286,8 @@ func luci_vive_nel_motore(luci, id_luci: Dictionary) -> void:
 		if id != null and str(_pezzi[parte].get("tipo", "")).to_lower() == "light":
 			coppie.append(int(parte))
 			coppie.append(int(id))
+	if _motore.has_method("script_luci_dirette"):
+		_motore.script_luci_dirette(luci_dirette)
 	_motore.script_luci_vive(luci, coppie)
 
 ## F11: il MotoreVPX che aggiorna da solo le voci già in corso (null = tutto in GDScript).
@@ -1431,21 +1438,55 @@ var giro_acceso := true
 ## Interruttore: --senza_urti_cpp (e --senza_giro_cpp). Prova: partite identiche con e senza.
 ## Problemi e rimedi: se un tavolo si comporta diverso, provarlo con --senza_urti_cpp; se così torna giusto, il difetto è qui.
 var urti_dentro := true
+## F16: se ci sono solo specchi da rispingere, si spingono subito e il giro dei ms parte dal primo ms, senza il giro lento.
+## Lo stesso vale nel C++ per i timer accesi o spenti dentro un timer: si applicano subito e il giro dei ms continua.
+## Interruttore: --senza_giro_intero. Prova: partite identiche con e senza.
+## Problemi e rimedi: se un tavolo si comporta diverso, provarlo con --senza_giro_intero; se così torna giusto, il difetto è qui.
+## F19 (01/01/2027): lo script che scrive posizione e velocita' di una pallina durante il giro dei ms
+## la scrive direttamente nel mondo C++ senza fermare il giro veloce.
+## Interruttore: --senza_palle_dirette. Prova: partite identiche con e senza.
+## Problemi e rimedi: se una pallina si comporta diversa, provarla con --senza_palle_dirette; se cosi' torna giusta, il difetto e' qui.
+var palle_dirette := true
+## F20 (01/01/2027): lo script che legge o scrive Enabled/Interval di un timer durante il giro dei ms
+## lo fa direttamente nel C++ senza fermare il giro veloce.
+## Interruttore: --senza_timer_diretti. Prova: partite identiche con e senza.
+## Problemi e rimedi: se un timer si comporta diverso, provarlo con --senza_timer_diretti; se cosi' torna giusto, il difetto e' qui.
+var timer_diretti := true
+## F21 (01/01/2027): GetInPlayIntensity e GetInPlayState di una luce li risponde il C++ leggendo LuciVPX, senza passare da GDScript.
+## Interruttore: --senza_luci_dirette.
+## Prova: partite identiche con e senza.
+## Problemi e rimedi: se una luce si comporta diversa, provarla con --senza_luci_dirette; se così torna giusta, il difetto è qui.
+var luci_dirette := true
+var giro_intero := true
 var _giro_urti := false
+var _parti_timer_dette := -1
 
 func giro_cpp(n: int) -> int:
 	if not giro_acceso or not _veloci or not _rinvia or severo or traccia.is_valid() or not _changed_timer.is_empty():
 		return 0
+	if giro_intero and _fisica != null and _fisica.da_spingere_soltanto():
+		_fisica._spingi_specchi()
 	if _fisica == null or not _fisica.pronta_al_giro():
 		return 0
 	_accendi_letture(true)
 	if not _letture_accese or not _specchi_pigri:
 		_spegni_letture()
 		return 0
+	if _motore.has_method("script_palle_scrivibili"):
+		_motore.script_palle_scrivibili(palle_dirette)
+	if _motore.has_method("script_timer_scrivibili"):
+		_motore.script_timer_scrivibili(timer_diretti)
+		if _parti_timer_dette != _timer.size():
+			var pt := PackedInt32Array()
+			for parte in _timer:
+				if _pezzi.has(parte) and str(_pezzi[parte].get("tipo", "")).to_lower() == "timer":
+					pt.append(int(parte))
+			_motore.script_parti_timer(pt)
+			_parti_timer_dette = _timer.size()
 	toccato = false
 	_defer_timer_changes = true
 	_giro_urti = urti_dentro and _fisica.regole_pezzi.is_empty()
-	var r: int = _motore.script_giro(_fisica.mondo, n, _timers_attivi, _timer, _changed_timer, self, orologio_di_gioco, _giro_urti)
+	var r: int = _motore.script_giro(_fisica.mondo, n, _timers_attivi, _timer, _changed_timer, self, orologio_di_gioco, _giro_urti, giro_intero)
 	_fisica.specchi_a_richiesta = false
 	_giro_urti = false
 	var fatti := r >> 2
@@ -1501,6 +1542,15 @@ func giro_urto_finito() -> void:
 	_fisica._evento_nel_passo = false
 	_specchi_pigri = true
 	_defer_timer_changes = true
+
+## F16: il C++ ha finito i timer di un ms e qualcuno si e' acceso o spento: si applica qui e il giro continua.
+func giro_cambi() -> void:
+	_applica_cambi_timer()
+
+## F19: lo script ha scritto una pallina direttamente nel mondo: le copie GDScript sono vecchie e la prossima lettura le rifa'.
+func giro_palla_scritta() -> void:
+	_fisica._specchi_vecchi = true
+	_specchi_pigri = true
 
 func giro_uscita(nome_sub: String, errore: String) -> void:
 	_raccogli_uscita()

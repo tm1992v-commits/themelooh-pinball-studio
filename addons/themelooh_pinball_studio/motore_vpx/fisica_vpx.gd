@@ -1562,6 +1562,10 @@ func avanza_ms_leggero() -> void:
 func pronta_al_giro() -> bool:
 	return mondo != null and _ritorni.is_empty() and _limiti_inviati and not _da_spingere
 
+## F16: il passo sarebbe leggero, ma ci sono specchi da rispingere: si spingono subito e il giro parte dal primo ms.
+func da_spingere_soltanto() -> bool:
+	return mondo != null and _ritorni.is_empty() and _limiti_inviati and _da_spingere and not _specchi_vecchi
+
 func giro_passato(ms: int, passi: bool) -> void:
 	tempo_ms = ms
 	if passi:

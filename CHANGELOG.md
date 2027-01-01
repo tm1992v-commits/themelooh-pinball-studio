@@ -4,6 +4,9 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 
 ## Unreleased (0.37-dev)
 
+- **Image size when exporting** (2027-01-01): EXPORT menu, full, three quarters, two thirds or half, with the height in pixels. On a mini PC with a
+  600x1024 screen, half size gave 6-21% more FPS on one table. The originals never change. `docs/project/REWRITE_LOG.md`, part 9.
+- **Exported Linux games draw on a separate thread** (2027-01-01): experimental in Godot; start the game with `--render-thread safe` to go back.
 - **Faster multiball** (2027-01-01): on a mini PC one table with 7 balls went from 26.5 to 19.1 ms per frame, three others are 13-20% faster. A steady
   60 FPS in multiball is not reached yet. The VPX engine is unchanged; every change has a switch: `docs/project/REWRITE_LOG.md`, part 8.
 - **Credits and licences** (2027-01-01): each table keeps its own, in both editors and inside every exported game.

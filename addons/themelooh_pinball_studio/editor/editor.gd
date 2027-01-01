@@ -13,6 +13,7 @@ const PVPX := preload("res://addons/themelooh_pinball_studio/motore_vpx/predefin
 const LibreriaPezzi := preload("res://addons/themelooh_pinball_studio/grafica/libreria_pezzi.gd")
 const CreditiTavolo := preload("res://addons/themelooh_pinball_studio/editor/crediti_tavolo.gd")
 const ConsegnaGioco := preload("res://addons/themelooh_pinball_studio/editor/consegna_gioco.gd")
+const GrandezzaImmagini := preload("res://addons/themelooh_pinball_studio/editor/grandezza_immagini.gd")
 
 var progetto := ProgettoEditor.new()
 var vista: VistaTavolo
@@ -381,6 +382,19 @@ func _costruisci() -> void:
 	esp.get_popup().add_item("⬇ Installa i modelli di esportazione (una volta sola)")
 	esp.get_popup().add_item("📂 Apri la cartella dei giochi pronti")
 	esp.get_popup().add_item("📁 Cambia la cartella dei giochi pronti…")
+	# 01/01/2027: profilo «grandezza delle immagini» del progetto (si applica alla copia nel gioco)
+	var gr := PopupMenu.new()
+	for k in GrandezzaImmagini.PROFILI:
+		gr.add_radio_check_item(str(GrandezzaImmagini.PROFILI[k]["nome"]))
+	gr.about_to_popup.connect(func():
+		var alta := GrandezzaImmagini.altezza_cottura(PercorsiVPX.percorso_vpx(progetto.desc, "vpx_cottura", progetto.cartella))
+		var chiavi_gr: Array = GrandezzaImmagini.PROFILI.keys()
+		var scelto := GrandezzaImmagini.leggi(progetto.cartella)
+		for j in chiavi_gr.size():
+			gr.set_item_checked(j, str(chiavi_gr[j]) == scelto)
+			gr.set_item_text(j, GrandezzaImmagini.etichetta(str(chiavi_gr[j]), alta)))
+	gr.index_pressed.connect(func(i): _scegli_grandezza(str(GrandezzaImmagini.PROFILI.keys()[i])))
+	esp.get_popup().add_submenu_node_item("🖼 Grandezza delle immagini", gr)
 	esp.get_popup().index_pressed.connect(func(i):
 		if i < chiavi_esp.size():
 			_esporta(str(chiavi_esp[i]))
@@ -392,7 +406,7 @@ func _costruisci() -> void:
 			_installa_modelli()
 		elif i == chiavi_esp.size() + 3:
 			_apri_cartella_pronti()
-		else:
+		elif i == chiavi_esp.size() + 4:
 			_cambia_cartella_pronti())
 	barra.add_child(esp)
 	var gioca := _bottone(barra, "▶  GIOCA", _gioca, "Prova il tavolo con il motore vero (non cambia il progetto)")
@@ -5405,6 +5419,17 @@ func _apri_cartella_pronti() -> void:
 	if not DirAccess.dir_exists_absolute(c):
 		DirAccess.make_dir_recursive_absolute(c)
 	OS.shell_open(c)
+
+## 01/01/2027: sceglie la grandezza delle immagini del gioco esportato (la ricorda in esportazione.json).
+func _scegli_grandezza(profilo: String) -> void:
+	if progetto.cartella == "":
+		_avviso("Prima salva il tavolo: la grandezza delle immagini si ricorda nel suo progetto.")
+		return
+	if GrandezzaImmagini.scrivi(progetto.cartella, profilo):
+		var alta := GrandezzaImmagini.altezza_cottura(PercorsiVPX.percorso_vpx(progetto.desc, "vpx_cottura", progetto.cartella))
+		_avviso("Immagini del gioco esportato: %s. Gli originali non cambiano." % GrandezzaImmagini.etichetta(profilo, alta))
+	else:
+		_avviso("Non riesco a salvare la scelta in esportazione.json: controlla il file nella cartella del tavolo.")
 
 ## 01/01/2027: sceglie un'altra cartella dei giochi pronti (la ricorda in user://esportazione.cfg).
 func _cambia_cartella_pronti() -> void:

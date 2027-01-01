@@ -55,6 +55,19 @@ var _senza_accesi := false
 ## Prova: con l'interruttore acceso e spento i pixel del disegno sono uguali.
 ## Problemi e rimedi: se una pallina viene disegnata sbagliata, spegnere con --senza_piu_core.
 var palline_piu_core := true
+## F17 (01/01/2027): l'elenco dei comandi si prepara sul secondo core mentre il primo calcola la fisica dopo, come il
+## RenderThread di VUPIICS. Al fotogramma N si disegna l'elenco preparato durante il fotogramma prima, poi si fotografa
+## lo stato N e lo si affida a WorkerThreadPool: il disegno ha un fotogramma di ritardo.
+## Interruttore: --senza_secondo_core riporta tutto sul filo principale, senza ritardo (secondo_core = false).
+## Prova: comandi() chiamata da fuori da' sempre lo stato di adesso, uguale con l'interruttore acceso e spento.
+## Problemi e rimedi: blocchi o disegno sbagliato -> --senza_secondo_core. Mentre il lavoro e' in corso il filo
+## principale non deve toccare _cpp ne' Play2DPalla: prima si chiama _finisci_secondo() (o _ferma_padrone()).
+var secondo_core := true
+var _sc_task := -1            # lavoro in corso sul secondo core (-1 = nessuno)
+var _sc_foto := {}            # palline, viste, pose dello stato fotografato
+var _sc_scatola: Array = []   # [comandi del C++, coperture], li scrive il secondo core
+var _sc_fotogramma := -1      # fotogramma in cui e' partito il lavoro: un elenco piu' vecchio di uno si butta
+static var _sc_padrone := 0   # una sola vista alla volta: Play2DPalla._cpp e' in comune
 # G5d: i quad del fotogramma li prepara e disegna il C++ se la libreria ha disegna_quad
 var _quad_cpp := ClassDB.class_exists("Play2DDisegnoCpp") and ClassDB.class_has_method("Play2DDisegnoCpp", "disegna_quad")
 
@@ -195,6 +208,8 @@ func _init(dati_: Play2DDati, fonte_: Play2DFonte) -> void:
 			_senza_accesi = true
 		if str(a) == "--senza_piu_core":
 			palline_piu_core = false
+		if str(a) == "--senza_secondo_core":
+			secondo_core = false
 	dati = dati_
 	fonte = fonte_
 	scelte = Play2DScelte.new(dati, fonte)
@@ -203,6 +218,7 @@ func _init(dati_: Play2DDati, fonte_: Play2DFonte) -> void:
 	_prepara_parti()
 	_crea_materiali()
 	_prepara_cpp()
+	_ferma_padrone()   # un'altra vista potrebbe usare Play2DPalla sul secondo core
 	Play2DPalla.prepara_cpp(dati)
 
 
@@ -224,6 +240,7 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_finisci_secondo()
 	_chiudi_velo_in_corso()
 	_libera_voci()
 	if misura and misura_fotogrammi > 0:
@@ -233,6 +250,7 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
+		_finisci_secondo()
 		_libera_voci()
 
 
@@ -245,6 +263,7 @@ func _chiudi_velo_in_corso() -> void:
 
 
 func _libera_voci() -> void:
+	_finisci_secondo()
 	if _cpp != null and _cpp.has_method("dimentica_voci"):
 		_cpp.call("dimentica_voci")
 	for v in _voci:
@@ -378,6 +397,9 @@ func _pagina_esiste(pagina) -> bool:
 # Trasformazione del nodo: i pixel della cottura sullo schermo mantenendo le proporzioni (Play2D.cpp:4048-4061)
 
 func adatta_a(dim_uscita: Vector2) -> void:
+	# F17: il gioco la chiama a ogni fotogramma; il lavoro in corso si butta solo se la misura cambia davvero
+	if dim_uscita != _ultima_dim:
+		_finisci_secondo()
 	_ultima_dim = dim_uscita
 	var w_out := maxf(1.0, dim_uscita.x)
 	var h_out := maxf(1.0, dim_uscita.y)
@@ -405,6 +427,9 @@ func adatta_a(dim_uscita: Vector2) -> void:
 # ELENCO DEI COMANDI (puro: nessun disegno, si prova senza finestra)
 
 func comandi() -> Array:
+	# F17: chi la chiama vuole lo stato di adesso; prima si aspetta ogni lavoro sul secondo core
+	_finisci_secondo()
+	_ferma_padrone()
 	var t0 := _t_inizio()
 	if _cpp != null:
 		var out_cpp: Array = _comandi_cpp()
@@ -418,6 +443,7 @@ func comandi() -> Array:
 ## G5c: prepara Play2DDisegnoCpp con i dati fissi della cottura e del tavolo (una volta per Play2DVista). Falso se
 ## la classe C++ manca o la fonte non prepara l'istantanea: in quel caso comandi() resta il GDScript.
 func _prepara_cpp() -> bool:
+	_finisci_secondo()
 	_cpp = null
 	_cpp_pronto = false
 	if not ClassDB.class_exists("Play2DDisegnoCpp"):
@@ -448,32 +474,61 @@ func _prepara_cpp() -> bool:
 ## aggiungono le palline (Play2DPalla, G5b) al loro posto fra «prima» e «dopo».
 func _comandi_cpp() -> Array:
 	var t0 := _t_inizio()
-	var palline: Array = fonte.palline()
-	var stato = fonte.istantanea_play2d(palline)
+	var foto := _fotografa()
 	_t_fine("istantanea", t0)
 	t0 = _t_inizio()
-	var r = _cpp.call("comandi", stato)
+	var scatola: Array = [null, null]
+	_calcola(_cpp, dati, foto, false, palline_piu_core, scatola)
 	_t_fine("cpp.comandi", t0)
 	t0 = _t_inizio()
+	var out := _assembla(scatola[0], foto, scatola[1])
+	_t_fine("assemblaggio+palline", t0)
+	return out
+
+
+## F17: lo stato vivo di adesso, tutto quello che serve a _calcola e _assembla. Solo sul filo principale e solo quando
+## nessun lavoro e' in corso: pose_attive scrive in scelte._posa_disegnata, che e' in comune col C++.
+func _fotografa() -> Dictionary:
+	var palline: Array = fonte.palline()
+	var stato = fonte.istantanea_play2d(palline)
+	# Play2D.cpp:4104-4108: DrawBallMasked per ogni pallina visibile; idx = n++ (solo le visibili)
+	var viste: Array = []
+	for b in palline:
+		if bool((b as Dictionary).get("visibile", true)):
+			viste.append(b)
+	var pose = null
+	if not dati.distanza.is_empty() and not viste.is_empty() and dati.ha_vp and Play2DPalla._cpp_esiste():
+		pose = Play2DPalla.pose_attive(dati, scelte)
+	return {"stato": stato, "palline": palline, "viste": viste, "pose": pose}
+
+
+## F17: il calcolo, sul filo principale o sul secondo core. Usa solo i suoi argomenti: niente nodi, fonte o scelte.
+## Scrive in scatola[0] i comandi del C++ e in scatola[1] le coperture delle palline (null = una alla volta, dopo).
+static func _calcola(cpp, dati_: Play2DDati, foto: Dictionary, con_lotti: bool, piu_core: bool, scatola: Array) -> void:
+	if con_lotti:
+		cpp.call("usa_lotti", true)
+	scatola[0] = cpp.call("comandi", foto["stato"])
+	if con_lotti:
+		cpp.call("usa_lotti", false)
+	scatola[1] = null
+	# F15: tutte le palline insieme con Play2DPallaCpp.maschere (piu' core)
+	var viste: Array = foto["viste"]
+	if piu_core and foto["pose"] != null and not dati_.distanza.is_empty() and viste.size() >= 2:
+		scatola[1] = Play2DPalla.maschere(dati_, viste, null, foto["pose"], true)
+
+
+## F17: mette insieme i comandi del C++ e le palline, nell'ordine di Play2D. Solo sul filo principale.
+func _assembla(r, foto: Dictionary, fatte) -> Array:
+	var palline: Array = foto["palline"]
 	var out: Array = []
 	if r is Dictionary:
 		var rd: Dictionary = r
 		out.append_array(rd.get("prima", []))
 		if not dati.distanza.is_empty():
 			# Play2D.cpp:4104-4108: DrawBallMasked per ogni pallina visibile; idx = n++ (solo le visibili)
-			var viste: Array = []
-			for b in palline:
-				if bool((b as Dictionary).get("visibile", true)):
-					viste.append(b)
-			var pose = null
-			if not viste.is_empty() and dati.ha_vp and Play2DPalla._cpp_esiste():
-				pose = Play2DPalla.pose_attive(dati, scelte)
-			# F15: tutte le palline insieme con Play2DPallaCpp.maschere (piu' core)
-			var fatte = null
-			if viste.size() >= 2 and palline_piu_core and pose != null:
-				fatte = Play2DPalla.maschere(dati, viste, scelte, pose, true)
+			var pose = foto["pose"]
 			var n_vis := 0
-			for b in viste:
+			for b in foto["viste"]:
 				var gia = null
 				if fatte is Array and n_vis < (fatte as Array).size():
 					gia = fatte[n_vis]
@@ -494,12 +549,76 @@ func _comandi_cpp() -> Array:
 					_aggiungi_palla(out, "palline", ba2)
 		# Play2D.cpp:4134: DrawFlashers(rd, mvp, true)
 		out.append_array(rd.get("dopo", []))
-	_t_fine("assemblaggio+palline", t0)
 	return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# F17: il secondo core
+
+## Vero se il fotogramma si puo' preparare sul secondo core. Senza camera della cottura o senza Play2DPallaCpp la
+## pallina leggerebbe lo stato vivo e non quello fotografato: in quel caso resta tutto sul filo principale.
+func _puo_secondo() -> bool:
+	return secondo_core and _cpp != null and not misura and not dati.distanza.is_empty() and ridisegna_ogni_fotogramma \
+		and dati.ha_vp and Play2DPalla._cpp_esiste() \
+		and not OS.has_feature("web") and OS.get_processor_count() >= 2 and (_sc_padrone == 0 or _sc_padrone == get_instance_id())
+
+
+## Fotografa lo stato di adesso e lo affida al secondo core. Da qui a _raccogli_secondo/_finisci_secondo il filo
+## principale non tocca _cpp ne' Play2DPalla.
+func _lancia_secondo(con_lotti: bool) -> void:
+	_finisci_secondo()
+	_sc_foto = _fotografa()
+	_sc_scatola = [null, null]
+	_sc_fotogramma = Engine.get_process_frames()
+	_sc_padrone = get_instance_id()
+	# le palline su altri core da dentro un lavoro occupano un core in attesa: con meno di 4 core si fanno dopo, una
+	# alla volta, sul filo principale (stessi pixel), cosi' il lavoro non puo' restare senza core liberi
+	var piu_core := palline_piu_core and OS.get_processor_count() >= 4
+	var lavoro := _calcola.bind(_cpp, dati, _sc_foto, con_lotti, piu_core, _sc_scatola)
+	_sc_task = WorkerThreadPool.add_task(lavoro, true, "disegno TPS")
+
+
+## L'elenco preparato durante il fotogramma prima; null se non c'e' o se e' piu' vecchio di un fotogramma (vista
+## rimasta nascosta): allora chi chiama lo calcola subito.
+func _raccogli_secondo():
+	if _sc_task < 0:
+		return null
+	if Engine.get_process_frames() - _sc_fotogramma > 1:
+		_finisci_secondo()
+		return null
+	WorkerThreadPool.wait_for_task_completion(_sc_task)
+	_sc_task = -1
+	var out := _assembla(_sc_scatola[0], _sc_foto, _sc_scatola[1])
+	_sc_foto = {}
+	_sc_scatola = []
+	return out
+
+
+## Aspetta il lavoro in corso, se c'e', e lo butta. Dopo, _cpp e Play2DPalla sono di nuovo del filo principale.
+func _finisci_secondo() -> void:
+	if _sc_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_sc_task)
+		_sc_task = -1
+	_sc_foto = {}
+	_sc_scatola = []
+	if _sc_padrone == get_instance_id():
+		_sc_padrone = 0
+
+
+## Ferma il lavoro di un'altra vista prima di usare Play2DPalla da questa (la classe C++ e' una sola per tutte).
+static func _ferma_padrone() -> void:
+	if _sc_padrone == 0:
+		return
+	var vista = instance_from_id(_sc_padrone)
+	if vista != null:
+		vista._finisci_secondo()
+	_sc_padrone = 0
 
 
 ## Il disegno di sempre in GDScript (riferimento e ripiego quando Play2DDisegnoCpp non c'e').
 func comandi_gdscript() -> Array:
+	_finisci_secondo()
+	_ferma_padrone()
 	var out: Array = []
 	var t0 := _t_inizio()
 	# Play2D.cpp:4087: fondo, copia piena (R21E): DrawQuad(rd, s_fondo, -1, -1, 1, 1, 0, 0, 1, 1, MT_FONDO, true)
@@ -1077,13 +1196,25 @@ func _draw() -> void:
 func _aggiorna_disegno() -> void:
 	if not is_inside_tree():
 		return
+	# F17: prima di tutto si chiude il lavoro sul secondo core; da qui _cpp e' libero fino al lancio in fondo
+	var con_secondo := _puo_secondo()
+	var pronti = null
+	if con_secondo:
+		pronti = _raccogli_secondo()
+	else:
+		_finisci_secondo()
 	# F4: dentro il disegno i quad arrivano gia' riuniti in lotti; chi chiama comandi() da fuori riceve l'elenco di prima
 	var con_lotti: bool = _cpp != null and _quad_cpp and _cpp.has_method("usa_lotti")
-	if con_lotti:
-		_cpp.call("usa_lotti", true)
-	var cmds := comandi()
-	if con_lotti:
-		_cpp.call("usa_lotti", false)
+	var cmds: Array
+	if pronti != null:
+		cmds = pronti
+	else:
+		# comandi() ferma da sola i lavori delle altre viste, ma usa_lotti tocca solo il C++ di questa
+		if con_lotti:
+			_cpp.call("usa_lotti", true)
+		cmds = comandi()
+		if con_lotti:
+			_cpp.call("usa_lotti", false)
 	var t1 := _t_inizio()
 	_inizia_copie()
 	_disegna_comandi(cmds)
@@ -1095,6 +1226,9 @@ func _aggiorna_disegno() -> void:
 	if misura:
 		misura_fotogrammi += 1
 	disegni_eseguiti += 1
+	# F17: ULTIMA riga: dopo il lancio il filo principale non tocca piu' _cpp ne' Play2DPalla
+	if con_secondo:
+		_lancia_secondo(con_lotti)
 
 
 ## true solo nella finestra opaca: lì l'alfa del bersaglio non si vede, quindi il passaggio finale non serve.

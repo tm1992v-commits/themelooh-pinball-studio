@@ -192,6 +192,26 @@ calcolate nei due modi: nessuna diversa. Disegno a gruppi: 7 scene del tavolo 3,
 **Novità:** crediti e licenze del tavolo nell'editor semplice e nella PRO, e dentro ogni gioco esportato; pulsanti del cabinato nel menu.
 **Non provato o difettoso:** tavolo 5; multiball del tavolo 1; partite intere giocate da una persona. Su un tavolo mancano alcuni suoni, per esempio quello del lanciatore: causa non ancora trovata.
 
+## Parte 9: disegno sul secondo core, immagini più leggere, controllo delle regressioni (1 gennaio 2027, notte)
+Codice scritto da DeepSeek Flash su incarico di Claude Opus, che ha misurato e controllato; la parte del secondo core l'ha scritta un agente di Claude. Motore di VPX non toccato.
+
+| Modifica | Per tornare indietro |
+|---|---|
+| L'elenco del disegno si prepara sul secondo core, con un fotogramma di ritardo | `--senza_secondo_core` |
+| Il gioco Linux esportato disegna su un filo separato (Godot lo dichiara **sperimentale**) | avviare con `--render-thread safe` |
+| Lo script scrive le palline direttamente nel mondo C++ | `--senza_palle_dirette` |
+| Timer letti e scritti nel C++ | `--senza_timer_diretti` |
+| Intensità e stato delle luci dal C++ | `--senza_luci_dirette` |
+| Menu ESPORTA, «Grandezza delle immagini»: 2160, 1620, 1440 o 1080 punti per un tavolo alto 2160 | scegliere «Intera» |
+
+**Misura (tavolo 3, mini PC con schermo 600×1024, stessa partita, 6-7 palline, senza limite di FPS):** filo separato 60,1 FPS contro 55,9 senza. Immagini a 1080 contro 2160, tre confronti:
+73,0 contro 60,2; 67,3 contro 60,6; 67,8 contro 64,0. Il guadagno c'è ogni volta ma varia dal 6 al 21%. Restano fotogrammi più lenti della media (uno su venti sopra i 18-20 ms).
+**Corretto:** avevamo scritto che il filo separato e le immagini più piccole rendevano poco. Era sbagliato: in quelle misure il gioco era bloccato a 60 FPS. Se n'è accorto TheMelooh.
+**Regressioni:** TPS del 29 dicembre, prima di queste ottimizzazioni, contro quello di adesso, su quattro tavoli (1500-1800 passi): palline, timer, memoria dello script e suoni uguali. Il suono del
+rotolamento è escluso dal confronto, perché ora lo aggiorna il C++.
+**Suono del lanciatore:** nella parte 8 lo davamo per mancante. Il gioco lo suona, ma quasi solo nel canale destro, perché lì sta il lanciatore sul tavolo. Resta da controllare la cassa destra.
+**Non provato:** tavolo 5; filo separato per molto tempo sugli altri tavoli (sul tavolo 3: 36000 fotogrammi senza blocchi); partite intere giocate da una persona.
+
 ## Che cosa c'è ancora di non nostro
 Nessun file dell'elenco degli esclusi (28/12/2026). I nomi e i numeri dell'interfaccia degli script sono gli stessi di VPX, perché gli script dei tavoli li usano:
 vedi la sezione sopra. Le vecchie librerie per Windows, ARM e Android contenevano ancora il codice tolto: **tolte il 28 dicembre 2026**, non si ricompilano, perché
