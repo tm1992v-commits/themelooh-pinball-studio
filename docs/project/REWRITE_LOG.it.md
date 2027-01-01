@@ -185,7 +185,7 @@ disegno scritti in GDScript, che VUPIICS non ha. **Il motore C++ di VPX non è s
 | Tavolo 3 | 7 | 26,5 ms | 19,1 ms |
 | Tavolo 4 | 7 | 20,6 ms | 17,6 ms |
 
-Solo il tavolo 3 è misurato anche con il calcolo su più core (da 20,3 a 19,1 ms). **I 60 FPS fissi nel multiball non ci sono ancora**, e restano fotogrammi più lenti della media.
+**Corretto la sera stessa:** per il calcolo su più core (solo tavolo 3) avevamo scritto «da 20,3 a 19,1 ms», ma erano partite diverse. Sulla stessa partita, due giri per parte: 19,4 ms senza, 18,2 e 19,2 ms con. Il guadagno è piccolo, circa mezzo millisecondo, vicino all'errore della misura. Anche il 26,5 → 19,1 del tavolo 3 viene da partite non identiche: vale come ordine di grandezza. **I 60 FPS fissi nel multiball non ci sono ancora**, e restano fotogrammi più lenti della media.
 **Controllo:** partite da 2040 a 2400 passi su questi quattro tavoli, modifiche accese e spente: palline, memoria dello script e timer uguali. 4200 palline in posizioni a caso,
 calcolate nei due modi: nessuna diversa. Disegno a gruppi: 7 scene del tavolo 3, nessun pixel diverso.
 **Dichiarato:** una nostra misura intermedia confrontava partite diverse e non era affidabile. Ora si confronta il tempo a parità di palline.

@@ -200,7 +200,7 @@ physics and drawing written in GDScript, which VUPIICS does not have. **The VPX 
 | Table 3 | 7 | 26.5 ms | 19.1 ms |
 | Table 4 | 7 | 20.6 ms | 17.6 ms |
 
-Only table 3 was also measured with the work on several cores (from 20.3 to 19.1 ms). **A steady 60 FPS in multiball is not reached yet**, and some frames are still slower than the average.
+**Corrected the same evening:** for the work on several cores (table 3 only) we had written "from 20.3 to 19.1 ms", but those were different games. On the same game, two runs each: 19.4 ms without, 18.2 and 19.2 ms with. The gain is small, about half a millisecond, close to the measuring error. The 26.5 to 19.1 of table 3 also comes from games that were not identical: read it as an order of magnitude. **A steady 60 FPS in multiball is not reached yet**, and some frames are still slower than the average.
 **Check:** games of 2040 to 2400 steps on these four tables, changes on and off: balls, script memory and timers are the same. 4200 balls at random positions, computed
 both ways: none different. Drawing groups: 7 scenes of table 3, no different pixel.
 **Disclosed:** one of our intermediate measurements compared different games and was not reliable. We now compare the time at the same number of balls.
