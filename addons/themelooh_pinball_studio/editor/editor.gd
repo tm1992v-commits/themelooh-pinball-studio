@@ -5391,15 +5391,34 @@ func _esporta(piattaforma: String) -> void:
 	if progetto.cartella == "" or progetto.modificato:
 		_avviso("Prima salva il tavolo (Salva): si esporta il tavolo salvato, con le sue musiche.")
 		return
+	# 02/01/2027: avvisa se in questa cartella c'è già una versione esportata che verrebbe sostituita.
+	# Vale solo per l'interfaccia: chi esporta da comando non viene fermato.
+	var vecchio := Esportazione.verra_sostituito(progetto, piattaforma)
 	if piattaforma == "android":
 		var cd := ConfirmationDialog.new()
 		cd.title = "APK Android di prova"
 		cd.dialog_text = "Creo l'APK di PROVA (senza pubblicità)?\nRegola: l'APK si fa solo con il tuo ok. Per installarlo sul telefono serve un passaggio a parte."
+		if vecchio != "":
+			cd.dialog_text += "\n\nIn questa cartella c'è già una versione esportata:\n%s\n\nEsportando verrà sostituita." % vecchio
 		cd.ok_button_text = "Sì, crealo"
 		cd.confirmed.connect(func(): _avvia_esportazione(piattaforma, true); cd.queue_free())
 		cd.canceled.connect(func(): cd.queue_free())
 		add_child(cd)
 		cd.popup_centered()
+		return
+	if vecchio != "":
+		var cd := ConfirmationDialog.new()
+		cd.title = "Il gioco esiste già"
+		cd.dialog_text = "In questa cartella c'è già una versione esportata:\n%s\n\nEsportando verrà sostituita." % vecchio
+		if piattaforma == "godot":
+			cd.dialog_text += "\nLe modifiche fatte a mano lì dentro andranno perse."
+		cd.ok_button_text = "Sì, sostituisci"
+		cd.cancel_button_text = "Annulla"
+		cd.confirmed.connect(func(): _avvia_esportazione(piattaforma, false); cd.queue_free())
+		cd.canceled.connect(func(): _avviso("Esportazione annullata: non è cambiato niente."); cd.queue_free())
+		add_child(cd)
+		cd.popup_centered()
+		cd.get_cancel_button().grab_focus()
 		return
 	_avvia_esportazione(piattaforma, false)
 

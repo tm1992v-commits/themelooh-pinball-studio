@@ -133,11 +133,17 @@ static func scegli_obbligatori(cartella_progetto: String, testo_obbl: String, es
 			testo += r + "\n"
 	return testo
 
+## 02/01/2027: dove finisce il gioco esportato in PINBALL_PRONTI (cartella `nome` per linux, `nome_piattaforma`
+## per le altre). Stessa regola usata da consegna() e dall'avviso "Il gioco esiste già" nell'editor.
+static func destinazione(nome: String, piattaforma: String, pronti := "") -> String:
+	var dove := pronti.strip_edges() if pronti.strip_edges() != "" else cartella_pronti()
+	return dove.path_join(nome if piattaforma == "linux" else nome + "_" + piattaforma)
+
 static func consegna(cartella_progetto: String, file_gioco: String, piattaforma: String, titolo: String, desc: Dictionary, pronti := "") -> Dictionary:
 	var dove := pronti.strip_edges() if pronti.strip_edges() != "" else cartella_pronti()
 	var gioco := file_gioco.get_base_dir()
 	var nome := file_gioco.get_file().get_basename()
-	var dest := dove.path_join(nome if piattaforma == "linux" else nome + "_" + piattaforma)
+	var dest := destinazione(nome, piattaforma, pronti)
 	var menu = desc.get("menu", {})
 	var gi: Dictionary = desc.get("gioco_info", {}) if desc.get("gioco_info") is Dictionary else {}
 	var testo_tavolo: String = CreditiTavolo.testo(menu if menu is Dictionary else {}, titolo, str(gi.get("autore", "")))

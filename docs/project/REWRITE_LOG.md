@@ -227,6 +227,18 @@ sound is left out of the comparison, because C++ updates it now.
 **Plunger sound:** in part 8 we listed it as missing. The game does play it, but almost only in the right channel, because that is where the plunger is on the table. The right speaker is still to be checked.
 **Not tested:** table 5; the separate thread for a long time on the other tables (on table 3: 36000 frames with no freeze); whole games played by a person.
 
+## Part 10: separate drawing thread off, menu, longer comparison (2 January 2027)
+- **The separate drawing thread is off.** One exported game closed while the menu was opening (`FATAL: Index p_index = 0 is out of bounds`, inside that thread). It is almost certainly
+  the cause, but we have not reproduced the fault on purpose. The second core is still used to prepare the draw list and the balls. To turn the thread back on: `FILO_DISEGNO_SEPARATO = true` in
+  `editor/esportazione.gd`, then export again. With it off, one table was played with 5 balls and its menu opened and closed 40 times: no errors.
+- **FPS in the game menu:** 60, 55 or 50, chosen by the player. **Long menu pages** now scroll with a finger (`--senza_scorri_dito` to go back).
+- **Menu colours for a cabinet:** the Linux export writes `cabinato.json` next to the game, with the two colours of the table menu. Test: `test_colore_cabinato`.
+- **Warning before replacing** a game or a project that was already exported, with Cancel. Test: `test_avviso_sostituzione`. The window itself has not been checked on screen.
+- **A ball moved by the script** no longer jumps back when a kicker fires another ball in the same millisecond. Test: `test_pallina_indietro`.
+- **Regressions, old C++ (29 December) against the current one:** 5 tables, 3 games each, 9000 steps per game (150 seconds), sounds included: 15 out of 15 with no differences. This does
+  not cover graphics or speed.
+- **Tests:** in our private copy (122 tests) 8 fail, the same 8 as the day before; 2 long ones do not finish in 500 seconds in either version. They still have to be fixed.
+
 ## What is still here and not ours
 No file of the excluded list (2026-12-28). The names and numbers of the script interface are the same as in VPX, because table scripts use them:
 see the section above. The old Windows, ARM and Android libraries still contained the removed code: **removed on 28 December 2026**, not rebuilt, because the

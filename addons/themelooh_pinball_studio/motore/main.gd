@@ -238,13 +238,14 @@ func _ready() -> void:
 		if Pubblicita.disponibile():
 			_prepara_pubblicita()
 		Engine.max_fps = int(Parametri.valore("grafica", "fps_massimi", 60))
-		# 25/12/2026: FPS fissi: se il PC non regge il limite, si scende al valore che regge e si resta lì
-		# (nel browser no: il ritmo lo dà il browser, e i primi secondi lenti bloccavano il gioco a 30)
+		# M1 (02/01/2027): FPS scelti dal menu (60/55/50); sul PC non si scende più da soli.
+		# La discesa automatica (fps_fissi.gd) resta solo sul telefono, oppure col --fps_automatici.
+		# Prova: tests/test_fps_menu.gd. Nel browser no: il ritmo lo dà il browser, e i primi secondi lenti bloccavano il gioco a 30.
 		# Browser: dopo un fotogramma lento Godot rifà fino a 8 passi di fisica in uno solo; lì costano più del ritardo e il calo
 		# si allunga da solo. Al massimo 2: per un attimo il gioco rallenta, ma non va a scatti.
 		if Parametri.nel_browser():
 			Engine.max_physics_steps_per_frame = 2
-		if Engine.max_fps > 0 and not OS.has_feature("web"):
+		if Engine.max_fps > 0 and not OS.has_feature("web") and (OS.has_feature("mobile") or Parametri.argomenti.has("fps_automatici")):
 			add_child(preload("res://addons/themelooh_pinball_studio/motore/fps_fissi.gd").new(Engine.max_fps))
 		if bool(Parametri.valore("sistema", "schermo_intero", false)) and not Parametri.argomenti.has("finestra"):
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)

@@ -5,8 +5,8 @@
 ## grandi restano le immagini copiate nella cartella del gioco. Un gioco per
 ## uno schermo piccolo (cabinato, telefono) con immagini più piccole occupa
 ## meno memoria e va più veloce.
-## Come si spegne: si sceglie il profilo «intera», che lascia le immagini
-## esattamente come la cottura (fattore 1.0).
+## Come si spegne: si sceglie il profilo «intera» (nome «Originale»), che copia
+## i file byte per byte, senza rimpicciolire, ritagliare o convertire (01/01/2027).
 ## Prova: tests/test_grandezza_immagini.tscn.
 ## Problemi e rimedi: se i bordi risultano poco nitidi si sceglie un profilo
 ## più grande e si riesporta. Gli originali della cottura non cambiano mai:
@@ -14,7 +14,7 @@
 extends RefCounted
 
 const PROFILI := {
-	"intera": {"nome": "Intera", "fattore": 1.0},
+	"intera": {"nome": "Originale", "fattore": 1.0},
 	"tre_quarti": {"nome": "Tre quarti", "fattore": 0.75},
 	"due_terzi": {"nome": "Due terzi", "fattore": 0.6667},
 	"meta": {"nome": "Metà", "fattore": 0.5},
@@ -70,6 +70,10 @@ static func etichetta(profilo: String, altezza: int) -> String:
 	if not PROFILI.has(profilo):
 		return ""
 	var nome := str(PROFILI[profilo]["nome"])
+	if profilo == "intera":
+		if altezza <= 0:
+			return "%s · immagini intatte" % nome
+		return "%s · alta %d punti · immagini intatte" % [nome, altezza]
 	if altezza <= 0:
 		return nome
 	var fattore: float = PROFILI[profilo]["fattore"]

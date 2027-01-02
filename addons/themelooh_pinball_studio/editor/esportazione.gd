@@ -823,6 +823,37 @@ static func esporta(p: ProgettoEditor, piattaforma: String, conferma_utente := f
 	return r
 
 ## Esporta il gioco (corpo di sempre). Ritorna {ok, messaggio, file}.
+## COLORE DEL GIOCO PER IL CABINATO (W11): accanto al gioco Linux esportato scrive `cabinato.json` con il nome del
+## tavolo e i colori del suo menu (col_a -> "colore", col_b -> "colore2"), cosi' l'interfaccia del cabinato puo'
+## colorarsi come il tavolo. Come si spegne: togliere i colori dal menu del tavolo (senza col_a non scrive niente).
+## Prova: tests/test_colore_cabinato.gd. Problema e rimedio: se il file c'e' gia' ed e' un JSON valido si cambiano
+## solo "colore" e "colore2" e si tengono tutte le altre chiavi (nome compreso); se il JSON e' rotto si riscrive.
+static func scrivi_cabinato(desc: Dictionary, titolo: String, cartella: String) -> bool:
+	var m = desc.get("menu", {})
+	if not (m is Dictionary):
+		return false
+	var ca = m.get("col_a")
+	if not (ca is Color):
+		return false
+	var percorso := cartella.path_join("cabinato.json")
+	var dati := {"nome": titolo}
+	if FileAccess.file_exists(percorso):
+		var g := JSON.new()
+		if g.parse(FileAccess.get_file_as_string(percorso)) == OK and g.data is Dictionary:
+			dati = g.data
+	dati["colore"] = "#" + (ca as Color).to_html(false)
+	var cb = m.get("col_b")
+	if cb is Color:
+		dati["colore2"] = "#" + (cb as Color).to_html(false)
+	else:
+		dati.erase("colore2")
+	var f := FileAccess.open(percorso, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(dati, "\t"))
+	f.close()
+	return true
+
 static func _esporta_gioco(p: ProgettoEditor, piattaforma: String, conferma_utente := false) -> Dictionary:
 	if not PIATTAFORME.has(piattaforma):
 		return {"ok": false, "messaggio": "Piattaforma sconosciuta: " + piattaforma}
@@ -997,6 +1028,8 @@ static func _esporta_gioco(p: ProgettoEditor, piattaforma: String, conferma_uten
 				legali_mancanti.append(f)
 		else:
 			legali_mancanti.append(f)
+	if piattaforma == "linux":
+		scrivi_cabinato(p.desc, titolo, out_dir)
 	var lg := FileAccess.open(out_dir.path_join("LEGGIMI_ESPORTAZIONE.md"), FileAccess.WRITE)
 	if lg != null:
 		var leg := ("# %s – gioco esportato da TheMelooh Pinball Studio (%s)\n\n" % [titolo.capitalize(), Time.get_date_string_from_system()]
@@ -1038,6 +1071,21 @@ static func _esporta_gioco(p: ProgettoEditor, piattaforma: String, conferma_uten
 	if crash > 0:
 		frase += " (Godot si era fermato, ho riprovato: riuscita)"
 	return {"ok": true, "messaggio": frase, "file": out}
+
+## 02/01/2027: la cartella di un'esportazione già presente che verrebbe sostituita, oppure "" se non c'è
+## o è vuota. Per godot è esportati/progetto_godot/<nome>, per le altre PINBALL_PRONTI/<destinazione>. Non tocca nulla.
+static func verra_sostituito(p: ProgettoEditor, piattaforma: String) -> String:
+	if p.cartella == "":
+		return ""
+	var dir := p.cartella.path_join("esportati").path_join("progetto_godot").path_join(nome_file(p)) if piattaforma == "godot" else ConsegnaGioco.destinazione(nome_file(p), piattaforma)
+	if not DirAccess.dir_exists_absolute(dir):
+		return ""
+	var dw := DirAccess.open(dir)
+	if dw == null:
+		return ""
+	if dw.get_files().size() > 0 or dw.get_directories().size() > 0:
+		return dir
+	return ""
 
 ## PROGETTO GODOT 4.7 completo e indipendente: motore, grafica, menu, il tavolo in res://gioco/tavolo.tavolo (testo
 ## leggibile), le immagini come file PNG in res://gioco/immagini/, le musiche, i file legali e un LEGGIMI in italiano.
@@ -1158,9 +1206,10 @@ esportazione di Godot. **Chiavi, keystore e ID della pubblicità non sono qui e 
 
 ## F18 (01/01/2027): il gioco Linux disegna su un filo separato, come il RenderThread di VUPIICS: il primo core calcola il fotogramma
 ## dopo mentre l'altro parla con la scheda grafica. Solo nel gioco Linux esportato: editor, browser e Android restano come prima.
-## Interruttore: avviare il gioco con --render-thread safe; oppure FILO_DISEGNO_SEPARATO = false e riesportare.
+## Spento il 02/01/2027: un gioco si e' chiuso mentre si apriva il menu (FATAL cowdata.h, nel filo del disegno).
+## Per riaccenderlo: FILO_DISEGNO_SEPARATO = true e riesportare, oppure avviare il gioco con --render-thread separate.
 ## Prova: tests/test_filo_disegno.tscn. Problemi: chi legge lo schermo o i tempi della GPU a ogni fotogramma annulla il guadagno.
-const FILO_DISEGNO_SEPARATO := true
+const FILO_DISEGNO_SEPARATO := false
 static func con_filo_disegno(testo: String) -> String:
 	var riga := "driver/threads/thread_model=2"
 	var righe: PackedStringArray = testo.split("\n")

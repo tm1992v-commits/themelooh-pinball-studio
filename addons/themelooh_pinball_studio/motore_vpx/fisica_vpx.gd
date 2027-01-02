@@ -1242,6 +1242,9 @@ func _allinea_palline() -> void:
 			var l: Array = _letto[b]
 			if l[0] != b.pos or l[1] != b.vel or l[2] != b.angmom or l[3] != b.locked_in_kicker:
 				mondo.scrivi_palla(_id_mondo[b], b.pos, b.vel, b.angmom, b.locked_in_kicker)
+				# F22b (01/01/2027): senza questa riga una pallina scritta dallo script tornava indietro di una frazione
+				# di ms quando nello stesso ms una buca ne calciava un'altra; prova: tests/test_pallina_indietro.
+				_letto[b] = [b.pos, b.vel, b.angmom, b.locked_in_kicker]
 
 ## stato di spinner, cancelletto, molla: lista di numeri (mondo_vpx.cpp, stato_mobile)
 func _leggi_mobile(mv, id: int, tutto := true) -> void:

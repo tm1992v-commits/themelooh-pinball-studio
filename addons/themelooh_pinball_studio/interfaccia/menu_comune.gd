@@ -24,6 +24,7 @@ var col_pannello := Color(0.05, 0.06, 0.1, 0.97)
 var font: Font
 var font_titolo: Font
 var chiave_fps := ["sistema", "mostra_fps"]  # dove il tavolo salva «Mostra FPS»
+var scorri_col_dito := true                  # pagine lunghe: si scorrono col dito (mouse emulato); --senza_scorri_dito lo spegne
 
 var aperto := false                          # menu (o una sua pagina) aperto
 var rapido_aperto := false                   # scelta rapida della visuale aperta
@@ -55,6 +56,13 @@ const ICONE_RISPETTO := 8.0       # px di rispetto attorno ai pulsanti (come `re
 ## entrare in questa striscia.
 static func riserva_pulsanti() -> float:
 	return ICONE_DISTANZA + ICONE_RISPETTO
+
+const SCORRI_DITO := preload("res://addons/themelooh_pinball_studio/interfaccia/scorri_dito.gd")
+
+func _init() -> void:
+	for a in OS.get_cmdline_user_args():
+		if str(a) == "--senza_scorri_dito":
+			scorri_col_dito = false
 
 # ================================================================ ganci (la sottoclasse li riempie)
 func _configura() -> void: pass
@@ -396,6 +404,10 @@ func _pagina_testo_interna(t: String, testo: String, voci: Array, obbligatoria: 
 		scorri.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scorri.custom_minimum_size = Vector2(LARGHEZZA - 30, minf(s.y * 0.62, 760.0))
 		scorri.add_child(l)
+		if scorri_col_dito:
+			var sd = SCORRI_DITO.new()
+			sd.scorri = scorri
+			scorri.add_child(sd)
 		col.add_child(scorri)
 		# testo corto: niente spazio vuoto
 		l.reset_size()
@@ -486,6 +498,10 @@ func _finisci_strato() -> void:
 		scorri.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scorri.custom_minimum_size = Vector2(LARGHEZZA - 20, s.y - cima - 30.0)
 		scorri.add_child(col)
+		if scorri_col_dito:
+			var sd = SCORRI_DITO.new()
+			sd.scorri = scorri
+			scorri.add_child(sd)
 		pannello.add_child(scorri)
 		pannello.position = Vector2(x, cima)
 	else:

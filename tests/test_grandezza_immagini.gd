@@ -81,6 +81,19 @@ func _prova_intera() -> void:
 	var prima := FileAccess.get_file_as_bytes(percorso)
 	var r := Grandezza.riduci(cartella, "intera")
 	_prova("intera: nessun byte cambiato", bool(r.get("ok", false)) and int(r.get("immagini", 0)) == 0 and FileAccess.get_file_as_bytes(percorso) == prima, str(r))
+	var altra := _cartella("originale")
+	var png := altra.path_join("fondo.png")
+	var webp := altra.path_join("altro.webp")
+	_salva(png, _immagine(600, 800, TINTA))
+	var f := FileAccess.open(webp, FileAccess.WRITE)
+	f.store_buffer(PackedByteArray([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 250, 0, 99]))
+	f.close()
+	var md5_png_prima := FileAccess.get_md5(png)
+	var md5_webp_prima := FileAccess.get_md5(webp)
+	var ro := Grandezza.riduci(altra, "intera")
+	_prova("originale: ok e nessuna immagine toccata", bool(ro.get("ok", false)) and int(ro.get("immagini", 0)) == 0, str(ro))
+	_prova("originale: fondo.png identico (md5)", FileAccess.get_md5(png) == md5_png_prima, "%s -> %s" % [md5_png_prima, FileAccess.get_md5(png)])
+	_prova("originale: altro.webp identico (md5)", FileAccess.get_md5(webp) == md5_webp_prima, "%s -> %s" % [md5_webp_prima, FileAccess.get_md5(webp)])
 
 
 func _prova_preferenze() -> void:
@@ -123,7 +136,8 @@ func _prova_altezza() -> void:
 	_prova("etichetta meta 2160", Grandezza.etichetta("meta", 2160) == "Metà · alta 1080 punti", Grandezza.etichetta("meta", 2160))
 	_prova("etichetta due_terzi 2160", Grandezza.etichetta("due_terzi", 2160).contains("1440"), Grandezza.etichetta("due_terzi", 2160))
 	_prova("etichetta tre_quarti 2160", Grandezza.etichetta("tre_quarti", 2160).contains("1620"), Grandezza.etichetta("tre_quarti", 2160))
-	_prova("etichetta intera 2160", Grandezza.etichetta("intera", 2160).contains("2160"), Grandezza.etichetta("intera", 2160))
+	_prova("etichetta intera 2160", Grandezza.etichetta("intera", 2160) == "Originale · alta 2160 punti · immagini intatte", Grandezza.etichetta("intera", 2160))
+	_prova("etichetta intera 0", Grandezza.etichetta("intera", 0) == "Originale · immagini intatte", Grandezza.etichetta("intera", 0))
 	_prova("etichetta meta 0", Grandezza.etichetta("meta", 0) == "Metà", Grandezza.etichetta("meta", 0))
 
 

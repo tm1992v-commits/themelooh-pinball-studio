@@ -60,6 +60,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if Engine.is_editor_hint():
 		return                  # plugin: dentro l'editor di Godot niente canali audio né suoni del gioco
+	if Parametri.argomenti.has("musica_negli_effetti"):
+		brani_in_musica = false
 	for c in CANALI:
 		if AudioServer.get_bus_index(c) < 0:
 			_nuovo_bus()
@@ -356,6 +358,11 @@ func voce_in_corso() -> String:
 ## - `ferma_script(nome)`: ferma tutte le voci di quel suono (StopSound, AudioPlayer.cpp 752-759).
 const SCRIPT_VOCI_MAX := 32
 const BRANO_DA := 15.0                # secondi: da qui in su un suono dello script è un brano
+## S1 (01/01/2027): i suoni dello script lunghi almeno BRANO_DA secondi vanno nel canale «Musica» (seguono il volume
+## «Musica» del menu) e i corti in «Effetti», su PC come nel browser; prima su PC restavano tutti in «Effetti».
+## Interruttore `--musica_negli_effetti` (torna come prima: tutto in «Effetti»). Prova: tests/test_suoni_script.gd.
+## Problema noto: un effetto lungo più di 15 s seguirebbe «Musica» (si vede spegnendo l'interruttore).
+var brani_in_musica := true
 var _script_voci: Array = []          # [{player, bus, panner, nome, file, restanti, attiva, inizio}]
 ## F11: il MotoreVPX che aggiorna da solo le voci in corso (PlaySound usesame=1, restart=0); null = tutto in GDScript.
 var motore_voci: Object = null
@@ -538,7 +545,8 @@ func suona_script(dati: Dictionary) -> bool:
 		voce["restanti"] = 0
 		return false
 	# 26/12/2026: i brani (lunghi) seguono il volume «Musica» del menu, gli effetti «Effetti»
-	if Parametri.nel_browser():
+	# S1 (01/01/2027): vale su PC come nel browser; `brani_in_musica = false` (--musica_negli_effetti) torna come prima
+	if brani_in_musica:
 		AudioServer.set_bus_send(int(voce["bus"]), "Musica" if s.get_length() >= BRANO_DA else "Effetti")
 	p.stream = s
 	voce["restanti"] = rip

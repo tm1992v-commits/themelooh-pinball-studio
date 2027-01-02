@@ -214,6 +214,14 @@ func _nuova_partita_dal_menu() -> void:
 
 ## ME1: UNA struttura per tutti i tavoli (come la versione browser): titolo, RIPRENDI · NUOVA PARTITA, AUDIO,
 ## SCHERMO, GIOCO, CREDITI E LICENZE, ESCI. Le voci che servono solo senza lo script vero stanno nelle loro sezioni.
+## M1 (02/01/2027): sceglie il limite di FPS dal menu (60/55/50); vale subito e resta salvato.
+## Per tornare a prima rimettere 60 FPS. Prova: tests/test_fps_menu.gd.
+## Problema: sugli schermi a 60 Hz 50 e 55 FPS possono sembrare meno fluidi; rimedio: rimettere 60 FPS.
+static func imposta_fps(v: int) -> void:
+	if v in [50, 55, 60]:
+		Parametri.imposta("grafica", "fps_massimi", v)
+		Engine.max_fps = v
+
 func _costruisci_principale() -> void:
 	_dati_menu()
 	var con_script := _con_script()
@@ -237,6 +245,8 @@ func _costruisci_principale() -> void:
 			call_deferred("_ricostruisci"), schermo))
 	schermo_voci.append(fps)
 	col.add_child(_riga(schermo_voci))
+	if not OS.has_feature("web"):
+		col.add_child(_scelta(["60 FPS", "55 FPS", "50 FPS"], [60, 55, 50], int(Parametri.valore("grafica", "fps_massimi", 60)), func(v): imposta_fps(v)))
 	if not con_script:
 		col.add_child(_riga_luci())
 		col.add_child(_scelta(["Grafica bassa", "Media", "Alta"], ["bassa", "media", "alta"], Parametri.qualita(), func(v):
