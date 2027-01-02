@@ -25,6 +25,8 @@ var font: Font
 var font_titolo: Font
 var chiave_fps := ["sistema", "mostra_fps"]  # dove il tavolo salva «Mostra FPS»
 var scorri_col_dito := true                  # pagine lunghe: si scorrono col dito (mouse emulato); --senza_scorri_dito lo spegne
+var scorri_coi_tasti := true                 # pagine lunghe: su e giù scorrono il testo prima di cambiare voce; falso = come prima
+var _scorri_pagina: ScrollContainer = null   # riquadro di testo della pagina aperta
 
 var aperto := false                          # menu (o una sua pagina) aperto
 var rapido_aperto := false                   # scelta rapida della visuale aperta
@@ -402,6 +404,7 @@ func _pagina_testo_interna(t: String, testo: String, voci: Array, obbligatoria: 
 		var s := get_viewport().get_visible_rect().size
 		var scorri := ScrollContainer.new()
 		scorri.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_scorri_pagina = scorri
 		scorri.custom_minimum_size = Vector2(LARGHEZZA - 30, minf(s.y * 0.62, 760.0))
 		scorri.add_child(l)
 		if scorri_col_dito:
@@ -456,6 +459,7 @@ func _nuovo_strato(in_basso: bool) -> VBoxContainer:
 	if _strato:
 		_strato.queue_free()
 	_navigabili = []
+	_scorri_pagina = null
 	var s := get_viewport().get_visible_rect().size
 	_strato = Control.new()
 	_strato.size = s
@@ -651,6 +655,19 @@ func _evidenzia() -> void:
 		b.add_theme_stylebox_override("normal", st)
 		b.add_theme_stylebox_override("hover", st)
 
+## Su e giù: prima scorre il testo della pagina; arrivato in fondo (o in cima) la voce cambia come sempre.
+func _scorri_coi_tasti(verso: int) -> bool:
+	if not scorri_coi_tasti or not is_instance_valid(_scorri_pagina) or not _scorri_pagina.is_visible_in_tree():
+		return false
+	var barra := _scorri_pagina.get_v_scroll_bar()
+	var massimo := maxi(int(barra.max_value - barra.page), 0)
+	var ora := _scorri_pagina.scroll_vertical
+	var nuovo := clampi(ora + verso * int(_scorri_pagina.size.y * 0.45), 0, massimo)
+	if nuovo == ora:
+		return false
+	_scorri_pagina.scroll_vertical = nuovo
+	return true
+
 func _input(e: InputEvent) -> void:
 	if not (aperto or rapido_aperto):
 		return
@@ -669,7 +686,7 @@ func _input(e: InputEvent) -> void:
 	var ok: bool = e.is_action_pressed("lancio") or e.is_action_pressed("start") or (e is InputEventKey and (e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER or e.keycode == KEY_SPACE))
 	var via: bool = e.is_action_pressed("pausa") or (e is InputEventKey and e.keycode == KEY_ESCAPE)
 	if su or giu:
-		if not _navigabili.is_empty():
+		if not _scorri_coi_tasti(-1 if su else 1) and not _navigabili.is_empty():
 			_sel = (_sel + (-1 if su else 1) + _navigabili.size()) % _navigabili.size()
 			_evidenzia()
 	elif ok:

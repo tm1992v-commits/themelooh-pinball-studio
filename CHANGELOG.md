@@ -7,7 +7,7 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 - **Image size when exporting** (2027-01-01): EXPORT menu, full, three quarters, two thirds or half, with the height in pixels. On a mini PC with a
   600x1024 screen, half size gave 6-21% more FPS on one table. The originals never change. `docs/project/REWRITE_LOG.md`, part 9.
 - **Separate drawing thread turned off** (2027-01-02): a game closed while opening its menu. It was added on 2027-01-01 and is experimental in Godot.
-- **Game menu** (2027-01-02): 60, 55 or 50 FPS chosen by the player, long pages scroll with a finger.
+- **Game menu** (2027-01-02): 60, 55 or 50 FPS chosen by the player, long pages scroll with a finger, the flipper buttons or the arrow keys.
 - **Export** (2027-01-02): a warning with Cancel before replacing a game already exported; the Linux export also writes `cabinato.json` with the menu colours. `docs/project/REWRITE_LOG.md`, part 10.
 - **Faster multiball** (2027-01-01): on a mini PC one table with 7 balls went from 26.5 to 19.1 ms per frame, three others are 13-20% faster. A steady
   60 FPS in multiball is not reached yet. The VPX engine is unchanged; every change has a switch: `docs/project/REWRITE_LOG.md`, part 8.

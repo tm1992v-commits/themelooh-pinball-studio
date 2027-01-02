@@ -317,6 +317,7 @@ func _ready() -> void:
 	_prova("trascinare da sopra un pulsante scorre e il pulsante non scatta", s3 > 0 and colpi[0] == 0, "scroll %d, colpi %d, rilascio su pulsante %s" % [s3, colpi[0], str(su_pulsante)])
 
 	# 4) tocco fermo sullo stesso pulsante scatta una volta
+	sd2._ferma()   # il passo 3 lascia l'inerzia accesa: la pagina scivolerebbe e il pulsante uscirebbe dal riquadro
 	sc2.scroll_vertical = 0
 	await get_tree().process_frame
 	await get_tree().process_frame

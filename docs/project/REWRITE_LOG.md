@@ -235,6 +235,9 @@ sound is left out of the comparison, because C++ updates it now.
 - **Menu colours for a cabinet:** the Linux export writes `cabinato.json` next to the game, with the two colours of the table menu. Test: `test_colore_cabinato`.
 - **Warning before replacing** a game or a project that was already exported, with Cancel. Test: `test_avviso_sostituzione`. The window itself has not been checked on screen.
 - **A ball moved by the script** no longer jumps back when a kicker fires another ball in the same millisecond. Test: `test_pallina_indietro`.
+- **Long pages with the buttons:** up and down scroll the text first, then move to the next button. Before, a page longer than the screen could not be read to the end
+  without a finger or a mouse. Switch: `scorri_coi_tasti` in `menu_comune.gd`. Test: `test_scorri_tasti`. `test_scorri_dito` failed at random because the page was still sliding from the
+  previous step; the test now stops it first.
 - **Regressions, old C++ (29 December) against the current one:** 5 tables, 3 games each, 9000 steps per game (150 seconds), sounds included: 15 out of 15 with no differences. This does
   not cover graphics or speed.
 - **Tests:** in our private copy (122 tests) 8 fail, the same 8 as the day before; 2 long ones do not finish in 500 seconds in either version. They still have to be fixed.
