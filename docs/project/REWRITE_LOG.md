@@ -242,6 +242,15 @@ sound is left out of the comparison, because C++ updates it now.
   not cover graphics or speed.
 - **Tests:** in our private copy (122 tests) 8 fail, the same 8 as the day before; 2 long ones do not finish in 500 seconds in either version. They still have to be fixed.
 
+## Part 11: a table's own rules file in the browser (2 January 2027)
+- **Fault:** in a browser export, a table with its own rules script was played with the basic rules, without any message. In our Abyss table a ball that fell into the crevasse was
+  removed from the game. The Linux version was not affected.
+- **Cause:** in the browser the table data are unpacked in a temporary folder, while the table file names its script under `res://gioco`. TPS did not find it there.
+- **Fix:** `FileTavolo.script_del_tavolo()`, used by `motore/main.gd` for the rules and the lights. It tries the written path, then the same file name next to the table, then the basic
+  script with a warning. Physics and engine are not touched. To switch it off: `--senza=regole_accanto`.
+- **Checked:** `test_regole_accanto` 6 out of 6; in a real browser 15 falls and no ball lost (before, 4 lost out of 4). Android uses the same path but **has not been tried**.
+- **If it happens again:** look for `SCRIPT DEL TAVOLO NON TROVATO` in the game log.
+
 ## What is still here and not ours
 No file of the excluded list (2026-12-28). The names and numbers of the script interface are the same as in VPX, because table scripts use them:
 see the section above. The old Windows, ARM and Android libraries still contained the removed code: **removed on 28 December 2026**, not rebuilt, because the

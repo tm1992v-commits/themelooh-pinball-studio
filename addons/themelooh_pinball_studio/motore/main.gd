@@ -146,11 +146,8 @@ func _ready() -> void:
 			desc["cartella_musica"] = tavolo_file.get_base_dir().path_join("musica")
 			DisplayServer.window_set_title(str(desc.get("titolo", desc.get("nome", "Pinball"))).capitalize())
 		nome_tavolo = str(desc.get("nome", "tavolo"))
-		script_regole = str(desc.get("regole", FileTavolo.REGOLE_BASE))
-		if not ResourceLoader.exists(script_regole):
-			script_regole = FileTavolo.REGOLE_BASE
-		if not ResourceLoader.exists(str(desc.get("luci", ""))):
-			desc["luci"] = FileTavolo.LUCI_BASE
+		script_regole = FileTavolo.script_del_tavolo(str(desc.get("regole", "")), tavolo_file.get_base_dir(), FileTavolo.REGOLE_BASE)
+		desc["luci"] = FileTavolo.script_del_tavolo(str(desc.get("luci", "")), tavolo_file.get_base_dir(), FileTavolo.LUCI_BASE)
 	else:
 		PercorsiVPX.cartella_tavolo = ""
 		desc = load("res://addons/themelooh_pinball_studio/tavoli/%s/layout_%s.gd" % [nome_tavolo, nome_tavolo]).descrizione()

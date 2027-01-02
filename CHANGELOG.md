@@ -4,6 +4,8 @@ All notable changes to the official Pinball Editor 2D. Versions follow `MAJOR.MI
 
 ## Unreleased (0.37-dev)
 
+- **Table rules in the browser** (2027-01-02): a table with its own rules script now uses it in the browser too, instead of silently falling back to the basic
+  rules. `docs/project/REWRITE_LOG.md`, part 11.
 - **Image size when exporting** (2027-01-01): EXPORT menu, full, three quarters, two thirds or half, with the height in pixels. On a mini PC with a
   600x1024 screen, half size gave 6-21% more FPS on one table. The originals never change. `docs/project/REWRITE_LOG.md`, part 9.
 - **Separate drawing thread turned off** (2027-01-02): a game closed while opening its menu. It was added on 2027-01-01 and is experimental in Godot.

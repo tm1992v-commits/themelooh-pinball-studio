@@ -21,6 +21,7 @@ Nel gioco entrano **solo** i file che quel tavolo usa (27/12), più crediti e li
 |---|---|---|
 | Funziona nell'editor, non nel gioco esportato | file mancante | `controlla()` in [elenco_gioco.gd](../addons/themelooh_pinball_studio/editor/elenco_gioco.gd) e [test_elenco_gioco](../tests/test_elenco_gioco.gd) |
 | Suono muto solo nel gioco | nome composto nello script | `nominati()` in [suoni_meccanici.gd](../addons/themelooh_pinball_studio/motore/suoni_meccanici.gd) |
+| Nel browser (o Android) una regola propria del tavolo non vale | i dati si scompattano fuori da `res://gioco` e il file nominato non si trova | `script_del_tavolo()` in [file_tavolo.gd](../addons/themelooh_pinball_studio/motore/file_tavolo.gd) lo cerca accanto al tavolo; se manca scrive «SCRIPT DEL TAVOLO NON TROVATO». Prova: [test_regole_accanto](../tests/test_regole_accanto.gd) |
 ## Prove
 [test_elenco_gioco](../tests/test_elenco_gioco.gd) · [test_esporta_gd](../tests/test_esporta_gd.gd) · [test_vpx_esportato](../tests/test_vpx_esportato.gd) · [test_export_cartelle_vere](../tests/test_export_cartelle_vere.gd) · [test_dipendenze_export](../tests/test_dipendenze_export.gd) · test_immagini_esportate · [test_percorsi_disco](../tests/test_percorsi_disco.gd) · [test_esporta_riprova](../tests/test_esporta_riprova.gd) · [test_rilascio](../tests/test_rilascio.gd)
 Poi **avviare davvero** il gioco esportato.

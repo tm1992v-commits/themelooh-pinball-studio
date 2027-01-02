@@ -177,6 +177,20 @@ static func file_del_gioco(cartella: String) -> String:
 			return cartella.path_join(n)
 	return ""
 
+## TPS1 (02/01/2027): lo script (regole o luci) nominato dal tavolo. Se non si trova dove dice il tavolo, si cerca un
+## file con lo stesso nome accanto al tavolo: nel browser e su Android i dati si scompattano fuori da res://gioco.
+## Se manca anche lì si usa `base`, con un avviso. Spegnere: --senza=regole_accanto
+static func script_del_tavolo(percorso: String, cartella: String, base: String) -> String:
+	if percorso == "":
+		return base
+	if ResourceLoader.exists(percorso):
+		return percorso
+	var accanto := cartella.path_join(percorso.get_file())
+	if not Parametri.senza("regole_accanto") and ResourceLoader.exists(accanto):
+		return accanto
+	push_warning("SCRIPT DEL TAVOLO NON TROVATO: %s (uso %s)" % [percorso, base])
+	return base
+
 static func _leggi_testo(percorso: String) -> Dictionary:
 	var testo := FileAccess.get_file_as_string(percorso)
 	var dati = str_to_var(testo)
